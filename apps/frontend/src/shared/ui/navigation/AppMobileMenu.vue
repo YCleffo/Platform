@@ -460,7 +460,7 @@ onBeforeUnmount(deactivateOverlay);
                     />
                   </span>
                   <span class="mobile-menu__quick-text">
-                    {{ isDark ? $t('theme.shortLight') : $t('theme.shortDark') }}
+                    {{ isDark ? $t('theme.light') : $t('theme.dark') }}
                   </span>
                 </button>
 

@@ -668,6 +668,12 @@ final readonly class ActivityEngineService
 
             // Enforce attempt limit atomically inside lock
             $maxAttempts = (int) ($versionRow['maxAttempts'] ?? 0);
+            if ($assignmentId !== null) {
+                $assignmentLimit = $policy->assignmentAttemptLimit($orgId, $assignmentId);
+                if ($assignmentLimit !== null) {
+                    $maxAttempts = $maxAttempts === 0 ? $assignmentLimit : min($assignmentLimit, $maxAttempts);
+                }
+            }
             if ($maxAttempts > 0) {
                 $cntSql = "SELECT count(*) FROM activity.attempts
                     WHERE organization_id = CAST(:org AS uuid)

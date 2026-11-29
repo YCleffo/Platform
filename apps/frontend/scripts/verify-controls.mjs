@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { launchBrowser, stableScreenshot } from './e2e-support.mjs';
+import { launchBrowser, mockDefaultBranding, stableScreenshot } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -13,6 +13,7 @@ function observe(page) {
 }
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
+  await mockDefaultBranding(context);
   await context.addInitScript(() => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'light'); });
   const page = await context.newPage(); observe(page);
   await page.goto(`${base}/settings/components`, { waitUntil: 'networkidle' });
@@ -105,7 +106,6 @@ try {
   check(await page.locator('.app-switch__thumb').first().evaluate(element => getComputedStyle(element).transitionDuration.split(',').every(value => parseFloat(value) === 0)), 'Reduced motion removes switch transitions');
   check(await page.locator('#appearance-speed').isDisabled(), 'OS reduced motion keeps dependent settings disabled');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.locator('#appearance-advanced .app-disclosure__trigger').click();
   await page.screenshot({ path: 'screenshots/controls-settings-light.png', fullPage: true, animations: 'disabled' });
   await page.getByLabel('Dark', { exact: true }).check();
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-theme-changing'));
@@ -115,6 +115,7 @@ try {
   await context.close();
 
   const mobile = await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await mockDefaultBranding(mobile);
   await mobile.addInitScript(() => { localStorage.setItem('platform.locale', 'ru'); localStorage.setItem('platform.theme', 'dark'); });
   const touch = await mobile.newPage(); observe(touch);
   await touch.goto(`${base}/settings/components`, { waitUntil: 'networkidle' });

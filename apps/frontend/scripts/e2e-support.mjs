@@ -1,5 +1,11 @@
 import { chromium } from 'playwright';
 
+export async function mockDefaultBranding(context) {
+  await context.route('**/api/branding', (route) =>
+    route.fulfill({ json: { data: { name: 'Platform', favicon: null } } }),
+  );
+}
+
 /** Exercise the real menu button and option; no DOM assignments or native select shortcuts. */
 export async function selectDropdown(page, id, value) {
   const trigger = page.locator(`[id="${id}"]`);

@@ -517,5 +517,9 @@ async function logout(): Promise<void> {
   .brand__name {
     display: none;
   }
+
+  .app-layout :deep(.ws-shell-controls__icon-link) {
+    display: none;
+  }
 }
 </style>

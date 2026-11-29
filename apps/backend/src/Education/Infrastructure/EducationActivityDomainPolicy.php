@@ -263,6 +263,18 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
         return $this->isPersonAssignmentRecipient($personId, $organizationId, $assignmentRow);
     }
 
+    public function assignmentAttemptLimit(string $organizationId, string $assignmentId): ?int
+    {
+        $limit = $this->db->createCommand(
+            'SELECT h.max_attempts FROM education.homework_recipients r
+             JOIN education.homework_assignments h ON h.id = r.assignment_id AND h.organization_id = r.organization_id
+             WHERE r.activity_assignment_id = CAST(:assignment AS uuid) AND r.organization_id = CAST(:org AS uuid)',
+            [':assignment' => $assignmentId, ':org' => $organizationId],
+        )->queryScalar();
+
+        return is_numeric($limit) ? (int) $limit : null;
+    }
+
     public function canViewAssignment(
         AuthenticatedIdentity $identity,
         string $organizationId,

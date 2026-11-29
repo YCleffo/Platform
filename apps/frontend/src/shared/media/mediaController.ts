@@ -25,7 +25,7 @@ interface StoredMediaPrefs {
 
 function loadPrefs(): StoredMediaPrefs {
   const defaults: StoredMediaPrefs = { volume: 1, muted: false, playbackRate: 1 };
-  if (typeof window === 'undefined' || !window.localStorage) return defaults;
+  if (typeof window === 'undefined') return defaults;
   try {
     const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return defaults;
@@ -47,7 +47,7 @@ function loadPrefs(): StoredMediaPrefs {
 }
 
 function savePrefs(prefs: StoredMediaPrefs): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
   } catch {

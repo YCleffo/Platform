@@ -219,7 +219,9 @@ try {
   const { page, api } = main;
   await observeAuthenticated(page);
   await page.getByText('На этот день ничего не запланировано', { exact: true }).waitFor();
-  assert.equal(await page.locator('.edu-quick__action').count(), 6);
+  assert.deepEqual(await page.locator('.edu-quick__action').evaluateAll(links => links.map(link => link.getAttribute('href'))), [
+    '/lessons/current', '/lessons/new', '/groups/new', '/students/new', '/homework/new', '/assessments', '/materials/upload', '/messages/new',
+  ]);
   assert.equal(await page.locator('.edu-attention').count(), 0);
   await api('/today/header', { organization: seeded.otherOrganizationId, status: 403 });
   report('real empty day, no fabricated next lesson/attention; organization scope denied');

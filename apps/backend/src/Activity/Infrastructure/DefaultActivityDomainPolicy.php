@@ -184,6 +184,11 @@ final readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicy
         };
     }
 
+    public function assignmentAttemptLimit(string $organizationId, string $assignmentId): ?int
+    {
+        return null;
+    }
+
     public function canViewAssignment(
         AuthenticatedIdentity $identity,
         string $organizationId,

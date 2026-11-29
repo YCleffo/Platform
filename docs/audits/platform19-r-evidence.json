@@ -148,85 +148,139 @@
   },
   "candidate": {
     "branch": "platform-19-r-recovery",
-    "sha": null,
-    "runId": null,
-    "attempt": null,
+    "sha": "ae9f78457051b2a98d927585612f2250bb541e72",
+    "runId": 46281299699,
+    "attempt": 1,
     "jobs": [
       {
         "name": "Core fast feedback",
-        "result": "NOT_RUN"
+        "jobId": 141403872104,
+        "result": "FAIL",
+        "failedSteps": [
+          "Run Psalm static analysis"
+        ]
       },
       {
         "name": "Windows Agent",
-        "result": "NOT_RUN"
+        "jobId": 141403872152,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Redis image security",
-        "result": "NOT_RUN"
+        "jobId": 141403872255,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Windows tools",
-        "result": "NOT_RUN"
+        "jobId": 141403872108,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "CI configuration",
-        "result": "NOT_RUN"
+        "jobId": 141403872072,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Frontend quality",
-        "result": "NOT_RUN"
+        "jobId": 141403872181,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify appearance, accessibility, core and commercial UI in parallel"
+        ]
       },
       {
         "name": "Core quality and tests",
-        "result": "NOT_RUN"
+        "jobId": 141403871893,
+        "result": "FAIL",
+        "failedSteps": [
+          "Run Psalm Static Analysis"
+        ]
       },
       {
         "name": "Core account browser E2E",
-        "result": "NOT_RUN"
+        "jobId": 141403872199,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify Core configuration forms and public publication"
+        ]
       },
       {
         "name": "Commercial fast feedback",
-        "result": "NOT_RUN"
+        "jobId": 141403872141,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Education FRONTEND_07",
-        "result": "NOT_RUN"
+        "jobId": 141403872111,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Core ↔ Commercial E2E",
-        "result": "NOT_RUN"
+        "jobId": 141403872146,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Commercial quality and tests",
-        "result": "NOT_RUN"
+        "jobId": 141403872119,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Database and documentation",
-        "result": "NOT_RUN"
+        "jobId": 141403872253,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify migration-bound metadata and generated references"
+        ]
       },
       {
         "name": "Commercial workspace and access E2E",
-        "result": "NOT_RUN"
+        "jobId": 141403872177,
+        "result": "FAIL",
+        "failedSteps": [
+          "Run browser account workspace flow"
+        ]
       },
       {
         "name": "Education roles and storage E2E",
-        "result": "NOT_RUN"
+        "jobId": 141403872039,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify Education through real Core identities, files and browser"
+        ]
       },
       {
         "name": "Commercial billing and operators E2E",
-        "result": "NOT_RUN"
+        "jobId": 141403872236,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify two real operators, MFA, finance and privacy evidence"
+        ]
       },
       {
         "name": "Billing renewal and recovery",
-        "result": "NOT_RUN"
+        "jobId": 141403872084,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Mailpit image security",
-        "result": "NOT_RUN"
+        "jobId": 141403872288,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "PostgreSQL image security",
-        "result": "NOT_RUN"
+        "jobId": 141403872274,
+        "result": "PASS",
+        "failedSteps": []
       }
     ]
   },

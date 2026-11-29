@@ -58,6 +58,8 @@ interface ActivityDomainPolicyInterface
         array $assignmentRow,
     ): bool;
 
+    public function assignmentAttemptLimit(string $organizationId, string $assignmentId): ?int;
+
     /**
      * Whether the identity may see an assignment row in listAssignments().
      *

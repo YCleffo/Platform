@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { launchBrowser, selectDropdown } from './e2e-support.mjs';
+import { launchBrowser, mockDefaultBranding, selectDropdown } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -17,6 +17,7 @@ async function overflow(page) {
 }
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await mockDefaultBranding(context);
   await context.addInitScript(() => {
     localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'light');
     // Count only window/document registrations owned by overlays, not element handlers.
@@ -59,12 +60,14 @@ try {
   check(await page.locator('#appearance-font-scale').inputValue() === '1.4', 'Keyboard range edit failed');
   await page.locator('#appearance-preset-default').click();
   check(await page.locator('#appearance-font-scale').inputValue() === '1', 'Default preset did not restore keyboard edits');
-  await page.locator('#appearance-advanced .app-disclosure__trigger').click();
+  const advancedTrigger = page.locator('#appearance-advanced .app-disclosure__trigger');
+  check(await advancedTrigger.getAttribute('aria-expanded') === 'true', 'Advanced appearance should be expanded initially');
   await page.getByRole('button', { name: 'Increase Button horizontal padding', exact: true }).click();
   check(await page.locator('#appearance-button-x').inputValue() === '17', 'Advanced controls are inaccessible');
   await page.locator('#appearance-preset-default').click();
   check(await page.locator('#appearance-button-x').inputValue() === '16', 'Default preset did not restore advanced controls');
-  await page.locator('#appearance-advanced .app-disclosure__trigger').click();
+  await advancedTrigger.click();
+  await page.locator('#appearance-button-x').waitFor({ state: 'hidden' });
   await page.evaluate(() => scrollTo(0, 0));
   await shot(page, 'ux-settings-desktop-light', true);
   await page.getByRole('radio', { name: 'Dark', exact: true }).check();
@@ -107,7 +110,6 @@ try {
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-theme-changing'));
   await page.evaluate(() => scrollTo(0, 0)); await shot(page, 'ux-settings-mobile-ru-dark');
   await page.locator('#appearance-font-scale').scrollIntoViewIfNeeded(); await shot(page, 'ux-settings-mobile-ranges');
-  await page.locator('#appearance-advanced .app-disclosure__trigger').click();
   await page.locator('#appearance-button-x').scrollIntoViewIfNeeded(); await overflow(page); await shot(page, 'ux-settings-mobile-advanced');
   await page.locator('#appearance-animations').scrollIntoViewIfNeeded(); await shot(page, 'ux-settings-mobile-motion');
   await page.locator('#appearance-preset-reading').click();

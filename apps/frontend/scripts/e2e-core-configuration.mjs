@@ -123,7 +123,9 @@ async function auditWorkspace() {
   const heading = page.locator('.admin__topbar').getByRole('heading', { level: 1 });
   const sections = ['/admin', '/admin/organizations', '/admin/persons', '/admin/accounts', '/admin/rbac', '/admin/modules', '/admin/settings', '/admin/profile', '/admin/security', '/admin/privacy', '/admin/audit'];
   const language = page.locator('.admin__topbar-actions button').filter({ has: page.locator('.admin__locale') });
-  const theme = page.locator('.admin__topbar-actions button').filter({ has: page.locator('svg') }).first();
+  const theme = page.locator('.admin__topbar-actions').getByRole('button', {
+    name: /^(?:Light theme|Dark theme|Светлая тема|Тёмная тема)$/,
+  });
   async function check(path, link) {
     await page.waitForURL((url) => url.pathname === path);
     await page.getByRole('main').waitFor();
@@ -131,11 +133,11 @@ async function auditWorkspace() {
     assert.ok((await heading.innerText()).trim(), `Missing heading for ${path}`);
   }
   async function setLanguage(value) {
-    await language.click();
+    if ((await page.locator('html').getAttribute('lang')) !== value) await language.click();
     await page.waitForFunction((expected) => document.documentElement.lang === expected, value);
   }
   async function setTheme(value) {
-    await theme.click();
+    if ((await page.locator('html').getAttribute('data-theme')) !== value) await theme.click();
     await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected && !document.documentElement.hasAttribute('data-theme-changing'), value);
   }
   for (const path of sections) {

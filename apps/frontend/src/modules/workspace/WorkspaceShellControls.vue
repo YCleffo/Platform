@@ -69,6 +69,7 @@ function submitQuickSearch(): void {
   >
     <AppIconButton
       v-if="canGoBack"
+      class="ws-shell-controls__back"
       :label="t('nav.back')"
       data-testid="shell-back-btn"
       @click="goBack"

@@ -116,8 +116,9 @@ final readonly class PersonalDataContributor implements Contributor
             'event' => 'SELECT id::text,title,kind,starts_at::text AS "startsAt",ends_at::text AS "endsAt",location
                 FROM education.events WHERE owner_person_id=CAST(:subject AS uuid)',
             'file' => 'SELECT id::text,name,mime,purpose,size_bytes AS "sizeBytes",sha256 FROM education.files WHERE owner_person_id=CAST(:subject AS uuid)',
-            'message' => 'SELECT id::text,thread_id::text AS "threadId",body,created_at::text AS "createdAt"
-                FROM education.messages WHERE sender_person_id=CAST(:subject AS uuid)',
+            'message' => 'SELECT m.id::text,m.thread_id::text AS "threadId",m.body,m.created_at::text AS "createdAt"
+                FROM education.messages m WHERE m.sender_person_id=CAST(:subject AS uuid)
+                AND NOT EXISTS (SELECT 1 FROM chat.messages c WHERE c.id=m.id AND c.organization_id=m.organization_id)',
             'notification' => 'SELECT id::text,thread_id::text AS "threadId",created_at::text AS "createdAt",read_at::text AS "readAt"
                 FROM education.notifications WHERE person_id=CAST(:subject AS uuid)',
             'report' => 'SELECT id::text,lesson_id::text AS "lessonId",topic,summary,teacher_comment AS "teacherComment",updated_at::text AS "updatedAt"

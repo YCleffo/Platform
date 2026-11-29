@@ -2,7 +2,7 @@
 
 ## 1. Verdict
 
-**PLATFORM_19_R_PARTIAL**. Рабочий кандидат собирается в ветке `platform-19-r-recovery`. Итоговый статус зависит от проверок кандидата. [Машиночитаемые результаты](platform19-r-evidence.json).
+**PLATFORM_19_R_PARTIAL**. В первом запуске CI ветки `platform-19-r-recovery` успешно прошли 11 из 19 задач. До полной приёмки требуются результаты всех проверок одного кандидата. [Машиночитаемые результаты](platform19-r-evidence.json).
 
 ## 2. Baseline
 
@@ -57,29 +57,29 @@
 
 ## 7. CI matrix
 
-Столбец baseline относится к SHA `085fabbcb3bd0cc85d9366bfb319de24d245c629`, run 46028330645, attempt 1.
+Столбец baseline относится к SHA `085fabbcb3bd0cc85d9366bfb319de24d245c629`, run 46028330645, attempt 1. Результаты первого кандидата относятся к SHA `ae9f78457051b2a98d927585612f2250bb541e72`, [запуск 46281299699, попытка 1](https://github.com/YCleffo/Platform/actions/runs/46281299699).
 
 | Задача | Baseline | Кандидат |
 | --- | --- | --- |
-| Core fast feedback | FAIL — Validate, install and audit locked dependencies | NOT_RUN |
-| Windows Agent | PASS | NOT_RUN |
-| Redis image security | PASS | NOT_RUN |
-| Windows tools | PASS | NOT_RUN |
-| CI configuration | PASS | NOT_RUN |
-| Frontend quality | FAIL — Verify shared style variables and animation timings | NOT_RUN |
-| Core quality and tests | FAIL — Verify Composer Platform and Security | NOT_RUN |
-| Core account browser E2E | FAIL — Verify own and representative privacy request lifecycle | NOT_RUN |
-| Commercial fast feedback | FAIL — Validate, install and audit locked dependencies | NOT_RUN |
-| Education FRONTEND_07 | FAIL — Verify FRONTEND_07 browser release scenarios and evidence | NOT_RUN |
-| Core ↔ Commercial E2E | PASS | NOT_RUN |
-| Commercial quality and tests | FAIL — Validate and install locked dependencies | NOT_RUN |
-| Database and documentation | FAIL — Verify migration-bound metadata and generated references | NOT_RUN |
-| Commercial workspace and access E2E | FAIL — Run browser account workspace flow | NOT_RUN |
-| Education roles and storage E2E | FAIL — Install Education and verify its PostgreSQL workflows | NOT_RUN |
-| Commercial billing and operators E2E | FAIL — Verify two real operators, MFA, finance and privacy evidence | NOT_RUN |
-| Billing renewal and recovery | PASS | NOT_RUN |
-| Mailpit image security | PASS | NOT_RUN |
-| PostgreSQL image security | PASS | NOT_RUN |
+| Core fast feedback | FAIL — Validate, install and audit locked dependencies | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872104) — Run Psalm static analysis |
+| Windows Agent | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872152) |
+| Redis image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872255) |
+| Windows tools | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872108) |
+| CI configuration | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872072) |
+| Frontend quality | FAIL — Verify shared style variables and animation timings | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872181) — Verify appearance, accessibility, core and commercial UI in parallel |
+| Core quality and tests | FAIL — Verify Composer Platform and Security | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403871893) — Run Psalm Static Analysis |
+| Core account browser E2E | FAIL — Verify own and representative privacy request lifecycle | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872199) — Verify Core configuration forms and public publication |
+| Commercial fast feedback | FAIL — Validate, install and audit locked dependencies | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872141) |
+| Education FRONTEND_07 | FAIL — Verify FRONTEND_07 browser release scenarios and evidence | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872111) |
+| Core ↔ Commercial E2E | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872146) |
+| Commercial quality and tests | FAIL — Validate and install locked dependencies | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872119) |
+| Database and documentation | FAIL — Verify migration-bound metadata and generated references | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872253) — Verify migration-bound metadata and generated references |
+| Commercial workspace and access E2E | FAIL — Run browser account workspace flow | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872177) — Run browser account workspace flow |
+| Education roles and storage E2E | FAIL — Install Education and verify its PostgreSQL workflows | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872039) — Verify Education through real Core identities, files and browser |
+| Commercial billing and operators E2E | FAIL — Verify two real operators, MFA, finance and privacy evidence | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872236) — Verify two real operators, MFA, finance and privacy evidence |
+| Billing renewal and recovery | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872084) |
+| Mailpit image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872288) |
+| PostgreSQL image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46281299699/job/141403872274) |
 
 ## 8. Database safety
 
@@ -87,7 +87,7 @@
 
 ## 9. Remaining blockers
 
-До получения результатов кандидата критерии выпуска остаются открытыми.
+Первый запуск выявил оставшиеся ошибки Psalm, несовпадение сгенерированного справочника Education и сбои браузерных сценариев Core, Commercial и Education. После исправлений требуется повторить полную матрицу.
 
 ## 10. Roadmap
 

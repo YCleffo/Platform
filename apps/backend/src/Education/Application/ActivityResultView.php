@@ -49,6 +49,9 @@ final readonly class ActivityResultView
                 $out['typedCharacters'] = (int) $typedChars;
                 $out['keystrokes'] = (int) $typedChars;
             }
+            if (isset($metrics['wpm'])) {
+                $out['wpm'] = (float) $metrics['wpm'];
+            }
             if (!isset($out['durationSeconds']) && isset($metrics['elapsedSeconds'])) {
                 $out['durationSeconds'] = (int) round((float) $metrics['elapsedSeconds']);
             }

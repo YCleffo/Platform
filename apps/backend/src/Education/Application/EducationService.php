@@ -859,8 +859,9 @@ final readonly class EducationService
     private static function activityAssignmentPayload(array $row): array
     {
         $row = self::jsonFields($row, ['config', 'completion']);
-        if (is_string($row['activityCode'] ?? null)) {
-            $row['config'] = ActivityCode::toEducationConfig($row['activityCode'], ActivityPayload::assoc($row['config'] ?? null));
+        $activityCode = $row['activityCode'] ?? null;
+        if (is_string($activityCode)) {
+            $row['config'] = ActivityCode::toEducationConfig($activityCode, ActivityPayload::assoc($row['config'] ?? null));
         }
         // These settings are JSON objects even when they have no properties.
         foreach (['config', 'completion'] as $field) {

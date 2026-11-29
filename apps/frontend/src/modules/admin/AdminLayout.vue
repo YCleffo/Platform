@@ -918,6 +918,10 @@ onBeforeUnmount(() => {
   min-width: 0;
   flex: 1;
 }
+.admin__breadcrumbs {
+  flex: 1;
+  width: auto;
+}
 .admin__topbar-actions {
   flex: none;
   display: flex;
@@ -1005,6 +1009,24 @@ onBeforeUnmount(() => {
     padding: var(--space-16);
   }
   .admin__identity {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .admin__topbar {
+    gap: var(--space-8);
+    padding-inline: var(--space-10);
+  }
+  .admin__topbar-start,
+  .admin__topbar-actions {
+    gap: var(--space-4);
+  }
+  .admin__topbar-actions :deep(.ws-shell-controls__icon-link) {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .admin__topbar-actions :deep(.ws-shell-controls__back) {
     display: none;
   }
 }

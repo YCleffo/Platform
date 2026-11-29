@@ -205,7 +205,7 @@ function chooseTheme(value: Theme): void {
 
         <fieldset class="appearance-view__fieldset">
           <legend>{{ $t('appearance.colorMode') }}</legend>
-          <div class="appearance-view__choices">
+          <div class="appearance-view__choices appearance-view__choices--color-mode">
             <label
               v-for="mode in colorModes"
               :key="mode"
@@ -631,6 +631,13 @@ function chooseTheme(value: Theme): void {
     minmax(min(100%, calc(88px * var(--ui-font-scale))), 1fr)
   );
   gap: var(--gap-s);
+}
+.appearance-view__choices--color-mode {
+  display: flex;
+  flex-wrap: wrap;
+}
+.appearance-view__choices--color-mode .appearance-choice {
+  flex: 1 1 max-content;
 }
 .appearance-choice {
   position: relative;

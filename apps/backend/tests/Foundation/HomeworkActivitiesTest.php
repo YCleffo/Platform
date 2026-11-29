@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityEngineService;
 use App\Education\Application\HomeworkActivityService;
 use App\Education\Application\HomeworkService;
 use App\Education\Application\Scope;
+use App\Shared\Application\HttpError;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/HomeworkFixture.php';
@@ -56,6 +58,29 @@ final class HomeworkActivitiesTest extends HomeworkFixture
     {
         parent::setUp();
         $this->activities = $this->withClock(HomeworkActivityService::class, [HomeworkService::class => $this->homework]);
+    }
+
+    public function testCanonicalRunnerResumesTheLastAllowedHomeworkAttempt(): void
+    {
+        $homework = $this->typing(['maxAttempts' => 1, 'dueAt' => null]);
+        $detail = $this->detail($homework['id']);
+        $assignmentId = $detail['recipient']['activityAssignmentId'];
+        $activityId = $this->db->createCommand(
+            'SELECT activity_id::text FROM activity.assignments WHERE id=CAST(:id AS uuid)',
+            [':id' => $assignmentId],
+        )->queryScalar();
+        self::assertIsString($activityId);
+
+        $runner = $this->container->get(ActivityEngineService::class);
+        $identity = $this->learner['identity'];
+        $org = $this->learner['scope']->organizationId;
+        $started = $runner->startAttempt($identity, $org, $activityId, ['assignmentId' => $assignmentId]);
+        $resumed = $runner->startAttempt($identity, $org, $activityId, ['assignmentId' => $assignmentId, 'resumeActive' => true]);
+        self::assertSame($started['id'], $resumed['id']);
+
+        $this->expectException(HttpError::class);
+        $this->expectExceptionMessage('max_attempts_reached');
+        $runner->startAttempt($identity, $org, $activityId, ['assignmentId' => $assignmentId]);
     }
 
     public function testAssignedTypingUsesServerConfigAndRejectsForeignOrUnassignedResults(): void

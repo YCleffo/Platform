@@ -119,7 +119,6 @@
     </PossiblyNullArgument>
     <PossiblyUndefinedArrayOffset>
       <code><![CDATA[$input['config']]]></code>
-      <code><![CDATA[$input['config']]]></code>
     </PossiblyUndefinedArrayOffset>
     <RedundantCastGivenDocblockType>
       <code><![CDATA[(string) $file['mime']]]></code>
@@ -485,8 +484,6 @@
   </file>
   <file src="src/Education/Infrastructure/PostgresHomeworkExtensions.php">
     <MixedArrayAccess>
-      <code><![CDATA[$version['id']]]></code>
-      <code><![CDATA[$version['id']]]></code>
       <code><![CDATA[$version['id']]]></code>
       <code><![CDATA[$version['id']]]></code>
     </MixedArrayAccess>

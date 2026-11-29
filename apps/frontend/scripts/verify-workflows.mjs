@@ -601,12 +601,15 @@ try {
   assert.ok(operatorCalls.every((c) => c.authorization === 'Bearer operator-fixture'));
   for (const width of [320, 393, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-      ),
-      false,
-    );
+    const overflow = await page.evaluate(() => {
+      const { clientWidth, scrollWidth } = document.documentElement;
+      if (scrollWidth <= clientWidth + 1) return [];
+      return Array.from(document.querySelectorAll('body *'))
+        .filter((element) => element.getBoundingClientRect().right > clientWidth + 1)
+        .slice(0, 12)
+        .map((element) => element.getAttribute('class') || element.tagName);
+    });
+    assert.deepEqual(overflow, [], `Commercial operator viewport overflow at ${width}px`);
   }
   await page.setViewportSize({ width: 393, height: 1000 });
   await stableScreenshot(page, 'screenshots/workflows-commercial-mobile.png');

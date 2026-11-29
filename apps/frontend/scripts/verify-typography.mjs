@@ -16,13 +16,49 @@ const errors = [];
 const problems = [];
 const states = [];
 const fonts = new Set();
-page.on('pageerror', (error) => errors.push(error.message));
+page.on('pageerror', (error) => errors.push(`${new URL(page.url()).pathname}: ${error.message}`));
 page.on('request', (req) => {
   if (/\.(woff2?|ttf)(?:\?|$)/.test(req.url())) fonts.add(req.url());
 });
 const uuid = (n) => `01900000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const now = '2026-11-04T00:00:00Z';
 const expiry = '2099-01-01T00:00:00Z';
+const organizationId = uuid(30);
+const roomId = uuid(31);
+const activityId = uuid(32);
+const attemptId = uuid(33);
+const activity = {
+  id: activityId,
+  pluginCode: 'platform-assessment',
+  pluginTitle: 'Assessment',
+  category: 'assessment',
+  title: 'Style fixture assessment',
+  description: 'A sample assessment for reviewing the layout.',
+  status: 'PUBLISHED',
+  visibility: 'organization',
+  tags: [],
+  activeVersionId: uuid(34),
+  versionNumber: 1,
+  timeLimitSeconds: null,
+  passingScorePercent: 60,
+  maxAttempts: 1,
+  updatedAt: now,
+};
+const room = {
+  id: roomId,
+  roomType: 'group',
+  title: 'Style fixture chat',
+  subject: '',
+  description: '',
+  lastActivityAt: now,
+  createdAt: now,
+  myRole: 'member',
+  canWrite: true,
+  memberCount: 1,
+  unreadCount: 0,
+  members: [],
+  pinnedMessage: null,
+};
 const account = {
   id: uuid(1),
   code: 'fixture',
@@ -82,6 +118,33 @@ await context.route('**/api/**', async (route) => {
   if (!path.startsWith('/api/')) return route.continue();
   const send = (data) => route.fulfill({ status: 200, json: data });
   const core = (data) => send({ status: 'success', data });
+  if (path === '/api/branding') return core({ name: 'Platform', favicon: null });
+  if (path === '/api/chat/organizations')
+    return core({ items: [{ id: organizationId, name: 'Style fixture' }], personId: uuid(3) });
+  if (path === '/api/chat/rooms') return core({ items: [room], hasMore: false, offset: 0 });
+  if (path === `/api/chat/rooms/${roomId}`) return core(room);
+  if (path === '/api/workspace/dashboard')
+    return core({
+      organizationId,
+      accountId: uuid(6),
+      roleContext: 'superadmin',
+      availableModules: ['activity'],
+      summary: { activities: 1 },
+      widgets: [],
+      quickActions: [],
+      recentActivity: [],
+    });
+  if (
+    path === '/api/workspace/trash' ||
+    path === '/api/workspace/operations' ||
+    path === `/api/chat/rooms/${roomId}/messages` ||
+    path === '/api/activity/plugins'
+  )
+    return core({ items: [], total: 0, hasMore: false, offset: 0 });
+  if (path === '/api/activity/items') return core({ items: [activity] });
+  if (path === `/api/activity/items/${activityId}`) return core(activity);
+  if (path === '/api/notifications')
+    return core({ items: [], unreadCount: 0, total: 0 });
   if (path === '/api/auth/login')
     return core({
       status: 'authenticated',
@@ -158,6 +221,20 @@ await context.route('**/api/**', async (route) => {
   if (path === '/api/control/accounts')
     return send({ items: [account], total: 1, limit: 20, offset: 0 });
   if (path === `/api/control/accounts/${account.id}`) return send(account);
+  if (path === `/api/control/accounts/${account.id}/entitlements`)
+    return send({ commercial_account_id: account.id, subscription: null, features: {} });
+  if (path === `/api/control/accounts/${account.id}/billing-state`)
+    return send({
+      commercial_account_id: account.id,
+      billing_profile: null,
+      subscription_id: null,
+      pending_invoice_id: null,
+      pending_payment_id: null,
+      latest_invoice_id: null,
+      latest_payment_id: null,
+      plan_change_id: null,
+      history: { items: [], total: 0, limit: 25, offset: 0 },
+    });
   if (path === '/api/control/catalog/plans')
     return send({
       plans: [
@@ -270,11 +347,14 @@ async function inspect(label) {
         continue;
       const size = parseFloat(c.fontSize);
       const line = parseFloat(c.lineHeight);
+      // Chromium exposes the platform line height of native selects as "normal".
+      const nativeSelectLine = el instanceof HTMLSelectElement &&
+        c.appearance === 'auto' && c.lineHeight === 'normal';
       checked++;
       const match = types.some(
         (type) =>
           Math.abs(type.size - size) < 0.03 &&
-          Math.abs(type.line - line) < 0.03 &&
+          (nativeSelectLine || Math.abs(type.line - line) < 0.03) &&
           type.weight === c.fontWeight,
       );
       if (!match || !/Inter|Space Mono/.test(c.fontFamily))
@@ -391,6 +471,17 @@ const coreRoutes = [
   ['/admin/security/identities', '.core-credentials'],
   ['/admin/finance', '.admin-finance'],
   ['/admin/superadmin', '.superadmin'],
+  ['/workspace', '.ws-dashboard'],
+  ['/search', '.ws-search'],
+  ['/trash', '.ws-trash'],
+  ['/chat', '.uchat-page'],
+  [`/chat/${roomId}`, '.uchat-page'],
+  ['/notifications-center', '.unotif-page'],
+  ['/activities', '.uact-cat'],
+  ['/activities/studio', '.uact-studio'],
+  [`/activities/studio/${activityId}`, '.uact-studio'],
+  [`/activities/${activityId}/run`, '.uact-runner'],
+  [`/activities/attempts/${attemptId}`, '.uact-runner'],
 ];
 const commercialRoutes = [
   ['/cabinet', '.cabinet'],
@@ -523,7 +614,7 @@ try {
       {
         fixtureOnly: true,
         passed: problems.length === 0,
-        routes: 56,
+        routes: tested.length,
         states,
         problems,
         localFonts: fonts.size,
@@ -537,7 +628,7 @@ try {
     JSON.stringify({
       passed: true,
       fixtureOnly: true,
-      routes: 56,
+      routes: tested.length,
       states: states.length,
       textChecks: states.reduce((sum, s) => sum + s.checked, 0),
       localFonts: fonts.size,
