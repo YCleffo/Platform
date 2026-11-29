@@ -1053,9 +1053,13 @@ final readonly class PostgresEducationStore implements EducationStore
                 [':id' => $threadId, ':person' => $scope->personId, ':at' => (string) $target['createdAt'], ':message' => $lastSeenMessageId],
             )->execute();
             $this->db->createCommand(
-                'UPDATE notifications.items SET read_at = COALESCE(read_at, now())
-                 WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid) AND room_id = CAST(:id AS uuid) AND read_at IS NULL',
-                [':org' => $scope->organizationId, ':person' => $scope->personId, ':id' => $threadId],
+                'UPDATE notifications.items n SET read_at = now()
+                 FROM chat.messages m
+                 WHERE n.organization_id = CAST(:org AS uuid) AND n.person_id = CAST(:person AS uuid)
+                   AND n.room_id = CAST(:id AS uuid) AND n.read_at IS NULL
+                   AND m.id = n.message_id AND m.room_id = n.room_id AND m.organization_id = n.organization_id
+                   AND (m.created_at, m.id) <= (CAST(:at AS timestamptz), CAST(:message AS uuid))',
+                $params,
             )->execute();
             if ($this->realtime !== null) {
                 $events[] = $this->realtime->publish(
@@ -1078,27 +1082,57 @@ final readonly class PostgresEducationStore implements EducationStore
     public function notifications(Scope $scope, int $offset): array
     {
         return $this->all(
-            'SELECT n.id::text,n.thread_id::text AS "threadId",COALESCE(n.subject,t.subject) AS subject,n.kind,
-            n.resource_id::text AS "resourceId",n.resource_path AS "resourcePath",n.body,n.created_at::text AS "createdAt",n.read_at::text AS "readAt"
-            FROM education.notifications n LEFT JOIN education.threads t ON t.id=n.thread_id WHERE n.organization_id=CAST(:org AS uuid)
-            AND n.person_id=CAST(:person AS uuid) AND n.parent_student_id IS NULL ORDER BY n.created_at DESC,n.id LIMIT 51 OFFSET :offset',
+            self::notificationRows() . ' ORDER BY "createdAt" DESC,id LIMIT 51 OFFSET :offset',
             [...self::recipient($scope), ':offset' => $offset],
         );
     }
 
     public function unreadCount(Scope $scope): int
     {
-        return (int) $this->db->createCommand('SELECT count(*) FROM education.notifications
-            WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid) AND read_at IS NULL AND parent_student_id IS NULL', self::recipient($scope))->queryScalar();
+        return (int) $this->db->createCommand(
+            'SELECT count(*) FROM (' . self::notificationRows() . ') n WHERE n."readAt" IS NULL',
+            self::recipient($scope),
+        )->queryScalar();
     }
 
     public function readNotification(Scope $scope, string $id): void
     {
         $this->required(
-            'UPDATE education.notifications SET read_at=COALESCE(read_at,now())
-            WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid) AND parent_student_id IS NULL AND id=CAST(:id AS uuid) RETURNING id::text',
+            "WITH canonical AS (
+                UPDATE notifications.items SET read_at=COALESCE(read_at,now())
+                WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)
+                  AND parent_student_id IS NULL AND kind='message' AND id=CAST(:id AS uuid)
+                RETURNING id
+            ), legacy AS (
+                UPDATE education.notifications SET read_at=COALESCE(read_at,now())
+                WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)
+                  AND parent_student_id IS NULL AND id=CAST(:id AS uuid)
+                RETURNING id
+            ) SELECT id::text FROM canonical UNION SELECT id::text FROM legacy",
             [...self::recipient($scope), ':id' => $id],
         );
+    }
+
+    private static function notificationRows(): string
+    {
+        return <<<'SQL'
+            WITH messages AS (
+                SELECT n.id::text,n.room_id::text AS "threadId",n.title AS subject,n.kind,
+                    n.resource_id::text AS "resourceId",n.resource_path AS "resourcePath",n.body,
+                    n.created_at::text AS "createdAt",n.read_at::text AS "readAt"
+                FROM notifications.items n
+                WHERE n.organization_id=CAST(:org AS uuid) AND n.person_id=CAST(:person AS uuid)
+                  AND n.parent_student_id IS NULL AND n.kind='message' AND n.archived_at IS NULL
+            )
+            SELECT * FROM messages
+            UNION ALL
+            SELECT n.id::text,n.thread_id::text,COALESCE(n.subject,t.subject),n.kind,
+                n.resource_id::text,n.resource_path,n.body,n.created_at::text,n.read_at::text
+            FROM education.notifications n LEFT JOIN education.threads t ON t.id=n.thread_id
+            WHERE n.organization_id=CAST(:org AS uuid) AND n.person_id=CAST(:person AS uuid)
+              AND n.parent_student_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id=n.id::text)
+            SQL;
     }
 
     public function attention(Scope $scope, string $from, string $to): array

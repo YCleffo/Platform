@@ -675,10 +675,10 @@ final class WorkspaceTest extends TestCase
         self::assertSame(1, $count('SELECT count(*) FROM education.teachers WHERE person_id = CAST(:person AS uuid)', [':person' => $recipient->personId]));
         self::assertSame(0, $count('SELECT count(*) FROM education.notifications WHERE person_id = CAST(:person AS uuid)', [':person' => $recipient->personId]));
         self::assertSame(1, $count(
-            'SELECT count(*) FROM education.thread_members WHERE thread_id = CAST(:thread AS uuid) AND person_id = CAST(:person AS uuid)',
+            'SELECT count(*) FROM chat.members WHERE room_id = CAST(:thread AS uuid) AND person_id = CAST(:person AS uuid)',
             [':thread' => $thread['id'], ':person' => $recipient->personId],
         ));
-        self::assertSame(1, $count('SELECT count(*) FROM education.threads WHERE id = CAST(:thread AS uuid)', [':thread' => $thread['id']]));
+        self::assertSame(1, $count('SELECT count(*) FROM chat.rooms WHERE id = CAST(:thread AS uuid)', [':thread' => $thread['id']]));
         // The erasure transaction removes authorization and queues bytes. Physical deletion
         // waits until commit so rollback retains the only copy of a user's data.
         self::assertSame(1, (int) $this->db->createCommand(

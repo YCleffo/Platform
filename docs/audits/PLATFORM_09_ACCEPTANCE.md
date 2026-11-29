@@ -1,5 +1,5 @@
 > [!CAUTION]
-> **SUPERSEDED BY [PLATFORM_09_R2_ACCEPTANCE.md](file:///c:/Platform/docs/audits/PLATFORM_09_R2_ACCEPTANCE.md)**
+> **SUPERSEDED BY [PLATFORM_09_R2_ACCEPTANCE.md](PLATFORM_09_R2_ACCEPTANCE.md)**
 >
 > Independent audit identified P0/P1 defects in SQL column references (`updated_at`, `p.full_name`, `ha.files`), Media ACL bypasses (`teachers` org-wide access, missing ACL on `get`/`playback`), unauthenticated stream tickets, non-seekable S3 range handling, 30s post-deadline grace window, and missing `X-Education-Organization` header in `assessmentApi.ts`. All defects were reproduced, fixed, and verified in PLATFORM_09_R2.
 

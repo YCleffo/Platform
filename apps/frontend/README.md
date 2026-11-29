@@ -13,6 +13,8 @@ npm run dev
 
 Сервер разработки: `http://localhost:5173`. `/api/control` направляется в Commercial на 8090, `/api` — в быстрый Core `backend-fast` на 8082. Настройки прокси — исключённый из Git `.env.local` или пример `.env.example`.
 
+При автономном запуске Commercial задайте `VITE_CORE_BRANDING_ENABLED=0` перед запуском Vite или сборкой SPA. Интерфейс использует имя и значок из комплекта поставки. В совместной установке приложение загружает имя и значок из `/api/branding` в Core.
+
 ```bash
 npm run check:icons
 npm run check:tokens

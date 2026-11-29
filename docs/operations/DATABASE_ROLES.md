@@ -42,14 +42,14 @@ RUNTIME_PASSWORD='...' MIGRATION_ROLE=platform_commercial_migrator \
 bash ./scripts/operations/provision-db-role.sh
 ```
 
-Для Core используются схемы `core,platform_runtime,public` и отдельная пара ролей. Пароли и
+Для Core используются схемы `core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace` и отдельные роли. Пароли и
 членства не хранятся в репозитории; `RUNTIME_PASSWORD` передаётся из хранилища секретов. Скрипт
 читает пароль внутри `psql` через `\getenv`, а не аргументами процесса; промышленные журналы DDL не должны
 включать текст `CREATE/ALTER ROLE ... PASSWORD`.
 
-После отдельной установки Education включить `education` в `SCHEMAS` и повторить
+После установки Education добавить `education,device_management` в `SCHEMAS` и повторить
 выдачу разрешений с прежними учётными данными владельца, прикладной и служебной ролей.
-`education.module_migrations` остаётся доступным только для чтения приложению; порядок и проверки ролей:
+Прикладная роль получает доступ только на чтение ко всем журналам `module_migrations`. Порядок установки:
 [серверная часть Education](../architecture/EDUCATION_BACKEND.md).
 
 ## Проверка отказа

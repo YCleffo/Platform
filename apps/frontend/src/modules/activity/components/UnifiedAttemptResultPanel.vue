@@ -55,7 +55,10 @@ watch(
 
 const isPendingReview = computed(() => props.attempt.state === 'PENDING_REVIEW');
 const isPendingPublication = computed(
-  () => !props.canReview && props.attempt.resultsPublished === false && props.attempt.state === 'EVALUATED',
+  () =>
+    !props.canReview &&
+    props.attempt.resultsPublished === false &&
+    props.attempt.state === 'EVALUATED',
 );
 
 const stateTone = computed<'ok' | 'warn' | 'danger' | 'neutral'>(() => {
@@ -102,8 +105,7 @@ async function submitReview(publish: boolean): Promise<void> {
 
     const updated = await activityApi.reviewAttempt(props.organizationId, props.attempt.id, {
       questionReviews: questionReviews.length > 0 ? questionReviews : undefined,
-      rawScore:
-        questionReviews.length === 0 ? Number(props.attempt.rawScore ?? 0) : undefined,
+      rawScore: questionReviews.length === 0 ? Number(props.attempt.rawScore ?? 0) : undefined,
       reviewNotes: reviewNotes.value.trim(),
       publish,
     });
@@ -417,13 +419,17 @@ async function regrade(): Promise<void> {
 
 .uact-result-panel__title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--type-h1-size);
+  font-weight: var(--type-h1-weight);
+  line-height: var(--type-h1-line);
 }
 
 .uact-result-panel__meta {
   margin: 0.25rem 0 0;
   color: var(--text-2);
-  font-size: 0.875rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 
 .uact-result-panel__badges {
@@ -438,11 +444,13 @@ async function regrade(): Promise<void> {
   border-radius: 0.5rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  font-size: 0.9rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 
 .uact-result-panel__notice--warn {
-  border-color: var(--warn, #d97706);
+  border-color: var(--warning);
 }
 
 .uact-result-panel__stats {
@@ -462,12 +470,15 @@ async function regrade(): Promise<void> {
 }
 
 .uact-stat-card__value {
-  font-size: 1.35rem;
-  font-weight: 700;
+  font-size: var(--type-h1-size);
+  line-height: var(--type-h1-line);
+  font-weight: var(--type-h1-weight);
 }
 
 .uact-stat-card__label {
-  font-size: 0.8rem;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
   color: var(--text-2);
 }
 
@@ -480,7 +491,7 @@ async function regrade(): Promise<void> {
 .uact-breakdown-item {
   padding: 1rem;
   border-radius: 0.5rem;
-  background: var(--surface-1);
+  background: var(--surface);
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -488,15 +499,15 @@ async function regrade(): Promise<void> {
 }
 
 .uact-breakdown-item--correct {
-  border-left: 4px solid var(--ok, #16a34a);
+  border-left: 4px solid var(--success);
 }
 
 .uact-breakdown-item--incorrect {
-  border-left: 4px solid var(--danger, #dc2626);
+  border-left: 4px solid var(--danger);
 }
 
 .uact-breakdown-item--pending {
-  border-left: 4px solid var(--warn, #d97706);
+  border-left: 4px solid var(--warning);
 }
 
 .uact-breakdown-item__top {
@@ -511,7 +522,7 @@ async function regrade(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-weight: 600;
+  font-weight: var(--type-h3-weight);
   flex-wrap: wrap;
 }
 
@@ -523,13 +534,17 @@ async function regrade(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  font-size: 0.9rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 
 .uact-breakdown-item__exp,
 .uact-breakdown-item__comment {
   margin: 0.25rem 0 0;
-  font-size: 0.875rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
   color: var(--text-2);
 }
 
@@ -561,7 +576,9 @@ async function regrade(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
 }
 
 .uact-field--grow {
@@ -574,7 +591,7 @@ async function regrade(): Promise<void> {
   padding: 0.5rem 0.65rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--surface);
   color: var(--text-1);
   font: inherit;
 }
@@ -585,7 +602,9 @@ async function regrade(): Promise<void> {
 
 .uact-result-panel__history h3 {
   margin: 0 0 0.5rem;
-  font-size: 1rem;
+  font-size: var(--type-h3-size);
+  font-weight: var(--type-h3-weight);
+  line-height: var(--type-h3-line);
 }
 
 .uact-history-list {
@@ -601,14 +620,16 @@ async function regrade(): Promise<void> {
   display: flex;
   gap: 0.75rem;
   flex-wrap: wrap;
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
   padding: 0.4rem 0.65rem;
   border-radius: 0.375rem;
   background: var(--surface-2);
 }
 
 .uact-history-item__reason {
-  font-weight: 600;
+  font-weight: var(--type-h3-weight);
 }
 
 .uact-muted {
@@ -617,13 +638,17 @@ async function regrade(): Promise<void> {
 
 .uact-error {
   margin: 0;
-  color: var(--danger, #dc2626);
-  font-size: 0.875rem;
+  color: var(--danger-text);
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 
 .uact-success {
   margin: 0;
-  color: var(--ok, #16a34a);
-  font-size: 0.875rem;
+  color: var(--success-text);
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 </style>

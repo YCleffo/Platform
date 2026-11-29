@@ -105,12 +105,10 @@ CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
 # Isolated CI/test image; production remains --no-dev and non-root.
 FROM base AS test
 
-ARG COMPOSER_AUTH=""
-ENV COMPOSER_AUTH=$COMPOSER_AUTH
-
 COPY --from=composer /composer /usr/bin/composer
 COPY composer.json composer.lock /app/
 RUN --mount=type=cache,target=/tmp/cache \
+    --mount=type=secret,id=composer_auth,env=COMPOSER_AUTH \
     for attempt in 1 2 3 4; do \
         COMPOSER_CACHE_DIR=/tmp/cache composer install --no-progress --no-interaction --prefer-dist --no-scripts && break || { \
             if [ "$attempt" -eq 4 ]; then exit 1; fi; \

@@ -136,9 +136,14 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   try {
     await chooseFile(canceledName, replacement);
     await heldUpload.wait();
-    const completedAbort = page.waitForResponse((response) => /^\/api\/storage\/transfers\/[^/]+\/abort$/.test(new URL(response.url()).pathname));
-    await page.getByRole('button', { name: 'Отменить передачу', exact: true }).click();
-    assert.ok((await completedAbort).ok(), 'Core did not acknowledge upload cancellation');
+    const [completedAbort] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === 'POST'
+        && /^\/api\/storage\/transfers\/[^/]+\/abort$/.test(new URL(response.url()).pathname)),
+      page.locator('.app-dropzone').getByRole('button', { name: 'Отменить передачу', exact: true }).click(),
+    ]);
+    assert.ok(completedAbort.ok(), 'Core did not acknowledge upload cancellation');
+    assert.equal((await completedAbort.json()).data.status, 'aborted');
     assert.ok(!(await files()).some((file) => file.path === canceledName));
   } finally {
     await heldUpload.release();

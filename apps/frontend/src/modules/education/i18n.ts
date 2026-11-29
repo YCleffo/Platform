@@ -2,6 +2,7 @@ import { useI18n } from 'vue-i18n';
 import { i18n } from '@/shared/i18n';
 
 export const educationCopy = {
+  unread: ['Не прочитано', 'Unread'],
   transfer_hashing: ['Проверка файла', 'Checking file'],
   transfer_uploading: ['Загрузка', 'Uploading'],
   transfer_downloading: ['Скачивание', 'Downloading'],

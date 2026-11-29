@@ -43,7 +43,7 @@ async function apiReq(apiCtx, urlPath, { method = 'GET', token, orgId, jsonBody 
 
 async function main() {
   const seed = runFixture('seed');
-  const { nonce, teacher, student1, orgA, orgB, groupA, groupB } = seed;
+  const { nonce, teacher, student1, orgA, groupA, groupB } = seed;
   const groupAName = `Алгебра Quantum ${nonce}`;
   console.log('Seeded isolated fixture:', { orgA, groupA, teacher: teacher.email });
 

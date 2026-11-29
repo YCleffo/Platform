@@ -22100,7 +22100,7 @@
     {
       "name": "reject_audit_identity_update",
       "schema": "core",
-      "definition": "CREATE OR REPLACE FUNCTION core.reject_audit_identity_update()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\r\nBEGIN\r\n    RAISE EXCEPTION 'Audit identity is immutable' USING ERRCODE = '42501';\r\nEND;\r\n$function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION core.reject_audit_identity_update()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    RAISE EXCEPTION 'Audit identity is immutable' USING ERRCODE = '42501';\nEND;\n$function$\n"
     },
     {
       "name": "validate_dsar_insert",
@@ -22133,7 +22133,7 @@
       "definition": "CREATE OR REPLACE FUNCTION platform_runtime.protect_installation_identity()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    IF TG_OP = 'DELETE' THEN\n        RAISE EXCEPTION 'Installation identity cannot be deleted';\n    END IF;\n    IF NEW.id IS DISTINCT FROM OLD.id\n        OR NEW.singleton_key IS DISTINCT FROM OLD.singleton_key\n        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN\n        RAISE EXCEPTION 'Installation identity is immutable';\n    END IF;\n    IF NEW.current_entitlement_sequence < OLD.current_entitlement_sequence THEN\n        RAISE EXCEPTION 'Entitlement sequence cannot decrease';\n    END IF;\n    RETURN NEW;\nEND;\n$function$\n"
     }
   ],
-  "server_version": "18.6 (Debian 18.6-1.pgdg13+2)",
+  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_core_schema_and_types.sql",
     "002_core_people.sql",

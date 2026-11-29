@@ -79,7 +79,10 @@ async function openAssignModal(item: AssessmentItem): Promise<void> {
   const org = await resolveAssignOrg();
   if (org) {
     try {
-      const [gRes, sRes] = await Promise.all([educationApi.groups(org), educationApi.students(org)]);
+      const [gRes, sRes] = await Promise.all([
+        educationApi.groups(org),
+        educationApi.students(org),
+      ]);
       assignGroups.value = gRes.items;
       assignStudents.value = sRes.items;
       if (gRes.items[0]) assignTargetId.value = gRes.items[0].id;

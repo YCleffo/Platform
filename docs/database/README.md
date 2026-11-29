@@ -10,15 +10,18 @@ DBML получен из каталога PostgreSQL после применен
 | Education, явно включаемый | [Education_v1.dbml](education/Education_v1.dbml) | [schema.catalog.json](education/schema.catalog.json) |
 | DeviceManagement | [DeviceManagement_v1.dbml](device_management/DeviceManagement_v1.dbml) | [schema.catalog.json](device_management/schema.catalog.json) |
 | Storage | [Storage_v1.dbml](storage/Storage_v1.dbml) | [schema.catalog.json](storage/schema.catalog.json) |
+| Media | [Media_v1.dbml](media/Media_v1.dbml) | Общий со Storage |
+| Activity | [Activity_v1.dbml](activity/Activity_v1.dbml) | [schema.catalog.json](activity/schema.catalog.json) |
+| Chat | [Chat_v1.dbml](chat/Chat_v1.dbml) | [schema.catalog.json](chat/schema.catalog.json) |
+| Realtime | [Realtime_v1.dbml](realtime/Realtime_v1.dbml) | [schema.catalog.json](realtime/schema.catalog.json) |
+| Notifications | [Notifications_v1.dbml](notifications/Notifications_v1.dbml) | [schema.catalog.json](notifications/schema.catalog.json) |
+| Workspace | [Workspace_v1.dbml](workspace/Workspace_v1.dbml) | [schema.catalog.json](workspace/schema.catalog.json) |
 
 Core DBML описывает схему `core`; общий JSON Core содержит также `platform_runtime`. Оба файла генерируются из фактического PostgreSQL после миграций, а не поддерживаются вручную.
 
-Текущий сохранённый срез: **Core 50 / Runtime 3 / Commercial 62 / Education 53 / DeviceManagement 11 / Storage 15 таблиц**.
-Education включает технический журнал `education.module_migrations`; бизнес-таблиц 52. DeviceManagement и Storage включают собственные технические журналы `module_migrations`; бизнес-таблиц 10 и 14 соответственно.
-Опциональный Education устанавливается отдельными миграциями в схему `education`;
-его каталог, DBML и покрытие публикуются отдельно и не входят в срез Core/Runtime.
-Проверка среза подтверждает сохранённый каталог и хеши миграций Education, но не
-установку модуля в конкретном окружении.
+Сохранённый срез включает 50 таблиц Core, 3 Runtime, 62 Commercial, 59 Education, 11 DeviceManagement, 15 Storage, 3 Media, 8 Activity, 8 Chat, 3 Realtime, 4 Notifications и 5 Workspace. Числа включают расположенные в этих схемах журналы `module_migrations`.
+
+План миграций создаёт опциональные схемы Education и DeviceManagement при `EDUCATION_ENABLED=1`. Каталог Education фиксирует четыре внешних ключа домашних заданий к каноническим назначениям и попыткам Activity.
 Источник: [миграции Education](../../apps/backend/migrations/education/),
 [инструкция модуля](../architecture/EDUCATION_BACKEND.md),
 [покрытие Education](../education-database-coverage.md).
@@ -32,6 +35,13 @@ Education включает технический журнал `education.module
 python scripts/database/export_schema.py --plane core
 python scripts/database/export_schema.py --plane commercial
 python scripts/database/export_schema.py --plane education
+python scripts/database/export_schema.py --plane device_management
+python scripts/database/export_schema.py --plane storage
+python scripts/database/export_schema.py --plane activity
+python scripts/database/export_schema.py --plane chat
+python scripts/database/export_schema.py --plane realtime
+python scripts/database/export_schema.py --plane notifications
+python scripts/database/export_schema.py --plane workspace
 python scripts/documentation/build-reference.py
 python scripts/documentation/build-coverage.py
 python scripts/documentation/build-education-coverage.py
@@ -39,8 +49,8 @@ npm run check:dbml --prefix scripts/documentation
 python scripts/documentation/check-links.py
 ```
 
-Для изолированного стенда: `python scripts/database/export_schema.py --plane education --container platform-education-local-postgres-test-1 --database platform_test --user education_fixture`. Срез Education обновлён из этого стенда после миграций 001–013; он не подтверждает обновление рабочей БД. Внешние таблицы Core на диаграмме представлены только реальными столбцами, на которые ссылаются FK, и не входят в число таблиц Education.
+Для изолированного стенда укажите контейнер, базу и роль через `--container`, `--database` и `--user`. Срез PLATFORM_19_R получен из отдельных чистых баз Core с Education и Commercial. DBML показывает только те столбцы внешних таблиц, на которые ссылаются FK.
 
-Экспорт читает метаданные и историю миграций, не меняя данные БД. `--check` проверяет совпадение без записи; `--from-snapshot --check` сверяет сохранённые DBML без подключения к PostgreSQL. Состав миграций и их SHA-256 входят в каталог.
+При обновлении каталога проверяются имена применённых файлов и SHA-256 в журналах модулей. `--check` проверяет совпадение файлов, а `--from-snapshot --check` сверяет сохранённые DBML без подключения к PostgreSQL.
 
 Поля `person_id`, `account_id` и `deployment_id` в разных базах не означают один и тот же объект. На диаграммах показаны только реальные внешние ключи SQL. Проверки CHECK, частичные индексы и отложенные ограничения доступны в заметках DBML и полном JSON.

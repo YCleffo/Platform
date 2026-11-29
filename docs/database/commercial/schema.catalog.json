@@ -25679,7 +25679,7 @@
       "definition": "CREATE OR REPLACE FUNCTION commercial.validate_refund_snapshot()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE target_refund_id uuid; target_payment_id uuid; actual_total numeric; overallocated boolean;\nBEGIN\n IF TG_TABLE_NAME = 'refunds' THEN target_refund_id := (to_jsonb(NEW)->>'id')::uuid;\n ELSE target_refund_id := (to_jsonb(NEW)->>'refund_id')::uuid; END IF;\n SELECT payment_id INTO target_payment_id FROM commercial.refunds WHERE id = target_refund_id;\n SELECT COALESCE(sum(total_minor), 0) INTO actual_total FROM commercial.refund_items WHERE refund_id = target_refund_id;\n IF NOT EXISTS (SELECT 1 FROM commercial.refunds WHERE id = target_refund_id AND amount_minor = actual_total)\n    OR NOT EXISTS (SELECT 1 FROM commercial.refund_items WHERE refund_id = target_refund_id) THEN\n   RAISE EXCEPTION 'refund item allocation is incomplete' USING ERRCODE = 'check_violation';\n END IF;\n SELECT EXISTS (\n   SELECT 1 FROM commercial.refund_items ri\n   JOIN commercial.refunds r ON r.id = ri.refund_id\n   JOIN commercial.invoice_lines il ON il.id = ri.invoice_line_id\n   WHERE r.payment_id = target_payment_id AND r.status IN ('pending','succeeded')\n   GROUP BY ri.invoice_line_id, il.total_minor HAVING sum(ri.total_minor) > il.total_minor\n ) INTO overallocated;\n IF overallocated THEN RAISE EXCEPTION 'refund line allocation exceeds invoice line total' USING ERRCODE = 'check_violation'; END IF;\n RETURN NULL;\nEND $function$\n"
     }
   ],
-  "server_version": "18.6 (Debian 18.6-1.pgdg13+2)",
+  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "ControlPlane\\Migrations\\Version20260924000100",
     "ControlPlane\\Migrations\\Version20260924000200",

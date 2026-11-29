@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\PlatformRuntime;
 
+use App\Shared\Database\MigrationTimeline;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 
 /** Migration boundary executed inside the immutable target runtime image. */
 final readonly class RuntimeMigrationArtifact
@@ -34,29 +36,11 @@ final readonly class RuntimeMigrationArtifact
         return $available;
     }
 
-    public function apply(string $directory = '/app/migrations/sql'): void
+    public function apply(bool $education = false): void
     {
-        $available = $this->validateHistory($directory);
-        $this->db->createCommand(<<<'SQL'
-CREATE TABLE IF NOT EXISTS public.platform_migrations (
- migration_name text PRIMARY KEY,
- applied_at timestamptz NOT NULL DEFAULT now()
-)
-SQL)->execute();
-        foreach ($available as $name) {
-            $applied = $this->db->createCommand('SELECT 1 FROM public.platform_migrations WHERE migration_name=:name', [':name' => $name])->queryScalar();
-            if ($applied !== false && $applied !== null) {
-                continue;
-            }
-            $path = rtrim($directory, '/') . '/' . $name;
-            $sql = file_get_contents($path);
-            if (!is_string($sql) || trim($sql) === '') {
-                throw new DomainException('Invalid migration artifact.');
-            }
-            $this->db->transaction(function () use ($sql, $name): void {
-                $this->db->createCommand($sql)->execute();
-                $this->db->createCommand('INSERT INTO public.platform_migrations(migration_name) VALUES (:name)', [':name' => $name])->execute();
-            });
+        if (!$this->db instanceof PdoConnectionInterface) {
+            throw new DomainException('Runtime migrations require the PostgreSQL PDO adapter.');
         }
+        (new MigrationTimeline($this->db->getActivePdo(), dirname(__DIR__, 2) . '/migrations'))->apply($education);
     }
 }

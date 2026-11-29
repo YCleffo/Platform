@@ -35,9 +35,12 @@ const validation = ref('');
 const progress = shallowRef<TransferProgress | null>(null);
 const downloading = ref<string | null>(null);
 const downloadError = shallowRef<unknown>(null);
-const previewState = shallowRef<{ open: boolean; url: string; name: string; sizeBytes: number } | null>(
-  null,
-);
+const previewState = shallowRef<{
+  open: boolean;
+  url: string;
+  name: string;
+  sizeBytes: number;
+} | null>(null);
 const urls = new Set<string>();
 let uploadController: AbortController | null = null;
 let uploadHandle: UploadTrackerHandle | null = null;

@@ -2,7 +2,10 @@
 import { onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { computeBlobSha256, mediaApi } from '@/shared/api/mediaApi';
-import { useOperationsCenter, type UploadTrackerHandle } from '@/modules/workspace/useOperationsCenter';
+import {
+  useOperationsCenter,
+  type UploadTrackerHandle,
+} from '@/modules/workspace/useOperationsCenter';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import type { MediaKind } from './types';
 

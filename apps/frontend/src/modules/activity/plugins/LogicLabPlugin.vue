@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { actT } from '../activityI18n';
 
-type BreakdownRow = {
-  itemId?: string;
+interface BreakdownRow {
   correct?: boolean;
   expected?: string;
-  actual?: string;
   explanation?: string;
-};
+}
+
+interface Round {
+  id: string;
+  prompt: string;
+  options: string[];
+}
 
 const props = defineProps<{
   exercise: Record<string, unknown>;
@@ -23,51 +27,67 @@ const emit = defineEmits<{
   submit: [submission: Record<string, unknown>, telemetry: Record<string, unknown>];
 }>();
 
-const rounds = computed(() =>
-  Array.isArray(props.exercise.rounds)
-    ? (props.exercise.rounds as Array<{ id: string; prompt: string; options: string[] }>)
-    : [],
-);
-const answers = ref<Record<string, string>>({
-  ...((props.initialAnswers as Record<string, string>) ?? {}),
-});
+const groupId = useId();
+function isRound(value: unknown): value is Round {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'prompt' in value &&
+    typeof value.prompt === 'string' &&
+    'options' in value &&
+    Array.isArray(value.options) &&
+    value.options.every((option: unknown) => typeof option === 'string')
+  );
+}
 
+const rounds = computed<Round[]>(() =>
+  Array.isArray(props.exercise.rounds) ? props.exercise.rounds.filter(isRound) : [],
+);
+const answers = ref<Record<string, unknown>>({ ...props.initialAnswers });
 watch(
   () => props.initialAnswers,
-  (val) => {
-    if (val && typeof val === 'object') {
-      answers.value = { ...(val as Record<string, string>) };
-    }
+  (value) => {
+    answers.value = { ...value };
   },
 );
 
-const breakdownByRound = computed<Record<string, BreakdownRow>>(() => {
+const breakdownByRound = computed(() => {
   const raw = props.evaluation?.breakdown;
-  if (!Array.isArray(raw)) return {};
-  const map: Record<string, BreakdownRow> = {};
-  for (const row of raw) {
-    if (row && typeof row === 'object' && typeof (row as BreakdownRow).itemId === 'string') {
-      map[(row as BreakdownRow).itemId as string] = row as BreakdownRow;
+  const map = new Map<string, BreakdownRow>();
+  if (!Array.isArray(raw)) return map;
+  for (const row of raw as unknown[]) {
+    if (row && typeof row === 'object' && 'itemId' in row && typeof row.itemId === 'string') {
+      map.set(row.itemId, {
+        correct: 'correct' in row && typeof row.correct === 'boolean' ? row.correct : undefined,
+        expected: 'expected' in row && typeof row.expected === 'string' ? row.expected : undefined,
+        explanation:
+          'explanation' in row && typeof row.explanation === 'string' ? row.explanation : undefined,
+      });
     }
   }
   return map;
 });
 
-watch(answers, (val) => emit('update:submission', { answers: val }, {}), { deep: true });
+function selectAnswer(id: string, option: string): void {
+  answers.value = { ...answers.value, [id]: option };
+  emit('update:submission', { answers: answers.value }, {});
+}
 </script>
 
 <template>
   <div class="uact-logic">
-    <article
+    <fieldset
       v-for="(r, idx) in rounds"
       :key="r.id"
       class="uact-logic__card"
       :class="{
-        'is-correct': readonly && breakdownByRound[r.id]?.correct === true,
-        'is-wrong': readonly && breakdownByRound[r.id]?.correct === false,
+        'is-correct': readonly && breakdownByRound.get(r.id)?.correct === true,
+        'is-wrong': readonly && breakdownByRound.get(r.id)?.correct === false,
       }"
     >
-      <strong>{{ idx + 1 }}. {{ r.prompt }}</strong>
+      <legend>{{ idx + 1 }}. {{ r.prompt }}</legend>
       <div class="uact-logic__opts">
         <label
           v-for="opt in r.options"
@@ -75,33 +95,34 @@ watch(answers, (val) => emit('update:submission', { answers: val }, {}), { deep:
           class="uact-logic__opt"
         >
           <input
-            v-model="answers[r.id]"
             type="radio"
-            :name="`logic-${r.id}`"
+            :name="`logic-${groupId}-${r.id}`"
             :value="opt"
+            :checked="answers[r.id] === opt"
             :disabled="readonly"
+            @change="selectAnswer(r.id, opt)"
           />
           <span>{{ opt }}</span>
         </label>
       </div>
       <div
-        v-if="readonly && breakdownByRound[r.id]"
+        v-if="readonly && breakdownByRound.get(r.id)"
         class="uact-logic__feedback"
       >
         <p>
-          <strong>{{ breakdownByRound[r.id]?.correct ? '✓' : '✕' }}</strong>
-          <span v-if="!breakdownByRound[r.id]?.correct && breakdownByRound[r.id]?.expected">
-            ({{ breakdownByRound[r.id]?.expected }})
+          <strong>{{ breakdownByRound.get(r.id)?.correct ? '✓' : '✕' }}</strong>
+          <span v-if="!breakdownByRound.get(r.id)?.correct && breakdownByRound.get(r.id)?.expected">
+            ({{ breakdownByRound.get(r.id)?.expected }})
           </span>
         </p>
         <p
-          v-if="breakdownByRound[r.id]?.explanation"
+          v-if="breakdownByRound.get(r.id)?.explanation"
           class="uact-logic__explanation"
         >
-          {{ breakdownByRound[r.id]?.explanation }}
+          {{ breakdownByRound.get(r.id)?.explanation }}
         </p>
       </div>
-    </article>
+    </fieldset>
     <AppButton
       v-if="!readonly"
       variant="primary"
@@ -119,7 +140,9 @@ watch(answers, (val) => emit('update:submission', { answers: val }, {}), { deep:
   gap: 12px;
 }
 .uact-logic__card {
-  padding: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-12);
   border-radius: var(--radius-control-m);
   border: 1px solid var(--border);
   background: var(--card);
@@ -128,10 +151,10 @@ watch(answers, (val) => emit('update:submission', { answers: val }, {}), { deep:
   gap: 8px;
 }
 .uact-logic__card.is-correct {
-  border-color: var(--success, #16a34a);
+  border-color: var(--success);
 }
 .uact-logic__card.is-wrong {
-  border-color: var(--danger, #dc2626);
+  border-color: var(--danger);
 }
 .uact-logic__opts {
   display: flex;
@@ -149,8 +172,10 @@ watch(answers, (val) => emit('update:submission', { answers: val }, {}), { deep:
   cursor: pointer;
 }
 .uact-logic__feedback {
-  font-size: 0.9rem;
-  color: var(--muted);
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
+  color: var(--text-2);
 }
 .uact-logic__feedback p {
   margin: 2px 0;

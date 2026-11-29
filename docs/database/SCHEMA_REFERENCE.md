@@ -9,10 +9,18 @@ DBML служит представлением для диаграммы, а н�
 
 | Схема | Таблицы | Столбцы | Внешние ключи | Проверки CHECK | Индексы | Пользовательские триггеры |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 561 | 86 | 195 | 161 | 19 |
+| `core` | 50 | 561 | 86 | 195 | 165 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
 | `commercial` | 62 | 619 | 98 | 273 | 177 | 53 |
-| `education` | 58 | 522 | 85 | 125 | 157 | 11 |
+| `education` | 59 | 538 | 88 | 126 | 166 | 11 |
+| `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
+| `media` | 3 | 37 | 5 | 5 | 13 | 0 |
+| `storage` | 15 | 133 | 14 | 34 | 34 | 0 |
+| `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
+| `chat` | 8 | 76 | 7 | 7 | 30 | 0 |
+| `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
+| `notifications` | 4 | 45 | 0 | 3 | 13 | 0 |
+| `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
 
 Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
 Межсистемный идентификатор в подписанном документе не создаёт внешний ключ между базами.
@@ -687,7 +695,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
-Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 0.
+Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 0.
 
 ## core.outbox_events
 
@@ -789,7 +797,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
-Проверок CHECK: 5; индексов: 4; пользовательских триггеров: 0.
+Проверок CHECK: 5; индексов: 7; пользовательских триггеров: 0.
 
 ## core.privacy_cleanup_runs
 
@@ -2977,7 +2985,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
-Проверок CHECK: 3; индексов: 2; пользовательских триггеров: 0.
+Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
 
 ## education.activity_exercise_sets
 
@@ -2999,6 +3007,35 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `activity_exercise_sets_activity_code_fkey`: `FOREIGN KEY (activity_code) REFERENCES education.activity_definitions(code)`.
 
 Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 0.
+
+## education.activity_journal_sync
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `attempt_id` | `uuid` | нет | — | — |
+| `activity_id` | `uuid` | нет | — | — |
+| `student_id` | `uuid` | нет | — | — |
+| `lesson_id` | `uuid` | да | — | — |
+| `lesson_result_id` | `uuid` | да | — | — |
+| `activity_raw_score` | `numeric(10,2)` | да | — | — |
+| `activity_max_score` | `numeric(10,2)` | да | — | — |
+| `completion_percentage` | `numeric(5,2)` | да | — | — |
+| `educational_grade` | `character varying(32)` | нет | — | — |
+| `delivery_key` | `character varying(128)` | нет | — | — |
+| `synced_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `activity_journal_sync_lesson_id_fkey`: `FOREIGN KEY (lesson_id) REFERENCES education.lessons(id) ON DELETE SET NULL`.
+- `activity_journal_sync_lesson_result_id_fkey`: `FOREIGN KEY (lesson_result_id) REFERENCES education.lesson_results(id) ON DELETE SET NULL`.
+- `activity_journal_sync_student_id_fkey`: `FOREIGN KEY (student_id) REFERENCES education.students(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
 
 ## education.activity_results
 
@@ -3373,7 +3410,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
-Проверок CHECK: 1; индексов: 3; пользовательских триггеров: 0.
+Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
 
 ## education.homework_assignments
 
@@ -3401,6 +3438,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `published_at` | `timestamp with time zone` | да | — | — |
 | `closed_at` | `timestamp with time zone` | да | — | — |
 | `archived_at` | `timestamp with time zone` | да | — | — |
+| `deleted_at` | `timestamp with time zone` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -3410,7 +3448,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `homework_assignments_group_id_organization_id_fkey`: `FOREIGN KEY (group_id, organization_id) REFERENCES education.groups(id, organization_id)`.
 - `homework_assignments_lesson_id_organization_id_fkey`: `FOREIGN KEY (lesson_id, organization_id) REFERENCES education.lessons(id, organization_id)`.
 
-Проверок CHECK: 10; индексов: 4; пользовательских триггеров: 0.
+Проверок CHECK: 10; индексов: 6; пользовательских триггеров: 0.
 
 ## education.homework_attempt_links
 
@@ -3426,7 +3464,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Реальные внешние ключи:**
 
-- `homework_attempt_links_attempt_id_fkey`: `FOREIGN KEY (attempt_id) REFERENCES education.activity_attempts(id)`.
+- `homework_attempt_links_attempt_id_fkey`: `FOREIGN KEY (attempt_id) REFERENCES activity.attempts(id)`.
 - `homework_attempt_links_recipient_id_fkey`: `FOREIGN KEY (recipient_id) REFERENCES education.homework_recipients(id)`.
 
 Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 1.
@@ -3508,7 +3546,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Реальные внешние ключи:**
 
-- `homework_recipients_activity_assignment_id_fkey`: `FOREIGN KEY (activity_assignment_id) REFERENCES education.activity_assignments(id)`.
+- `homework_recipients_activity_assignment_id_fkey`: `FOREIGN KEY (activity_assignment_id) REFERENCES activity.assignments(id)`.
 - `homework_recipients_assignment_id_organization_id_fkey`: `FOREIGN KEY (assignment_id, organization_id) REFERENCES education.homework_assignments(id, organization_id)`.
 - `homework_recipients_student_id_organization_id_fkey`: `FOREIGN KEY (student_id, organization_id) REFERENCES education.students(id, organization_id)`.
 
@@ -3577,7 +3615,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Реальные внешние ключи:**
 
-- `homework_submission_versions_activity_attempt_id_fkey`: `FOREIGN KEY (activity_attempt_id) REFERENCES education.activity_attempts(id)`.
+- `homework_submission_versions_activity_attempt_id_fkey`: `FOREIGN KEY (activity_attempt_id) REFERENCES activity.attempts(id)`.
 - `homework_submission_versions_submission_id_organization_id_fkey`: `FOREIGN KEY (submission_id, organization_id) REFERENCES education.homework_submissions(id, organization_id)`.
 
 Проверок CHECK: 4; индексов: 5; пользовательских триггеров: 1.
@@ -3601,7 +3639,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 **Реальные внешние ключи:**
 
 - `homework_submissions_recipient_id_organization_id_fkey`: `FOREIGN KEY (recipient_id, organization_id) REFERENCES education.homework_recipients(id, organization_id)`.
-- `homework_submissions_selected_activity_attempt_id_fkey`: `FOREIGN KEY (selected_activity_attempt_id) REFERENCES education.activity_attempts(id)`.
+- `homework_submissions_selected_activity_attempt_id_fkey`: `FOREIGN KEY (selected_activity_attempt_id) REFERENCES activity.attempts(id)`.
 
 Проверок CHECK: 3; индексов: 4; пользовательских триггеров: 0.
 
@@ -3694,7 +3732,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `lesson_group_program_fk`: `FOREIGN KEY (group_program_id, organization_id) REFERENCES education.group_programs(id, organization_id)`.
 - `lessons_group_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (group_id, organization_id, owner_account_id) REFERENCES education.groups(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 4; индексов: 6; пользовательских триггеров: 1.
+Проверок CHECK: 4; индексов: 7; пользовательских триггеров: 1.
 
 ## education.logic_results
 
@@ -3936,6 +3974,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `default_points` | `integer` | нет | 1 | — |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
 | `updated_at` | `timestamp with time zone` | нет | now() | — |
+| `archived_at` | `timestamp with time zone` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -4124,4 +4163,1266 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `typing_results_student_id_fkey`: `FOREIGN KEY (student_id) REFERENCES education.students(id)`.
 
 Проверок CHECK: 7; индексов: 2; пользовательских триггеров: 0.
+
+## device_management.classrooms
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `owner_account_id` | `uuid` | нет | — | — |
+| `owner_person_id` | `uuid` | нет | — | — |
+| `name` | `character varying(160)` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `archived_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+
+## device_management.device_commands
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `device_id` | `uuid` | нет | — | — |
+| `kind` | `character varying(40)` | нет | — | — |
+| `payload` | `jsonb` | нет | '{}'::jsonb | — |
+| `state` | `character varying(16)` | нет | 'queued'::character varying | — |
+| `expires_at` | `timestamp with time zone` | нет | — | — |
+| `delivered_at` | `timestamp with time zone` | да | — | — |
+| `acknowledged_at` | `timestamp with time zone` | да | — | — |
+| `authorized_by_account_id` | `uuid` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `device_commands_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
+
+Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+
+## device_management.device_credentials
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `device_id` | `uuid` | нет | — | — |
+| `credential_hash` | `character(64)` | нет | — | — |
+| `revoked_at` | `timestamp with time zone` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `device_credentials_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
+
+Проверок CHECK: 0; индексов: 3; пользовательских триггеров: 0.
+
+## device_management.device_enrollments
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `device_id` | `uuid` | нет | — | — |
+| `code_hash` | `character(64)` | нет | — | — |
+| `expires_at` | `timestamp with time zone` | нет | — | — |
+| `used_at` | `timestamp with time zone` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `device_enrollments_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
+
+Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+
+## device_management.device_events
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `device_id` | `uuid` | нет | — | — |
+| `kind` | `character varying(60)` | нет | — | — |
+| `payload` | `jsonb` | нет | '{}'::jsonb | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `device_events_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
+
+Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+
+## device_management.device_heartbeats
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `device_id` | `uuid` | нет | — | — |
+| `received_at` | `timestamp with time zone` | нет | now() | — |
+| `state` | `jsonb` | нет | '{}'::jsonb | — |
+
+**Первичный ключ:** `PRIMARY KEY (device_id, received_at)`.
+
+**Реальные внешние ключи:**
+
+- `device_heartbeats_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## device_management.device_sessions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `device_id` | `uuid` | нет | — | — |
+| `student_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `owner_account_id` | `uuid` | нет | — | — |
+| `status` | `character varying(24)` | нет | 'AUTHORIZED'::character varying | — |
+| `desired_status` | `character varying(24)` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `started_at` | `timestamp with time zone` | нет | now() | — |
+| `ended_at` | `timestamp with time zone` | да | — | — |
+| `evidence` | `jsonb` | нет | '{}'::jsonb | — |
+| `classroom_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `device_sessions_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
+
+Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+
+## device_management.devices
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `owner_account_id` | `uuid` | нет | — | — |
+| `owner_person_id` | `uuid` | нет | — | — |
+| `classroom_id` | `uuid` | да | — | — |
+| `workstation_id` | `uuid` | да | — | — |
+| `name` | `character varying(160)` | нет | ''::character varying | — |
+| `number` | `character varying(40)` | нет | ''::character varying | — |
+| `status` | `character varying(24)` | нет | 'OFFLINE'::character varying | — |
+| `enrollment_state` | `character varying(20)` | нет | 'pending'::character varying | — |
+| `last_seen_at` | `timestamp with time zone` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `state_version` | `bigint` | нет | 0 | — |
+| `agent_state` | `jsonb` | нет | '{}'::jsonb | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `devices_classroom_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (classroom_id, organization_id, owner_account_id) REFERENCES device_management.classrooms(id, organization_id, owner_account_id)`.
+- `devices_workstation_id_fkey`: `FOREIGN KEY (workstation_id) REFERENCES device_management.workstations(id)`.
+
+Проверок CHECK: 2; индексов: 5; пользовательских триггеров: 0.
+
+## device_management.module_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `name` | `text` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `applied_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (name)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## device_management.privacy_receipts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `item_id` | `uuid` | нет | — | — |
+| `result` | `character varying(32)` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (item_id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## device_management.workstations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `owner_account_id` | `uuid` | нет | — | — |
+| `classroom_id` | `uuid` | нет | — | — |
+| `number` | `character varying(40)` | нет | — | — |
+| `name` | `character varying(160)` | нет | ''::character varying | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `workstations_classroom_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (classroom_id, organization_id, owner_account_id) REFERENCES device_management.classrooms(id, organization_id, owner_account_id)`.
+
+Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+
+## media.assets
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `owner_person_id` | `uuid` | нет | — | — |
+| `owner_account_id` | `uuid` | нет | — | — |
+| `kind` | `character varying(32)` | нет | — | — |
+| `original_name` | `character varying(255)` | нет | — | — |
+| `original_mime` | `character varying(128)` | нет | — | — |
+| `verified_mime` | `character varying(128)` | да | — | — |
+| `size_bytes` | `bigint` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `storage_key` | `uuid` | нет | — | — |
+| `duration_seconds` | `numeric(8,2)` | да | — | — |
+| `width` | `integer` | да | — | — |
+| `height` | `integer` | да | — | — |
+| `codec` | `character varying(64)` | да | — | — |
+| `status` | `character varying(32)` | нет | 'RESERVED'::character varying | — |
+| `failure_code` | `character varying(64)` | да | — | — |
+| `metadata` | `jsonb` | нет | '{}'::jsonb | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+| `deleted_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `assets_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id)`.
+- `assets_owner_account_id_fkey`: `FOREIGN KEY (owner_account_id) REFERENCES core.accounts(id)`.
+- `assets_owner_person_id_fkey`: `FOREIGN KEY (owner_person_id) REFERENCES core.persons(id)`.
+
+Проверок CHECK: 4; индексов: 5; пользовательских триггеров: 0.
+
+## media.upload_sessions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `asset_id` | `uuid` | нет | — | — |
+| `staging_key` | `character varying(255)` | нет | — | — |
+| `token_hash` | `character(64)` | нет | — | — |
+| `expires_at` | `timestamp with time zone` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `upload_sessions_asset_id_fkey`: `FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
+
+## media.variants
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `asset_id` | `uuid` | нет | — | — |
+| `variant_key` | `character varying(64)` | нет | — | — |
+| `storage_key` | `uuid` | нет | — | — |
+| `mime_type` | `character varying(128)` | нет | — | — |
+| `size_bytes` | `bigint` | нет | — | — |
+| `width` | `integer` | да | — | — |
+| `height` | `integer` | да | — | — |
+| `metadata` | `jsonb` | нет | '{}'::jsonb | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `variants_asset_id_fkey`: `FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+
+## storage.binary_cleanup
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `storage_key` | `uuid` | нет | — | — |
+| `queued_at` | `timestamp with time zone` | нет | now() | — |
+| `completed_at` | `timestamp with time zone` | да | — | — |
+| `attempts` | `integer` | нет | 0 | — |
+| `last_error` | `character varying(160)` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (storage_key)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+
+## storage.conflicts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `space_id` | `uuid` | нет | — | — |
+| `path` | `character varying(1024)` | нет | — | — |
+| `server_version` | `integer` | да | — | — |
+| `device_version` | `integer` | да | — | — |
+| `server_sha256` | `character(64)` | да | — | — |
+| `device_sha256` | `character(64)` | да | — | — |
+| `resolution` | `character varying(16)` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `resolved_at` | `timestamp with time zone` | да | — | — |
+| `manifest_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `conflicts_manifest_id_fkey`: `FOREIGN KEY (manifest_id) REFERENCES storage.manifests(id)`.
+- `conflicts_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## storage.files
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `space_id` | `uuid` | нет | — | — |
+| `path` | `character varying(1024)` | нет | — | — |
+| `current_version_id` | `uuid` | да | — | — |
+| `deleted_at` | `timestamp with time zone` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `deleted_by_manifest_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `files_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
+
+Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+
+## storage.manifest_entries
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `manifest_id` | `uuid` | нет | — | — |
+| `path` | `character varying(1024)` | нет | — | — |
+| `operation` | `character varying(8)` | нет | — | — |
+| `sha256` | `character(64)` | да | — | — |
+| `size_bytes` | `bigint` | да | — | — |
+| `base_sha256` | `character(64)` | да | — | — |
+| `state` | `character varying(16)` | нет | 'expected'::character varying | — |
+| `ticket_id` | `uuid` | да | — | — |
+| `verified_sha256` | `character(64)` | да | — | — |
+| `verified_size` | `bigint` | да | — | — |
+| `verified_version_id` | `uuid` | да | — | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (manifest_id, path)`.
+
+**Реальные внешние ключи:**
+
+- `manifest_entries_manifest_id_fkey`: `FOREIGN KEY (manifest_id) REFERENCES storage.manifests(id) ON DELETE CASCADE`.
+- `manifest_entries_ticket_id_fkey`: `FOREIGN KEY (ticket_id) REFERENCES storage.tickets(id)`.
+- `manifest_entries_verified_version_id_fkey`: `FOREIGN KEY (verified_version_id) REFERENCES storage.versions(id)`.
+
+Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 0.
+
+## storage.manifests
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `space_id` | `uuid` | нет | — | — |
+| `version` | `integer` | нет | — | — |
+| `entries` | `jsonb` | нет | '[]'::jsonb | — |
+| `status` | `character varying(16)` | нет | 'pending'::character varying | — |
+| `device_id` | `uuid` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `confirmed_at` | `timestamp with time zone` | да | — | — |
+| `entries_sha256` | `character(64)` | да | — | — |
+| `base_version` | `integer` | да | — | — |
+| `snapshot` | `jsonb` | да | — | — |
+| `snapshot_sha256` | `character(64)` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `manifests_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
+
+Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+
+## storage.module_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `name` | `text` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `applied_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (name)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## storage.object_cleanup
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `object_key` | `character varying(1024)` | нет | — | — |
+| `multipart_upload_id` | `text` | да | — | — |
+| `transfer_id` | `uuid` | да | — | — |
+| `queued_at` | `timestamp with time zone` | нет | now() | — |
+| `not_before` | `timestamp with time zone` | нет | now() | — |
+| `completed_at` | `timestamp with time zone` | да | — | — |
+| `attempts` | `integer` | нет | 0 | — |
+| `last_error` | `character varying(160)` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (object_key)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+
+## storage.object_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `module` | `character varying(16)` | нет | — | — |
+| `storage_key` | `uuid` | нет | — | — |
+| `size_bytes` | `bigint` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `source_fingerprint` | `character(64)` | нет | — | — |
+| `verified_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (module, storage_key)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 3; индексов: 1; пользовательских триггеров: 0.
+
+## storage.privacy_receipts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `item_id` | `uuid` | нет | — | — |
+| `result` | `character varying(32)` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (item_id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## storage.spaces
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `student_id` | `uuid` | нет | — | — |
+| `account_id` | `uuid` | нет | — | — |
+| `max_files` | `integer` | нет | 5000 | — |
+| `max_bytes` | `bigint` | нет | 1073741824 | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `subject_person_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
+
+## storage.sync_sessions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `space_id` | `uuid` | нет | — | — |
+| `device_id` | `uuid` | нет | — | — |
+| `direction` | `character varying(8)` | нет | — | — |
+| `status` | `character varying(16)` | нет | 'running'::character varying | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `finished_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `sync_sessions_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
+
+Проверок CHECK: 2; индексов: 1; пользовательских триггеров: 0.
+
+## storage.tickets
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `space_id` | `uuid` | нет | — | — |
+| `purpose` | `character varying(8)` | нет | — | — |
+| `path` | `character varying(1024)` | нет | — | — |
+| `token_hash` | `character(64)` | нет | — | — |
+| `single_use` | `boolean` | нет | true | — |
+| `used_at` | `timestamp with time zone` | да | — | — |
+| `expires_at` | `timestamp with time zone` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `expected_sha256` | `character(64)` | да | — | — |
+| `expected_size` | `bigint` | да | — | — |
+| `file_version_id` | `uuid` | да | — | — |
+| `device_id` | `uuid` | да | — | — |
+| `base_version_id` | `uuid` | да | — | — |
+| `base_deleted_at` | `timestamp with time zone` | да | — | — |
+| `actor_account_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `tickets_file_version_id_fkey`: `FOREIGN KEY (file_version_id) REFERENCES storage.versions(id)`.
+- `tickets_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
+
+Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+
+## storage.transfer_parts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `transfer_id` | `uuid` | нет | — | — |
+| `part_number` | `integer` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `size_bytes` | `bigint` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (transfer_id, part_number)`.
+
+**Реальные внешние ключи:**
+
+- `transfer_parts_transfer_id_fkey`: `FOREIGN KEY (transfer_id) REFERENCES storage.transfers(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 3; индексов: 1; пользовательских триггеров: 0.
+
+## storage.transfers
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `ticket_id` | `uuid` | нет | — | — |
+| `space_id` | `uuid` | нет | — | — |
+| `actor_account_id` | `uuid` | да | — | — |
+| `device_id` | `uuid` | да | — | — |
+| `direction` | `character varying(8)` | нет | — | — |
+| `path` | `character varying(1024)` | нет | — | — |
+| `status` | `character varying(16)` | нет | 'pending'::character varying | — |
+| `mode` | `character varying(12)` | нет | — | — |
+| `expected_size` | `bigint` | нет | — | — |
+| `expected_sha256` | `character(64)` | нет | — | — |
+| `staging_key` | `character varying(1024)` | нет | — | — |
+| `final_storage_key` | `uuid` | нет | — | — |
+| `multipart_upload_id` | `text` | да | — | — |
+| `part_size` | `bigint` | да | — | — |
+| `total_parts` | `integer` | да | — | — |
+| `reserved_bytes` | `bigint` | нет | 0 | — |
+| `reserved_files` | `integer` | нет | 0 | — |
+| `result` | `jsonb` | да | — | — |
+| `verified_at` | `timestamp with time zone` | да | — | — |
+| `expires_at` | `timestamp with time zone` | нет | (now() + '24:00:00'::interval) | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `transfers_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
+- `transfers_ticket_id_fkey`: `FOREIGN KEY (ticket_id) REFERENCES storage.tickets(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 12; индексов: 6; пользовательских триггеров: 0.
+
+## storage.versions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `file_id` | `uuid` | нет | — | — |
+| `version` | `integer` | нет | — | — |
+| `size_bytes` | `bigint` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `storage_key` | `uuid` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `versions_file_id_fkey`: `FOREIGN KEY (file_id) REFERENCES storage.files(id)`.
+
+Проверок CHECK: 2; индексов: 4; пользовательских триггеров: 0.
+
+## activity.assignments
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `activity_id` | `uuid` | нет | — | — |
+| `version_id` | `uuid` | нет | — | — |
+| `assigned_by_person_id` | `uuid` | нет | — | — |
+| `target_type` | `character varying(32)` | нет | — | — |
+| `target_id` | `uuid` | нет | — | — |
+| `opens_at` | `timestamp with time zone` | да | — | — |
+| `due_at` | `timestamp with time zone` | да | — | — |
+| `allow_late` | `boolean` | нет | false | — |
+| `config_override` | `jsonb` | нет | '{}'::jsonb | — |
+| `status` | `character varying(24)` | нет | 'ACTIVE'::character varying | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `revoked_at` | `timestamp with time zone` | да | — | — |
+| `source_legacy_type` | `character varying(40)` | да | — | — |
+| `source_legacy_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `assignments_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE`.
+- `assignments_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
+
+Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+
+## activity.attempt_events
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `attempt_id` | `uuid` | нет | — | — |
+| `from_state` | `character varying(30)` | да | — | — |
+| `to_state` | `character varying(30)` | нет | — | — |
+| `actor_person_id` | `uuid` | да | — | — |
+| `reason` | `character varying(120)` | нет | ''::character varying | — |
+| `metadata` | `jsonb` | нет | '{}'::jsonb | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `attempt_events_attempt_id_fkey`: `FOREIGN KEY (attempt_id) REFERENCES activity.attempts(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+
+## activity.attempts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `activity_id` | `uuid` | нет | — | — |
+| `version_id` | `uuid` | нет | — | — |
+| `assignment_id` | `uuid` | да | — | — |
+| `participant_person_id` | `uuid` | нет | — | — |
+| `participant_account_id` | `uuid` | да | — | — |
+| `state` | `character varying(30)` | нет | 'CREATED'::character varying | — |
+| `revision` | `integer` | нет | 1 | — |
+| `seed` | `bigint` | нет | 0 | — |
+| `idempotency_key` | `character varying(128)` | да | — | — |
+| `runtime_config` | `jsonb` | нет | '{}'::jsonb | — |
+| `draft_state` | `jsonb` | нет | '{}'::jsonb | — |
+| `telemetry` | `jsonb` | нет | '{}'::jsonb | — |
+| `answers` | `jsonb` | нет | '{}'::jsonb | — |
+| `evaluation` | `jsonb` | нет | '{}'::jsonb | — |
+| `raw_score` | `numeric(10,2)` | да | — | — |
+| `max_score` | `numeric(10,2)` | да | — | — |
+| `percentage` | `numeric(5,2)` | да | — | — |
+| `passed` | `boolean` | да | — | — |
+| `started_at` | `timestamp with time zone` | да | — | — |
+| `expires_at` | `timestamp with time zone` | да | — | — |
+| `submitted_at` | `timestamp with time zone` | да | — | — |
+| `evaluated_at` | `timestamp with time zone` | да | — | — |
+| `reviewer_person_id` | `uuid` | да | — | — |
+| `review_notes` | `text` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+| `source_legacy_type` | `character varying(40)` | да | — | — |
+| `source_legacy_id` | `uuid` | да | — | — |
+| `results_published_at` | `timestamp with time zone` | да | — | — |
+| `results_published_by_person_id` | `uuid` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `attempts_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE`.
+- `attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL`.
+- `attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
+
+Проверок CHECK: 7; индексов: 6; пользовательских триггеров: 0.
+
+## activity.items
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `plugin_code` | `character varying(80)` | нет | — | — |
+| `author_person_id` | `uuid` | нет | — | — |
+| `author_account_id` | `uuid` | да | — | — |
+| `title` | `character varying(200)` | нет | — | — |
+| `description` | `text` | нет | ''::text | — |
+| `status` | `character varying(24)` | нет | 'DRAFT'::character varying | — |
+| `visibility` | `character varying(24)` | нет | 'organization'::character varying | — |
+| `active_version_id` | `uuid` | да | — | — |
+| `tags` | `jsonb` | нет | '[]'::jsonb | — |
+| `source_legacy_type` | `character varying(40)` | да | — | — |
+| `source_legacy_id` | `uuid` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+| `deleted_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `activity_items_active_version_fkey`: `FOREIGN KEY (active_version_id) REFERENCES activity.versions(id) ON DELETE SET NULL`.
+- `items_plugin_code_fkey`: `FOREIGN KEY (plugin_code) REFERENCES activity.plugins(code)`.
+
+Проверок CHECK: 4; индексов: 6; пользовательских триггеров: 0.
+
+## activity.module_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `name` | `text` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `applied_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (name)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## activity.plugins
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `code` | `character varying(80)` | нет | — | — |
+| `title` | `character varying(180)` | нет | — | — |
+| `description` | `text` | нет | ''::text | — |
+| `category` | `character varying(60)` | нет | 'learning'::character varying | — |
+| `contract_version` | `integer` | нет | 2 | — |
+| `capabilities` | `jsonb` | нет | '[]'::jsonb | — |
+| `config_schema` | `jsonb` | нет | '{}'::jsonb | — |
+| `default_config` | `jsonb` | нет | '{}'::jsonb | — |
+| `scoring_rules` | `jsonb` | нет | '{}'::jsonb | — |
+| `enabled` | `boolean` | нет | true | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (code)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 5; индексов: 1; пользовательских триггеров: 0.
+
+## activity.question_bank
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `author_person_id` | `uuid` | нет | — | — |
+| `category` | `character varying(100)` | нет | 'general'::character varying | — |
+| `tags` | `jsonb` | нет | '[]'::jsonb | — |
+| `difficulty` | `integer` | нет | 1 | — |
+| `question_type` | `character varying(30)` | нет | — | — |
+| `content` | `jsonb` | нет | — | — |
+| `answer_key` | `jsonb` | нет | — | — |
+| `explanation` | `text` | нет | ''::text | — |
+| `default_points` | `integer` | нет | 1 | — |
+| `archived_at` | `timestamp with time zone` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 0.
+
+## activity.versions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `activity_id` | `uuid` | нет | — | — |
+| `version_number` | `integer` | нет | — | — |
+| `title` | `character varying(200)` | нет | — | — |
+| `instructions` | `text` | нет | ''::text | — |
+| `config` | `jsonb` | нет | '{}'::jsonb | — |
+| `content` | `jsonb` | нет | '{}'::jsonb | — |
+| `scoring_rules` | `jsonb` | нет | '{}'::jsonb | — |
+| `time_limit_seconds` | `integer` | да | — | — |
+| `max_attempts` | `integer` | нет | 0 | — |
+| `passing_score_percent` | `integer` | нет | 60 | — |
+| `grading_policy` | `character varying(30)` | нет | 'highest'::character varying | — |
+| `created_by_person_id` | `uuid` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `reveal_answers_policy` | `character varying(30)` | нет | 'after_grading'::character varying | — |
+| `auto_publish_results` | `boolean` | нет | true | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `versions_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 9; индексов: 4; пользовательских триггеров: 0.
+
+## chat.delivery_receipts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `message_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `status` | `character varying(16)` | нет | — | — |
+| `delivered_at` | `timestamp with time zone` | да | — | — |
+| `read_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (message_id, person_id)`.
+
+**Реальные внешние ключи:**
+
+- `delivery_receipts_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 1; индексов: 3; пользовательских триггеров: 0.
+
+## chat.members
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `room_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `account_id` | `uuid` | да | — | — |
+| `role` | `character varying(24)` | нет | 'member'::character varying | — |
+| `can_write` | `boolean` | нет | true | — |
+| `last_read_at` | `timestamp with time zone` | да | — | — |
+| `last_read_message_id` | `uuid` | да | — | — |
+| `muted_until` | `timestamp with time zone` | да | — | — |
+| `archived_at` | `timestamp with time zone` | да | — | — |
+| `pinned_order` | `integer` | да | — | — |
+| `draft_text` | `text` | да | — | — |
+| `draft_reply_to_id` | `uuid` | да | — | — |
+| `draft_updated_at` | `timestamp with time zone` | да | — | — |
+| `joined_at` | `timestamp with time zone` | нет | now() | — |
+| `left_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (room_id, person_id)`.
+
+**Реальные внешние ключи:**
+
+- `members_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
+
+Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+
+## chat.message_deletions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `message_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `deleted_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (message_id, person_id)`.
+
+**Реальные внешние ключи:**
+
+- `message_deletions_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## chat.message_edits
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `message_id` | `uuid` | нет | — | — |
+| `editor_person_id` | `uuid` | нет | — | — |
+| `previous_body` | `text` | да | — | — |
+| `new_body` | `text` | да | — | — |
+| `edited_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `message_edits_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+
+## chat.messages
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `room_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `sender_person_id` | `uuid` | нет | — | — |
+| `sender_account_id` | `uuid` | да | — | — |
+| `seq` | `bigint` | нет | nextval('chat.messages_seq_seq'::regclass) | — |
+| `kind` | `character varying(32)` | нет | 'text'::character varying | — |
+| `body` | `text` | да | — | — |
+| `media_asset_id` | `uuid` | да | — | — |
+| `reply_to_id` | `uuid` | да | — | — |
+| `forwarded_from_message_id` | `uuid` | да | — | — |
+| `forwarded_from_room_id` | `uuid` | да | — | — |
+| `metadata` | `jsonb` | нет | '{}'::jsonb | — |
+| `client_key` | `character varying(128)` | да | — | — |
+| `edited_at` | `timestamp with time zone` | да | — | — |
+| `deleted_at` | `timestamp with time zone` | да | — | — |
+| `deleted_for_all` | `boolean` | нет | false | — |
+| `pinned_at` | `timestamp with time zone` | да | — | — |
+| `pinned_by_person_id` | `uuid` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `messages_reply_to_id_fkey`: `FOREIGN KEY (reply_to_id) REFERENCES chat.messages(id) ON DELETE SET NULL`.
+- `messages_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
+
+Проверок CHECK: 2; индексов: 9; пользовательских триггеров: 0.
+
+## chat.module_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `name` | `text` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `applied_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (name)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## chat.reactions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `message_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `emoji` | `character varying(32)` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `reactions_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
+
+## chat.rooms
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `room_type` | `character varying(24)` | нет | 'direct'::character varying | — |
+| `title` | `character varying(180)` | нет | — | — |
+| `description` | `text` | нет | ''::text | — |
+| `context_type` | `character varying(40)` | да | — | — |
+| `context_id` | `uuid` | да | — | — |
+| `created_by_person_id` | `uuid` | да | — | — |
+| `created_by_account_id` | `uuid` | да | — | — |
+| `last_message_id` | `uuid` | да | — | — |
+| `pinned_message_id` | `uuid` | да | — | — |
+| `last_activity_at` | `timestamp with time zone` | нет | now() | — |
+| `archived_at` | `timestamp with time zone` | да | — | — |
+| `settings` | `jsonb` | нет | '{}'::jsonb | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 3; индексов: 6; пользовательских триггеров: 0.
+
+## realtime.connections
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `account_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `client_instance_id` | `character varying(120)` | да | — | — |
+| `status` | `character varying(24)` | нет | 'connected'::character varying | — |
+| `last_seq` | `bigint` | нет | 0 | — |
+| `connected_at` | `timestamp with time zone` | нет | now() | — |
+| `last_seen_at` | `timestamp with time zone` | нет | now() | — |
+| `disconnected_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+
+## realtime.module_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `name` | `text` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `applied_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (name)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## realtime.outbox_events
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `seq` | `bigint` | нет | nextval('realtime.outbox_events_seq_seq'::regclass) | — |
+| `event_id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `channel` | `character varying(200)` | нет | — | — |
+| `event_type` | `character varying(100)` | нет | — | — |
+| `aggregate_type` | `character varying(64)` | нет | ''::character varying | — |
+| `aggregate_id` | `character varying(128)` | нет | ''::character varying | — |
+| `actor_account_id` | `uuid` | да | — | — |
+| `actor_person_id` | `uuid` | да | — | — |
+| `payload` | `jsonb` | нет | '{}'::jsonb | — |
+| `target_person_ids` | `jsonb` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `dispatched_at` | `timestamp with time zone` | да | — | — |
+| `attempts` | `integer` | нет | 0 | — |
+| `last_error` | `text` | да | — | — |
+| `locked_until` | `timestamp with time zone` | да | — | — |
+| `next_retry_at` | `timestamp with time zone` | да | — | — |
+| `max_attempts` | `integer` | нет | 12 | — |
+| `dead_lettered_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (seq)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 2; индексов: 7; пользовательских триггеров: 0.
+
+## notifications.items
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `account_id` | `uuid` | да | — | — |
+| `category` | `character varying(40)` | нет | 'general'::character varying | — |
+| `kind` | `character varying(80)` | нет | 'message'::character varying | — |
+| `title` | `character varying(255)` | нет | ''::character varying | — |
+| `body` | `text` | нет | ''::text | — |
+| `room_id` | `uuid` | да | — | — |
+| `message_id` | `uuid` | да | — | — |
+| `resource_type` | `character varying(60)` | да | — | — |
+| `resource_id` | `uuid` | да | — | — |
+| `resource_path` | `character varying(500)` | да | — | — |
+| `event_key` | `character varying(240)` | да | — | — |
+| `parent_student_id` | `uuid` | да | — | — |
+| `priority` | `character varying(16)` | нет | 'normal'::character varying | — |
+| `payload` | `jsonb` | нет | '{}'::jsonb | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `read_at` | `timestamp with time zone` | да | — | — |
+| `archived_at` | `timestamp with time zone` | да | — | — |
+| `group_key` | `character varying(160)` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 3; индексов: 9; пользовательских триггеров: 0.
+
+## notifications.module_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `name` | `text` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `applied_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (name)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## notifications.preferences
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `account_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | нет | '00000000-0000-0000-0000-000000000000'::uuid | — |
+| `category` | `character varying(40)` | нет | — | — |
+| `in_app` | `boolean` | нет | true | — |
+| `realtime` | `boolean` | нет | true | — |
+| `web_push` | `boolean` | нет | true | — |
+| `email` | `boolean` | нет | false | — |
+| `sound` | `boolean` | нет | true | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (account_id, organization_id, category)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## notifications.push_subscriptions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `account_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | да | — | — |
+| `endpoint` | `text` | нет | — | — |
+| `p256dh` | `text` | нет | ''::text | — |
+| `auth_secret` | `text` | нет | ''::text | — |
+| `user_agent` | `text` | да | — | — |
+| `device_label` | `character varying(120)` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `last_used_at` | `timestamp with time zone` | да | — | — |
+| `revoked_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+
+## workspace.module_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `name` | `text` | нет | — | — |
+| `sha256` | `character(64)` | нет | — | — |
+| `applied_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (name)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## workspace.operations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `account_id` | `uuid` | нет | — | — |
+| `person_id` | `uuid` | да | — | — |
+| `action_key` | `character varying(120)` | нет | — | — |
+| `entity_type` | `character varying(80)` | нет | ''::character varying | — |
+| `entity_id` | `uuid` | да | — | — |
+| `payload` | `jsonb` | нет | '{}'::jsonb | — |
+| `mode` | `character varying(24)` | нет | — | — |
+| `status` | `character varying(24)` | нет | — | — |
+| `undo_deadline` | `timestamp with time zone` | да | — | — |
+| `execute_at` | `timestamp with time zone` | да | — | — |
+| `revision` | `integer` | нет | 1 | — |
+| `result` | `jsonb` | да | — | — |
+| `error_code` | `character varying(80)` | да | — | — |
+| `error_message` | `text` | да | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+| `finalized_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 5; индексов: 6; пользовательских триггеров: 0.
+
+## workspace.preferences
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `account_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | да | — | — |
+| `key` | `character varying(120)` | нет | — | — |
+| `value` | `jsonb` | нет | '{}'::jsonb | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 1; индексов: 3; пользовательских триггеров: 0.
+
+## workspace.privacy_receipts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `item_id` | `uuid` | нет | — | — |
+| `result` | `character varying(30)` | нет | — | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (item_id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## workspace.trash_items
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `deleted_by_account_id` | `uuid` | нет | — | — |
+| `deleted_by_person_id` | `uuid` | да | — | — |
+| `entity_type` | `character varying(80)` | нет | — | — |
+| `entity_id` | `uuid` | нет | — | — |
+| `module_code` | `character varying(60)` | нет | — | — |
+| `title` | `character varying(255)` | нет | ''::character varying | — |
+| `subtitle` | `character varying(255)` | нет | ''::character varying | — |
+| `metadata` | `jsonb` | нет | '{}'::jsonb | — |
+| `payload` | `jsonb` | нет | '{}'::jsonb | — |
+| `restore_status` | `character varying(24)` | нет | 'trashed'::character varying | — |
+| `expires_at` | `timestamp with time zone` | нет | (now() + '30 days'::interval) | — |
+| `deleted_at` | `timestamp with time zone` | нет | now() | — |
+| `restored_at` | `timestamp with time zone` | да | — | — |
+| `purged_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 5; индексов: 5; пользовательских триггеров: 0.
 

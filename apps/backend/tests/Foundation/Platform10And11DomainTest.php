@@ -8,7 +8,6 @@ use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityPayload;
 use App\Activity\Application\ActivityPluginRegistry;
-use App\Activity\Infrastructure\DefaultActivityDomainPolicy;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionRepository;
@@ -42,7 +41,7 @@ final class Platform10And11DomainTest extends TestCase
     private const ASSIGNMENT_ID = '01950000-0000-7000-8000-000000000300';
     private const ATTEMPT_ID = '01950000-0000-7000-8000-000000000400';
 
-    public function testAllFiveUniversalPluginsAreRegisteredWithV2Contracts(): void
+    public function testAllFiveUniversalPluginsAreRegisteredWithCurrentContracts(): void
     {
         $registry = new ActivityPluginRegistry();
         $descriptors = $registry->describeAll();
@@ -51,16 +50,19 @@ final class Platform10And11DomainTest extends TestCase
         foreach (['platform-assessment', 'platform-typing', 'platform-math-sprint', 'platform-logic', 'platform-memory'] as $code) {
             $this->assertContains($code, $codes);
             $plugin = $registry->get($code);
-            $this->assertSame(2, $plugin->version());
+            $this->assertSame($code === 'platform-typing' ? 3 : 2, $plugin->version());
             $this->assertNotEmpty($plugin->capabilities());
             $this->assertIsArray($plugin->defaultConfig());
         }
 
         // GATE 02.2: safeParticipantConfigKeys contract
         $this->assertSame([], $registry->get('platform-assessment')->safeParticipantConfigKeys());
-        $this->assertSame(['language'], $registry->get('platform-typing')->safeParticipantConfigKeys());
+        $this->assertSame(
+            ['language', 'mode', 'submode', 'timeLimitSeconds', 'wordCount', 'difficulty', 'punctuation', 'numbers', 'customText'],
+            $registry->get('platform-typing')->safeParticipantConfigKeys(),
+        );
         $this->assertSame([], $registry->get('platform-math-sprint')->safeParticipantConfigKeys());
-        $this->assertSame([], $registry->get('platform-logic')->safeParticipantConfigKeys());
+        $this->assertSame(['rounds', 'difficulty', 'language'], $registry->get('platform-logic')->safeParticipantConfigKeys());
         $this->assertSame([], $registry->get('platform-memory')->safeParticipantConfigKeys());
 
         $this->expectException(HttpError::class);
@@ -457,7 +459,7 @@ final class Platform10And11DomainTest extends TestCase
         $student = $this->identity(self::STUDENT_ACCOUNT_ID, self::STUDENT_PERSON_ID);
         $author = $this->identity(self::TEACHER_ACCOUNT_ID, self::TEACHER_PERSON_ID);
 
-        $makeEngineForAttempt = function (string $state, string $policyName, ?string $dueAt): ActivityEngineService {
+        $makeEngineForAttempt = function (string $state, string $policyName, ?string $dueAt, bool $published = false): ActivityEngineService {
             $policy = $this->createMock(ActivityDomainPolicyInterface::class);
             $policy->method('canAccessParticipantAttempt')->willReturn(true);
 
@@ -500,6 +502,7 @@ final class Platform10And11DomainTest extends TestCase
                         'expiresAt' => null,
                         'submittedAt' => '2026-11-25T10:05:00Z',
                         'evaluatedAt' => '2026-11-25T10:05:00Z',
+                        'resultsPublishedAt' => $published ? '2026-11-25T10:06:00Z' : null,
                         'reviewNotes' => null,
                         'pluginCode' => 'platform-logic',
                         'activityTitle' => 'Logic',
@@ -533,10 +536,12 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertArrayHasKey('_answerKey', $authorEx);
         $this->assertSame('8', $authorBreakdown['expected']);
 
-        // 3. 'after_grading' hides during PENDING_REVIEW, reveals when EVALUATED
+        // 3. 'after_grading' reveals answers when evaluated results are published.
         $resPending = $makeEngineForAttempt('PENDING_REVIEW', 'after_grading', null)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
         $this->assertArrayNotHasKey('_answerKey', ActivityPayload::assoc($resPending['exercise'] ?? null));
-        $resGraded = $makeEngineForAttempt('EVALUATED', 'after_grading', null)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
+        $resUnpublished = $makeEngineForAttempt('EVALUATED', 'after_grading', null)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
+        $this->assertArrayNotHasKey('_answerKey', ActivityPayload::assoc($resUnpublished['exercise'] ?? null));
+        $resGraded = $makeEngineForAttempt('EVALUATED', 'after_grading', null, true)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
         $this->assertArrayHasKey('_answerKey', ActivityPayload::assoc($resGraded['exercise'] ?? null));
 
         // 4. 'immediate' reveals once SUBMITTED
@@ -544,12 +549,12 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertArrayHasKey('_answerKey', ActivityPayload::assoc($resImmediate['exercise'] ?? null));
 
         // 5. 'deadline' hides before due_at, reveals after due_at
-        $resBeforeDue = $makeEngineForAttempt('EVALUATED', 'deadline', gmdate(DATE_ATOM, time() + 3600))->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
+        $resBeforeDue = $makeEngineForAttempt('EVALUATED', 'deadline', gmdate(DATE_ATOM, time() + 3600), true)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
         $this->assertArrayNotHasKey('_answerKey', ActivityPayload::assoc($resBeforeDue['exercise'] ?? null));
         $beforeBreakdown = $this->firstBreakdown($resBeforeDue);
         $this->assertArrayNotHasKey('expected', $beforeBreakdown);
 
-        $resAfterDue = $makeEngineForAttempt('EVALUATED', 'deadline', gmdate(DATE_ATOM, time() - 3600))->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
+        $resAfterDue = $makeEngineForAttempt('EVALUATED', 'deadline', gmdate(DATE_ATOM, time() - 3600), true)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
         $this->assertArrayHasKey('_answerKey', ActivityPayload::assoc($resAfterDue['exercise'] ?? null));
     }
 

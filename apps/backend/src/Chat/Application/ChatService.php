@@ -608,6 +608,7 @@ final readonly class ChatService
         $metadata = is_array($input['metadata'] ?? null) ? $input['metadata'] : [];
         unset($metadata['playbackUrl'], $metadata['streamUrl'], $metadata['url']);
 
+        $forwardedMediaId = null;
         if ($forwardedMsgId !== null) {
             $src = $this->db->createCommand(
                 'SELECT m.id::text, m.room_id::text AS "roomId", m.body, m.kind, m.media_asset_id::text AS "mediaAssetId",
@@ -624,8 +625,9 @@ final readonly class ChatService
             if ($body === null && is_string($rawSrcBody) && $rawSrcBody !== '') {
                 $body = $rawSrcBody;
             }
-            if ($mediaAssetId === null && !empty($src['mediaAssetId'])) {
-                $mediaAssetId = (string) $src['mediaAssetId'];
+            $forwardedMediaId = is_string($src['mediaAssetId'] ?? null) ? $src['mediaAssetId'] : null;
+            if ($mediaAssetId === null && $forwardedMediaId !== null) {
+                $mediaAssetId = $forwardedMediaId;
                 $kind = (string) ($src['kind'] ?? $kind);
             }
             $forwardedRoomId = (string) $src['roomId'];
@@ -643,7 +645,7 @@ final readonly class ChatService
         }
         $body = $bodyText;
 
-        if ($mediaAssetId !== null && $forwardedMsgId === null) {
+        if ($mediaAssetId !== null && $mediaAssetId !== $forwardedMediaId) {
             $mediaValid = $this->db->createCommand(
                 "SELECT 1 FROM media.assets
                  WHERE id = CAST(:mId AS uuid)
@@ -1286,8 +1288,10 @@ final readonly class ChatService
         if ($roomType === 'direct') {
             throw new HttpError(422, 'cannot_add_to_direct_room');
         }
-        $ctxType = is_string($room['contextType'] ?? null) ? $room['contextType'] : null;
-        $ctxId = is_string($room['contextId'] ?? null) ? $room['contextId'] : null;
+        $contextType = $room['contextType'] ?? null;
+        $contextId = $room['contextId'] ?? null;
+        $ctxType = is_string($contextType) ? $contextType : null;
+        $ctxId = is_string($contextId) ? $contextId : null;
         if (!$this->contextPolicy->canCreateRoomWith($identity, $orgId, $roomType, [$targetPid], $ctxType, $ctxId)) {
             throw new HttpError(403, 'chat_context_denied');
         }

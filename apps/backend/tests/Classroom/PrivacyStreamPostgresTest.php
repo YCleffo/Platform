@@ -50,19 +50,7 @@ final class PrivacyStreamPostgresTest extends TestCase
         self::$container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
         self::$db = self::$container->get(ConnectionInterface::class);
         self::assertSame('classroom02_privacy_test', self::$db->createCommand('SELECT current_database()')->queryScalar());
-        $directory = dirname(__DIR__, 2) . '/migrations/sql';
-        $available = (new RuntimeMigrationArtifact(self::$db))->validateHistory($directory);
-        self::$db->createCommand('CREATE TABLE IF NOT EXISTS public.platform_migrations(migration_name text PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT now())')->execute();
-        foreach ($available as $name) {
-            if (self::$db->createCommand('SELECT 1 FROM public.platform_migrations WHERE migration_name=:name', [':name' => $name])->queryScalar()) {
-                continue;
-            }
-            self::$db->transaction(static function () use ($directory, $name): void {
-                // Canonical multi-statement SQL, as used by the module migration fixtures.
-                self::$db->getActivePdo()->exec(file_get_contents($directory . '/' . $name));
-                self::$db->createCommand('INSERT INTO public.platform_migrations(migration_name) VALUES(:name)', [':name' => $name])->execute();
-            });
-        }
+        (new RuntimeMigrationArtifact(self::$db))->apply();
     }
 
     protected function setUp(): void

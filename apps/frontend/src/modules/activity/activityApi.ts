@@ -118,6 +118,17 @@ export interface ActivityAttemptSummary {
   requiresManualReview: boolean;
 }
 
+export interface ActivityFinishedResult {
+  attemptId: string;
+  state: ActivityAttempt['state'];
+  score: number;
+  maxScore: number;
+  percentage: number;
+  passed: boolean;
+  breakdown?: Array<Record<string, unknown>>;
+  feedback?: string;
+}
+
 export interface UniversalQuestionBankItem {
   id: string;
   category: string;
@@ -239,19 +250,21 @@ export const activityApi = {
     });
   },
 
-  async bootstrapTyping(organizationId: string): Promise<ActivityItem> {
+  async bootstrapTyping(organizationId: string, signal?: AbortSignal): Promise<ActivityItem> {
     return coreAdminHttp.request('/activity/typing/bootstrap', {
       method: 'POST',
       headers: orgHeaders(organizationId),
       body: {},
+      signal,
     });
   },
 
-  async bootstrapPlugin(organizationId: string, pluginCode: string): Promise<ActivityItem> {
+  async bootstrapPlugin(organizationId: string, pluginCode: string, signal?: AbortSignal): Promise<ActivityItem> {
     return coreAdminHttp.request(`/activity/plugins/${encodeURIComponent(pluginCode)}/bootstrap`, {
       method: 'POST',
       headers: orgHeaders(organizationId),
       body: {},
+      signal,
     });
   },
 

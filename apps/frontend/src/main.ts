@@ -29,7 +29,9 @@ initAppearance();
 initTheme();
 initLocale();
 mediaController.bindRouter(router);
-void loadPlatformBranding().catch(() => undefined);
+if (import.meta.env.VITE_CORE_BRANDING_ENABLED !== '0') {
+  void loadPlatformBranding().catch(() => undefined);
+}
 
 setUnauthorizedHandler(() => {
   useAuthStore(pinia).reset();

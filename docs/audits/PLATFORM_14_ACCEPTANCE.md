@@ -57,6 +57,6 @@
 
 ### Screenshots
 - Active Typing Stage (caret, error highlighting, live telemetry, mode toolbar):  
-  [p14-typing-arena-active.png](file:///C:/Platform/docs/audits/screenshots/p14-typing-arena-active.png)
+  [p14-typing-arena-active.png](screenshots/p14-typing-arena-active.png)
 - Results Screen (hero metrics, SVG speed & errors chart, telemetry note, history):  
-  [p14-typing-arena-results.png](file:///C:/Platform/docs/audits/screenshots/p14-typing-arena-results.png)
+  [p14-typing-arena-results.png](screenshots/p14-typing-arena-results.png)

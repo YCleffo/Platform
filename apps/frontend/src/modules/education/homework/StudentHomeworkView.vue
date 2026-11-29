@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import type { ActivityFinishedResult } from '@/modules/activity/activityApi';
 import { useEducationI18n } from '../i18n';
 import { useEducationError } from '../resources';
 import { studentSession } from '../student/session';
@@ -10,7 +11,6 @@ import EducationState from '../EducationState.vue';
 import HomeworkFiles from './HomeworkFiles.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import StudentAssessmentRunner from '../assessment/StudentAssessmentRunner.vue';
-import type { AssessmentResult } from '../activityTypes';
 import { homeworkApi } from './api';
 import { useHomeworkMutation, useHomeworkResource } from './resources';
 const route = useRoute(),
@@ -28,6 +28,7 @@ const text = ref(''),
   saved = ref(false),
   confirm = ref(false);
 const submitKeys = new Map<string, string>();
+const showAssessmentModal = ref(false);
 watch(data, (value) => {
   if (value) text.value = value.submission.text;
 });
@@ -37,6 +38,7 @@ watch(
     text.value = '';
     saved.value = false;
     confirm.value = false;
+    showAssessmentModal.value = false;
     submitKeys.clear();
   },
   { flush: 'sync' },
@@ -77,20 +79,17 @@ function date(value: string): string {
   }).format(new Date(value));
 }
 
-const showAssessmentModal = ref(false);
-
-function onAssessmentComplete(res: AssessmentResult & { attemptId?: string }): void {
-  if (!data.value || !res.attemptId) return;
-  data.value.submission.activityResult = {
-    attemptId: res.attemptId,
-    type: 'assessment',
-    score: res.score,
-    accuracy: res.percentage,
-    errors: res.maxScore - res.score,
-    passed: res.passed,
-  };
-  showAssessmentModal.value = false;
-  void save();
+async function onAssessmentComplete(result: ActivityFinishedResult): Promise<void> {
+  if (result.state === 'PENDING_REVIEW') return;
+  const organization = org();
+  const homework = id.value;
+  await run(
+    () => homeworkApi.attachActivity(organization, homework, result.attemptId),
+    (answer) => {
+      data.value = answer;
+      showAssessmentModal.value = false;
+    },
+  );
 }
 async function save(): Promise<void> {
   if (!data.value || !editable.value) return;
@@ -190,7 +189,12 @@ async function reconcile(): Promise<void> {
           <template v-if="data.assignment.activityCode === 'platform-assessment'">
             <div class="edu-homework-assessment-box">
               <button
-                v-if="!showAssessmentModal && editable"
+                v-if="
+                  !showAssessmentModal &&
+                  editable &&
+                  data.recipient.activityAssignmentId &&
+                  data.assignment.activityConfig.assessmentId
+                "
                 type="button"
                 class="edu-button edu-button--primary"
                 @click="showAssessmentModal = true"
@@ -200,7 +204,8 @@ async function reconcile(): Promise<void> {
               <StudentAssessmentRunner
                 v-if="showAssessmentModal"
                 :assessment-id="data.assignment.activityConfig?.assessmentId"
-                :assignment-id="data.assignment.id"
+                :assignment-id="data.recipient.activityAssignmentId ?? undefined"
+                show-close
                 @finished="onAssessmentComplete"
                 @close="showAssessmentModal = false"
               />

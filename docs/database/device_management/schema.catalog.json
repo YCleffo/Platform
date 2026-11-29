@@ -2830,7 +2830,7 @@
     "device_management"
   ],
   "functions": [],
-  "server_version": "18.6 (Debian 18.6-1.pgdg13+2)",
+  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_devices.sql",
     "002_privacy_receipts.sql",

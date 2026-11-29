@@ -2,8 +2,8 @@
 
 | Владелец | База | Схемы | Миграции |
 | --- | --- | --- | --- |
-| Yii Core | `platform` | `core`, `platform_runtime` | `apps/backend/migrations/sql` |
-| Yii Education, при явном включении | Та же БД `platform`, отдельный владелец доменных данных | `education` | `apps/backend/migrations/education`, команда `education:migrate`, журнал `education.module_migrations` |
+| Yii Core | `platform` | `core`, `platform_runtime`, `storage`, `media`, `activity`, `realtime`, `notifications`, `chat`, `workspace` | `php yii runtime:migrations:apply` |
+| Yii Education и DeviceManagement | `platform` | `education`, `device_management` | Тот же запуск с `EDUCATION_ENABLED=1` |
 | Symfony Commercial | `platform_commercial` | `commercial` | `apps/control-plane/migrations` |
 
 Core хранит Person, Account, организации, права, сессии, коммуникации и персональные данные. `platform_runtime` хранит идентичность установки и проверенные документы прав. Commercial хранит собственные учётные записи, коммерческие аккаунты, каталог, подписки, счета, платежи, возвраты и операции установки.
@@ -12,10 +12,11 @@ Core хранит Person, Account, организации, права, сесс�
 
 PostgreSQL определяет постоянное состояние. Redis хранит временные счётчики, блокировки и кэш. Потеря Redis не должна менять финансовую историю или подписанные права.
 
-Education не входит в обычный механизм миграций Core и устанавливается явно.
-Его байты закрытых файлов находятся вне БД; резервный механизм должен согласованно восстанавливать
-метаданные и хранилище. Опциональная схема `education` публикуется отдельными
-каталогом, DBML, покрытием и проверкой хешей миграций; срез Core/Runtime её не включает.
+План Core начинается с `sql`. В режиме Education после него применяются Education 001–023a и DeviceManagement, чтобы общие схемы могли перенести сохранённую историю. Затем устанавливаются Storage и Media, Activity, Realtime, Notifications, Chat и Workspace. Миграции Education начиная с 024 выполняются после Activity и Workspace. Ссылки домашних заданий закреплены внешними ключами к Activity.
+
+`public.platform_migrations` хранит историю Core, а журналы `module_migrations` сохраняют SHA-256 каждого файла модуля. Блокировка PostgreSQL сериализует запуск. Сбой откатывает весь текущий запуск вместе с записями журнала. Commercial применяет собственную последовательность Doctrine.
+
+Закрытые файлы Education хранятся вне БД. При восстановлении нужно согласовать снимки метаданных и объектного хранилища. Опциональная схема `education` имеет собственный каталог, DBML и покрытие.
 [Education](EDUCATION_BACKEND.md), [каталоги](../database/README.md),
 [покрытие Education](../education-database-coverage.md),
 [следующие этапы](../roadmap/SCALING_PLAN.md).

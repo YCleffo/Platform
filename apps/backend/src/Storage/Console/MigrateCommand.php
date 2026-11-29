@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Storage\Console;
 
-use App\Storage\Infrastructure\StorageMigrationRunner;
+use App\PlatformRuntime\RuntimeMigrationArtifact;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 final class MigrateCommand extends Command
 {
-    public function __construct(private readonly StorageMigrationRunner $migrations)
+    public function __construct(private readonly RuntimeMigrationArtifact $migrations)
     {
         parent::__construct();
     }
@@ -23,7 +23,7 @@ final class MigrateCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->migrations->apply();
+        $this->migrations->apply(getenv('EDUCATION_ENABLED') === '1');
         $output->writeln('Storage migrations applied. Enable the module explicitly in Core.');
         return Command::SUCCESS;
     }

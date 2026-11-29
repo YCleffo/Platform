@@ -5,19 +5,31 @@ declare(strict_types=1);
 // Additive migration compatibility, on a newly named database in the dedicated
 // local PostgreSQL only. Existing databases and files are never reset/dropped.
 require __DIR__ . '/guard.php';
+require '/app/src/Shared/Database/MigrationTimeline.php';
 $server = educationFixtureDatabase();
 $database = 'education_upgrade_' . gmdate('Ymd_His') . '_' . bin2hex(random_bytes(3));
 $server->exec('CREATE DATABASE "' . $database . '"');
 $db = new PDO('pgsql:host=postgres-test;port=5432;dbname=' . $database, 'education_fixture',
     (string) getenv('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if ($db->query('SELECT current_database()')->fetchColumn() !== $database) throw new RuntimeException('Unexpected database.');
+$timeline = new App\Shared\Database\MigrationTimeline($db, '/app/migrations');
+$timeline->apply();
+$foundation = $db->query("SELECT to_regclass('education.students') IS NULL AND to_regclass('workspace.preferences') IS NOT NULL")->fetchColumn();
+if ($foundation !== true) throw new RuntimeException('Unexpected Core-only schema.');
 $db->beginTransaction();
 try {
-    $core = glob('/app/migrations/sql/*.sql') ?: []; sort($core, SORT_STRING);
-    foreach ($core as $file) $db->exec((string) file_get_contents($file));
     $db->exec('CREATE SCHEMA education');
-    $education = glob('/app/migrations/education/*.sql') ?: []; sort($education, SORT_STRING);
-    foreach ($education as $file) if (basename($file) < '008_') $db->exec((string) file_get_contents($file));
+    $db->exec('CREATE TABLE education.module_migrations (name text PRIMARY KEY, sha256 char(64) NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())');
+    $education = glob('/app/migrations/education/*.sql') ?: [];
+    sort($education, SORT_STRING);
+    // Set up the old standalone Education state using its exact migration sources.
+    $applyLegacy = static function (PDO $db, string $file): void {
+        $sql = (string) file_get_contents($file);
+        $db->exec($sql);
+        $db->prepare('INSERT INTO education.module_migrations(name, sha256) VALUES(?, ?)')
+            ->execute([basename($file), hash('sha256', $sql)]);
+    };
+    foreach ($education as $file) if (basename($file) < '008_') $applyLegacy($db, $file);
     $org = $db->query("INSERT INTO core.organizations(code,name) VALUES('upgrade.fixture','Legacy organization') RETURNING id::text")->fetchColumn();
     $teacher = $db->query("INSERT INTO core.persons(given_name,family_name) VALUES('Legacy','Teacher') RETURNING id::text")->fetchColumn();
     $studentPerson = $db->query("INSERT INTO core.persons(given_name,family_name) VALUES('Legacy','Student') RETURNING id::text")->fetchColumn();
@@ -40,13 +52,63 @@ try {
         return $data;
     };
     $before = $snapshot($db);
-    foreach ($education as $file) if (basename($file) >= '008_') $db->exec((string) file_get_contents($file));
+    foreach ($education as $file) if (basename($file) >= '008_' && basename($file) < '023a_') $applyLegacy($db, $file);
     if ($before !== $snapshot($db)) throw new RuntimeException('A legacy record changed during migration.');
     if ((int) $db->query("SELECT count(*) FROM education.group_teachers WHERE group_id='$group' AND account_id='$account'")->fetchColumn() !== 1) {
         throw new RuntimeException('Legacy teacher assignment was not preserved.');
     }
+
+    $definition = $db->query("SELECT id FROM education.activity_definitions WHERE code='platform-typing'")->fetchColumn();
+    $activityAssignment = $db->query("INSERT INTO education.activity_assignments(organization_id,owner_account_id,activity_id,student_id)
+        VALUES('$org','$account','$definition','$student') RETURNING id::text")->fetchColumn();
+    $attempt = $db->query("INSERT INTO education.activity_attempts(organization_id,student_id,account_id,activity_id,assignment_id,status,finished_at)
+        VALUES('$org','$student','$account','$definition','$activityAssignment','finished',now()) RETURNING id::text")->fetchColumn();
+    $db->exec("INSERT INTO education.typing_results(attempt_id,organization_id,student_id,duration_seconds,language,keystrokes,correct_chars,errors,wpm,accuracy)
+        VALUES('$attempt','$org','$student',15,'en',20,18,2,42,90)");
+    $homework = $db->query("INSERT INTO education.homework_assignments(organization_id,author_account_id,author_person_id,title,type,activity_code)
+        VALUES('$org','$account','$teacher','Legacy homework','typing','platform-typing') RETURNING id::text")->fetchColumn();
+    $recipient = $db->query("INSERT INTO education.homework_recipients(assignment_id,organization_id,student_id,person_id,activity_assignment_id)
+        VALUES('$homework','$org','$student','$studentPerson','$activityAssignment') RETURNING id::text")->fetchColumn();
+    $db->exec("INSERT INTO education.homework_attempt_links(attempt_id,organization_id,recipient_id,answer_sequence) VALUES('$attempt','$org','$recipient',1)");
+    $assessment = $db->query("INSERT INTO education.assessments(organization_id,author_person_id,title,status)
+        VALUES('$org','$teacher','Legacy assessment','PUBLISHED') RETURNING id::text")->fetchColumn();
+    $version = $db->query("INSERT INTO education.assessment_versions(assessment_id,version_number,title)
+        VALUES('$assessment',1,'Legacy version') RETURNING id::text")->fetchColumn();
+    $db->exec("UPDATE education.assessments SET latest_version_id='$version' WHERE id='$assessment'");
+    $assessmentAttempt = $db->query("INSERT INTO education.assessment_attempts(version_id,student_id,organization_id,state,score,max_score,percentage,passed,submitted_at)
+        VALUES('$version','$student','$org','EVALUATED',7,10,70,true,now()) RETURNING id::text")->fetchColumn();
+    $question = $db->query("INSERT INTO education.question_bank(organization_id,author_person_id,question_type,content,answer_key)
+        VALUES('$org','$teacher','true_false','{}','true') RETURNING id::text")->fetchColumn();
+    $room = $db->query("INSERT INTO education.threads(organization_id,subject) VALUES('$org','Legacy room') RETURNING id::text")->fetchColumn();
+    $message = $db->query("INSERT INTO education.messages(thread_id,organization_id,sender_person_id,body)
+        VALUES('$room','$org','$teacher','Historical message') RETURNING id::text")->fetchColumn();
+    $notification = $db->query("INSERT INTO education.notifications(organization_id,person_id,thread_id,message_id)
+        VALUES('$org','$studentPerson','$room','$message') RETURNING id::text")->fetchColumn();
     $db->commit();
-    echo "PASS: 008/009 preserve legacy Core identities, organization, group, enrollment, lesson, attendance and result; owner assignment backfilled. Evidence database: $database\n";
+
+    $timeline->apply(true);
+    $timeline->apply(true);
+    $checks = [
+        'historical identity and journal rows' => $before === $snapshot($db),
+        'typing result and assignment' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.attempts WHERE id='$attempt'
+            AND assignment_id='$activityAssignment' AND participant_person_id='$studentPerson' AND evaluation->'metrics'->>'wpm'='42.0'
+            AND state='EVALUATED' AND results_published_at IS NOT NULL)")->fetchColumn(),
+        'homework evidence' => $db->query("SELECT EXISTS (SELECT 1 FROM education.homework_attempt_links WHERE attempt_id='$attempt' AND recipient_id='$recipient')")->fetchColumn(),
+        'assessment and version' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.items WHERE id='$assessment' AND active_version_id='$version')")->fetchColumn(),
+        'assessment attempt and score' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.attempts WHERE id='$assessmentAttempt'
+            AND activity_id='$assessment' AND version_id='$version' AND raw_score=7 AND percentage=70 AND passed)")->fetchColumn(),
+        'question bank' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.question_bank WHERE id='$question' AND answer_key='true')")->fetchColumn(),
+        'chat message' => $db->query("SELECT EXISTS (SELECT 1 FROM chat.messages WHERE id='$message' AND room_id='$room' AND body='Historical message')")->fetchColumn(),
+        'notification' => $db->query("SELECT EXISTS (SELECT 1 FROM notifications.items WHERE id='$notification' AND room_id='$room' AND message_id='$message')")->fetchColumn(),
+        'canonical homework foreign keys' => (int) $db->query("SELECT count(*) FROM pg_constraint WHERE contype='f'
+            AND conrelid IN ('education.homework_recipients'::regclass,'education.homework_submissions'::regclass,
+                'education.homework_submission_versions'::regclass,'education.homework_attempt_links'::regclass)
+            AND confrelid IN ('activity.assignments'::regclass,'activity.attempts'::regclass)")->fetchColumn() === 4,
+    ];
+    foreach ($checks as $label => $passed) {
+        if ($passed !== true) throw new RuntimeException('Upgrade verification failed: ' . $label);
+    }
+    echo 'PASS: ' . count($checks) . " checks after upgrading and repeating the canonical plan. Evidence database: $database\n";
 } catch (Throwable $error) {
     if ($db->inTransaction()) $db->rollBack();
     throw $error;

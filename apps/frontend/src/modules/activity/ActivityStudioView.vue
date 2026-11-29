@@ -5,11 +5,7 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import {
-  activityApi,
-  type ActivityItem,
-  type ActivityPluginDescriptor,
-} from './activityApi';
+import { activityApi, type ActivityItem, type ActivityPluginDescriptor } from './activityApi';
 import { actT } from './activityI18n';
 import AssessmentConstructor from './AssessmentConstructor.vue';
 

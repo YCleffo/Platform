@@ -22,6 +22,7 @@ const cases = [
         "device_management/DeviceManagement_v1.dbml",
     ],
     ["storage", "storage/schema.catalog.json", "storage/Storage_v1.dbml"],
+    ["media", "storage/schema.catalog.json", "media/Media_v1.dbml"],
     ["chat", "chat/schema.catalog.json", "chat/Chat_v1.dbml"],
     ["realtime", "realtime/schema.catalog.json", "realtime/Realtime_v1.dbml"],
     ["notifications", "notifications/schema.catalog.json", "notifications/Notifications_v1.dbml"],

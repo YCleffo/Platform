@@ -4,30 +4,23 @@ declare(strict_types=1);
 
 namespace App\Notifications\Console;
 
-use App\Shared\Database\SchemaMigrationRunner;
+use App\PlatformRuntime\RuntimeMigrationArtifact;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use Yiisoft\Db\Connection\ConnectionInterface;
 
 #[AsCommand(name: 'notifications:migrate', description: 'Apply Universal Notifications schema migrations')]
 final class MigrateCommand extends Command
 {
-    public function __construct(private readonly ConnectionInterface $db)
+    public function __construct(private readonly RuntimeMigrationArtifact $migrations)
     {
         parent::__construct();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $runner = new SchemaMigrationRunner(
-            $this->db,
-            'notifications',
-            dirname(__DIR__, 3) . '/migrations/notifications',
-            1846202703,
-        );
-        $runner->apply();
+        $this->migrations->apply(getenv('EDUCATION_ENABLED') === '1');
         $output->writeln('Notifications migrations applied.');
         return Command::SUCCESS;
     }

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\ActivityPluginRegistry;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\Core\Time\Application\ClockInterface;
 use App\Education\Application\EducationAccess;
+use App\Education\Application\ActivityResultView;
 use App\Education\Application\EducationError;
 use App\Education\Application\EducationService;
 use App\Education\Application\EducationStore;
@@ -55,6 +58,9 @@ final class StudentPortalTest extends TestCase
             $container->get(Mutation::class),
             $container->get(PermissionService::class),
             $container->get(OrganizationRepository::class),
+            activityEngine: $container->get(ActivityEngineService::class),
+            activityView: $container->get(ActivityResultView::class),
+            pluginRegistry: $container->get(ActivityPluginRegistry::class),
         );
         $this->organization = (string) $this->db->createCommand("INSERT INTO core.organizations(code,name)
             VALUES(:code,'Portal test') RETURNING id::text", [':code' => 'portal.test.' . bin2hex(random_bytes(8))])->queryScalar();

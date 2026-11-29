@@ -30,14 +30,19 @@ const isSafeUrl = computed(() => {
   if (!props.src) return false;
   if (props.src.startsWith('/') || props.src.startsWith('blob:')) return true;
   try {
-    const parsed = new URL(props.src, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+    const parsed = new URL(
+      props.src,
+      typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+    );
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
   }
 });
 
-const isPdf = computed(() => normalizedMime.value === 'application/pdf' || lowerName.value.endsWith('.pdf'));
+const isPdf = computed(
+  () => normalizedMime.value === 'application/pdf' || lowerName.value.endsWith('.pdf'),
+);
 
 const isText = computed(
   () =>
@@ -143,7 +148,7 @@ watch(
       <pre
         v-else
         class="app-document-preview__pre"
-      >{{ textContent }}</pre>
+        >{{ textContent }}</pre>
     </div>
 
     <div
@@ -180,9 +185,9 @@ watch(
   width: 100%;
   height: 64vh;
   min-height: 360px;
-  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
-  border-radius: var(--radius-card-m, 12px);
-  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card-m);
+  background: var(--color-white);
 }
 
 .app-document-preview__actions {
@@ -197,11 +202,13 @@ watch(
   align-items: center;
   padding: 6px 12px;
   border-radius: 8px;
-  background: var(--surface-2, var(--surface-secondary, rgba(127, 127, 127, 0.14)));
-  color: var(--text-1, var(--text-primary, inherit));
-  border: 1px solid var(--border, var(--border-default, rgba(127, 127, 127, 0.25)));
+  background: var(--surface-2);
+  color: var(--text-1);
+  border: 1px solid var(--border);
   text-decoration: none;
-  font-size: 13px;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
 }
 
 .app-document-preview__pre {
@@ -209,12 +216,14 @@ watch(
   padding: 14px;
   max-height: 60vh;
   overflow: auto;
-  border-radius: var(--radius-card-m, 12px);
-  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
-  background: var(--surface-secondary, #10141c);
-  color: var(--text-primary, #fff);
+  border-radius: var(--radius-card-m);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-1);
   font-family: var(--font-mono, monospace);
-  font-size: 12px;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -222,10 +231,10 @@ watch(
 .app-document-preview__fallback {
   padding: 24px;
   text-align: center;
-  border-radius: var(--radius-card-m, 12px);
-  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
-  background: var(--surface-secondary, rgba(255, 255, 255, 0.04));
-  color: var(--text-secondary, #9ba3af);
+  border-radius: var(--radius-card-m);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -233,8 +242,8 @@ watch(
 }
 
 .app-document-preview__name {
-  color: var(--text-primary, #fff);
-  font-weight: 600;
+  color: var(--text-1);
+  font-weight: var(--type-h3-weight);
   margin: 0;
 }
 </style>

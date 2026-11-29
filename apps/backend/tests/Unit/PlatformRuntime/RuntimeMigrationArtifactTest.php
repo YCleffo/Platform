@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\PlatformRuntime;
 
 use App\PlatformRuntime\RuntimeMigrationArtifact;
+use App\Shared\Database\MigrationTimeline;
 use DomainException;
+use PDO;
+use PDOStatement;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Yiisoft\Db\Command\CommandInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -33,7 +37,7 @@ final class RuntimeMigrationArtifactTest extends TestCase
         });
         try {
             try {
-                (new RuntimeMigrationArtifact($db))->apply($directory);
+                (new RuntimeMigrationArtifact($db))->validateHistory($directory);
                 self::fail('Invalid history was applied.');
             } catch (DomainException) {
                 self::assertSame(0, $writes);
@@ -81,41 +85,79 @@ final class RuntimeMigrationArtifactTest extends TestCase
 
     public function testApplyIsSortedMonotonicAndIdempotent(): void
     {
-        $directory = $this->directory(['002_second.sql' => 'SELECT 2', '001_first.sql' => 'SELECT 1']);
-        $applied = [];
+        $directory = $this->directory([]);
+        $files = ['002_second.sql' => 'SELECT 2', '001_first.sql' => 'SELECT 1'];
+        foreach (['sql', 'activity', 'chat', 'notifications', 'realtime', 'storage', 'workspace'] as $module) {
+            mkdir($directory . '/' . $module);
+            foreach ($files as $name => $sql) {
+                file_put_contents($directory . '/' . $module . '/' . $name, $sql);
+            }
+        }
+        $appliedByLedger = [];
         $executed = [];
-        $db = $this->createMock(ConnectionInterface::class);
-        $db->method('transaction')->willReturnCallback(static fn(callable $callback): mixed => $callback());
-        $db->method('createCommand')->willReturnCallback(
-            function (?string $sql, array $params = []) use (&$applied, &$executed): CommandInterface {
-                $command = $this->createMock(CommandInterface::class);
-                if (str_contains($sql ?? '', 'to_regclass')) {
-                    $command->method('queryScalar')->willReturnCallback(static fn(): string|false => $applied === [] ? false : 'platform_migrations');
-                } elseif (str_contains($sql ?? '', 'SELECT migration_name')) {
-                    $command->method('queryColumn')->willReturnCallback(static fn(): array => array_keys($applied));
-                } elseif (str_contains($sql ?? '', 'SELECT 1 FROM public.platform_migrations')) {
-                    $command->method('queryScalar')->willReturnCallback(static fn(): int|false => isset($applied[$params[':name']]) ? 1 : false);
-                } elseif (str_contains($sql ?? '', 'INSERT INTO public.platform_migrations')) {
-                    $command->method('execute')->willReturnCallback(static function () use (&$applied, $params): int {
-                        $applied[$params[':name']] = true;
-                        return 1;
-                    });
-                } elseif (!str_contains($sql ?? '', 'CREATE TABLE')) {
-                    $command->method('execute')->willReturnCallback(static function () use (&$executed, $sql): int {
-                        $executed[] = trim((string) $sql);
-                        return 1;
-                    });
-                }
-                return $command;
-            },
-        );
+        $db = $this->createMock(PDO::class);
+        $db->expects(self::exactly(2))->method('beginTransaction')->willReturn(true);
+        $db->expects(self::exactly(2))->method('commit')->willReturn(true);
+        $db->method('exec')->willReturnCallback(static function (string $sql) use (&$executed): int {
+            if (in_array($sql, ['SELECT 1', 'SELECT 2'], true)) {
+                $executed[] = $sql;
+            }
+            return 1;
+        });
+        $db->method('query')->willReturnCallback(function (string $sql) use (&$appliedByLedger): PDOStatement {
+            $ledger = substr($sql, (int) strrpos($sql, ' ') + 1);
+            $statement = $this->createMock(PDOStatement::class);
+            $statement->method('fetchAll')->willReturn($appliedByLedger[$ledger] ?? []);
+            return $statement;
+        });
+        $db->method('prepare')->willReturnCallback(function (string $sql) use (&$appliedByLedger): PDOStatement {
+            $ledger = explode(' ', $sql)[2];
+            $statement = $this->createMock(PDOStatement::class);
+            $statement->method('execute')->willReturnCallback(static function (array $values) use (&$appliedByLedger, $ledger): bool {
+                $appliedByLedger[$ledger][$values[0]] = $values[1] ?? null;
+                return true;
+            });
+            return $statement;
+        });
         try {
-            $artifact = new RuntimeMigrationArtifact($db);
-            $artifact->apply($directory);
-            $artifact->apply($directory);
-            self::assertSame(['SELECT 1', 'SELECT 2'], $executed);
-            self::assertSame(['001_first.sql', '002_second.sql'], array_keys($applied));
+            $timeline = new MigrationTimeline($db, $directory);
+            $timeline->apply();
+            $timeline->apply();
+            self::assertSame(array_merge(...array_fill(0, 7, ['SELECT 1', 'SELECT 2'])), $executed);
+            self::assertSame(['001_first.sql', '002_second.sql'], array_keys($appliedByLedger['public.platform_migrations']));
+            self::assertSame(hash('sha256', 'SELECT 1'), $appliedByLedger['activity.module_migrations']['001_first.sql']);
         } finally {
+            foreach (glob($directory . '/*', GLOB_ONLYDIR) ?: [] as $schema) {
+                $this->removeDirectory($schema);
+            }
+            $this->removeDirectory($directory);
+        }
+    }
+
+    public function testFailedMigrationRollsBackWithoutRecordingHistory(): void
+    {
+        $directory = $this->directory([]);
+        mkdir($directory . '/sql');
+        file_put_contents($directory . '/sql/001_initial.sql', 'SELECT migration_error');
+        $db = $this->createMock(PDO::class);
+        $db->method('inTransaction')->willReturn(true);
+        $db->expects(self::once())->method('rollBack')->willReturn(true);
+        $db->expects(self::never())->method('commit');
+        $db->expects(self::never())->method('prepare');
+        $statement = $this->createMock(PDOStatement::class);
+        $statement->method('fetchAll')->willReturn([]);
+        $db->method('query')->willReturn($statement);
+        $db->method('exec')->willReturnCallback(static function (string $sql): int {
+            if ($sql === 'SELECT migration_error') {
+                throw new RuntimeException('synthetic execution failure');
+            }
+            return 0;
+        });
+        try {
+            $this->expectExceptionMessage('Migration failed: sql/001_initial.sql');
+            (new MigrationTimeline($db, $directory))->apply();
+        } finally {
+            $this->removeDirectory($directory . '/sql');
             $this->removeDirectory($directory);
         }
     }

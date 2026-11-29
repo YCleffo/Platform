@@ -315,10 +315,7 @@ onMounted(() => {
   if (typeof BroadcastChannel !== 'undefined') {
     notifBroadcast = new BroadcastChannel('platform_notifications_sync_v1');
     notifBroadcast.onmessage = (event: MessageEvent<{ orgId?: string; personId?: string }>) => {
-      if (
-        event.data?.orgId === props.organizationId &&
-        event.data?.personId === props.personId
-      ) {
+      if (event.data?.orgId === props.organizationId && event.data?.personId === props.personId) {
         void refresh();
       }
     };

@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import { navigateClientSide } from './e2e-support.mjs';
 
-const startTraining = /^(Начать тренировку|Start training)$/;
-const finishTraining = /^(Завершить|Finish)$/;
-const trainingResult = /^(Результат тренировки|Training result)$/;
+const finishTraining = /^(Завершить и проверить|Submit & Evaluate)$/i;
+const typingResultTitle = /^(Результаты тренировки|Training Results)$/i;
 const evidenceAttachment = /^homework-example\.txt ·/;
 
-async function afterMutation(page, method, path, action, status = 200) {
+async function afterMutation(page, method, path, action, status = 200, requestMatches = () => true) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (response) =>
         response.request().method() === method &&
         (typeof path === 'string'
           ? new URL(response.url()).pathname === path
-          : path.test(new URL(response.url()).pathname)),
+          : path.test(new URL(response.url()).pathname)) &&
+        requestMatches(response.request()),
     ),
     action(),
   ]);
@@ -164,20 +164,23 @@ async function assignLearningActivity(teacher, groupId, code) {
 }
 
 async function openLearningAssignment(student, code, assignment, path) {
-  await navigateClientSide(student.page, '/student/activities');
-  await student.page.locator(`.edu-activity-catalog a[href="${path}"]`).click();
-  await student.page.waitForURL((url) => url.pathname === path && !url.search);
-  await student.page.locator(`a[href="${path}?assignment=${assignment}"]`).click();
-  await student.page.waitForURL((url) =>
-    url.pathname === path && url.searchParams.get('assignment') === assignment);
+  const { page } = student;
+  await navigateClientSide(page, '/student/activities');
+  await page.locator(`.edu-activity-catalog a[href="${path}"]`).click();
   const started = await afterMutation(
-    student.page,
+    page,
     'POST',
-    `/api/education/student/activities/${code}/attempts`,
-    () => student.page.getByRole('button', { name: startTraining }).click(),
+    /^\/api\/activity\/items\/[^/]+\/attempts$/,
+    () => page.locator(`a[href="${path}?assignment=${assignment}"]`).click(),
     201,
+    (request) => request.postDataJSON()?.assignmentId === assignment,
   );
-  assert.equal(started.attempt.assignmentId, assignment);
+  assert.equal(started.assignmentId, assignment);
+  assert.equal(started.pluginCode, code);
+  await page.waitForURL((url) =>
+    url.pathname === path
+    && url.searchParams.get('assignment') === assignment
+    && url.searchParams.get('attempt') === started.id);
   return started;
 }
 
@@ -192,27 +195,22 @@ async function verifyActivities(teacher, student, first) {
     typing,
     '/student/typing/platform-typing',
   );
-  const typingId = startedTyping.attempt.id;
-  const target = startedTyping.exercise.text.slice(0, 20);
-  await page.locator('.edu-typing__input').fill(target);
-  const checkpoint = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'PUT' &&
-      new URL(response.url()).pathname === `/api/education/student/attempts/${typingId}/state`,
-  );
+  const typingId = startedTyping.id;
+  const target = startedTyping.exercise.promptText.slice(0, 20);
+  assert.ok(target.length > 0);
+  const checkpoint = await afterMutation(page, 'PUT', `/api/activity/attempts/${typingId}/draft`, () =>
+    page.locator('.uact-arena__input').fill(target));
+  assert.ok(checkpoint.saved);
+  assert.ok(checkpoint.revision > startedTyping.revision);
   const typingResult = await afterMutation(
     page,
-    'PUT',
-    `/api/education/student/attempts/${typingId}/finish`,
+    'POST',
+    `/api/activity/attempts/${typingId}/submit`,
     () => page.getByRole('button', { name: finishTraining }).click(),
   );
-  assert.equal((await checkpoint).status(), 200);
-  await page.getByRole('heading', { name: trainingResult }).waitFor();
-  assert.equal(typingResult.correctChars, [...target].length);
-  assert.equal(typingResult.accuracy, 100);
-  const persistedTyping = await student.api(`/student/attempts/${typingId}`);
-  assert.equal(persistedTyping.attempt.status, 'finished');
-  assert.equal(persistedTyping.result.correctChars, typingResult.correctChars);
+  await page.getByRole('heading', { name: typingResultTitle }).waitFor();
+  assert.equal(typingResult.evaluation.metrics.correctChars, [...target].length);
+  assert.equal(typingResult.evaluation.metrics.accuracy, 100);
 
   const startedLogic = await openLearningAssignment(
     student,
@@ -220,38 +218,35 @@ async function verifyActivities(teacher, student, first) {
     logic,
     '/student/logic/platform-logic',
   );
-  const logicId = startedLogic.attempt.id;
-  const statePath = `/api/education/student/attempts/${logicId}/state`;
-  const radio = () => page.locator('.edu-logic__options input[type="radio"]').first();
-  const firstAnswer = await afterMutation(page, 'PUT', statePath, () => radio().check());
-  assert.equal(firstAnswer.attempt.state.answers.length, 1);
-  await page.waitForURL((url) => url.searchParams.get('attempt') === logicId);
+  const logicId = startedLogic.id;
+  const statePath = `/api/activity/attempts/${logicId}/draft`;
+  const logicRound = (index) => page.locator('.uact-logic__card').nth(index);
+  const radio = (index) => logicRound(index).getByRole('radio').first();
+  const firstAnswer = await afterMutation(page, 'PUT', statePath, () => radio(0).check());
+  assert.ok(firstAnswer.saved);
+  assert.ok(firstAnswer.revision > startedLogic.revision);
   await student.reopen();
-  await radio().waitFor();
-  assert.equal(await radio().isChecked(), true, 'Logic answer did not survive reload.');
+  await radio(0).waitFor();
+  assert.equal(await radio(0).isChecked(), true, 'Logic answer did not survive reload.');
   const count = startedLogic.exercise.rounds.length;
-  for (let round = 1; round < count; round++) {
-    await afterMutation(page, 'PUT', statePath, () =>
-      page.getByRole('button', { name: /^(Следующий раунд|Next round)$/ }).click(),
-    );
-    await afterMutation(page, 'PUT', statePath, () => radio().check());
-  }
+  assert.ok(count > 1);
+  for (let round = 1; round < count; round++) await radio(round).check();
   const logicResult = await afterMutation(
     page,
-    'PUT',
-    `/api/education/student/attempts/${logicId}/finish`,
+    'POST',
+    `/api/activity/attempts/${logicId}/submit`,
     () => page.getByRole('button', { name: finishTraining }).click(),
   );
-  assert.equal(logicResult.totalRounds, count);
-  await page.getByRole('heading', { name: trainingResult }).waitFor();
+  assert.equal(logicResult.evaluation.metrics.totalRounds, count);
+  await page.locator('.uact-result h2').waitFor();
   const progress = await student.api('/student/activity-progress');
   assert.ok(progress.typing.history.some((entry) => entry.attemptId === typingId));
   assert.ok(progress.logic.history.some((entry) => entry.attemptId === logicId));
   const achievements = await student.api('/student/achievements');
   await navigateClientSide(page, '/student/progress');
   const history = page.locator('.edu-list__item');
-  await history.filter({ hasText: 'Platform Typing' }).last().waitFor();
-  await history.filter({ hasText: 'Platform Logic' }).last().waitFor();
+  await history.filter({ hasText: typingResult.activityTitle }).last().waitFor();
+  await history.filter({ hasText: logicResult.activityTitle }).last().waitFor();
   await navigateClientSide(page, '/student/achievements');
   for (const code of ['first-training', 'first-logic']) {
     const confirmed = achievements.items.find((item) => item.code === code && item.unlockedAt);

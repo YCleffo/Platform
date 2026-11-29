@@ -40,12 +40,7 @@ final class ActivityCode
         $schema = $plugin->configSchema();
         $out = $includeDefaults ? $plugin->defaultConfig() : [];
 
-        $aliasMap = match ($canonicalCode) {
-            'platform-typing' => ['durationSeconds' => 'timeLimitSeconds'],
-            'platform-logic' => ['roundCount' => 'rounds'],
-            'platform-math-sprint' => ['durationSeconds' => 'timeLimitSeconds'],
-            default => [],
-        };
+        $aliasMap = self::configAliases($canonicalCode);
 
         $allowedEducationExtras = match ($canonicalCode) {
             'platform-assessment' => ['assessmentId', 'maxAttempts'],
@@ -101,6 +96,33 @@ final class ActivityCode
         }
 
         return $out;
+    }
+
+    /**
+     * Preserve the Education API's field names when reading a canonical assignment.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    public static function toEducationConfig(string $code, array $config): array
+    {
+        foreach (self::configAliases(self::canonical($code)) as $legacy => $canonical) {
+            if (array_key_exists($canonical, $config)) {
+                $config[$legacy] = $config[$canonical];
+                unset($config[$canonical]);
+            }
+        }
+        return $config;
+    }
+
+    /** @return array<string, string> */
+    private static function configAliases(string $code): array
+    {
+        return match ($code) {
+            'platform-typing', 'platform-math-sprint' => ['durationSeconds' => 'timeLimitSeconds'],
+            'platform-logic' => ['roundCount' => 'rounds'],
+            default => [],
+        };
     }
 
     /**
@@ -163,8 +185,9 @@ final class ActivityCode
     private static function validateSchemaValue(array $rule, mixed $value): mixed
     {
         $type = $rule['type'] ?? '';
+        $values = $rule['values'] ?? null;
         return match ($type) {
-            'enum' => in_array($value, is_array($rule['values'] ?? null) ? $rule['values'] : [], true)
+            'enum' => is_array($values) && in_array($value, $values, true)
                 ? $value
                 : throw new EducationError(422, 'invalid_input'),
             'integer' => is_int($value)
@@ -190,8 +213,8 @@ final class ActivityCode
      */
     private static function validateMultiEnum(array $rule, mixed $value): array
     {
-        $allowed = is_array($rule['values'] ?? null) ? $rule['values'] : [];
-        if (!is_array($value) || $value === [] || !array_is_list($value)) {
+        $allowed = $rule['values'] ?? null;
+        if (!is_array($allowed) || !is_array($value) || $value === [] || !array_is_list($value)) {
             throw new EducationError(422, 'invalid_input');
         }
         $clean = [];

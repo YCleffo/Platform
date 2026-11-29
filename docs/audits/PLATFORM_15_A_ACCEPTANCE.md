@@ -58,8 +58,8 @@
 
 ### Screenshots
 - Chat Media Players (`AudioPlayer`, `VideoPlayer`, `FileAttachment`):  
-  [p15a-chat-media-players.png](file:///C:/Platform/docs/audits/screenshots/p15a-chat-media-players.png)
+  [p15a-chat-media-players.png](screenshots/p15a-chat-media-players.png)
 - Unified Image Preview Dialog (`MediaPreviewDialog` + `ImageViewer`):  
-  [p15a-image-preview-dialog.png](file:///C:/Platform/docs/audits/screenshots/p15a-image-preview-dialog.png)
+  [p15a-image-preview-dialog.png](screenshots/p15a-image-preview-dialog.png)
 - Unified PDF Preview Dialog (`MediaPreviewDialog` + `DocumentPreview`):  
-  [p15a-pdf-preview-dialog.png](file:///C:/Platform/docs/audits/screenshots/p15a-pdf-preview-dialog.png)
+  [p15a-pdf-preview-dialog.png](screenshots/p15a-pdf-preview-dialog.png)

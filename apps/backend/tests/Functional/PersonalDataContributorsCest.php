@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Core\Privacy\Application\PersonalDataContributorRegistry;
+use App\Core\Privacy\Application\PersonalDataContributor;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataExporter;
 use App\Core\Privacy\Infrastructure\AuthPersonalDataContributor;
@@ -83,7 +84,15 @@ final readonly class PersonalDataContributorsCest
             foreach ($export->sections as $section) {
                 assertTrue($section->records !== []);
             }
-            assertSame(10, count($container->get(PersonalDataContributorRegistry::class)->all()));
+            $registeredCodes = array_map(
+                static fn(PersonalDataContributor $contributor): string => $contributor->code(),
+                $container->get(PersonalDataContributorRegistry::class)->all(),
+            );
+            $workspaceInstalled = $db->createCommand("SELECT to_regnamespace('workspace')::text")->queryScalar() === 'workspace';
+            assertSame($workspaceInstalled, in_array('workspace.export', $registeredCodes, true));
+            $chatInstalled = $db->createCommand("SELECT to_regnamespace('chat')::text")->queryScalar() === 'chat';
+            assertSame($chatInstalled, in_array('chat.export', $registeredCodes, true));
+            assertSame([], array_diff(['core.auth', 'core.organization_membership', ...CorePersonalDataContributor::codes()], $registeredCodes));
             assertTrue(str_contains($export->json, 'export@example.test'));
             assertTrue(str_contains($export->json, 'contact@example.test'));
             assertTrue(!str_contains($export->json, 'SECRET_HASH_123'));

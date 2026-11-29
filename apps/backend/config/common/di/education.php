@@ -17,12 +17,10 @@ use App\Education\Infrastructure\PostgresHomeworkStore;
 use App\Education\Infrastructure\PostgresHomeworkExtensions;
 use App\Education\Application\FileStore;
 use App\Education\Application\Mutation;
-use App\Education\Infrastructure\MigrationRunner;
 use App\Education\Infrastructure\PostgresEducationStore;
 use App\Education\Infrastructure\PostgresMutation;
 use App\Education\Infrastructure\S3FileStore;
 
-$root = dirname(__DIR__, 3);
 if (!class_exists(PostgresEducationStore::class)) {
     return [];
 }
@@ -35,7 +33,9 @@ return [
     HomeworkStore::class => ['class' => PostgresHomeworkStore::class],
     HomeworkExtensions::class => ['class' => PostgresHomeworkExtensions::class],
     ActivityResultSink::class => ['class' => \App\Education\Infrastructure\EducationActivityEvents::class],
-    ActivityResultListenerInterface::class => ['class' => \App\Education\Infrastructure\EducationActivityJournalAdapter::class],
+    ...(getenv('EDUCATION_ENABLED') === '1' ? [
+        ActivityResultListenerInterface::class => ['class' => \App\Education\Infrastructure\EducationActivityJournalAdapter::class],
+    ] : []),
     EducationService::class => ['__construct()' => [
         'curriculum' => \Yiisoft\Definitions\Reference::to(CurriculumStore::class),
         'activityResults' => \Yiisoft\Definitions\Reference::to(ActivityResultSink::class),
@@ -53,5 +53,4 @@ return [
         'activityResults' => \Yiisoft\Definitions\Reference::to(ActivityResultSink::class),
     ]],
     Mutation::class => ['class' => PostgresMutation::class],
-    MigrationRunner::class => ['__construct()' => ['directory' => $root . '/migrations/education']],
 ];

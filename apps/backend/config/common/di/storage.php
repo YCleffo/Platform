@@ -9,10 +9,8 @@ use App\Storage\Application\StorageService;
 use App\Storage\Infrastructure\S3StorageFileAdapter;
 use App\Storage\Infrastructure\S3Config;
 use App\Storage\Infrastructure\PostgresStorageStore;
-use App\Storage\Infrastructure\StorageMigrationRunner;
 use App\Storage\Infrastructure\StorageMutation;
 
-$root = dirname(__DIR__, 3);
 if (!class_exists(PostgresStorageStore::class)) {
     return [];
 }
@@ -28,5 +26,4 @@ return [
         'config' => \Yiisoft\Definitions\Reference::to(S3Config::class),
         'clients' => \Yiisoft\Definitions\Reference::to(\App\Storage\Infrastructure\S3ClientFactory::class),
     ]],
-    StorageMigrationRunner::class => ['__construct()' => ['directory' => $root . '/migrations/storage']],
 ];

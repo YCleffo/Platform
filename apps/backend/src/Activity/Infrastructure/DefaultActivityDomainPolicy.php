@@ -102,9 +102,7 @@ final readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicy
         if ($personId === '') {
             return false;
         }
-        if ($this->isOrgAdmin($identity->accountId)) {
-            return true;
-        }
+        $isAdmin = $this->isOrgAdmin($identity->accountId);
 
         return match ($targetType) {
             'person' => $targetId === $personId || (bool) $this->db->createCommand(
@@ -116,13 +114,15 @@ final readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicy
             )->queryScalar(),
             'room' => (bool) $this->db->createCommand(
                 'SELECT EXISTS(
-                    SELECT 1 FROM chat.members
-                    WHERE organization_id = CAST(:org AS uuid) AND room_id = CAST(:rid AS uuid)
-                      AND person_id = CAST(:pid AS uuid) AND left_at IS NULL
+                    SELECT 1 FROM chat.rooms r WHERE r.organization_id = CAST(:org AS uuid) AND r.id = CAST(:rid AS uuid)
+                    AND (CAST(:admin AS boolean) OR EXISTS (
+                        SELECT 1 FROM chat.members m WHERE m.organization_id = r.organization_id AND m.room_id = r.id
+                          AND m.person_id = CAST(:pid AS uuid) AND m.left_at IS NULL
+                    ))
                 )',
-                [':org' => $organizationId, ':rid' => $targetId, ':pid' => $personId],
+                [':org' => $organizationId, ':rid' => $targetId, ':pid' => $personId, ':admin' => $isAdmin],
             )->queryScalar(),
-            'organization' => false,
+            'organization' => $isAdmin && $targetId === $organizationId,
             default => false,
         };
     }

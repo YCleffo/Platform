@@ -87,9 +87,12 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
             $rawType = $q['questionType'] ?? $q['question_type'] ?? $q['type'] ?? 'single_choice';
             $qtype = is_scalar($rawType) ? (string) $rawType : 'single_choice';
             $qContent = ActivityPayload::assoc($q['content'] ?? null);
+            $prompt = $qContent['prompt'] ?? null;
+            $contentTolerance = $qContent['tolerance'] ?? null;
             if ($qContent === []) {
                 if (isset($q['prompt']) && is_scalar($q['prompt'])) {
-                    $qContent['prompt'] = (string) $q['prompt'];
+                    $prompt = (string) $q['prompt'];
+                    $qContent['prompt'] = $prompt;
                 }
                 if (isset($q['options']) && is_array($q['options'])) {
                     $qContent['options'] = array_map(static function (mixed $opt): mixed {
@@ -116,9 +119,11 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
                 $qContent['options'] = $opts;
             }
             $pts = (int) ($q['points'] ?? $q['defaultPoints'] ?? 1);
-            $tolerance = isset($q['tolerance']) && is_numeric($q['tolerance'])
-                ? max(0.0, (float) $q['tolerance'])
-                : (isset($qContent['tolerance']) && is_numeric($qContent['tolerance']) ? max(0.0, (float) $qContent['tolerance']) : 0.0);
+            $rawTolerance = $q['tolerance'] ?? null;
+            if (!is_numeric($rawTolerance)) {
+                $rawTolerance = $contentTolerance;
+            }
+            $tolerance = is_numeric($rawTolerance) ? max(0.0, (float) $rawTolerance) : 0.0;
             $safeQuestions[] = [
                 'id' => $qid,
                 'questionType' => $qtype,
@@ -128,7 +133,7 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
             $answerKeys[$qid] = [
                 'questionType' => $qtype,
                 'points' => $pts,
-                'prompt' => is_scalar($qContent['prompt'] ?? null) ? (string) $qContent['prompt'] : '',
+                'prompt' => is_scalar($prompt) ? (string) $prompt : '',
                 'answerKey' => $q['answerKey'] ?? $q['answer_key'] ?? null,
                 'tolerance' => $tolerance,
                 'explanation' => is_scalar($q['explanation'] ?? null) ? (string) $q['explanation'] : '',
@@ -393,7 +398,7 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
                 throw new HttpError(422, 'unsupported_question_type');
             }
 
-            $qContent = is_array($q['content'] ?? null) ? $q['content'] : [];
+            $qContent = ActivityPayload::assoc($q['content'] ?? null);
             $rawPrompt = $qContent['prompt'] ?? $q['prompt'] ?? '';
             $prompt = is_string($rawPrompt) ? trim($rawPrompt) : '';
             if ($prompt === '' || mb_strlen($prompt, 'UTF-8') > 4000) {

@@ -138,9 +138,7 @@ const filteredRoster = computed(() => {
   });
 });
 
-const lessonSummaryMap = computed(() =>
-  computeLessonSummaryMap(data.value?.journal.items ?? []),
-);
+const lessonSummaryMap = computed(() => computeLessonSummaryMap(data.value?.journal.items ?? []));
 
 const overallGroupStats = computed(() =>
   computeOverallGroupStats(

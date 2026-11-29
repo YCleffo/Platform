@@ -456,6 +456,7 @@ function formatDate(value: string | null): string {
               : t('education.loading')
           "
           :cancellable="Boolean(transferProgress && transferProgress.phase !== 'verifying')"
+          :cancel-label="t('education.cancelTransfer')"
           @select="onFilesSelected"
           @cancel="transferController?.abort()"
         />

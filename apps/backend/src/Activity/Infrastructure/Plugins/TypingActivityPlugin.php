@@ -249,7 +249,8 @@ final class TypingActivityPlugin implements ActivityPluginInterface
         $corrections = max(0, (int) ($telemetry['backspaceCount'] ?? $telemetry['corrections'] ?? 0));
         $inputErrors = max($errors, (int) ($telemetry['inputErrors'] ?? $errors));
         $consistency = isset($telemetry['consistency']) ? max(0.0, min(100.0, round((float) $telemetry['consistency'], 1))) : null;
-        $wpmSamples = is_array($telemetry['wpmSamples'] ?? null) ? array_slice($telemetry['wpmSamples'], 0, 600) : [];
+        $samples = $telemetry['wpmSamples'] ?? null;
+        $wpmSamples = is_array($samples) ? array_slice($samples, 0, 600) : [];
 
         return [
             'rawScore' => $netWpm,

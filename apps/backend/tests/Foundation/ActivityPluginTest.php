@@ -6,11 +6,6 @@ namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityPluginInterface;
 use App\Activity\Application\ActivityPluginRegistry;
-use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
-use App\Activity\Infrastructure\Plugins\LogicActivityPlugin;
-use App\Activity\Infrastructure\Plugins\MathSprintActivityPlugin;
-use App\Activity\Infrastructure\Plugins\MemoryActivityPlugin;
-use App\Activity\Infrastructure\Plugins\TypingActivityPlugin;
 use App\Education\Application\ActivityCode;
 use App\Education\Application\EducationError;
 use PHPUnit\Framework\TestCase;

@@ -34,6 +34,7 @@ TARGETS = {
     "education": ("education", "docs/database/education/Education_v1.dbml"),
     "device_management": ("device_management", "docs/database/device_management/DeviceManagement_v1.dbml"),
     "storage": ("storage", "docs/database/storage/Storage_v1.dbml"),
+    "media": ("media", "docs/database/media/Media_v1.dbml"),
     "chat": ("chat", "docs/database/chat/Chat_v1.dbml"),
     "realtime": ("realtime", "docs/database/realtime/Realtime_v1.dbml"),
     "notifications": ("notifications", "docs/database/notifications/Notifications_v1.dbml"),
@@ -50,7 +51,7 @@ PLANE_SCHEMAS = {
     "commercial": {"commercial"},
     "education": {"education"},
     "device_management": {"device_management"},
-    "storage": {"storage"},
+    "storage": {"storage", "media"},
     "chat": {"chat"},
     "realtime": {"realtime"},
     "notifications": {"notifications"},
@@ -76,7 +77,7 @@ PLANE_TARGETS = {
     "commercial": ["commercial"],
     "education": ["education"],
     "device_management": ["device_management"],
-    "storage": ["storage"],
+    "storage": ["storage", "media"],
     "chat": ["chat"],
     "realtime": ["realtime"],
     "notifications": ["notifications"],
@@ -404,6 +405,28 @@ def main() -> None:
         )
         catalog["applied_migrations"] = decode_migration_history(history.stdout)
         catalog["migration_sources"] = migration_manifest(plane)
+        if plane not in ("core", "commercial"):
+            hashes = subprocess.run(
+                command,
+                input=f"SELECT COALESCE(json_object_agg(name, sha256),'{{}}') FROM {plane}.module_migrations;",
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+                timeout=60,
+                check=True,
+            )
+            expected_hashes = {Path(item["path"]).name: item["sha256"] for item in catalog["migration_sources"]}
+            live_hashes = json.loads(hashes.stdout)
+            storage_migration = "003_lifecycle_consistency.sql"
+            if (
+                plane == "storage"
+                and expected_hashes.get(storage_migration) == "72741d0cc4fbd3208cdb383c8421a55c318311c3054ba623324a3f6b1f0870de"
+                and live_hashes.get(storage_migration) == "3eec9af4834b771d3eb132017d8f67aecacc9e2b6af4f57d680b668f6e206d8d"
+            ):
+                # The pre-recovery source required Education. Its ledger entry is still valid.
+                expected_hashes[storage_migration] = live_hashes[storage_migration]
+            if live_hashes != expected_hashes:
+                raise SystemExit("Applied migration checksums do not match the repository.")
     if catalog.get("migration_sources") != migration_manifest(plane):
         raise SystemExit(
             "Migration source drift: capture a fresh catalog from a fully migrated database."

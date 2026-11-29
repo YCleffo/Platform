@@ -16,8 +16,8 @@ case "${plane}" in
     admin_user="${POSTGRES_USER:?POSTGRES_USER is required}"
     admin_password="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
     database="${POSTGRES_TEST_DB:?POSTGRES_TEST_DB is required}"
-    schemas="core,platform_runtime,public"
-    if [[ "${EDUCATION_ENABLED:-0}" == "1" ]]; then schemas="${schemas},education,storage,media"; fi
+    schemas="core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace"
+    if [[ "${EDUCATION_ENABLED:-0}" == "1" ]]; then schemas="${schemas},education,device_management"; fi
     runtime_role="${CORE_RUNTIME_ROLE:-platform_core_runtime}"
     runtime_password="${CORE_RUNTIME_PASSWORD:?CORE_RUNTIME_PASSWORD is required}"
     maintenance_role="${CORE_MAINTENANCE_ROLE:-platform_core_maintenance}"
@@ -93,6 +93,14 @@ check_privilege() {
 }
 
 echo "Verifying effective privileges..."
+if [[ "${plane}" == "core" ]]; then
+  check_privilege "Workspace preferences write" "has_table_privilege(current_user, 'workspace.preferences', 'INSERT')" "true"
+  check_privilege "Activity attempt read" "has_table_privilege(current_user, 'activity.attempts', 'SELECT')" "true"
+  check_privilege "Chat room read" "has_table_privilege(current_user, 'chat.rooms', 'SELECT')" "true"
+  for module in storage activity realtime notifications chat workspace; do
+    check_privilege "${module} migration insert" "has_table_privilege(current_user, '${module}.module_migrations', 'INSERT')" "false"
+  done
+fi
 if [[ "${plane}" == "core" && "${EDUCATION_ENABLED:-0}" == "1" ]]; then
   check_privilege "Education data insert" "has_table_privilege(current_user, 'education.groups', 'INSERT')" "true"
   check_privilege "Education schema create" "has_schema_privilege(current_user, 'education', 'CREATE')" "false"

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { request as pwRequest } from 'playwright';
-import { launchBrowser, navigateClientSide, selectDropdown } from './e2e-support.mjs';
+import { launchBrowser, navigateClientSide } from './e2e-support.mjs';
 
 const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
 const FRONTEND_URL = process.env.APP_FRONTEND_URL || 'http://127.0.0.1:5173';

@@ -20,9 +20,11 @@ final class RuntimeMigrationsApplyCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         try {
-            $this->migrations->apply();
+            $this->migrations->apply(getenv('EDUCATION_ENABLED') === '1');
+            $output->writeln('Database migrations applied.');
             return Command::SUCCESS;
         } catch (\Throwable) {
+            $output->writeln('<error>Database migration failed.</error>');
             return Command::FAILURE;
         }
     }

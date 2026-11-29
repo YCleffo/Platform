@@ -4,13 +4,63 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityEngineService;
 use App\Education\Application\Scope;
+use App\Shared\Application\HttpError;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/ActivityEngineFixture.php';
 
 final class ActivityEngineTest extends ActivityEngineFixture
 {
+    public function testCanonicalSubmissionRetriesTheSameRequest(): void
+    {
+        $started = $this->startActivity();
+        $attemptId = $started['attempt']['id'];
+        $engine = $this->container->get(ActivityEngineService::class);
+        $payload = [
+            'revision' => 1,
+            'idempotencyKey' => $this->id(),
+            'submission' => ['typedText' => mb_substr($started['exercise']['text'], 0, 20), 'elapsedSeconds' => 15],
+        ];
+        $submit = fn(array $request): array => $engine->submitAttempt(
+            $this->learner['identity'],
+            $this->learner['scope']->organizationId,
+            $attemptId,
+            $request,
+        );
+
+        $submitted = $submit($payload);
+        self::assertSame('EVALUATED', $submitted['state']);
+        $retry = $submit(array_reverse($payload, true));
+        self::assertSame($submitted['revision'], $retry['revision']);
+        self::assertSame($submitted['resultHistory'], $retry['resultHistory']);
+
+        $this->expectException(HttpError::class);
+        $this->expectExceptionMessage('attempt_already_finalized');
+        $submit(array_replace($payload, ['idempotencyKey' => $this->id()]));
+    }
+
+    public function testLeavingAssignedGroupClosesAccessToTheRunningAttempt(): void
+    {
+        $assignment = $this->education->write('activities_assign', $this->teacher, [
+            'groupId' => $this->group['id'],
+            'config' => ['durationSeconds' => 15, 'language' => 'en'],
+        ], 'platform-typing');
+        $started = $this->startActivity(config: ['assignmentId' => $assignment['id']]);
+        $attemptId = $started['attempt']['id'];
+        $this->education->write('remove_group_student', $this->teacher, [], $this->group['id'], $this->learner['id']);
+
+        $this->expectException(HttpError::class);
+        $this->expectExceptionMessage('assignment_forbidden');
+        $this->container->get(ActivityEngineService::class)->saveDraft(
+            $this->learner['identity'],
+            $this->learner['scope']->organizationId,
+            $attemptId,
+            ['revision' => 1, 'answers' => ['typedText' => 'draft']],
+        );
+    }
+
     public function testLegacyTypingCalculatesUnicodeAndReplaysOnlyIdenticalEvidence(): void
     {
         $started = $this->startActivity(config: ['language' => 'ru']);

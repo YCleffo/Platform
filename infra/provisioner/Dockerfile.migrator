@@ -1,5 +1,6 @@
-ARG POSTGRES_IMAGE=platform-postgres:local
-FROM ${POSTGRES_IMAGE}
-COPY infra/postgres/migrate.sh /migrate.sh
-COPY apps/backend/migrations/sql /migrations
-ENTRYPOINT ["bash", "/migrate.sh"]
+ARG MIGRATION_IMAGE=platform-db-migrate-runtime:local
+FROM ${MIGRATION_IMAGE}
+COPY apps/backend/bin/migrate-database.php /app/bin/migrate-database.php
+COPY apps/backend/src/Shared/Database/MigrationTimeline.php /app/src/Shared/Database/MigrationTimeline.php
+COPY apps/backend/migrations /app/migrations
+ENTRYPOINT ["php", "/app/bin/migrate-database.php"]

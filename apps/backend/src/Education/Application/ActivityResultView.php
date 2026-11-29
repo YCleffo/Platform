@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Activity\Application\ActivityPayload;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Safe projection. Callers authorize the student/assignment before reading it. */
@@ -11,6 +12,7 @@ final readonly class ActivityResultView
 {
     public function __construct(private ConnectionInterface $db) {}
 
+    /** @return array<string, mixed>|null */
     public function forAttempt(string $organizationId, string $attemptId): ?array
     {
         $engine = $this->db->createCommand(
@@ -26,7 +28,7 @@ final readonly class ActivityResultView
         )->queryOne();
         if (is_array($engine)) {
             $eval = Input::json($engine['evJson'] ?? []);
-            $metrics = is_array($eval['metrics'] ?? null) ? $eval['metrics'] : [];
+            $metrics = ActivityPayload::assoc($eval['metrics'] ?? null);
             $score = (float) ($engine['rawScore'] ?? ($metrics['score'] ?? 0));
             $maxScore = (float) ($engine['maxScore'] ?? ($metrics['maxScore'] ?? 0));
             $typedChars = $metrics['typedCharacters'] ?? $metrics['totalTypedChars'] ?? $metrics['keystrokes'] ?? null;
@@ -61,18 +63,20 @@ final readonly class ActivityResultView
         $row = $this->db->createCommand(
             'SELECT r.metrics FROM education.activity_results r JOIN education.activity_attempts a ON a.id=r.attempt_id
             WHERE a.id=CAST(:id AS uuid) AND a.organization_id=CAST(:org AS uuid) AND r.organization_id=a.organization_id
-            AND a.status=\'finished\' AND a.revoked_at IS NULL',
+            AND a.status=\'finished\' AND a.revoked_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM activity.attempts canonical WHERE canonical.id=a.id AND canonical.organization_id=a.organization_id)',
             [':id' => $attemptId, ':org' => $organizationId],
         )->queryOne();
         if (is_array($row)) {
-            return ['attemptId' => $attemptId, ...Input::json($row['metrics'])];
+            return ['attemptId' => $attemptId, ...ActivityPayload::assoc(Input::json($row['metrics']))];
         }
 
         $old = $this->db->createCommand(
             'SELECT t.attempt_id::text AS "attemptId",t.duration_seconds AS "durationSeconds",t.language,t.keystrokes,
             t.correct_chars AS "correctChars",t.errors,t.wpm::float,t.accuracy::float FROM education.typing_results t
             JOIN education.activity_attempts a ON a.id=t.attempt_id WHERE a.id=CAST(:id AS uuid) AND a.organization_id=CAST(:org AS uuid)
-            AND t.organization_id=a.organization_id AND a.status=\'finished\' AND a.revoked_at IS NULL AND a.contract_version=1',
+            AND t.organization_id=a.organization_id AND a.status=\'finished\' AND a.revoked_at IS NULL AND a.contract_version=1
+            AND NOT EXISTS (SELECT 1 FROM activity.attempts canonical WHERE canonical.id=a.id AND canonical.organization_id=a.organization_id)',
             [':id' => $attemptId, ':org' => $organizationId],
         )->queryOne();
 

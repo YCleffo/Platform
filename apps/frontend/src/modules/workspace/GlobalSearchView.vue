@@ -386,20 +386,53 @@ onBeforeUnmount(() => {
             v-for="{ item, flatIndex: idx } in group.entries"
             :key="item.id"
           >
-          <button
-            type="button"
-            role="option"
-            class="ws-search__item"
-            :class="{ 'ws-search__item--active': activeResultIndex === idx }"
-            :aria-selected="activeResultIndex === idx"
-            data-testid="search-result-item"
-            @mouseenter="activeResultIndex = idx"
-            @click="openResult(item)"
-          >
-            <div class="ws-search__item-head">
-              <strong class="ws-search__item-title">
+            <button
+              type="button"
+              role="option"
+              class="ws-search__item"
+              :class="{ 'ws-search__item--active': activeResultIndex === idx }"
+              :aria-selected="activeResultIndex === idx"
+              data-testid="search-result-item"
+              @mouseenter="activeResultIndex = idx"
+              @click="openResult(item)"
+            >
+              <div class="ws-search__item-head">
+                <strong class="ws-search__item-title">
+                  <template
+                    v-for="(seg, sIdx) in splitHighlighted(item.title, query)"
+                    :key="sIdx"
+                  >
+                    <mark
+                      v-if="seg.match"
+                      class="ws-search__mark"
+                    >
+                      {{ seg.text }}
+                    </mark>
+                    <template v-else>{{ seg.text }}</template>
+                  </template>
+                </strong>
+                <div class="ws-search__badges">
+                  <AppBadge variant="primary">{{ item.category }}</AppBadge>
+                  <AppBadge
+                    v-if="item.module"
+                    variant="neutral"
+                  >
+                    {{ item.module }}
+                  </AppBadge>
+                </div>
+              </div>
+              <p
+                v-if="item.subtitle"
+                class="ws-search__item-sub"
+              >
+                {{ item.subtitle }}
+              </p>
+              <p
+                v-if="item.snippet"
+                class="ws-search__item-snippet"
+              >
                 <template
-                  v-for="(seg, sIdx) in splitHighlighted(item.title, query)"
+                  v-for="(seg, sIdx) in splitHighlighted(item.snippet, query)"
                   :key="sIdx"
                 >
                   <mark
@@ -410,43 +443,10 @@ onBeforeUnmount(() => {
                   </mark>
                   <template v-else>{{ seg.text }}</template>
                 </template>
-              </strong>
-              <div class="ws-search__badges">
-                <AppBadge variant="primary">{{ item.category }}</AppBadge>
-                <AppBadge
-                  v-if="item.module"
-                  variant="neutral"
-                >
-                  {{ item.module }}
-                </AppBadge>
-              </div>
-            </div>
-            <p
-              v-if="item.subtitle"
-              class="ws-search__item-sub"
-            >
-              {{ item.subtitle }}
-            </p>
-            <p
-              v-if="item.snippet"
-              class="ws-search__item-snippet"
-            >
-              <template
-                v-for="(seg, sIdx) in splitHighlighted(item.snippet, query)"
-                :key="sIdx"
-              >
-                <mark
-                  v-if="seg.match"
-                  class="ws-search__mark"
-                >
-                  {{ seg.text }}
-                </mark>
-                <template v-else>{{ seg.text }}</template>
-              </template>
-            </p>
-          </button>
-        </li>
-      </ul>
+              </p>
+            </button>
+          </li>
+        </ul>
       </div>
     </div>
   </section>

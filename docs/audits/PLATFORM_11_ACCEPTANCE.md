@@ -1,7 +1,7 @@
 # PLATFORM_11 ACCEPTANCE REPORT — Universal Learning & Activity Engine
 
 **Status:** `ACCEPTED (GATE 01–24)`  
-**Machine-Readable Evidence:** [platform11-evidence.json](file:///c:/Platform/docs/audits/platform11-evidence.json) · [platform09-r2-evidence.json](file:///c:/Platform/docs/audits/platform09-r2-evidence.json)
+**Machine-Readable Evidence:** [platform11-evidence.json](platform11-evidence.json) · [platform09-r2-evidence.json](platform09-r2-evidence.json)
 
 ## 1. Scope & Capabilities Delivered
 
@@ -16,7 +16,7 @@
    - `platform-memory` (**Memory & Flashcards Studio**): grid memory rounds with preview/recall state machine.
 3. **Frontend & Cross-Module Integrations:**
    - `/activities` (`ActivityCatalogView.vue`), `/activities/studio/:id?` (`ActivityStudioView.vue`), `/activities/:id/run` (`ActivityRunnerView.vue`).
-   - IndexedDB offline draft persistence ([draftStorage.ts](file:///c:/Platform/apps/frontend/src/modules/activity/draftStorage.ts)) synchronized via CAS `revision` checks and cleaned up on session logout.
+   - IndexedDB offline draft persistence ([draftStorage.ts](../../apps/frontend/src/modules/activity/draftStorage.ts)) synchronized via CAS `revision` checks and cleaned up on session logout.
    - Universal Chat `activity_card` links and real-time `activity.attempt.evaluated` / `activity.assigned` updates via WebSocket.
 
 ## 2. Full Verification Summary

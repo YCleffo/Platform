@@ -40,9 +40,8 @@ vi.mock('./api', () => ({
   },
 }));
 
-vi.mock('../homework/api', () => ({
-  homeworkApi: {
-    studentDetail: vi.fn().mockResolvedValue({
+vi.mock('../homework/api', () => {
+  const detail = {
       assignment: {
         id: '01950000-0000-7000-8000-000000000077',
         title: 'Logic HW',
@@ -56,10 +55,14 @@ vi.mock('../homework/api', () => ({
         activityAssignmentId: '01950000-0000-7000-8000-000000000099',
       },
       submission: { state: 'IN_PROGRESS' },
-    }),
-    attachActivity: vi.fn().mockResolvedValue({}),
-  },
-}));
+  };
+  return {
+    homeworkApi: {
+      studentDetail: vi.fn().mockResolvedValue(detail),
+      attachActivity: vi.fn().mockResolvedValue(detail),
+    },
+  };
+});
 
 vi.mock('@/modules/activity/activityApi', () => ({
   activityApi: {
@@ -115,6 +118,7 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
     expect(activityApi.bootstrapPlugin).toHaveBeenCalledWith(
       '01950000-0000-7000-8000-000000000001',
       'platform-logic',
+      expect.any(AbortSignal),
     );
     const runner = wrapper.find('[data-test="canonical-runner"]');
     expect(runner.exists()).toBe(true);

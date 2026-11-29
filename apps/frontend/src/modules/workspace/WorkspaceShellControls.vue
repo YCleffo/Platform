@@ -117,8 +117,8 @@ function submitQuickSearch(): void {
     <button
       type="button"
       class="ws-shell-controls__palette-btn"
-      :aria-label="`${t('nav.commandPalette')} (${t('workspace.shortcutHint')})`"
       :title="`${t('nav.commandPalette')} (${t('workspace.shortcutHint')})`"
+      aria-keyshortcuts="Control+K Meta+K"
       data-testid="command-palette-trigger"
       @click="operations.commandPaletteOpen = true"
     >
@@ -126,6 +126,7 @@ function submitQuickSearch(): void {
         :size="16"
         aria-hidden="true"
       />
+      <span class="visually-hidden">{{ t('nav.commandPalette') }}</span>
       <span class="ws-shell-controls__kbd">{{ t('workspace.shortcutHint') }}</span>
     </button>
 

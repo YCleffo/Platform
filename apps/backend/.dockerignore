@@ -19,5 +19,7 @@
 
 # Application entry point and Composer metadata.
 !yii
+!/bin
+!/bin/migrate-database.php
 !composer.json
 !composer.lock

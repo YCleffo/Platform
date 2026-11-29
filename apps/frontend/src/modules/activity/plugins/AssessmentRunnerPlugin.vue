@@ -237,12 +237,16 @@ function confirmSubmit(): void {
     <div class="uact-assess__progress-bar-wrap">
       <div class="uact-assess__progress-meta">
         <span>
-          {{ actT('answeredCount') }}: <strong>{{ answeredCount }}</strong> / {{ questions.length }}
+          {{ actT('answeredCount') }}:
+          <strong>{{ answeredCount }}</strong>
+          / {{ questions.length }}
           <template v-if="skippedCount > 0">
-            · {{ actT('skippedCount') }}: <strong>{{ skippedCount }}</strong>
+            · {{ actT('skippedCount') }}:
+            <strong>{{ skippedCount }}</strong>
           </template>
           <template v-if="flaggedCount > 0">
-            · {{ actT('flaggedCount') }}: <strong>{{ flaggedCount }}</strong>
+            · {{ actT('flaggedCount') }}:
+            <strong>{{ flaggedCount }}</strong>
           </template>
         </span>
         <span
@@ -307,10 +311,12 @@ function confirmSubmit(): void {
       <header class="uact-assess__qhead">
         <div class="uact-assess__qmeta">
           <span class="uact-assess__qindex">
-            {{ actT('questionOf') }} {{ currentIndex + 1 }} {{ actT('ofLabel') }} {{ questions.length }}
+            {{ actT('questionOf') }} {{ currentIndex + 1 }} {{ actT('ofLabel') }}
+            {{ questions.length }}
           </span>
           <span class="uact-assess__qpts">
-            {{ currentQuestion.points }} {{ actT('pointsLabel') }} · {{ currentQuestion.questionType }}
+            {{ currentQuestion.points }} {{ actT('pointsLabel') }} ·
+            {{ currentQuestion.questionType }}
           </span>
         </div>
         <button
@@ -330,7 +336,10 @@ function confirmSubmit(): void {
 
       <!-- Single Choice / True-False -->
       <div
-        v-if="currentQuestion.questionType === 'single_choice' || currentQuestion.questionType === 'true_false'"
+        v-if="
+          currentQuestion.questionType === 'single_choice' ||
+          currentQuestion.questionType === 'true_false'
+        "
         class="uact-assess__opts"
       >
         <label
@@ -381,7 +390,10 @@ function confirmSubmit(): void {
 
       <!-- Short Text / Numeric -->
       <input
-        v-else-if="currentQuestion.questionType === 'short_text' || currentQuestion.questionType === 'numeric'"
+        v-else-if="
+          currentQuestion.questionType === 'short_text' ||
+          currentQuestion.questionType === 'numeric'
+        "
         v-model="answers[currentQuestion.id]"
         class="uact-assess__input"
         :type="currentQuestion.questionType === 'numeric' ? 'number' : 'text'"
@@ -410,9 +422,13 @@ function confirmSubmit(): void {
           <span>{{ pair.left }}</span>
           <input
             class="uact-assess__input uact-assess__pair-input"
-            :value="(answers[currentQuestion.id] as Record<string, string> | undefined)?.[pair.left] ?? ''"
+            :value="
+              (answers[currentQuestion.id] as Record<string, string> | undefined)?.[pair.left] ?? ''
+            "
             :disabled="readonly"
-            @input="setMatch(currentQuestion.id, pair.left, ($event.target as HTMLInputElement).value)"
+            @input="
+              setMatch(currentQuestion.id, pair.left, ($event.target as HTMLInputElement).value)
+            "
           />
         </div>
       </div>
@@ -445,7 +461,14 @@ function confirmSubmit(): void {
             <button
               type="button"
               class="uact-mini-btn"
-              :disabled="oi === ((Array.isArray(answers[currentQuestion.id]) ? (answers[currentQuestion.id] as string[]) : currentQuestion.content.items || []).length - 1)"
+              :disabled="
+                oi ===
+                (Array.isArray(answers[currentQuestion.id])
+                  ? (answers[currentQuestion.id] as string[])
+                  : currentQuestion.content.items || []
+                ).length -
+                  1
+              "
               @click="moveOrdering(currentQuestion.id, currentQuestion.content.items || [], oi, 1)"
             >
               ↓
@@ -461,8 +484,13 @@ function confirmSubmit(): void {
         :class="breakdownByQid[currentQuestion.id]!.correct ? 'is-correct' : 'is-incorrect'"
       >
         <strong>
-          {{ breakdownByQid[currentQuestion.id]!.correct ? actT('correctLabel') : actT('incorrectLabel') }}
-          ({{ breakdownByQid[currentQuestion.id]!.earnedPoints ?? 0 }} / {{ breakdownByQid[currentQuestion.id]!.maxPoints ?? currentQuestion.points }})
+          {{
+            breakdownByQid[currentQuestion.id]!.correct
+              ? actT('correctLabel')
+              : actT('incorrectLabel')
+          }}
+          ({{ breakdownByQid[currentQuestion.id]!.earnedPoints ?? 0 }} /
+          {{ breakdownByQid[currentQuestion.id]!.maxPoints ?? currentQuestion.points }})
         </strong>
         <p v-if="breakdownByQid[currentQuestion.id]!.explanation">
           {{ actT('explanationLabel') }}: {{ breakdownByQid[currentQuestion.id]!.explanation }}
@@ -512,12 +540,17 @@ function confirmSubmit(): void {
         <h3>{{ actT('confirmSubmitTitle') }}</h3>
         <p>{{ actT('confirmSubmitBody') }}</p>
         <ul class="uact-assess__summary">
-          <li>{{ actT('answeredCount') }}: <strong>{{ answeredCount }} / {{ questions.length }}</strong></li>
+          <li>
+            {{ actT('answeredCount') }}:
+            <strong>{{ answeredCount }} / {{ questions.length }}</strong>
+          </li>
           <li v-if="unansweredCount > 0">
-            {{ actT('unansweredLabel') }}: <strong>{{ unansweredCount }}</strong>
+            {{ actT('unansweredLabel') }}:
+            <strong>{{ unansweredCount }}</strong>
           </li>
           <li v-if="flaggedCount > 0">
-            {{ actT('flaggedCount') }}: <strong>{{ flaggedCount }}</strong>
+            {{ actT('flaggedCount') }}:
+            <strong>{{ flaggedCount }}</strong>
           </li>
         </ul>
         <div class="uact-assess__modal-actions">
@@ -554,12 +587,14 @@ function confirmSubmit(): void {
   gap: 10px;
   padding: 10px 14px;
   border-radius: var(--radius-control-m);
-  font-size: 0.9rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 .uact-assess__banner--offline {
   background: var(--surface);
   border: 1px solid var(--danger);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .uact-assess__banner--conflict {
   background: var(--surface);
@@ -577,18 +612,21 @@ function confirmSubmit(): void {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  font-size: 0.875rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
   color: var(--text-2);
 }
 .uact-assess__save-pill {
-  font-size: 0.8rem;
-  font-weight: 500;
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
 }
 .uact-assess__save-pill--saved {
-  color: var(--success, #16a34a);
+  color: var(--success-text);
 }
 .uact-assess__save-pill--error {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .uact-assess__track {
   height: 8px;
@@ -601,7 +639,9 @@ function confirmSubmit(): void {
 .uact-assess__fill {
   height: 100%;
   background: var(--accent);
-  transition: width 0.2s ease;
+  transition:
+    var(--theme-transition),
+    width var(--motion-control-duration) var(--motion-ease);
 }
 .uact-assess__nav {
   display: flex;
@@ -617,7 +657,7 @@ function confirmSubmit(): void {
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--text-1);
-  font-weight: 600;
+  font-weight: var(--type-h3-weight);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -633,7 +673,7 @@ function confirmSubmit(): void {
 }
 .uact-assess__pill.is-active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .uact-assess__flag-dot {
@@ -668,17 +708,20 @@ function confirmSubmit(): void {
   gap: 10px;
 }
 .uact-assess__qindex {
-  font-weight: 600;
+  font-weight: var(--type-h3-weight);
   color: var(--text-1);
 }
 .uact-assess__qpts {
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
   color: var(--text-2);
 }
 .uact-assess__prompt {
   margin: 0;
-  font-size: 1.05rem;
-  line-height: 1.45;
+  font-size: var(--type-h3-size);
+  font-weight: var(--type-h3-weight);
+  line-height: var(--type-h3-line);
   color: var(--text-1);
 }
 .uact-assess__opts {
@@ -728,8 +771,8 @@ function confirmSubmit(): void {
   cursor: pointer;
 }
 .uact-mini-btn.is-flagged {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-color: var(--danger-text);
+  color: var(--danger-text);
 }
 .uact-assess__feedback {
   padding: 10px 12px;
@@ -738,10 +781,10 @@ function confirmSubmit(): void {
   border: 1px solid var(--border);
 }
 .uact-assess__feedback.is-correct {
-  border-color: var(--success, #16a34a);
+  border-color: var(--success-text);
 }
 .uact-assess__feedback.is-incorrect {
-  border-color: var(--danger);
+  border-color: var(--danger-text);
 }
 .uact-assess__footer {
   display: flex;

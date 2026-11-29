@@ -29,7 +29,7 @@ def main() -> None:
                 encoding="utf-8"
             )
         )
-        for p in ["core", "commercial", "education"]
+        for p in ["core", "commercial", "education", "device_management", "storage", "activity", "chat", "realtime", "notifications", "workspace"]
     ]
     lines = [
         "# Справочник фактической базы данных",

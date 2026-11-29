@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
+import { activityApi } from '@/modules/activity/activityApi';
 import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { invalidateEducationCache } from '../cache';
 import { homeworkApi } from '../homework/api';
-import { useHomeworkResource } from '../homework/resources';
+import { useHomeworkMutation, useHomeworkResource } from '../homework/resources';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 import StudentLearningAssignments from './StudentLearningAssignments.vue';
@@ -34,6 +35,10 @@ const assigned = useHomeworkResource(
       : Promise.resolve(null),
   [homeworkId],
 );
+const attachment = useHomeworkMutation(
+  () => org.value,
+  () => homeworkId.value,
+);
 
 const canRunAssigned = computed(
   () =>
@@ -52,61 +57,35 @@ const resumable = computed(() =>
   ),
 );
 
-const logicItem = ref<ActivityItem | null>(null);
-const bootstrapLoading = ref(false);
-const bootstrapError = ref<unknown>(null);
+const bootstrap = useHomeworkResource(
+  () => org.value,
+  (organization, signal) => activityApi.bootstrapPlugin(organization, 'platform-logic', signal),
+);
+const runner = ref<InstanceType<typeof ActivityRunnerView> | null>(null);
 const practiceLanguage = ref<'ru' | 'en'>('ru');
 const practiceDifficulty = ref<number>(1);
 const practiceRounds = ref<number>(5);
-const restartNonce = ref(0);
 
 const resolvedAssignmentId = computed(() =>
   homeworkId.value
     ? (assigned.data.value?.recipient.activityAssignmentId ?? undefined)
     : (learning.selected.value?.id ?? undefined),
 );
+const activityId = computed(() => learning.selected.value?.activityId ?? bootstrap.data.value?.id);
 
-const openPracticeConfig = computed<Record<string, unknown> | undefined>(() =>
-  resolvedAssignmentId.value || attemptId.value
-    ? undefined
-    : {
-        language: practiceLanguage.value,
-        difficulty: practiceDifficulty.value,
-        rounds: practiceRounds.value,
-      },
-);
+const practiceConfig = computed(() => ({
+  language: practiceLanguage.value,
+  difficulty: practiceDifficulty.value,
+  rounds: practiceRounds.value,
+}));
 
 const canMountRunner = computed(
   () =>
-    Boolean(org.value && logicItem.value) &&
+    Boolean(org.value && activityId.value) &&
     (homeworkId.value
       ? Boolean(canRunAssigned.value && resolvedAssignmentId.value)
       : Boolean(learning.allowed.value)),
 );
-
-async function bootstrapLogic(): Promise<void> {
-  if (!org.value) {
-    logicItem.value = null;
-    return;
-  }
-  bootstrapLoading.value = true;
-  bootstrapError.value = null;
-  try {
-    logicItem.value = await activityApi.bootstrapPlugin(org.value, 'platform-logic');
-  } catch (err) {
-    bootstrapError.value = err;
-  } finally {
-    bootstrapLoading.value = false;
-  }
-}
-
-watch(org, () => {
-  void bootstrapLogic();
-});
-
-onMounted(() => {
-  void bootstrapLogic();
-});
 
 function started(id: string): void {
   if (route.query.attempt !== id) {
@@ -115,21 +94,19 @@ function started(id: string): void {
 }
 
 function restartPractice(): void {
-  restartNonce.value += 1;
-  if (route.query.attempt) {
-    const nextQuery = { ...route.query };
-    delete nextQuery.attempt;
-    void router.replace({ query: nextQuery });
-  }
+  runner.value?.restartPractice(practiceConfig.value);
 }
 
 async function onFinished(result: { attemptId: string }): Promise<void> {
   if (homeworkId.value && org.value && result.attemptId) {
-    try {
-      await homeworkApi.attachActivity(org.value, homeworkId.value, result.attemptId);
-    } catch {
-      // Attachment may already have been created server-side by ActivityResultListener
-    }
+    const organization = org.value;
+    const homework = homeworkId.value;
+    await attachment.run(
+      () => homeworkApi.attachActivity(organization, homework, result.attemptId),
+      (value) => {
+        assigned.data.value = value;
+      },
+    );
     invalidateEducationCache([
       'homework',
       'student',
@@ -139,7 +116,6 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
       'messages',
       'header',
     ]);
-    await assigned.refresh();
   }
   await pending.refresh();
 }
@@ -185,18 +161,18 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
         {{ t('education.learningAssignmentUnavailable') }}
       </p>
       <div
-        v-if="!attemptId && learning.allowed.value && !learning.selected.value"
+        v-if="learning.allowed.value && !learning.selected.value"
         class="edu-card edu-logic-practice-bar"
       >
         <label class="edu-field">
-          <span>Language</span>
+          <span>{{ t('education.language') }}</span>
           <select v-model="practiceLanguage">
             <option value="ru">RU</option>
             <option value="en">EN</option>
           </select>
         </label>
         <label class="edu-field">
-          <span>Difficulty</span>
+          <span>{{ t('education.difficulty') }}</span>
           <select v-model.number="practiceDifficulty">
             <option :value="1">1</option>
             <option :value="2">2</option>
@@ -204,20 +180,20 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
           </select>
         </label>
         <label class="edu-field">
-          <span>Rounds</span>
+          <span>{{ t('education.rounds') }}</span>
           <select v-model.number="practiceRounds">
             <option :value="5">5</option>
             <option :value="8">8</option>
             <option :value="10">10</option>
           </select>
         </label>
-        <button
-          type="button"
-          class="edu-button"
+        <AppButton
+          variant="secondary"
+          :disabled="!canMountRunner"
           @click="restartPractice"
         >
-          {{ t('education.newAttempt') ?? 'New attempt' }}
-        </button>
+          {{ t('education.nextExercise') }}
+        </AppButton>
       </div>
     </template>
 
@@ -237,19 +213,22 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
     </div>
 
     <EducationState
-      :loading="bootstrapLoading"
-      :error="bootstrapError"
-      @retry="bootstrapLogic"
+      :loading="bootstrap.loading.value"
+      :error="bootstrap.error.value"
+      @retry="bootstrap.refresh"
     />
 
+    <EducationState :error="attachment.error.value" />
     <ActivityRunnerView
-      v-if="canMountRunner && logicItem"
-      :key="`${org}:${homeworkId}:${learning.id.value}:${resolvedAssignmentId ?? 'open'}:${restartNonce}`"
+      v-if="canMountRunner"
+      ref="runner"
+      :key="`${org}:${homeworkId}:${learning.id.value}:${resolvedAssignmentId ?? 'open'}`"
       :organization-id="org"
-      :activity-id="logicItem.id"
+      :participant-person-id="studentSession.personId"
+      :activity-id="activityId"
       :assignment-id="resolvedAssignmentId"
       :attempt-id="attemptId || undefined"
-      :initial-config="openPracticeConfig"
+      :initial-config="resolvedAssignmentId ? undefined : practiceConfig"
       embedded
       @started="started"
       @finished="onFinished"

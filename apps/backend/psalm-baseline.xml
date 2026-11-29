@@ -4,59 +4,16 @@
     <MixedArgument>
       <code><![CDATA[$definition]]></code>
       <code><![CDATA[$definition]]></code>
-      <code><![CDATA[$row['createdAt']]]></code>
-      <code><![CDATA[$row['finishedAt']]]></code>
-      <code><![CDATA[$row['reviewedAt']]]></code>
-      <code><![CDATA[$row['studentId']]]></code>
-      <code><![CDATA[$row['studentId']]]></code>
-      <code><![CDATA[$row['studentId']]]></code>
-      <code><![CDATA[$row['studentId']]]></code>
-      <code><![CDATA[$row['studentId']]]></code>
-      <code><![CDATA[$row['studentId']]]></code>
-      <code><![CDATA[$unlock['unlockedAt']]]></code>
     </MixedArgument>
-    <MixedArgumentTypeCoercion>
-      <code><![CDATA[[$c['language'] ?? 'en',$c['mode'] ?? 'words',$c['difficulty'] ?? 1,$c['durationSeconds'] ?? 30]]]></code>
-    </MixedArgumentTypeCoercion>
     <MixedArrayAccess>
-      <code><![CDATA[$c['difficulty']]]></code>
-      <code><![CDATA[$c['durationSeconds']]]></code>
-      <code><![CDATA[$c['language']]]></code>
-      <code><![CDATA[$c['mode']]]></code>
-      <code><![CDATA[$cursor['attemptId']]]></code>
-      <code><![CDATA[$cursor['createdAt']]]></code>
       <code><![CDATA[$event['id']]]></code>
       <code><![CDATA[$event['payload']]]></code>
       <code><![CDATA[$event['sourceType']]]></code>
       <code><![CDATA[$event['sourceType']]]></code>
-      <code><![CDATA[$payload['accepted']]]></code>
-      <code><![CDATA[$payload['activityCode']]]></code>
-      <code><![CDATA[$payload['activityCode']]]></code>
-      <code><![CDATA[$payload['config']]]></code>
-      <code><![CDATA[$payload['result']]]></code>
-      <code><![CDATA[$result['accuracy']]]></code>
-      <code><![CDATA[$result['correctChars']]]></code>
-      <code><![CDATA[$result['keystrokes']]]></code>
-      <code><![CDATA[$result['passed']]]></code>
-      <code><![CDATA[$result['typedCharacters']]]></code>
-      <code><![CDATA[$result['wpm']]]></code>
     </MixedArrayAccess>
     <MixedArrayOffset>
       <code><![CDATA[$assignments[$row['assignmentId']]]]></code>
-      <code><![CDATA[$byId[$definition['id']]]]></code>
     </MixedArrayOffset>
-    <MixedReturnStatement>
-      <code><![CDATA[$allowed(
-                $event['sourceType'] === 'attempt' ? 'attempt' : 'homework',
-                $event['payload']['homeworkId'] ?? $event['sourceId'],
-            )]]></code>
-    </MixedReturnStatement>
-  </file>
-  <file src="src/Education/Application/ActivityHandlerRegistry.php">
-    <MixedReturnStatement>
-      <code><![CDATA[is_array($value) ? $value : (is_string($value) ? (json_decode($value, true, flags: JSON_THROW_ON_ERROR) ?: []) : [])]]></code>
-      <code><![CDATA[is_array($value) ? $value : (is_string($value) ? (json_decode($value, true, flags: JSON_THROW_ON_ERROR) ?: []) : [])]]></code>
-    </MixedReturnStatement>
   </file>
   <file src="src/Education/Application/CurriculumService.php">
     <MixedArgument>
@@ -139,119 +96,25 @@
       <code><![CDATA[$identity->timezone ?? 'UTC']]></code>
     </ArgumentTypeCoercion>
     <MixedArgument>
-      <code><![CDATA[$attempt['activityCode']]]></code>
-      <code><![CDATA[$attempt['activityCode']]]></code>
-      <code><![CDATA[$attempt['activityCode']]]></code>
-      <code><![CDATA[$attempt['id']]]></code>
-      <code><![CDATA[$attempt['id']]]></code>
       <code><![CDATA[$code]]></code>
       <code><![CDATA[$code]]></code>
-      <code><![CDATA[$config]]></code>
-      <code><![CDATA[$config['difficulty']]]></code>
-      <code><![CDATA[$config['language']]]></code>
-      <code><![CDATA[$config['maxAttempts']]]></code>
-      <code><![CDATA[$config['mode']]]></code>
       <code><![CDATA[$end]]></code>
       <code><![CDATA[$end]]></code>
       <code><![CDATA[$input['config'] ?? []]]></code>
-      <code><![CDATA[$input['state']]]></code>
       <code><![CDATA[$lesson['id']]]></code>
       <code><![CDATA[$lesson['id']]]></code>
       <code><![CDATA[$peerId]]></code>
       <code><![CDATA[$peerId]]></code>
-      <code><![CDATA[$row['studentId']]]></code>
       <code><![CDATA[$start]]></code>
       <code><![CDATA[$start]]></code>
       <code><![CDATA[isset($query['from']) || isset($query['to']) ? $end : null]]></code>
       <code><![CDATA[isset($query['from']) || isset($query['to']) ? $start : null]]></code>
     </MixedArgument>
-    <MixedArgumentTypeCoercion>
-      <code><![CDATA[fn(): array => $this->startAttempt($scope, $code, $input, true)]]></code>
-      <code><![CDATA[fn(): array => match ($operation) {
-            'create_group' => $this->createGroup($scope, $input),
-            'update_group' => $this->updateGroup($scope, Input::uuid($id), $input),
-            'archive_group' => $this->archiveGroup($scope, Input::uuid($id)),
-            'enroll_student' => $this->enrollStudent($scope, $input),
-            'remove_group_student' => $this->removeGroupStudent($scope, Input::uuid($id), Input::uuid($studentId)),
-            'transfer_student' => $this->transferStudent($scope, Input::uuid($id), Input::uuid($studentId), $input),
-            'create_lesson' => $this->createLesson($scope, $input),
-            'update_lesson' => $this->updateLesson($scope, Input::uuid($id), $input),
-            'complete_lesson' => $this->completeLesson($scope, Input::uuid($id)),
-            'cancel_lesson' => $this->cancelLesson($scope, Input::uuid($id)),
-            'save_lesson_report' => $this->saveLessonReport($scope, Input::uuid($id), $input),
-            'save_lesson_result' => $this->saveLessonResult($scope, Input::uuid($id), Input::uuid($studentId), $input),
-            'invite_student' => $this->inviteStudent($scope, Input::uuid($id)),
-            'revoke_student_account' => $this->revokeStudentAccount($scope, Input::uuid($id)),
-            'activities_assign' => $this->assignActivity($scope, (string) $id, $input),
-            'student_start_attempt' => $this->startAttempt($scope, (string) $id, $input),
-            'student_finish_attempt' => $this->finishAttempt($scope, Input::uuid($id), $input),
-            'student_save_attempt_state' => $this->saveAttemptState($scope, Input::uuid($id), $input),
-            'revoke_activity_attempt' => $this->revokeActivityAttempt($scope, Input::uuid($id), $input),
-            'create_event' => $this->createEvent($scope, $input),
-            'mark_attendance' => $this->attendance($scope, Input::uuid($id), Input::uuid($studentId), $input),
-            'save_profile' => $this->profile($scope, $input),
-            'start_thread', 'student_start_thread' => $this->startThread($scope, $input),
-            'send_message', 'student_send_message' => $this->sendMessage($scope, Input::uuid($id), $input),
-            'react_message', 'student_react_message' => $this->toggleReaction($scope, Input::uuid($id), $input),
-            'read_thread', 'student_read_thread' => $this->readThread($scope, Input::uuid($id), $input),
-            'read_notification' => $this->readNotification($scope, Input::uuid($id)),
-            default => throw new EducationError(404, 'not_found'),
-        }]]></code>
-    </MixedArgumentTypeCoercion>
     <MixedReturnTypeCoercion>
       <code><![CDATA[$this->uploadStored($scope, $this->files->store($upload, $avatar), $lessonId, $avatar)]]></code>
       <code><![CDATA[array<string,mixed>]]></code>
-      <code><![CDATA[array<string,mixed>|null]]></code>
-      <code><![CDATA[match ($operation) {
-            'header', 'profile' => $this->header($scope, $now),
-            'groups' => $this->resourcePage($scope, $this->store->groups($scope, $offset), $offset, 'group'),
-            'group' => $this->group($scope, Input::uuid($id)),
-            'group_students' => $this->groupStudents($scope, Input::uuid($id), $offset),
-            'students' => $this->peoplePage($scope, $this->store->students($scope, $offset), $offset),
-            'candidates' => self::page(array_slice($this->access->candidates($scope), $offset, 51), $offset),
-            'colleagues' => self::page(array_slice($this->colleagues($scope), $offset, 51), $offset),
-            'contacts', 'student_contacts' => self::page(array_slice($this->contacts($scope), $offset, 51), $offset),
-            'schedule' => $this->schedule($scope, $query),
-            'timeline' => $this->timeline($scope, Input::date($query['date'] ?? null)),
-            'next' => $this->nextLesson($scope, $now, false),
-            'current' => $this->nextLesson($scope, $now, true),
-            'lesson' => $this->lesson($scope, Input::uuid($id)),
-            'participants' => $this->participants($scope, Input::uuid($id)),
-            'lesson_results' => $this->lessonResults($scope, Input::uuid($id)),
-            'materials' => $this->materials($scope, Input::uuid($id), $offset),
-            'files' => $this->resourcePage($scope, $this->store->files($scope, null, $offset), $offset, 'file'),
-            'attention' => $this->attention($scope, $now),
-            'threads', 'student_threads' => $this->threads($scope, $offset),
-            'thread', 'student_thread' => $this->thread($scope, Input::uuid($id)),
-            'messages', 'student_messages' => $this->messages($scope, Input::uuid($id), $offset),
-            'notifications', 'student_notifications' => $this->notifications($scope, $offset),
-            'group_journal' => $this->journal($scope, Input::uuid($id), $query),
-            'student' => $this->student($scope, Input::uuid($id)),
-            'student_attendance' => $this->studentAttendance($scope, Input::uuid($id), $query, $offset),
-            'student_results' => $this->studentResults($scope, Input::uuid($id), $offset),
-            'student_progress' => $this->studentProgress($scope, Input::uuid($id), $query),
-            'activity_assignments' => $this->assignments($scope, $offset),
-            'group_activity_results' => $this->groupActivityResults($scope, Input::uuid($id), $query, $offset),
-            'student_home' => $this->studentHome($scope),
-            'student_schedule' => $this->studentSchedule($scope, $query),
-            'student_lessons' => $this->studentLessons($scope, $offset),
-            'student_lesson' => $this->studentLesson($scope, Input::uuid($id)),
-            'activity_catalog', 'student_activity_catalog' => ['items' => array_map(
-                static fn(array $row): array => self::jsonFields($row, ['config', 'metrics']),
-                $this->store->activityCatalog(),
-            )],
-            'student_activity_config' => $this->studentActivityConfig($scope, (string) $id),
-            'student_attempt' => $this->attemptView($scope, Input::uuid($id)),
-            'student_achievements' => ['items' => $this->achievements?->readForStudent($scope->organizationId, (string) $scope->studentId, fn(string $type, string $resource): bool => $this->access->resourceAllowed($scope->personId, $type, $resource)) ?? []],
-            'student_activity_progress' => $this->studentActivityProgress($scope, $query),
-            'group_activity_progress' => $this->groupActivityProgress($scope, Input::uuid($id), $query),
-            'student_attempt_history' => $this->attemptHistory($scope, $offset),
-            'student_typing_history' => $this->typingHistory($scope, $offset),
-            default => throw new EducationError(404, 'not_found'),
-        }]]></code>
     </MixedReturnTypeCoercion>
     <PossiblyNullArgument>
-      <code><![CDATA[$config]]></code>
       <code><![CDATA[$input['config'] ?? []]]></code>
     </PossiblyNullArgument>
     <PossiblyUndefinedArrayOffset>
@@ -286,14 +149,6 @@
     </MixedArrayAccess>
   </file>
   <file src="src/Education/Application/HomeworkAttemptLinker.php">
-    <MixedArgument>
-      <code><![CDATA[$assignedConfig]]></code>
-      <code><![CDATA[$attemptConfig]]></code>
-      <code><![CDATA[$row['activity_code']]]></code>
-      <code><![CDATA[$row['activity_code']]]></code>
-      <code><![CDATA[$row['activity_config']]]></code>
-      <code><![CDATA[$row['config']]]></code>
-    </MixedArgument>
     <MixedArrayAccess>
       <code><![CDATA[$detail['assignment']['status']]]></code>
       <code><![CDATA[$detail['assignment']['status']]]></code>
@@ -380,64 +235,6 @@
       <code><![CDATA[$item['name']]]></code>
     </MixedArrayAssignment>
   </file>
-  <file src="src/Education/Application/LogicActivityHandler.php">
-    <MixedArgument>
-      <code><![CDATA[$choices]]></code>
-      <code><![CDATA[$choices]]></code>
-      <code><![CDATA[$exercise['configSnapshot'] ?? ActivityHandlerRegistry::json($attempt['config'] ?? [])]]></code>
-      <code><![CDATA[$exercise['rounds']]]></code>
-      <code><![CDATA[$exercise['rounds']]]></code>
-      <code><![CDATA[$exercise['rounds'] ?? []]]></code>
-      <code><![CDATA[$exercise['rounds'] ?? []]]></code>
-      <code><![CDATA[$rounds[$round]['options']]]></code>
-    </MixedArgument>
-    <MixedArgumentTypeCoercion>
-      <code><![CDATA[$values]]></code>
-      <code><![CDATA[$values]]></code>
-    </MixedArgumentTypeCoercion>
-    <MixedArrayAccess>
-      <code><![CDATA[$choices]]></code>
-      <code><![CDATA[$round['correctOptionId']]]></code>
-      <code><![CDATA[$round['correctOptionId']]]></code>
-      <code><![CDATA[$round['explanation']]]></code>
-      <code><![CDATA[$round['id']]]></code>
-      <code><![CDATA[$round['id']]]></code>
-      <code><![CDATA[$round['id']]]></code>
-      <code><![CDATA[$rounds[$round]['options']]]></code>
-    </MixedArrayAccess>
-    <MixedArrayOffset>
-      <code><![CDATA[$byId[$round['id']]]]></code>
-      <code><![CDATA[$byId[$round['id']]]]></code>
-    </MixedArrayOffset>
-    <MixedOperand>
-      <code><![CDATA[$answer + $step]]></code>
-      <code><![CDATA[$base * $factor]]></code>
-      <code><![CDATA[$difficulty]]></code>
-      <code><![CDATA[$difficulty]]></code>
-      <code><![CDATA[$difficulty]]></code>
-      <code><![CDATA[$factor]]></code>
-      <code><![CDATA[$factor]]></code>
-      <code><![CDATA[$factor]]></code>
-      <code><![CDATA[$factor ** 3]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step]]></code>
-      <code><![CDATA[$step * $difficulty]]></code>
-      <code><![CDATA[$step * $times]]></code>
-      <code><![CDATA[2 * $step]]></code>
-      <code><![CDATA[3 * $step]]></code>
-      <code><![CDATA[4 * $step]]></code>
-    </MixedOperand>
-    <PossiblyUndefinedVariable>
-      <code><![CDATA[$choices]]></code>
-    </PossiblyUndefinedVariable>
-  </file>
   <file src="src/Education/Application/ParentFamily.php">
     <MixedArgument>
       <code><![CDATA[$invite['created_by_account_id']]]></code>
@@ -485,7 +282,6 @@
       <code><![CDATA[$notice['resourceId']]]></code>
       <code><![CDATA[$p['groupId']]]></code>
       <code><![CDATA[$p['programId']]]></code>
-      <code><![CDATA[$page['items']]]></code>
       <code><![CDATA[$programs]]></code>
       <code><![CDATA[$row['groupId']]]></code>
       <code><![CDATA[$row['groupId']]]></code>
@@ -494,38 +290,12 @@
       <code><![CDATA[$row['id']]]></code>
       <code><![CDATA[$row['id']]]></code>
       <code><![CDATA[$row['organizationId']]]></code>
-      <code><![CDATA[$this->homework($scope, 0)['items']]]></code>
     </MixedArgument>
-    <MixedArgumentTypeCoercion>
-      <code><![CDATA[$key]]></code>
-    </MixedArgumentTypeCoercion>
     <MixedArrayAccess>
-      <code><![CDATA[$fact['id']]]></code>
-      <code><![CDATA[$fact['state']]]></code>
-      <code><![CDATA[$fact['state']]]></code>
-      <code><![CDATA[$fact['state']]]></code>
       <code><![CDATA[$games['typing']['history']]]></code>
       <code><![CDATA[$lesson['endsAt']]]></code>
       <code><![CDATA[$lesson['status']]]></code>
-      <code><![CDATA[$row['groupId']]]></code>
-      <code><![CDATA[$row['id']]]></code>
-      <code><![CDATA[$row['id']]]></code>
-      <code><![CDATA[$row['id']]]></code>
-      <code><![CDATA[$row['organizationId']]]></code>
-      <code><![CDATA[$row['reviewComment']]]></code>
-      <code><![CDATA[$row['reviewComment']]]></code>
-      <code><![CDATA[$row['reviewCreatedAt']]]></code>
-      <code><![CDATA[$row['reviewCreatedAt']]]></code>
-      <code><![CDATA[$row['reviewDecision']]]></code>
-      <code><![CDATA[$row['reviewDecision']]]></code>
-      <code><![CDATA[$row['reviewDecision']]]></code>
-      <code><![CDATA[$row['reviewResultStatus']]]></code>
-      <code><![CDATA[$row['reviewResultStatus']]]></code>
-      <code><![CDATA[$row['status']]]></code>
     </MixedArrayAccess>
-    <MixedArrayAssignment>
-      <code><![CDATA[$row['review']]]></code>
-    </MixedArrayAssignment>
     <MixedArrayOffset>
       <code><![CDATA[$counts[$row['status']]]]></code>
       <code><![CDATA[$counts[$row['status']]]]></code>
@@ -537,16 +307,6 @@
       <code><![CDATA[$row['personId']]]></code>
       <code><![CDATA[$row['personId']]]></code>
     </MixedArgument>
-  </file>
-  <file src="src/Education/Application/TypingActivityHandler.php">
-    <MixedArgument>
-      <code><![CDATA[$config['durationSeconds']]]></code>
-      <code><![CDATA[$exercise['configSnapshot'] ?? ActivityHandlerRegistry::json($attempt['config'] ?? [])]]></code>
-      <code><![CDATA[$part]]></code>
-    </MixedArgument>
-    <MixedArgumentTypeCoercion>
-      <code><![CDATA[$parts]]></code>
-    </MixedArgumentTypeCoercion>
   </file>
   <file src="src/Education/Infrastructure/ActivityAwardNotifications.php">
     <MixedArgument>
@@ -672,9 +432,6 @@
       <code><![CDATA[$previousStudents]]></code>
       <code><![CDATA[[...self::owner($scope), ...self::inParams(':lesson', $lessonIds)]]]></code>
     </ArgumentTypeCoercion>
-    <InvalidOperand>
-      <code><![CDATA[$metrics]]></code>
-    </InvalidOperand>
     <LessSpecificReturnStatement>
       <code><![CDATA[$this->all(
             'SELECT f.id::text,f.name,f.mime,f.size_bytes AS "sizeBytes",f.created_at::text AS "createdAt"
@@ -715,38 +472,6 @@
       <code><![CDATA[$this->one('SELECT f.id::text,f.lesson_id::text AS "lessonId",f.name,f.mime,f.purpose,f.size_bytes AS "sizeBytes",f.sha256,f.storage_key::text AS "storageKey"
             FROM education.files f WHERE ((f.owner_account_id=CAST(:actor AS uuid) AND (f.organization_id=CAST(:org AS uuid) OR f.purpose=\'avatar\')) OR (f.organization_id=CAST(:org AS uuid) AND f.purpose=\'material\' AND EXISTS(SELECT 1 FROM education.lessons scope_l WHERE scope_l.id=f.lesson_id AND education.can_teach_group(scope_l.organization_id,CAST(:actor AS uuid),scope_l.group_id)))) AND f.id=CAST(:id AS uuid)', [...self::owner($scope), ':id' => $id])]]></code>
     </LessSpecificReturnStatement>
-    <MixedArgument>
-      <code><![CDATA[$assignment['dueAt']]]></code>
-      <code><![CDATA[$assignment['opensAt']]]></code>
-      <code><![CDATA[$evaluation['evidence']['typedSha256']]]></code>
-      <code><![CDATA[$evaluation['requestHash']]]></code>
-      <code><![CDATA[$payload['typedSha256']]]></code>
-      <code><![CDATA[$row['requestHash']]]></code>
-    </MixedArgument>
-    <MixedArgumentTypeCoercion>
-      <code><![CDATA[[':attempt' => $attemptId, ':org' => $scope->organizationId, ':student' => (string) $scope->studentId,
-                    ':duration' => $durationSeconds, ':language' => $metrics['language'],
-                    ':keystrokes' => $metrics['keystrokes'], ':correct' => $metrics['correct'],
-                    ':errors' => $metrics['errors'], ':wpm' => $metrics['wpm'], ':accuracy' => $metrics['accuracy']]]]></code>
-    </MixedArgumentTypeCoercion>
-    <MixedArrayAccess>
-      <code><![CDATA[$evaluation['evidence']['typedSha256']]]></code>
-      <code><![CDATA[$evaluation['metrics']['durationSeconds']]]></code>
-      <code><![CDATA[$metrics['accuracy']]]></code>
-      <code><![CDATA[$metrics['accuracy']]]></code>
-      <code><![CDATA[$metrics['correctAnswers']]]></code>
-      <code><![CDATA[$metrics['correctChars']]]></code>
-      <code><![CDATA[$metrics['durationSeconds']]]></code>
-      <code><![CDATA[$metrics['errors']]]></code>
-      <code><![CDATA[$metrics['language']]]></code>
-      <code><![CDATA[$metrics['passed']]]></code>
-      <code><![CDATA[$metrics['score']]]></code>
-      <code><![CDATA[$metrics['totalRounds']]]></code>
-      <code><![CDATA[$metrics['typedCharacters']]]></code>
-      <code><![CDATA[$metrics['wpm']]]></code>
-      <code><![CDATA[$stored['typedLength']]]></code>
-      <code><![CDATA[$stored['typedSha256']]]></code>
-    </MixedArrayAccess>
     <MoreSpecificReturnType>
       <code><![CDATA[?array]]></code>
       <code><![CDATA[?array]]></code>
@@ -754,48 +479,17 @@
       <code><![CDATA[array]]></code>
       <code><![CDATA[array]]></code>
     </MoreSpecificReturnType>
-    <PossiblyNullArgument>
-      <code><![CDATA[$row['requestHash']]]></code>
-    </PossiblyNullArgument>
-    <PossiblyNullArrayAccess>
-      <code><![CDATA[$stored['typedLength']]]></code>
-      <code><![CDATA[$stored['typedSha256']]]></code>
-    </PossiblyNullArrayAccess>
     <RedundantFunctionCall>
       <code><![CDATA[array_values]]></code>
     </RedundantFunctionCall>
   </file>
   <file src="src/Education/Infrastructure/PostgresHomeworkExtensions.php">
-    <MixedArgument>
-      <code><![CDATA[$assignment['activityConfig']]]></code>
-      <code><![CDATA[$assignment['activityConfig']]]></code>
-      <code><![CDATA[$assignment['activityConfig']]]></code>
-      <code><![CDATA[$config]]></code>
-      <code><![CDATA[$row['code']]]></code>
-      <code><![CDATA[$row['code']]]></code>
-      <code><![CDATA[$row['config']]]></code>
-      <code><![CDATA[$row['id']]]></code>
-      <code><![CDATA[$version['activityAttemptId'] ?? null]]></code>
-    </MixedArgument>
     <MixedArrayAccess>
-      <code><![CDATA[$review['teacherAccountId']]]></code>
-      <code><![CDATA[$version['activityAttemptId']]]></code>
       <code><![CDATA[$version['id']]]></code>
       <code><![CDATA[$version['id']]]></code>
       <code><![CDATA[$version['id']]]></code>
       <code><![CDATA[$version['id']]]></code>
     </MixedArrayAccess>
-    <MixedArrayAssignment>
-      <code><![CDATA[$submission['reviews'][$index]]]></code>
-      <code><![CDATA[$submission['reviews'][$index]['teacherName']]]></code>
-      <code><![CDATA[$submission['versions'][$index]]]></code>
-      <code><![CDATA[$version['activityResult']]]></code>
-      <code><![CDATA[$version['files']]]></code>
-    </MixedArrayAssignment>
-    <MixedArrayOffset>
-      <code><![CDATA[$submission['reviews'][$index]]]></code>
-      <code><![CDATA[$submission['versions'][$index]]]></code>
-    </MixedArrayOffset>
     <MixedOperand>
       <code><![CDATA[$assignment['version']]]></code>
       <code><![CDATA[$recipient['id']]]></code>

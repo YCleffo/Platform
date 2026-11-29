@@ -57,8 +57,8 @@ Core владеет Account, Person, Organization, членствами, RBAC и
 
 По умолчанию `EDUCATION_ENABLED=0`, `VITE_EDUCATION_ENABLED=0`: HTTP-маршруты и страницы отсутствуют. Принятие архитектуры само модуль не включает.
 
-1. Применить обычные миграции Core отдельным подключением владельца. Затем выполнить `php yii education:migrate` тем же подключением миграций. Команда идемпотентна, проверяет SHA-256 применённых файлов и регистрирует выключенный модуль.
-2. Повторить [выдачу ролей БД](../../scripts/operations/provision-db-role.sh) с `SCHEMAS=core,platform_runtime,public,education` и прежними раздельными секретами владельца, прикладной и служебной ролей. `education.module_migrations` доступен прикладной роли только для чтения. HTTP не работает от владельца БД.
+1. Задать `EDUCATION_ENABLED=1` при запуске `php yii runtime:migrations:apply` через отдельное подключение мигратора. Команда применяет полный план Core и Education, проверяет SHA-256 миграций модулей и регистрирует выключенный модуль Education.
+2. Повторить [выдачу ролей БД](../../scripts/operations/provision-db-role.sh) с `SCHEMAS=core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace,education,device_management` и прежними раздельными секретами владельца, прикладной и служебной ролей. Прикладная роль читает журналы миграций и обслуживает HTTP.
 3. Задать `EDUCATION_ENABLED=1` в Yii, выполнить `composer yii-config-rebuild` и перезапустить среду. Настроить постоянный `EDUCATION_FILE_DIRECTORY` вне корня веб-сервера с записью только для приложения. Общий файл `php.ini` разрешает загрузку 10M и POST 12M; обратный прокси должен допускать тот же размер.
 4. Через администрацию Core включить `education`, назначить конкретному Account роль `education.teacher`. Нужны активный Person и членство требуемой организации.
 5. Отдельно выполнить `php yii education:teacher:assign --actor <admin-account-uuid> --account <teacher-account-uuid> --organization <organization-uuid>`. Проверяются действующий администратор с `core.rbac.manage` и целевой участник. Массового назначения существующим пользователям нет.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Application;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\ActivityPayload;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Core\Time\Application\ClockInterface;
 use App\Core\Rbac\Application\PermissionService;
@@ -48,7 +49,7 @@ final readonly class EducationService
         }
         $offset = Input::page($query['offset'] ?? null);
         $now = $this->clock->now()->setTimezone(new DateTimeZone($scope->timezone));
-        return match ($operation) {
+        $result = match ($operation) {
             'header', 'profile' => $this->header($scope, $now),
             'groups' => $this->resourcePage($scope, $this->store->groups($scope, $offset), $offset, 'group'),
             'group' => $this->group($scope, Input::uuid($id)),
@@ -95,6 +96,7 @@ final readonly class EducationService
             'student_typing_history' => $this->typingHistory($scope, $offset),
             default => throw new EducationError(404, 'not_found'),
         };
+        return $result === null ? null : ActivityPayload::assoc($result);
     }
 
     /**
@@ -135,7 +137,7 @@ final readonly class EducationService
                 }
             }
         }
-        return $this->mutations->run($scope, $operation, fn(): array => match ($operation) {
+        return $this->mutations->run($scope, $operation, fn(): array => ActivityPayload::assoc(match ($operation) {
             'create_group' => $this->createGroup($scope, $input),
             'update_group' => $this->updateGroup($scope, Input::uuid($id), $input),
             'archive_group' => $this->archiveGroup($scope, Input::uuid($id)),
@@ -164,7 +166,7 @@ final readonly class EducationService
             'read_thread', 'student_read_thread' => $this->readThread($scope, Input::uuid($id), $input),
             'read_notification' => $this->readNotification($scope, Input::uuid($id)),
             default => throw new EducationError(404, 'not_found'),
-        });
+        }));
     }
 
     /** @return array<string,mixed> */
@@ -816,12 +818,13 @@ final readonly class EducationService
         $assignments = array_map(function (array $row) use ($canonicalCode): array {
             $row = self::activityAssignmentPayload($row);
             if (in_array($canonicalCode, ['platform-typing', 'platform-logic'], true)) {
-                $row['effectiveConfig'] = ActivityCode::toCanonicalConfig(
+                $effectiveConfig = ActivityCode::toCanonicalConfig(
                     $this->plugins(),
                     $canonicalCode,
                     Input::json($row['config']),
                     true,
                 );
+                $row['effectiveConfig'] = ActivityCode::toEducationConfig($canonicalCode, $effectiveConfig);
             }
             return $row;
         }, $assignments);
@@ -856,6 +859,9 @@ final readonly class EducationService
     private static function activityAssignmentPayload(array $row): array
     {
         $row = self::jsonFields($row, ['config', 'completion']);
+        if (is_string($row['activityCode'] ?? null)) {
+            $row['config'] = ActivityCode::toEducationConfig($row['activityCode'], ActivityPayload::assoc($row['config'] ?? null));
+        }
         // These settings are JSON objects even when they have no properties.
         foreach (['config', 'completion'] as $field) {
             if (($row[$field] ?? null) === []) {
@@ -1059,6 +1065,7 @@ final readonly class EducationService
         return $this->mutations->run($scope, 'student_start_attempt', fn(): array => $this->startAttempt($scope, $code, $input, true, $identity));
     }
 
+    /** @return array<string, mixed> */
     private function startAttempt(Scope $scope, string $code, array $input, bool $fromHomework = false, ?AuthenticatedIdentity $identity = null): array
     {
         $canonicalCode = ActivityCode::canonical(Input::text($code, 60));
@@ -1122,6 +1129,7 @@ final readonly class EducationService
         return $this->formatLegacyAttemptView($scope, $attempt, $source);
     }
 
+    /** @return array<string, mixed> */
     private function finishAttempt(Scope $scope, string $attemptId, array $input, ?AuthenticatedIdentity $identity = null): array
     {
         $this->access->assertResource($scope, 'attempt', $attemptId);
@@ -1132,7 +1140,7 @@ final readonly class EducationService
         }
 
         $idObj = $this->identity($scope, $identity);
-        $current = $this->runEngineCall(fn(): array => $this->engine()->getAttempt($idObj, $scope->organizationId, $attemptId));
+        $current = $this->ownedEngineAttempt($scope, $attemptId, $idObj);
         $pluginCode = (string) ($current['pluginCode'] ?? '');
 
         if (isset($input['activityCode'])) {
@@ -1141,11 +1149,11 @@ final readonly class EducationService
             }
         }
 
-        $submissionPayload = $this->buildCanonicalSubmission($pluginCode, $input, $current);
+        $submissionPayload = $this->buildCanonicalSubmission($pluginCode, ActivityPayload::assoc($input), $current);
         $stateStr = (string) ($current['state'] ?? 'IN_PROGRESS');
         if ($stateStr !== 'IN_PROGRESS') {
             if (in_array($stateStr, ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
-                $stored = is_array($current['answers'] ?? null) ? $current['answers'] : [];
+                $stored = ActivityPayload::assoc($current['answers'] ?? null);
                 if ($this->sameNormalizedSubmission($pluginCode, $stored, $submissionPayload)) {
                     return $this->activityView?->forAttempt($scope->organizationId, $attemptId) ?? ['attemptId' => $attemptId];
                 }
@@ -1183,11 +1191,18 @@ final readonly class EducationService
             if (!is_string($typed)) {
                 throw new EducationError(422, 'invalid_input');
             }
+            $exercise = ActivityPayload::assoc($currentAttempt['exercise'] ?? null);
+            $config = ActivityPayload::assoc($currentAttempt['config'] ?? null);
+            $configuredDuration = $exercise['timeLimitSeconds'] ?? $exercise['durationSeconds']
+                ?? $config['timeLimitSeconds'] ?? $config['durationSeconds'] ?? null;
+            if (isset($input['durationSeconds']) && $input['durationSeconds'] !== $configuredDuration) {
+                throw new EducationError(422, 'invalid_input');
+            }
             $duration = $input['elapsedSeconds'] ?? $input['durationSeconds'] ?? 1;
             if ((!is_int($duration) && !is_float($duration)) || (float) $duration < 0) {
                 throw new EducationError(422, 'invalid_input');
             }
-            $telemetry = is_array($input['telemetry'] ?? null) ? $input['telemetry'] : [];
+            $telemetry = ActivityPayload::assoc($input['telemetry'] ?? null);
             $telemetry['backspaceCount'] = (int) ($telemetry['backspaceCount'] ?? $input['corrections'] ?? 0);
             $telemetry['inputErrors'] = (int) ($telemetry['inputErrors'] ?? $input['inputErrors'] ?? 0);
 
@@ -1200,33 +1215,39 @@ final readonly class EducationService
 
         if ($pluginCode === 'platform-logic') {
             Input::only($input, ['answers', 'revision', 'idempotencyKey', 'activityCode']);
-            if (!is_array($input['answers'] ?? null)) {
+            $answers = $input['answers'] ?? null;
+            if (!is_array($answers)) {
                 throw new EducationError(422, 'invalid_input');
             }
-            $rounds = is_array($currentAttempt['exercise']['rounds'] ?? null) ? $currentAttempt['exercise']['rounds'] : [];
+            $exercise = ActivityPayload::assoc($currentAttempt['exercise'] ?? null);
+            $rounds = $exercise['rounds'] ?? null;
             $validOptions = [];
-            foreach ($rounds as $round) {
-                if (!is_array($round) || !is_string($round['id'] ?? null)) {
-                    continue;
+            if (is_array($rounds)) {
+                foreach ($rounds as $round) {
+                    $round = ActivityPayload::assoc($round);
+                    $roundId = $round['id'] ?? null;
+                    if (is_string($roundId)) {
+                        $validOptions[$roundId] = ActivityPayload::stringList($round['options'] ?? null);
+                    }
                 }
-                $opts = is_array($round['options'] ?? null) ? array_map('strval', $round['options']) : [];
-                $validOptions[$round['id']] = $opts;
             }
             $answersMap = [];
-            if (array_is_list($input['answers'])) {
-                foreach ($input['answers'] as $item) {
-                    if (!is_array($item) || !is_string($item['roundId'] ?? null) || !is_scalar($item['optionId'] ?? null)) {
+            if (array_is_list($answers)) {
+                foreach ($answers as $item) {
+                    $item = ActivityPayload::assoc($item);
+                    $rid = $item['roundId'] ?? null;
+                    $optionId = $item['optionId'] ?? null;
+                    if (!is_string($rid) || !is_scalar($optionId)) {
                         throw new EducationError(422, 'invalid_input');
                     }
-                    $rid = $item['roundId'];
-                    $opt = (string) $item['optionId'];
+                    $opt = (string) $optionId;
                     if (isset($answersMap[$rid]) || !isset($validOptions[$rid]) || !in_array($opt, $validOptions[$rid], true)) {
                         throw new EducationError(422, 'invalid_input');
                     }
                     $answersMap[$rid] = $opt;
                 }
             } else {
-                foreach ($input['answers'] as $rid => $opt) {
+                foreach ($answers as $rid => $opt) {
                     if (!is_string($rid) || !is_scalar($opt)) {
                         throw new EducationError(422, 'invalid_input');
                     }
@@ -1319,20 +1340,35 @@ final readonly class EducationService
         }
     }
 
-    /** No private answer key, result evidence or account identity enters the running DTO. */
+    /** @return array<string, mixed> No private answer key, result evidence or account identity enters the running DTO. */
     private function attemptView(Scope $scope, string $id, ?AuthenticatedIdentity $identity = null): array
     {
         $this->access->assertResource($scope, 'attempt', $id);
-        $attempt = $this->runEngineCall(fn(): array => $this->engine()->getAttempt(
-            $this->identity($scope, $identity),
-            $scope->organizationId,
-            $id,
-        ));
+        $attempt = $this->ownedEngineAttempt($scope, $id, $this->identity($scope, $identity));
         if (in_array((string) ($attempt['state'] ?? ''), ['CANCELLED', 'INVALIDATED'], true)) {
             throw new EducationError(409, 'attempt_revoked');
         }
 
         return $this->formatLegacyAttemptView($scope, $attempt);
+    }
+
+    /** @return array<string, mixed> */
+    private function ownedEngineAttempt(Scope $scope, string $id, AuthenticatedIdentity $identity): array
+    {
+        $attempt = $this->runEngineCall(function () use ($scope, $id, $identity): array {
+            try {
+                return $this->engine()->getAttempt($identity, $scope->organizationId, $id);
+            } catch (HttpError $error) {
+                if ($error->reason === 'attempt_forbidden') {
+                    throw new EducationError(404, 'not_found');
+                }
+                throw $error;
+            }
+        });
+        if (($attempt['participantPersonId'] ?? null) !== $scope->personId) {
+            throw new EducationError(404, 'not_found');
+        }
+        return $attempt;
     }
 
     /**
@@ -1422,17 +1458,7 @@ final readonly class EducationService
             $id,
             'Revoked by teacher',
         ));
-        $studentId = '';
-        $personId = (string) ($attempt['participantPersonId'] ?? '');
-        if ($personId !== '') {
-            $found = $this->store->studentByAccount($scope->accountId, $scope->organizationId, $personId);
-            if ($found !== null) {
-                $studentId = $found['id'];
-            }
-        }
-        if ($studentId !== '') {
-            $this->achievements?->reconcileForStudent($scope->organizationId, $studentId);
-        }
+        $studentId = $this->achievements?->reconcileForRevokedAttempt($scope->organizationId, $id) ?? '';
 
         return [
             'id' => $id,

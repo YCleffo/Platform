@@ -33,7 +33,11 @@ const previewOpen = ref(false);
 const displayName = computed(() => props.name || props.asset?.originalName || 'file');
 
 const resolvedMime = computed(
-  () => props.mime || props.asset?.verifiedMime || props.asset?.originalMime || 'application/octet-stream',
+  () =>
+    props.mime ||
+    props.asset?.verifiedMime ||
+    props.asset?.originalMime ||
+    'application/octet-stream',
 );
 
 const displaySize = computed(() => {

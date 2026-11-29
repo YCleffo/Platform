@@ -7,6 +7,7 @@ namespace App\Tests\Foundation;
 use App\Activity\Application\ActivityEngineService;
 use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataExporter;
 use App\Environment;
@@ -34,6 +35,7 @@ use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 final class Platform12WorkspaceTest extends TestCase
 {
     private ConnectionInterface $db;
+    private ModuleRepository $modules;
     private WorkspaceDashboardService $dashboard;
     private WorkspaceSearchService $search;
     private WorkspaceOperationService $operations;
@@ -57,6 +59,8 @@ final class Platform12WorkspaceTest extends TestCase
     private array $createdAccountIds = [];
     /** @var list<string> */
     private array $createdStorageKeys = [];
+    /** @var list<string> */
+    private array $enabledForTest = [];
 
     protected function setUp(): void
     {
@@ -66,6 +70,7 @@ final class Platform12WorkspaceTest extends TestCase
         $container = $runner->getContainer();
 
         $this->db = $container->get(ConnectionInterface::class);
+        $this->modules = $container->get(ModuleRepository::class);
         $this->dashboard = $container->get(WorkspaceDashboardService::class);
         $this->search = $container->get(WorkspaceSearchService::class);
         $this->operations = $container->get(WorkspaceOperationService::class);
@@ -86,6 +91,9 @@ final class Platform12WorkspaceTest extends TestCase
     {
         if (!isset($this->db)) {
             return;
+        }
+        foreach ($this->enabledForTest as $code) {
+            $this->modules->setEnabled($code, false);
         }
         foreach ($this->createdStorageKeys as $key) {
             try {
@@ -141,6 +149,16 @@ final class Platform12WorkspaceTest extends TestCase
         }
         foreach ($this->createdPersonIds as $pid) {
             $this->db->createCommand('DELETE FROM core.persons WHERE id = CAST(:p AS uuid)', [':p' => $pid])->execute();
+        }
+    }
+
+    private function enableModule(string $code): void
+    {
+        $module = $this->modules->findByCode($code);
+        self::assertNotNull($module);
+        if (!$module->enabled) {
+            self::assertNotNull($this->modules->setEnabled($code, true));
+            $this->enabledForTest[] = $code;
         }
     }
 
@@ -203,6 +221,7 @@ final class Platform12WorkspaceTest extends TestCase
 
     public function testDashboardRoleAndModuleFiltering(): void
     {
+        $this->enableModule('device_management');
         $orgId = $this->createOrg('dash');
         $teacher = $this->createMember($orgId, 'Teacher Dash', 'education.teacher');
         $student = $this->createMember($orgId, 'Student Dash', 'education.student');
@@ -503,6 +522,7 @@ final class Platform12WorkspaceTest extends TestCase
 
     public function testUniversalTrashConflictRenameAndS3Purge(): void
     {
+        $this->enableModule('storage');
         $orgId = $this->createOrg('trash');
         $teacher = $this->createMember($orgId, 'Trash Teacher', 'education.teacher');
         $student = $this->createMember($orgId, 'Trash Student', 'education.student');

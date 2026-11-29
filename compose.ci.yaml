@@ -1,28 +1,28 @@
 services:
   db-migrate:
-    image: platform-postgres:local
+    image: ${COMPOSE_PROJECT_NAME:-platform}-db-migrate-runtime:local
     pull_policy: build
     build:
-      context: ./infra/postgres
+      context: ./apps/backend
+      dockerfile: docker/Dockerfile
+      target: base
     restart: "no"
-    tmpfs:
-      - /var/lib/postgresql
 
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      EDUCATION_ENABLED: ${EDUCATION_ENABLED:-0}
 
       PGHOST: postgres
       PGPORT: 5432
 
     volumes:
-      - ./apps/backend/migrations/sql:/migrations:ro
-      - ./infra/postgres/migrate.sh:/migrate.sh:ro
+      - ./apps/backend:/app:ro
 
     entrypoint:
-      - bash
-      - /migrate.sh
+      - php
+      - /app/bin/migrate-database.php
 
     depends_on:
       postgres:
@@ -94,29 +94,29 @@ services:
       - test_net
   db-migrate-test:
     profiles: ["test"]
-    image: platform-postgres:local
+    image: ${COMPOSE_PROJECT_NAME:-platform}-db-migrate-runtime:local
     pull_policy: build
     build:
-      context: ./infra/postgres
+      context: ./apps/backend
+      dockerfile: docker/Dockerfile
+      target: base
     restart: "no"
-    tmpfs:
-      - /var/lib/postgresql
 
     environment:
       POSTGRES_DB: ${POSTGRES_TEST_DB:-platform_test}
       POSTGRES_USER: ${POSTGRES_USER:-platform_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      EDUCATION_ENABLED: ${EDUCATION_ENABLED:-0}
 
       PGHOST: postgres-test
       PGPORT: 5432
 
     volumes:
-      - ./apps/backend/migrations/sql:/migrations:ro
-      - ./infra/postgres/migrate.sh:/migrate.sh:ro
+      - ./apps/backend:/app:ro
 
     entrypoint:
-      - bash
-      - /migrate.sh
+      - php
+      - /app/bin/migrate-database.php
 
     depends_on:
       postgres-test:
@@ -417,8 +417,7 @@ services:
       context: ./apps/control-plane
       dockerfile: docker/Dockerfile
       target: test
-      args:
-        COMPOSER_AUTH: ${COMPOSER_AUTH:-}
+      secrets: [composer_auth]
     restart: "no"
     environment:
       APP_ENV: test
@@ -511,9 +510,9 @@ services:
       context: .
       dockerfile: infra/provisioner/Dockerfile.migrator
       additional_contexts:
-        postgres-base: service:postgres
+        migration-base: service:db-migrate
       args:
-        POSTGRES_IMAGE: postgres-base
+        MIGRATION_IMAGE: migration-base
     entrypoint: ["true"]
     restart: "no"
     tmpfs:
@@ -566,6 +565,10 @@ services:
       retries: 3
       start_period: 2m
     networks: [control_net]
+
+secrets:
+  composer_auth:
+    environment: COMPOSER_AUTH
 
 volumes:
   postgres_test_data:

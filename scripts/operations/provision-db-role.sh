@@ -211,15 +211,16 @@ SELECT format(
 SQL
 done
 
-# Education keeps its migration ledger in its own schema, outside runtime writes.
+# Module migration histories are read-only to runtime clients.
 for schema in "${schema_list[@]}"; do
-  [[ "${schema// /}" != "education" ]] && continue
-  psql_admin -v runtime_role="${RUNTIME_ROLE}" <<'SQL'
-SELECT format('REVOKE ALL ON education.module_migrations FROM %I, PUBLIC', :'runtime_role')
-WHERE to_regclass('education.module_migrations') IS NOT NULL
+  schema="$(echo "${schema}" | xargs)"
+  [[ -z "${schema}" ]] && continue
+  psql_admin -v schema="${schema}" -v runtime_role="${RUNTIME_ROLE}" <<'SQL'
+SELECT format('REVOKE ALL ON %I.module_migrations FROM %I, PUBLIC', :'schema', :'runtime_role')
+WHERE to_regclass(format('%I.module_migrations', :'schema')) IS NOT NULL
 \gexec
-SELECT format('GRANT SELECT ON education.module_migrations TO %I', :'runtime_role')
-WHERE to_regclass('education.module_migrations') IS NOT NULL
+SELECT format('GRANT SELECT ON %I.module_migrations TO %I', :'schema', :'runtime_role')
+WHERE to_regclass(format('%I.module_migrations', :'schema')) IS NOT NULL
 \gexec
 SQL
 done

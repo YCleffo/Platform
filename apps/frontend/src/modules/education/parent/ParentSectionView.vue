@@ -93,7 +93,9 @@ const { data, error, loading, refresh } = useParentResource<SectionData>(
       default: {
         const [home, dashboard] = await Promise.all([
           parentApi.home(child, signal),
-          workspaceApi.getDashboard(child.organizationId, { studentId: child.id, signal }).catch(() => null),
+          workspaceApi
+            .getDashboard(child.organizationId, { studentId: child.id, signal })
+            .catch(() => null),
         ]);
         return { home, dashboard };
       }
@@ -126,7 +128,9 @@ const dashboardRecentNotifications = computed<
   { id: string; title: string; body?: string | null; createdAt: string }[]
 >(() => {
   const widget = data.value?.dashboard?.widgets.find((w) => w.id === 'notifications.unread') as
-    | { data?: { items?: { id: string; title: string; body?: string | null; createdAt: string }[] } }
+    | {
+        data?: { items?: { id: string; title: string; body?: string | null; createdAt: string }[] };
+      }
     | undefined;
   return widget?.data?.items ?? [];
 });

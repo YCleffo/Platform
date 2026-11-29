@@ -1,4 +1,4 @@
-"""Apply repository migrations using existing runtime containers only."""
+"""Apply repository migrations to the identified local runtime databases."""
 
 import argparse
 import json
@@ -70,37 +70,21 @@ def migrate(plane: str) -> None:
     expected_database = "platform" if plane == "core" else "platform_commercial"
     if sql(service, "SELECT current_database();").strip() != expected_database:
         raise RuntimeError("Database identity does not match runtime contract")
+    database_config = json.loads(command(["docker", "inspect", container(service)]))[0]
+    database_env = dict(item.split("=", 1) for item in database_config["Config"]["Env"] if "=" in item)
     if plane == "core":
-        sql(
-            service,
-            "CREATE TABLE IF NOT EXISTS public.platform_migrations(migration_name text PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT now());",
-        )
-        applied = set(
-            sql(
-                service, "SELECT migration_name FROM public.platform_migrations;"
-            ).splitlines()
-        )
-        files = sorted((ROOT / "apps/backend/migrations/sql").glob("*.sql"))
-        if applied - {p.name for p in files}:
-            raise RuntimeError("Database contains migrations absent from repository")
-        for path in files:
-            if path.name in applied:
-                continue
-            name = path.name.replace("'", "''")
-            sql(
-                service,
-                "BEGIN;\n"
-                + path.read_text(encoding="utf-8")
-                + "\nINSERT INTO public.platform_migrations(migration_name) VALUES ('"
-                + name
-                + "');\nCOMMIT;",
-            )
-            print("Applied " + path.name, flush=True)
+        print(command([
+            "docker", "compose", "--profile", "control", "run", "--rm", "--no-deps", "-T",
+            "-e", "DB_HOST=" + service,
+            "-e", "DB_PORT=5432",
+            "-e", "DB_NAME=" + expected_database,
+            "-e", "DB_USER=" + database_env["POSTGRES_USER"],
+            "-e", "DB_PASSWORD=" + database_env["POSTGRES_PASSWORD"],
+            "--entrypoint", "php", "backend", "/app/bin/migrate-database.php",
+        ]).strip())
     else:
         # The HTTP container carries only the runtime login. Resolve owner credentials
         # from the database container for this one migration process, never its workers.
-        database_config = json.loads(command(["docker", "inspect", container(service)]))[0]
-        database_env = dict(item.split("=", 1) for item in database_config["Config"]["Env"] if "=" in item)
         owner_url = ("postgresql://" + quote(database_env["POSTGRES_USER"], safe="") + ":"
                      + quote(database_env["POSTGRES_PASSWORD"], safe="") + "@control-postgres:5432/"
                      + quote(database_env["POSTGRES_DB"], safe="") + "?serverVersion=18&charset=utf8")

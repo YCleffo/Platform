@@ -222,9 +222,7 @@ watch(
           <template v-else-if="isLoading && duration === 0">
             {{ t('media.loading') }}
           </template>
-          <template v-else>
-            {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
-          </template>
+          <template v-else>{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</template>
         </span>
         <div class="app-audio-player__actions">
           <button

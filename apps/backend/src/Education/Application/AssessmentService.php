@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Application;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\ActivityPayload;
 use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
@@ -34,9 +35,11 @@ final readonly class AssessmentService
                 'q' => isset($query['search']) && is_string($query['search']) ? $query['search'] : null,
             ]);
 
-            return [
-                'items' => array_map(fn(array $row): array => $this->mapActivityListRow($row), $res['items'] ?? []),
-            ];
+            $items = $res['items'] ?? null;
+            return ['items' => array_map(
+                fn(mixed $row): array => $this->mapActivityListRow(ActivityPayload::assoc($row)),
+                is_array($items) ? $items : [],
+            )];
         } catch (HttpError $e) {
             throw new EducationError($e->status, $e->reason);
         }
@@ -145,7 +148,7 @@ final readonly class AssessmentService
     public function listQuestionBank(Scope $scope, array $query, AuthenticatedIdentity $identity): array
     {
         try {
-            return $this->engine->listQuestionBank($identity, $scope->organizationId, $query);
+            return ActivityPayload::assoc($this->engine->listQuestionBank($identity, $scope->organizationId, ActivityPayload::assoc($query)));
         } catch (HttpError $e) {
             throw new EducationError($e->status, $e->reason);
         }
@@ -157,7 +160,7 @@ final readonly class AssessmentService
     public function createQuestionBankItem(Scope $scope, array $input, AuthenticatedIdentity $identity): array
     {
         try {
-            return $this->engine->createQuestionBankItem($identity, $scope->organizationId, $input);
+            return ActivityPayload::assoc($this->engine->createQuestionBankItem($identity, $scope->organizationId, ActivityPayload::assoc($input)));
         } catch (HttpError $e) {
             throw new EducationError($e->status, $e->reason);
         }
@@ -258,7 +261,7 @@ final readonly class AssessmentService
 
         try {
             $attempt = $this->engine->startAttempt($identity, $scope->organizationId, $assessmentId, [
-                ...$input,
+                ...ActivityPayload::assoc($input),
                 'resumeActive' => true,
             ]);
 
@@ -340,7 +343,7 @@ final readonly class AssessmentService
         }
 
         try {
-            return $this->engine->saveDraft($identity, $scope->organizationId, $attemptId, $input);
+            return $this->engine->saveDraft($identity, $scope->organizationId, $attemptId, ActivityPayload::assoc($input));
         } catch (HttpError $e) {
             throw new EducationError($e->status, $e->reason === 'attempt_expired' ? 'attempt_time_expired' : $e->reason);
         }
@@ -368,7 +371,7 @@ final readonly class AssessmentService
                 $input['revision'] = (int) ($current['revision'] ?? 1);
             }
             try {
-                $attempt = $this->engine->submitAttempt($identity, $scope->organizationId, $attemptId, $input);
+                $attempt = $this->engine->submitAttempt($identity, $scope->organizationId, $attemptId, ActivityPayload::assoc($input));
             } catch (HttpError $e) {
                 if ($e->status === 409 && $e->reason === 'attempt_expired') {
                     $attempt = $this->engine->getAttempt($identity, $scope->organizationId, $attemptId);
@@ -522,15 +525,15 @@ final readonly class AssessmentService
      */
     private function mapEducationInputToActivityPayload(array $input, bool $publish, ?array $current = null): array
     {
-        $currentConfig = is_array($current['config'] ?? null) ? $current['config'] : [];
-        $currentContent = is_array($current['content'] ?? null) ? $current['content'] : [];
+        $currentConfig = ActivityPayload::assoc($current['config'] ?? null);
+        $currentContent = ActivityPayload::assoc($current['content'] ?? null);
         $openPractice = array_key_exists('openPractice', $input)
             ? (bool) $input['openPractice']
             : (bool) ($currentConfig['openPractice'] ?? false);
 
-        $questions = isset($input['questions']) && is_array($input['questions'])
-            ? array_values($input['questions'])
-            : (is_array($currentContent['questions'] ?? null) ? $currentContent['questions'] : []);
+        $inputQuestions = $input['questions'] ?? null;
+        $currentQuestions = $currentContent['questions'] ?? null;
+        $questions = is_array($inputQuestions) ? array_values($inputQuestions) : (is_array($currentQuestions) ? $currentQuestions : []);
 
         $config = [
             'shuffleQuestions' => array_key_exists('shuffleQuestions', $input) ? (bool) $input['shuffleQuestions'] : (bool) ($currentConfig['shuffleQuestions'] ?? false),
@@ -601,31 +604,23 @@ final readonly class AssessmentService
      */
     private function mapActivityToAssessment(array $activity): array
     {
-        $cfg = is_array($activity['config'] ?? null) ? $activity['config'] : [];
-        $content = is_array($activity['content'] ?? null) ? $activity['content'] : [];
-        $questions = is_array($content['questions'] ?? null) ? array_values($content['questions']) : [];
-        $normalizedQuestions = array_map(static function (mixed $q): mixed {
-            if (!is_array($q)) {
-                return $q;
+        $cfg = ActivityPayload::assoc($activity['config'] ?? null);
+        $content = ActivityPayload::assoc($activity['content'] ?? null);
+        $rawQuestions = $content['questions'] ?? null;
+        $questions = is_array($rawQuestions) ? array_values($rawQuestions) : [];
+        $normalizedQuestions = array_map(static function (mixed $question): mixed {
+            if (!is_array($question)) {
+                return $question;
             }
+            $q = ActivityPayload::assoc($question);
             if (!isset($q['type']) && isset($q['questionType'])) {
                 $q['type'] = $q['questionType'];
             }
-            $qc = is_array($q['content'] ?? null) ? $q['content'] : [];
-            if (!isset($q['prompt']) && isset($qc['prompt'])) {
-                $q['prompt'] = $qc['prompt'];
-            }
-            if (!isset($q['options']) && isset($qc['options'])) {
-                $q['options'] = $qc['options'];
-            }
-            if (!isset($q['pairs']) && isset($qc['pairs'])) {
-                $q['pairs'] = $qc['pairs'];
-            }
-            if (!isset($q['items']) && isset($qc['items'])) {
-                $q['items'] = $qc['items'];
-            }
-            if (!isset($q['tolerance']) && isset($qc['tolerance'])) {
-                $q['tolerance'] = $qc['tolerance'];
+            $qc = ActivityPayload::assoc($q['content'] ?? null);
+            foreach (['prompt', 'options', 'pairs', 'items', 'tolerance'] as $field) {
+                if (!isset($q[$field]) && isset($qc[$field])) {
+                    $q[$field] = $qc[$field];
+                }
             }
             if (!isset($q['points']) && isset($q['defaultPoints'])) {
                 $q['points'] = $q['defaultPoints'];
@@ -665,18 +660,18 @@ final readonly class AssessmentService
      */
     private function mapEngineAttemptToLegacy(array $attempt): array
     {
-        $cfg = is_array($attempt['config'] ?? null) ? $attempt['config'] : [];
-        $exercise = is_array($attempt['exercise'] ?? null) ? $attempt['exercise'] : [];
-        $answers = is_array($attempt['answers'] ?? null) ? $attempt['answers'] : [];
+        $cfg = ActivityPayload::assoc($attempt['config'] ?? null);
+        $exercise = ActivityPayload::assoc($attempt['exercise'] ?? null);
+        $answers = ActivityPayload::assoc($attempt['answers'] ?? null);
         if (isset($answers['answers']) && is_array($answers['answers'])) {
-            $answers = $answers['answers'];
+            $answers = ActivityPayload::assoc($answers['answers']);
         }
-        $eval = is_array($attempt['evaluation'] ?? null) ? $attempt['evaluation'] : [];
+        $eval = ActivityPayload::assoc($attempt['evaluation'] ?? null);
         $state = (string) ($attempt['state'] ?? 'IN_PROGRESS');
-        $rawQuestions = is_array($exercise['questions'] ?? null) ? $exercise['questions'] : [];
+        $rawQuestions = $exercise['questions'] ?? null;
         $questions = array_map(static function (mixed $q): array {
-            $qArr = is_array($q) ? $q : [];
-            $content = is_array($qArr['content'] ?? null) ? $qArr['content'] : [];
+            $qArr = ActivityPayload::assoc($q);
+            $content = ActivityPayload::assoc($qArr['content'] ?? null);
 
             return [
                 'id' => (string) ($qArr['id'] ?? ''),
@@ -689,7 +684,7 @@ final readonly class AssessmentService
                 'points' => (int) ($qArr['points'] ?? 1),
                 'content' => $content,
             ];
-        }, $rawQuestions);
+        }, is_array($rawQuestions) ? $rawQuestions : []);
 
         $isFinalized = in_array($state, ['EVALUATED', 'COMPLETED', 'PENDING_REVIEW', 'EXPIRED'], true);
         $result = $isFinalized && $eval !== [] ? [

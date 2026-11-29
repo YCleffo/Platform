@@ -10,35 +10,35 @@
 ## 1. Implemented Changes
 
 ### 1.1 Child Context, ACL & Privacy Hardening
-- **[EducationMediaAccessAuthorizer.php](file:///C:/Platform/apps/backend/src/Education/Infrastructure/EducationMediaAccessAuthorizer.php)**:
+- **[EducationMediaAccessAuthorizer.php](../../apps/backend/src/Education/Infrastructure/EducationMediaAccessAuthorizer.php)**:
   - Hardened parent media authorization (`canRead`) to require an active, non-revoked `education.parent_accounts` record (`pa.revoked_at IS NULL`) alongside `education.student_guardians` (`status = 'confirmed'`) and matching `organization_id`.
-- **[EducationChatContextPolicy.php](file:///C:/Platform/apps/backend/src/Education/Infrastructure/EducationChatContextPolicy.php)**:
+- **[EducationChatContextPolicy.php](../../apps/backend/src/Education/Infrastructure/EducationChatContextPolicy.php)**:
   - Extended parent allowed contacts in Universal Messenger to include organization administration (`core.admin` with active membership in the same organization) in addition to teachers of active groups of the parent's confirmed children, without exposing unrelated students, other families, or student personal chats.
-- **[ParentSectionView.vue](file:///C:/Platform/apps/frontend/src/modules/education/parent/ParentSectionView.vue)**:
-  - Keyed `<UniversalMessenger>` by `${workspace.child.organizationId}:${workspace.child.id}` alongside `<RouterView>` keying in [ParentLayout.vue](file:///C:/Platform/apps/frontend/src/modules/education/parent/ParentLayout.vue) to guarantee zero stale chat state when switching children.
+- **[ParentSectionView.vue](../../apps/frontend/src/modules/education/parent/ParentSectionView.vue)**:
+  - Keyed `<UniversalMessenger>` by `${workspace.child.organizationId}:${workspace.child.id}` alongside `<RouterView>` keying in [ParentLayout.vue](../../apps/frontend/src/modules/education/parent/ParentLayout.vue) to guarantee zero stale chat state when switching children.
 
 ### 1.2 Shared Workspace Dashboard & Real Child Projections
-- **[DashboardContext.php](file:///C:/Platform/apps/backend/src/Workspace/Application/DashboardContext.php)**, **[WorkspaceDashboardService.php](file:///C:/Platform/apps/backend/src/Workspace/Application/WorkspaceDashboardService.php)**, **[WorkspaceAction.php](file:///C:/Platform/apps/backend/src/Workspace/Api/WorkspaceAction.php)**:
+- **[DashboardContext.php](../../apps/backend/src/Workspace/Application/DashboardContext.php)**, **[WorkspaceDashboardService.php](../../apps/backend/src/Workspace/Application/WorkspaceDashboardService.php)**, **[WorkspaceAction.php](../../apps/backend/src/Workspace/Api/WorkspaceAction.php)**:
   - Added optional `studentId` parameter to `GET /api/workspace/dashboard`.
-- **[EducationDashboardProvider.php](file:///C:/Platform/apps/backend/src/Workspace/Infrastructure/Dashboard/EducationDashboardProvider.php)**:
+- **[EducationDashboardProvider.php](../../apps/backend/src/Workspace/Infrastructure/Dashboard/EducationDashboardProvider.php)**:
   - Verified `studentId` server-side against `education.parent_accounts` (`revoked_at IS NULL`) and `education.student_guardians` (`status = 'confirmed'`), returning empty widget data if spoofed or revoked.
   - Scoped `upcomingLessons` and `deadlines` to the verified child and added `upcomingAssessments` (from `activity.assignments`) and `activityResults` (from `activity.attempts` where `results_published_at IS NOT NULL`).
   - Fixed PostgreSQL `SELECT DISTINCT ... ORDER BY` alias ordering (`ORDER BY "startsAt"`, `ORDER BY "dueAt"`).
-- **[workspaceApi.ts](file:///C:/Platform/apps/frontend/src/shared/api/workspaceApi.ts)**:
+- **[workspaceApi.ts](../../apps/frontend/src/shared/api/workspaceApi.ts)**:
   - Extended `workspaceApi.getDashboard` to accept `{ studentId, signal }` while remaining backwards-compatible with existing `AbortSignal` callers.
-- **[ParentSectionView.vue](file:///C:/Platform/apps/frontend/src/modules/education/parent/ParentSectionView.vue)** & **[ParentAnalyticsPanel.vue](file:///C:/Platform/apps/frontend/src/modules/education/parent/ParentAnalyticsPanel.vue)**:
+- **[ParentSectionView.vue](../../apps/frontend/src/modules/education/parent/ParentSectionView.vue)** & **[ParentAnalyticsPanel.vue](../../apps/frontend/src/modules/education/parent/ParentAnalyticsPanel.vue)**:
   - Integrated `workspaceApi.getDashboard(child.organizationId, { studentId: child.id })` into the Parent Home dashboard.
   - Added **Upcoming Tests & Assessments** (`upcomingAssessments`), **Published Activity & Test Results** (`activityResults`), and **Recent Notifications** (`notifications.unread` widget + unread count).
   - Removed synthetic `100%` attendance when `attendance.total === 0` (now displays `—` and `0%` bar width).
   - Added `hide-debts` on the Progress tab so it does not display a misleading "No homework debts" banner when homework items are not loaded in that view.
-  - Reused canonical `resultStatusToScore` from [journal.ts](file:///C:/Platform/apps/frontend/src/modules/education/journal.ts).
+  - Reused canonical `resultStatusToScore` from [journal.ts](../../apps/frontend/src/modules/education/journal.ts).
 
 ### 1.3 Academic Information & Study Materials
-- **[ParentReadService.php](file:///C:/Platform/apps/backend/src/Education/Application/ParentReadService.php)**, **[ParentAction.php](file:///C:/Platform/apps/backend/src/Education/Api/ParentAction.php)**, **[parent-routes.php](file:///C:/Platform/apps/backend/config/common/parent-routes.php)**:
+- **[ParentReadService.php](../../apps/backend/src/Education/Application/ParentReadService.php)**, **[ParentAction.php](../../apps/backend/src/Education/Api/ParentAction.php)**, **[parent-routes.php](../../apps/backend/config/common/parent-routes.php)**:
   - Added `upcomingAssessments` and `activityResults` to `ParentReadService::home()`.
   - Added `materials` (`education.homework_files` with `purpose = 'material'`) to `ParentReadService::homework()`.
   - Added read-only `GET /api/education/parent/children/{studentId}/homework/files/{id}` (`homeworkMaterialDownload`) with `parentScope` + `allowed($scope, 'homework', $assignmentId)` + `purpose = 'material'` enforcement.
-- **[ParentHomeworkList.vue](file:///C:/Platform/apps/frontend/src/modules/education/parent/ParentHomeworkList.vue)**, **[api.ts](file:///C:/Platform/apps/frontend/src/modules/education/parent/api.ts)**, **[i18n.ts](file:///C:/Platform/apps/frontend/src/modules/education/i18n.ts)**:
+- **[ParentHomeworkList.vue](../../apps/frontend/src/modules/education/parent/ParentHomeworkList.vue)**, **[api.ts](../../apps/frontend/src/modules/education/parent/api.ts)**, **[i18n.ts](../../apps/frontend/src/modules/education/i18n.ts)**:
   - Rendered homework study materials with authenticated download (`parentApi.downloadHomeworkMaterial`) and added RU/EN translations for all new parent UI labels.
 
 ---
@@ -70,14 +70,14 @@
 
 ## 3. Screenshots
 
-- Parent Home Dashboard (WorkspaceDashboard + Child Overview): [p16c-parent-home.png](file:///C:/Platform/docs/audits/screenshots/p16c-parent-home.png)
-- Child Switcher (No Cross-Child Data Leakage): [p16c-parent-switch-child.png](file:///C:/Platform/docs/audits/screenshots/p16c-parent-switch-child.png)
-- Diary (Lessons, Attendance, Grades, Teacher Comments): [p16c-parent-diary.png](file:///C:/Platform/docs/audits/screenshots/p16c-parent-diary.png)
-- Homework & Statuses: [p16c-parent-homework.png](file:///C:/Platform/docs/audits/screenshots/p16c-parent-homework.png)
-- Progress & Activity Results: [p16c-parent-progress.png](file:///C:/Platform/docs/audits/screenshots/p16c-parent-progress.png)
-- Universal Messenger: [p16c-parent-messages.png](file:///C:/Platform/docs/audits/screenshots/p16c-parent-messages.png)
-- Notifications: [p16c-parent-notifications.png](file:///C:/Platform/docs/audits/screenshots/p16c-parent-notifications.png)
-- Mobile (`390x844`) & Dark Theme: [p16c-parent-mobile-dark.png](file:///C:/Platform/docs/audits/screenshots/p16c-parent-mobile-dark.png)
+- Parent Home Dashboard (WorkspaceDashboard + Child Overview): [p16c-parent-home.png](screenshots/p16c-parent-home.png)
+- Child Switcher (No Cross-Child Data Leakage): [p16c-parent-switch-child.png](screenshots/p16c-parent-switch-child.png)
+- Diary (Lessons, Attendance, Grades, Teacher Comments): [p16c-parent-diary.png](screenshots/p16c-parent-diary.png)
+- Homework & Statuses: [p16c-parent-homework.png](screenshots/p16c-parent-homework.png)
+- Progress & Activity Results: [p16c-parent-progress.png](screenshots/p16c-parent-progress.png)
+- Universal Messenger: [p16c-parent-messages.png](screenshots/p16c-parent-messages.png)
+- Notifications: [p16c-parent-notifications.png](screenshots/p16c-parent-notifications.png)
+- Mobile (`390x844`) & Dark Theme: [p16c-parent-mobile-dark.png](screenshots/p16c-parent-mobile-dark.png)
 
 ---
 

@@ -1,0 +1,104 @@
+# PLATFORM_19_R Recovery, Consolidation & Stabilization
+
+## 1. Verdict
+
+**PLATFORM_19_R_PARTIAL**. Рабочий кандидат собирается в ветке `platform-19-r-recovery`. Итоговый статус зависит от проверок кандидата. [Машиночитаемые результаты](platform19-r-evidence.json).
+
+## 2. Baseline
+
+На старте `main` и `origin/main` указывали на `085fabbcb3bd0cc85d9366bfb319de24d245c629` (7.4.4.1, PLATFORM_19_A). В [запуске 46028330645, попытка 1](https://github.com/YCleffo/Platform/actions/runs/46028330645) завершились 19 задач, 8 успешно и 11 с ошибкой. Последний успешный запуск основной ветки на момент проверки — [45421507361](https://github.com/YCleffo/Platform/actions/runs/45421507361), SHA `8cd4437e610f208e4a866c2affbf989c075ac034`.
+
+В рабочем дереве до начала работы уже были изменения обоих Composer lock-файлов и локальное дополнение инструкции по обслуживанию Docker.
+
+## 3. Root causes
+
+- Исходные lock-файлы удерживали версии Symfony с 4 advisories у Core и 15 у Commercial. Обязательные проверки останавливали последующие шаги PHP.
+- Миграторы использовали разные наборы и порядок SQL. Education обращался к общим `chat.rooms` и `activity.attempts`, а провайдер Privacy export обращался к `workspace.preferences` на стенде Core, где была поднята только базовая схема.
+- Education применял миграцию привязок к общей схеме до гарантированного наличия канонических объектов. На части обновлений ранее записанная миграция оставляла несогласованные внешние ключи.
+- Browser jobs заранее собирали dev-образ с UID/GID по умолчанию. После запуска этого образа пользователь контейнера не мог обновить generated Codeception actors в checkout. PHPUnit по умолчанию размещал cache рядом с исполняемым файлом в vendor.
+- После консолидации Activity, Media и Storage в компонентах остались жёстко заданные параметры шрифта и движения, а также ссылки на отсутствующие CSS tokens.
+- Доступное имя кнопки палитры в коммерческой оболочке расходилось с видимым текстом. Отдельный Commercial также обращался к Core за оформлением.
+- Общий Dropzone в документах ученика потерял метку отмены активной передачи. Browser flow не дошёл до вызова abort и истёк по времени.
+- На сервере доступ к вложению при пересылке определялся наличием ссылки на исходное сообщение. Исправление связывает разрешение с фактическим вложением этого сообщения. Realtime авторизация канала Activity теперь использует политику движка, включая проверку контекста назначения.
+- Генерируемый S3 env пропускал маскирование временных ключей в workflow. Сборка тестового образа Commercial сохраняла Composer token в слое окружения. Токен теперь доступен только шагу установки зависимостей через BuildKit.
+
+## 4. Implementation
+
+| Подсистема | Изменения |
+| --- | --- |
+| Core и Commercial | Совместимые lock-файлы и обязательные Composer Audit. Commercial получает явную конфигурацию оформления для автономной сборки. |
+| Database | Единый план миграций общих и опциональных схем с сохранением ранее опубликованных SQL и записей истории. |
+| Activity и Education | Общая проверка политики и прав назначения, восстановление жизненного цикла попыток и интеграция с домашними заданиями и журналом. |
+| Privacy | Регистрация провайдеров установленной схемы, экспорт Workspace и собственных данных пользователя из канонического Chat. |
+| Chat, Realtime, Notifications | Изоляция пересылки вложений и разрешения канала Activity. Прежние сценарии уведомлений и доставки остаются в матрице проверок. |
+| Storage, Media | Видимая отмена передачи в документах ученика и сохранение серверной проверки abort. Компоненты Media используют общие токены. |
+| Frontend | Исправление имён кнопок, токенов и сценариев, использующих канонические Activity API. |
+| Docker и GitHub Actions | Единая подготовка тестовой схемы, права checkout, перенос cache и JUnit, изолированные проекты, маскирование временных ключей и проверка восстановления резервных копий. |
+| Windows | Исходные Windows задачи входят в обязательную матрицу. |
+| Documentation | Каталог и DBML из PostgreSQL, справочники, 24 операции Activity в OpenAPI, действующий маршрут скачивания для родителя и условия выпуска. |
+
+## 5. File changes
+
+Первый кандидат включает 163 изменённых, 12 новых и 5 удалённых файлов. Локальное дополнение `DOCKER_MAINTENANCE.md`, которое было в рабочем дереве до начала восстановления, сохранено отдельно.
+
+## 6. Verification
+
+Результаты команд и происхождение каждого доказательства указаны в [evidence JSON](platform19-r-evidence.json).
+
+| Среда | Наблюдение |
+| --- | --- |
+| Composer 2.11.2, PHP 8.3 | Проверка метаданных, установка из lock, требования платформы и audit прошли для обоих приложений. В audit по этим lock-файлам 0 advisories и 0 abandoned packages. |
+| Windows, SDK .NET 10.0.404 | Сборка Agent и 66 тестов прошли. Аудит восстановленных пакетов не нашёл advisories. Сборка x64 DLL прошла с локальным toolset v145. Профиль CI использует v143. |
+| Windows PowerShell | Синтаксис 36 скриптов и проверка проектного архива прошли. |
+| Frontend, Node 26 | 640 Vitest в 134 файлах, 20 Node contract tests, 2 теста evidence и 15 E2E guard probes прошли. В локальной проверке axe пять комбинаций страницы, темы и размера экрана прошли без нарушений. |
+| Изолированный PostgreSQL 18 | Чистый Core, полный Education, конкурентный повтор и обновление исторических данных прошли. Doctrine применила 43 миграции Commercial. |
+| Изолированный Compose, `platform19r-restore` | Штатный архив Core с Education прошёл проверку манифеста и SHA-256, затем восстановился в новую тестовую базу. |
+| Документация | Каталоги 10 контуров, 12 диаграмм DBML, справочники, локальные ссылки и Pyright прошли. |
+
+## 7. CI matrix
+
+Столбец baseline относится к SHA `085fabbcb3bd0cc85d9366bfb319de24d245c629`, run 46028330645, attempt 1.
+
+| Задача | Baseline | Кандидат |
+| --- | --- | --- |
+| Core fast feedback | FAIL — Validate, install and audit locked dependencies | NOT_RUN |
+| Windows Agent | PASS | NOT_RUN |
+| Redis image security | PASS | NOT_RUN |
+| Windows tools | PASS | NOT_RUN |
+| CI configuration | PASS | NOT_RUN |
+| Frontend quality | FAIL — Verify shared style variables and animation timings | NOT_RUN |
+| Core quality and tests | FAIL — Verify Composer Platform and Security | NOT_RUN |
+| Core account browser E2E | FAIL — Verify own and representative privacy request lifecycle | NOT_RUN |
+| Commercial fast feedback | FAIL — Validate, install and audit locked dependencies | NOT_RUN |
+| Education FRONTEND_07 | FAIL — Verify FRONTEND_07 browser release scenarios and evidence | NOT_RUN |
+| Core ↔ Commercial E2E | PASS | NOT_RUN |
+| Commercial quality and tests | FAIL — Validate and install locked dependencies | NOT_RUN |
+| Database and documentation | FAIL — Verify migration-bound metadata and generated references | NOT_RUN |
+| Commercial workspace and access E2E | FAIL — Run browser account workspace flow | NOT_RUN |
+| Education roles and storage E2E | FAIL — Install Education and verify its PostgreSQL workflows | NOT_RUN |
+| Commercial billing and operators E2E | FAIL — Verify two real operators, MFA, finance and privacy evidence | NOT_RUN |
+| Billing renewal and recovery | PASS | NOT_RUN |
+| Mailpit image security | PASS | NOT_RUN |
+| PostgreSQL image security | PASS | NOT_RUN |
+
+## 8. Database safety
+
+Проверки выполняются на изолированных PostgreSQL с тестовыми именами, отдельными контейнерами и сетями. Рабочая БД сохраняет исходное состояние. Гейт backup restore использует временное хранилище и отдельную тестовую базу восстановления.
+
+## 9. Remaining blockers
+
+До получения результатов кандидата критерии выпуска остаются открытыми.
+
+## 10. Roadmap
+
+| Этап | Состояние |
+| --- | --- |
+| PLATFORM_08–12 | Общие медиа, коммуникации, Activity и Workspace реализованы. История проверок хранится в [PLATFORM_08](PLATFORM_08_ACCEPTANCE.md), [PLATFORM_09_R2](PLATFORM_09_R2_ACCEPTANCE.md), [PLATFORM_10](PLATFORM_10_ACCEPTANCE.md), [PLATFORM_11](PLATFORM_11_ACCEPTANCE.md) и [PLATFORM_12](PLATFORM_12_ACCEPTANCE.md). |
+| PLATFORM_13–15 | Реализованы конструктор, Runner, результаты Assessments, Typing Arena и общие интерфейсы Media. [Конструктор](PLATFORM_13_A_ACCEPTANCE.md) · [Runner](PLATFORM_13_B_ACCEPTANCE.md) · [Результаты](PLATFORM_13_C_ACCEPTANCE.md) · [Typing](PLATFORM_14_ACCEPTANCE.md) · [Media](PLATFORM_15_A_ACCEPTANCE.md) · [Навигация](PLATFORM_15_B_ACCEPTANCE.md). |
+| PLATFORM_16–18 | Сохранены реализованные кабинеты и их историческая приёмка. [Преподаватель](PLATFORM_16_A_ACCEPTANCE.md) · [Родитель](PLATFORM_16_C_ACCEPTANCE.md) · [PLATFORM_17](PLATFORM_17_ACCEPTANCE.md) · [PLATFORM_18](PLATFORM_18_ACCEPTANCE.md). |
+| PLATFORM_19_A | Консолидация Activity реализована. Исходный CI завершился с ошибкой. [Исторический отчёт](PLATFORM_19_A_ACCEPTANCE.md). |
+| PLATFORM_19_B | Запланирована консолидация уведомлений. |
+| PLATFORM_19_C | Запланировано завершение кабинета ученика. |
+| PLATFORM_19_D | Запланирована очистка старых структур с проверкой исторических данных. |
+| PLATFORM_20 | Запланирован итоговый продуктовый аудит. |
+| PLATFORM_21 | Запланированы промышленная приёмка и развёртывание. |

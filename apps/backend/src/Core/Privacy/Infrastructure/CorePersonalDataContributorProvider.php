@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Infrastructure;
 
+use App\Core\Privacy\Application\ModulePersonalDataContributor;
 use App\Core\Privacy\Application\PersonalDataContributor;
 use App\Core\Organization\Infrastructure\OrganizationMembershipPersonalDataContributor;
 use IteratorAggregate;
@@ -26,6 +27,10 @@ final readonly class CorePersonalDataContributorProvider implements IteratorAggr
         foreach (CorePersonalDataContributor::codes() as $code) {
             yield new CorePersonalDataContributor($this->db, $code);
         }
-        yield from $this->moduleContributors;
+        foreach ($this->moduleContributors as $contributor) {
+            if (!$contributor instanceof ModulePersonalDataContributor || $contributor->isInstalled()) {
+                yield $contributor;
+            }
+        }
     }
 }

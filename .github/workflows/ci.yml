@@ -148,6 +148,7 @@ jobs:
       run:
         working-directory: apps/backend
     env:
+      COMPOSE_PROJECT_NAME: platform-core-fast-ci
       APP_ENV: test
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
@@ -274,6 +275,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      COMPOSE_PROJECT_NAME: platform-core-qa-ci
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
       POSTGRES_USER: platform_app
@@ -356,25 +358,28 @@ jobs:
 
       - name: Run Unit Suite on Isolated Runtime with Seed 2120741368
         run: |
-          docker compose --profile test exec -T backend-test vendor/bin/codecept run Unit --seed 2120741368
+          docker compose --profile test exec -T backend-test vendor/bin/codecept run Unit --seed 2120741368 --xml=core-unit.xml
 
       - name: Run Console Suite on Isolated Runtime with Seed 2120741368
         run: |
-          docker compose --profile test exec -T backend-test vendor/bin/codecept run Console --seed 2120741368
+          docker compose --profile test exec -T backend-test vendor/bin/codecept run Console --seed 2120741368 --xml=core-console.xml
 
       - name: Run Functional Suite on Isolated Runtime with Seed 2120741368
         run: |
-          docker compose --profile test exec -T backend-test vendor/bin/codecept run Functional --seed 2120741368
+          docker compose --profile test exec -T backend-test vendor/bin/codecept run Functional --seed 2120741368 --xml=core-functional.xml
 
       - name: Run API Suite on Isolated Runtime with Seed 2120741368
         run: |
-          docker compose --profile test exec -T backend-test vendor/bin/codecept run Api --seed 2120741368
+          docker compose --profile test exec -T backend-test vendor/bin/codecept run Api --seed 2120741368 --xml=core-api.xml
 
       - name: Verify stateless Core application restart with durable PostgreSQL
         run: bash ./scripts/ci/core-app-restart-test.sh
 
       - name: Verify Core runtime role least privilege
         run: bash ./scripts/ci/db-role-gate.sh core
+
+      - name: Verify Core backup manifest and restore drill
+        run: bash scripts/ci/database-restore-drill.sh core
 
       - name: Build and inspect production Core image
         run: |
@@ -415,6 +420,16 @@ jobs:
           docker compose --profile test ps -a
           docker compose --profile test logs --no-color --tail 100 postgres-test redis-test backend-test
 
+      - name: Upload Core test and migration reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: core-tests-${{ github.sha }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            apps/backend/tests/_output/core-*.xml
+            apps/backend/tests/_output/migrations.log
+          if-no-files-found: ignore
+
       - name: Stop Test Infrastructure
         if: always()
         run: |
@@ -425,6 +440,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      COMPOSE_PROJECT_NAME: platform-commercial-qa-ci
       # Compose resolves both planes; credentials are generated per job.
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
@@ -545,6 +561,9 @@ jobs:
       - name: Verify Commercial runtime role least privilege
         run: bash ./scripts/ci/db-role-gate.sh commercial
 
+      - name: Verify Commercial backup manifest and restore drill
+        run: bash scripts/ci/database-restore-drill.sh control
+
       - name: Build and inspect production Control Plane image
         run: |
           docker build -f apps/control-plane/docker/Dockerfile --target app -t platform-control-plane:ci apps/control-plane
@@ -634,6 +653,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      COMPOSE_PROJECT_NAME: platform-cross-ci
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
       POSTGRES_USER: platform_app
@@ -699,6 +719,11 @@ jobs:
           python scripts/database/export_schema.py --plane education --from-snapshot --check
           python scripts/database/export_schema.py --plane device_management --from-snapshot --check
           python scripts/database/export_schema.py --plane storage --from-snapshot --check
+          python scripts/database/export_schema.py --plane chat --from-snapshot --check
+          python scripts/database/export_schema.py --plane realtime --from-snapshot --check
+          python scripts/database/export_schema.py --plane notifications --from-snapshot --check
+          python scripts/database/export_schema.py --plane activity --from-snapshot --check
+          python scripts/database/export_schema.py --plane workspace --from-snapshot --check
           python scripts/documentation/build-reference.py --check
           python scripts/documentation/build-coverage.py --check
           python scripts/documentation/build-education-coverage.py --check
@@ -852,7 +877,6 @@ jobs:
       - name: Start isolated Core and SMTP runtime
         run: |
           echo '127.0.0.1 e2e.platform.test' | sudo tee -a /etc/hosts
-          docker compose --profile test build backend-test
           docker compose --profile test up -d --wait mailpit-core-test
           bash scripts/ci/test-start.sh
           docker compose --profile test exec -d -e CORE_AUTH_BROWSER_SMTP=1 backend-test php yii communication:process-email --loop
@@ -936,6 +960,7 @@ jobs:
             apps/frontend/screenshots/core-profile-*
             apps/frontend/screenshots/core-credentials-*
             apps/frontend/screenshots/core-privacy-*
+            apps/backend/tests/_output/migrations.log
           if-no-files-found: ignore
       - name: Diagnose Core browser failure
         if: failure()
@@ -1013,7 +1038,10 @@ jobs:
         run: |
           python3 scripts/dev/storage02/s3-config.py --test-suite ci --port 18339 \
             --directory runtime/ci-s3 --cors-origin https://e2e.platform.test:4175
-          cat runtime/ci-s3/s3.env >> "$GITHUB_ENV"
+          while IFS='=' read -r key value; do
+            case "$key" in S3_*ACCESS_KEY*) printf '::add-mask::%s\n' "$value" ;; esac
+            printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
+          done < runtime/ci-s3/s3.env
           compose_file=compose.yaml:compose.ci.yaml:compose.ci.s3.yaml
           compose_env_files=runtime/ci-s3/s3.env
           COMPOSE_FILE="$compose_file" COMPOSE_ENV_FILES="$compose_env_files" docker compose --profile test config --quiet
@@ -1021,33 +1049,21 @@ jobs:
       - name: Start isolated Core and SMTP runtime
         run: |
           echo '127.0.0.1 e2e.platform.test' | sudo tee -a /etc/hosts
-          docker compose --profile test build backend-test
           docker compose --profile test up -d --wait mailpit-core-test
           bash scripts/ci/test-start.sh
           docker compose --profile test exec -d -e CORE_AUTH_BROWSER_SMTP=1 backend-test php yii communication:process-email --loop
           echo "CORE_TEST_CONTAINER=$(docker compose --profile test ps -q backend-test)" >> "$GITHUB_ENV"
           echo "E2E_STORAGE_TEST_CONTAINER=$(docker compose --profile test ps -q seaweedfs-test)" >> "$GITHUB_ENV"
-      - name: Install Education and verify its PostgreSQL workflows
-        env:
-          EDUCATION_ENABLED: "1"
+      - name: Repeat migrations and verify Education PostgreSQL workflows
         run: |
-          CI_USER_ID="$(id -u)"
-          CI_GROUP_ID="$(id -g)"
-          export CI_USER_ID CI_GROUP_ID
-          docker compose --profile test exec -T backend-test php yii education:migrate
-          docker compose --profile test exec -T backend-test php yii education:migrate
-          docker compose --profile test exec -T backend-test php yii device:migrate
-          docker compose --profile test exec -T backend-test php yii storage:migrate
-          docker compose --profile test up -d --no-build --no-deps --wait backend-test
-          docker compose --profile test exec -T backend-test composer yii-config-rebuild
+          docker compose --profile test run --rm db-migrate-test 2>&1 | tee apps/backend/tests/_output/migrations-repeat.log
           docker compose --profile test exec -T backend-test php tests/e2e/education-fixture.php enable "$E2E_ISOLATION_PROOF"
-          echo "CORE_TEST_CONTAINER=$(docker compose --profile test ps -q backend-test)" >> "$GITHUB_ENV"
-          docker compose --profile test exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Education
-          docker compose --profile test exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Foundation
+          docker compose --profile test exec -T backend-test vendor/bin/phpunit --cache-directory tests/_output/phpunit-cache --log-junit tests/_output/education.xml --bootstrap tests/bootstrap.php tests/Education
+          docker compose --profile test exec -T backend-test vendor/bin/phpunit --cache-directory tests/_output/phpunit-cache --log-junit tests/_output/foundation.xml --bootstrap tests/bootstrap.php tests/Foundation
           docker compose --profile test exec -T postgres-test psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c 'CREATE DATABASE classroom02_test'
           docker compose --profile test exec -T -e CLASSROOM_TEST_DATABASE=classroom02_test backend-test \
-            vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Classroom/ClassroomPostgresRegressionTest.php tests/Unit/DeviceManagement/ClassroomLifecycleRegressionTest.php
-          docker compose --profile test exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Storage02
+            vendor/bin/phpunit --cache-directory tests/_output/phpunit-cache --log-junit tests/_output/classroom.xml --bootstrap tests/bootstrap.php tests/Classroom/ClassroomPostgresRegressionTest.php tests/Unit/DeviceManagement/ClassroomLifecycleRegressionTest.php
+          docker compose --profile test exec -T backend-test vendor/bin/phpunit --cache-directory tests/_output/phpunit-cache --log-junit tests/_output/storage.xml --bootstrap tests/bootstrap.php tests/Storage02
           bash scripts/ci/db-role-gate.sh core
       - uses: actions/setup-node@v6
         with:
@@ -1112,6 +1128,8 @@ jobs:
             apps/frontend/screenshots/education-real
             apps/frontend/screenshots/frontend09-final/authenticated
             apps/frontend/screenshots/frontend09-education-manifest.json
+            apps/backend/tests/_output/*.xml
+            apps/backend/tests/_output/migrations*.log
           if-no-files-found: ignore
       - name: Diagnose Education browser failure
         if: failure()
@@ -1189,7 +1207,10 @@ jobs:
         run: |
           python3 scripts/dev/storage02/s3-config.py --test-suite ci --port 18339 \
             --directory runtime/ci-s3 --cors-origin https://e2e.platform.test:4175
-          cat runtime/ci-s3/s3.env >> "$GITHUB_ENV"
+          while IFS='=' read -r key value; do
+            case "$key" in S3_*ACCESS_KEY*) printf '::add-mask::%s\n' "$value" ;; esac
+            printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
+          done < runtime/ci-s3/s3.env
           compose_file=compose.yaml:compose.ci.yaml:compose.ci.s3.yaml
           compose_env_files=runtime/ci-s3/s3.env
           COMPOSE_FILE="$compose_file" COMPOSE_ENV_FILES="$compose_env_files" docker compose --profile test config --quiet
@@ -1197,27 +1218,13 @@ jobs:
       - name: Start isolated Core and SMTP runtime
         run: |
           echo '127.0.0.1 e2e.platform.test' | sudo tee -a /etc/hosts
-          docker compose --profile test build backend-test
           docker compose --profile test up -d --wait mailpit-core-test
           bash scripts/ci/test-start.sh
           docker compose --profile test exec -d -e CORE_AUTH_BROWSER_SMTP=1 backend-test php yii communication:process-email --loop
           echo "CORE_TEST_CONTAINER=$(docker compose --profile test ps -q backend-test)" >> "$GITHUB_ENV"
           echo "E2E_STORAGE_TEST_CONTAINER=$(docker compose --profile test ps -q seaweedfs-test)" >> "$GITHUB_ENV"
-      - name: Install Education and verify its PostgreSQL workflows
-        env:
-          EDUCATION_ENABLED: "1"
-        run: |
-          CI_USER_ID="$(id -u)"
-          CI_GROUP_ID="$(id -g)"
-          export CI_USER_ID CI_GROUP_ID
-          docker compose --profile test exec -T backend-test php yii education:migrate
-          docker compose --profile test exec -T backend-test php yii education:migrate
-          docker compose --profile test exec -T backend-test php yii device:migrate
-          docker compose --profile test exec -T backend-test php yii storage:migrate
-          docker compose --profile test up -d --no-build --no-deps --wait backend-test
-          docker compose --profile test exec -T backend-test composer yii-config-rebuild
-          docker compose --profile test exec -T backend-test php tests/e2e/education-fixture.php enable "$E2E_ISOLATION_PROOF"
-          echo "CORE_TEST_CONTAINER=$(docker compose --profile test ps -q backend-test)" >> "$GITHUB_ENV"
+      - name: Enable Education in the isolated runtime
+        run: docker compose --profile test exec -T backend-test php tests/e2e/education-fixture.php enable "$E2E_ISOLATION_PROOF"
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -1272,7 +1279,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: education-frontend07-browser-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: apps/frontend/screenshots/education-real/frontend07
+          path: |
+            apps/frontend/screenshots/education-real/frontend07
+            apps/backend/tests/_output/migrations.log
           if-no-files-found: ignore
       - name: Diagnose Education browser failure
         if: failure()
@@ -1368,6 +1377,7 @@ jobs:
       - name: Build and start frontend production preview
         working-directory: apps/frontend
         env:
+          VITE_CORE_BRANDING_ENABLED: '0'
           VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:8091
           VITE_CORE_PROXY_TARGET: http://127.0.0.1:1
           VITE_HTTPS_KEY: ${{ runner.temp }}/billing-tls/key.pem
@@ -1493,6 +1503,7 @@ jobs:
       - name: Start disposable frontend runtime
         working-directory: apps/frontend
         env:
+          VITE_CORE_BRANDING_ENABLED: '0'
           VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:8091
           VITE_HTTPS_KEY: /tmp/e2e-cert/key.pem
           VITE_HTTPS_CERT: /tmp/e2e-cert/cert.pem
@@ -1649,6 +1660,7 @@ jobs:
       - name: Start disposable frontend runtime
         working-directory: apps/frontend
         env:
+          VITE_CORE_BRANDING_ENABLED: '0'
           VITE_COMMERCIAL_PROXY_TARGET: http://127.0.0.1:8091
           VITE_HTTPS_KEY: /tmp/e2e-cert/key.pem
           VITE_HTTPS_CERT: /tmp/e2e-cert/cert.pem

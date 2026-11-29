@@ -425,6 +425,8 @@
   border-radius: var(--radius-control-s);
   cursor: pointer;
   font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
 }
 
 .uchat__context-item:hover {

@@ -70,6 +70,10 @@ $educationParams = (getenv('EDUCATION_ENABLED') === '1' && class_exists(\App\Edu
 $workspaceParams = class_exists(\App\Workspace\Infrastructure\Configuration::class)
     ? \App\Workspace\Infrastructure\Configuration::params()
     : [];
+$chatPrivacy = class_exists(\App\Chat\Infrastructure\ChatPrivacyContributor::class) ? [
+    'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('chat')],
+    'personalDataContributors' => [\Yiisoft\Definitions\Reference::to(\App\Chat\Infrastructure\ChatPrivacyContributor::class)],
+] : [];
 
 $auditEventDefinitions = [
     ...($educationParams['auditEventDefinitions'] ?? []),
@@ -82,12 +86,11 @@ $auditEventDefinitions = [
 
 $mergedPrivacy = array_diff_key($educationParams, ['auditEventDefinitions' => true]);
 foreach (['additionalDataCategoryDefinitions', 'personalDataContributors', 'personalDataErasureHandlers'] as $mergeKey) {
-    if (isset($workspaceParams[$mergeKey]) && is_array($workspaceParams[$mergeKey])) {
-        $mergedPrivacy[$mergeKey] = [
-            ...($mergedPrivacy[$mergeKey] ?? []),
-            ...$workspaceParams[$mergeKey],
-        ];
-    }
+    $mergedPrivacy[$mergeKey] = [
+        ...($mergedPrivacy[$mergeKey] ?? []),
+        ...($workspaceParams[$mergeKey] ?? []),
+        ...($chatPrivacy[$mergeKey] ?? []),
+    ];
 }
 
 return [

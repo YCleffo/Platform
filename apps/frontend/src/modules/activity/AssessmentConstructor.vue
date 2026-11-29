@@ -62,7 +62,15 @@ const previewMode = ref(false);
 const editingNewVersion = ref(false);
 const showBankDrawer = ref(false);
 const showVersions = ref(false);
-const versions = ref<Array<{ id: string; versionNumber: number; questionsCount?: number; attemptsCount?: number; createdAt: string }>>([]);
+const versions = ref<
+  Array<{
+    id: string;
+    versionNumber: number;
+    questionsCount?: number;
+    attemptsCount?: number;
+    createdAt: string;
+  }>
+>([]);
 const toastMessage = ref<string | null>(null);
 const errorMessage = ref<string | null>(null);
 const initialSnapshot = ref('');
@@ -84,11 +92,11 @@ const QUESTION_TYPES: QuestionType[] = [
   'ordering',
 ];
 
-const isPublishedLocked = computed(
-  () => status.value === 'PUBLISHED' && !editingNewVersion.value,
-);
+const isPublishedLocked = computed(() => status.value === 'PUBLISHED' && !editingNewVersion.value);
 
-const isReadOnly = computed(() => isPublishedLocked.value || status.value === 'CLOSED' || status.value === 'ARCHIVED');
+const isReadOnly = computed(
+  () => isPublishedLocked.value || status.value === 'CLOSED' || status.value === 'ARCHIVED',
+);
 
 const totalPoints = computed(() =>
   questions.value.reduce((acc, q) => acc + Math.max(1, Number(q.points) || 1), 0),
@@ -133,7 +141,8 @@ function showToast(msg: string): void {
 function mapServerError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err ?? '');
   if (raw.includes('published_version_immutable')) return t('education.errorPublishedImmutable');
-  if (raw.includes('access_denied') || raw.includes('forbidden')) return t('education.errorAccessDenied');
+  if (raw.includes('access_denied') || raw.includes('forbidden'))
+    return t('education.errorAccessDenied');
   if (raw.includes('title_required')) return t('education.validationTitleRequired');
   if (raw.includes('empty_assessment_questions')) return t('education.validationQuestionsRequired');
   if (raw.includes('insufficient_matching_pairs') || raw.includes('invalid_matching_pair')) {
@@ -147,15 +156,18 @@ function mapServerError(err: unknown): string {
 
 function normalizeLoadedQuestion(raw: Record<string, unknown>): AssessmentQuestion {
   const type = String(raw.type ?? raw.questionType ?? 'single_choice') as QuestionType;
-  const content = (typeof raw.content === 'object' && raw.content !== null ? raw.content : {}) as Record<string, unknown>;
+  const content = (
+    typeof raw.content === 'object' && raw.content !== null ? raw.content : {}
+  ) as Record<string, unknown>;
   const prompt = String(raw.prompt ?? content.prompt ?? '');
   const points = Number(raw.points ?? raw.defaultPoints ?? 1) || 1;
   const explanation = typeof raw.explanation === 'string' ? raw.explanation : '';
-  const tolerance = typeof raw.tolerance === 'number'
-    ? raw.tolerance
-    : typeof content.tolerance === 'number'
-      ? content.tolerance
-      : undefined;
+  const tolerance =
+    typeof raw.tolerance === 'number'
+      ? raw.tolerance
+      : typeof content.tolerance === 'number'
+        ? content.tolerance
+        : undefined;
 
   const rawOptions = Array.isArray(raw.options)
     ? raw.options
@@ -466,7 +478,11 @@ function validateBeforeSave(forPublish: boolean): string | null {
     } else if (q.type === 'matching') {
       const pairs = q.pairs ?? [];
       const leftSet = new Set(pairs.map((p) => p.left.trim()).filter(Boolean));
-      if (pairs.length < 2 || pairs.some((p) => !p.left.trim() || !p.right.trim()) || leftSet.size !== pairs.length) {
+      if (
+        pairs.length < 2 ||
+        pairs.some((p) => !p.left.trim() || !p.right.trim()) ||
+        leftSet.size !== pairs.length
+      ) {
         return t('education.validationPairsRequired', { num });
       }
       syncMatchingAnswerKey(q);
@@ -577,7 +593,9 @@ async function loadAssessment(): Promise<void> {
       maxAttempts.value = act.maxAttempts ?? 1;
       shuffleQuestions.value = Boolean(cfg.shuffleQuestions);
       shuffleOptions.value = Boolean(cfg.shuffleOptions);
-      revealAnswersPolicy.value = (act.revealAnswersPolicy ?? cfg.revealAnswersPolicy ?? 'after_grading') as typeof revealAnswersPolicy.value;
+      revealAnswersPolicy.value = (act.revealAnswersPolicy ??
+        cfg.revealAnswersPolicy ??
+        'after_grading') as typeof revealAnswersPolicy.value;
       gradingPolicy.value = (act.gradingPolicy ?? 'highest') as typeof gradingPolicy.value;
       const rawQs = Array.isArray(act.content?.questions) ? act.content.questions : [];
       questions.value = rawQs.map((q) => normalizeLoadedQuestion(q as Record<string, unknown>));
@@ -590,14 +608,18 @@ async function loadAssessment(): Promise<void> {
       openPractice.value = Boolean((data as unknown as Record<string, unknown>).openPractice);
       instructions.value = data.instructions || '';
       passingScorePercent.value = data.passingScorePercent ?? 60;
-      timeLimitMinutes.value = data.timeLimitSeconds ? Math.round(data.timeLimitSeconds / 60) : null;
+      timeLimitMinutes.value = data.timeLimitSeconds
+        ? Math.round(data.timeLimitSeconds / 60)
+        : null;
       maxAttempts.value = data.maxAttempts ?? 1;
       shuffleQuestions.value = Boolean(data.shuffleQuestions);
       shuffleOptions.value = Boolean(data.shuffleOptions);
       revealAnswersPolicy.value = data.revealAnswersPolicy || 'after_grading';
       gradingPolicy.value = data.gradingPolicy || 'highest';
       questions.value = Array.isArray(data.questions)
-        ? data.questions.map((q) => normalizeLoadedQuestion(q as unknown as Record<string, unknown>))
+        ? data.questions.map((q) =>
+            normalizeLoadedQuestion(q as unknown as Record<string, unknown>),
+          )
         : [];
     }
     editingNewVersion.value = false;
@@ -895,8 +917,20 @@ onBeforeUnmount(() => {
       class="edu-immutable-banner"
     >
       <div class="edu-immutable-banner__text">
-        <strong>{{ editingNewVersion ? t('education.editNewVersion') : t('education.publishedImmutableTitle') }}</strong>
-        <p>{{ editingNewVersion ? t('education.newVersionDraftNotice') : t('education.publishedImmutableDesc') }}</p>
+        <strong>
+          {{
+            editingNewVersion
+              ? t('education.editNewVersion')
+              : t('education.publishedImmutableTitle')
+          }}
+        </strong>
+        <p>
+          {{
+            editingNewVersion
+              ? t('education.newVersionDraftNotice')
+              : t('education.publishedImmutableDesc')
+          }}
+        </p>
       </div>
       <div class="edu-immutable-banner__actions">
         <button
@@ -939,8 +973,14 @@ onBeforeUnmount(() => {
           :key="ver.id"
           class="edu-versions-list__item"
         >
-          <span><strong>v{{ ver.versionNumber }}</strong> · {{ ver.questionsCount ?? 0 }} {{ t('education.questionsCount') }}</span>
-          <span>{{ ver.attemptsCount ?? 0 }} {{ t('education.completedAttempts') }} · {{ ver.createdAt.slice(0, 10) }}</span>
+          <span>
+            <strong>v{{ ver.versionNumber }}</strong>
+            · {{ ver.questionsCount ?? 0 }} {{ t('education.questionsCount') }}
+          </span>
+          <span>
+            {{ ver.attemptsCount ?? 0 }} {{ t('education.completedAttempts') }} ·
+            {{ ver.createdAt.slice(0, 10) }}
+          </span>
         </li>
       </ul>
     </section>
@@ -1037,8 +1077,10 @@ onBeforeUnmount(() => {
         <!-- Questions Header -->
         <div class="edu-questions-toolbar">
           <div class="edu-questions-toolbar__summary">
-            <strong>{{ questions.length }}</strong> {{ t('education.questionsCount') }} ·
-            <strong>{{ totalPoints }}</strong> {{ t('education.score') }}
+            <strong>{{ questions.length }}</strong>
+            {{ t('education.questionsCount') }} ·
+            <strong>{{ totalPoints }}</strong>
+            {{ t('education.score') }}
           </div>
           <button
             v-if="!isReadOnly"
@@ -1555,7 +1597,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  color: var(--text-primary, var(--text-1, #0f172a));
+  color: var(--text-1);
 }
 
 .edu-btn {
@@ -1565,17 +1607,20 @@ onBeforeUnmount(() => {
   gap: 0.35rem;
   padding: 0.5rem 0.9rem;
   border-radius: var(--radius-md, 8px);
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: var(--type-body-large-emphasis-size);
+  line-height: var(--type-body-large-emphasis-line);
+  font-weight: var(--type-body-large-emphasis-weight);
   cursor: pointer;
-  border: 1px solid var(--border-subtle, var(--border, #cbd5e1));
-  background: var(--bg-surface, var(--surface, #ffffff));
-  color: var(--text-primary, var(--text-1, #0f172a));
-  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-1);
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-fast-duration) var(--motion-ease);
 }
 
 .edu-btn:hover:not(:disabled) {
-  border-color: var(--accent-primary, var(--accent, #2563eb));
+  border-color: var(--accent);
 }
 
 .edu-btn:disabled {
@@ -1584,14 +1629,14 @@ onBeforeUnmount(() => {
 }
 
 .edu-btn--primary {
-  background: var(--accent-primary, var(--accent, #2563eb));
-  border-color: var(--accent-primary, var(--accent, #2563eb));
-  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 .edu-btn--secondary {
-  background: var(--bg-subtle, var(--surface-2, #f1f5f9));
-  color: var(--text-primary, var(--text-1, #0f172a));
+  background: var(--surface-2);
+  color: var(--text-1);
 }
 
 .edu-btn--ghost {
@@ -1601,16 +1646,20 @@ onBeforeUnmount(() => {
 
 .edu-btn--sm {
   padding: 0.35rem 0.7rem;
-  font-size: 0.82rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
 }
 
 .edu-btn--xs {
   padding: 0.2rem 0.45rem;
-  font-size: 0.78rem;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
 }
 
 .edu-btn--danger {
-  color: #dc2626;
+  color: var(--danger-text);
 }
 
 .edu-input {
@@ -1618,9 +1667,9 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   padding: 0.5rem 0.75rem;
   border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--border-subtle, var(--border, #cbd5e1));
-  background: var(--bg-canvas, var(--surface, #ffffff));
-  color: var(--text-primary, var(--text-1, #0f172a));
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-1);
   font: inherit;
 }
 
@@ -1630,15 +1679,16 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 500;
-  background: var(--bg-subtle, var(--surface-2, #f1f5f9));
-  color: var(--text-primary, var(--text-1, #0f172a));
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
+  background: var(--surface-2);
+  color: var(--text-1);
 }
 
 .edu-pill--success {
-  background: color-mix(in srgb, #16a34a 18%, var(--bg-surface, var(--surface, #ffffff)));
-  color: #16a34a;
+  background: var(--success-soft);
+  color: var(--success-text);
 }
 
 .edu-editor-bar {
@@ -1648,8 +1698,8 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.875rem 1rem;
-  background: var(--bg-surface, var(--surface, #ffffff));
-  border: 1px solid var(--border-subtle, var(--border, #cbd5e1));
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg, 12px);
 }
 
@@ -1661,8 +1711,9 @@ onBeforeUnmount(() => {
 }
 
 .edu-editor-bar__title {
-  font-size: var(--type-h2-size, 1.25rem);
-  font-weight: 600;
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: var(--type-h2-weight);
   margin: 0;
 }
 
@@ -1693,8 +1744,8 @@ onBeforeUnmount(() => {
 }
 
 .edu-card {
-  background: var(--bg-surface, var(--surface, #ffffff));
-  border: 1px solid var(--border-subtle, var(--border, #cbd5e1));
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg, 12px);
   padding: 1rem;
   display: flex;
@@ -1709,8 +1760,9 @@ onBeforeUnmount(() => {
 }
 
 .edu-field__label {
-  font-size: 0.85rem;
-  font-weight: 500;
+  font-size: var(--type-body-medium-emphasis-size);
+  line-height: var(--type-body-medium-emphasis-line);
+  font-weight: var(--type-body-medium-emphasis-weight);
   color: var(--text-2);
 }
 
@@ -1742,14 +1794,16 @@ onBeforeUnmount(() => {
 }
 
 .edu-question-num {
-  font-weight: 700;
+  font-weight: var(--type-h3-weight);
 }
 
 .edu-points-input {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.82rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
   color: var(--text-2);
 }
 
@@ -1786,15 +1840,18 @@ onBeforeUnmount(() => {
 }
 
 .edu-q-hint {
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
   color: var(--text-2);
   margin: 0;
 }
 
 .edu-add-palette__title,
 .edu-settings-card__title {
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  font-weight: var(--type-h3-weight);
   margin: 0;
 }
 
@@ -1808,7 +1865,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.9rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
   cursor: pointer;
 }
 
@@ -1819,18 +1878,18 @@ onBeforeUnmount(() => {
 }
 
 .edu-notice--success {
-  background: color-mix(in srgb, #16a34a 12%, var(--surface));
-  border-color: #16a34a;
+  background: var(--success-soft);
+  border-color: var(--success);
 }
 
 .edu-notice--error {
-  background: color-mix(in srgb, #dc2626 12%, var(--surface));
-  border-color: #dc2626;
+  background: var(--danger-soft);
+  border-color: var(--danger);
 }
 
 .edu-notice--info {
-  background: color-mix(in srgb, var(--accent, #2563eb) 10%, var(--surface));
-  border-color: var(--accent, #2563eb);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-color: var(--accent);
 }
 
 .edu-immutable-banner {
@@ -1841,13 +1900,15 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
   padding: 0.875rem 1rem;
   border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--accent, #2563eb);
-  background: color-mix(in srgb, var(--accent, #2563eb) 8%, var(--surface));
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 
 .edu-immutable-banner__text p {
   margin: 0.25rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
   color: var(--text-2);
 }
 
@@ -1858,7 +1919,7 @@ onBeforeUnmount(() => {
 }
 
 .edu-pill--warn {
-  background: color-mix(in srgb, #d97706 18%, var(--surface));
+  background: var(--warning-soft);
   color: var(--text-1);
 }
 
@@ -1875,7 +1936,9 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.88rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
   padding: 0.4rem 0;
   border-bottom: 1px solid var(--border);
 }

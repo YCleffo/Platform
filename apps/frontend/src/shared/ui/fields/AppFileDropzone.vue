@@ -13,6 +13,7 @@ const props = withDefaults(
     progress?: number | null;
     statusText?: string;
     cancellable?: boolean;
+    cancelLabel?: string;
     compact?: boolean;
     label?: string;
     hint?: string;
@@ -27,6 +28,7 @@ const props = withDefaults(
     progress: null,
     statusText: '',
     cancellable: false,
+    cancelLabel: '',
     compact: false,
     label: '',
     hint: '',
@@ -169,44 +171,42 @@ function clearSelection(): void {
       {{ label }}
     </label>
 
-    <div
-      class="app-dropzone__zone"
-      role="button"
-      tabindex="0"
-      :aria-disabled="disabled || busy || undefined"
+    <input
+      :id="inputId"
+      ref="inputEl"
+      type="file"
+      class="app-dropzone__input"
+      tabindex="-1"
+      :accept="accept || undefined"
+      :multiple="multiple"
+      :disabled="disabled || busy"
       :aria-label="label || (multiple ? t('fileDropzone.titleMultiple') : t('fileDropzone.title'))"
+      @change="onInputChange"
+    />
+
+    <button
+      type="button"
+      class="app-dropzone__zone"
+      :aria-disabled="disabled || busy || undefined"
       @click="openPicker"
-      @keydown.enter.prevent="openPicker"
-      @keydown.space.prevent="openPicker"
       @dragenter="onDragEnter"
       @dragover="onDragOver"
       @dragleave="onDragLeave"
       @drop="onDrop"
     >
-      <input
-        :id="inputId"
-        ref="inputEl"
-        type="file"
-        class="app-dropzone__input"
-        :accept="accept || undefined"
-        :multiple="multiple"
-        :disabled="disabled || busy"
-        @change="onInputChange"
-      />
-
-      <div
+      <span
         class="app-dropzone__icon"
         aria-hidden="true"
       >
         <Upload :size="compact ? 18 : 22" />
-      </div>
+      </span>
 
-      <div class="app-dropzone__copy">
+      <span class="app-dropzone__copy">
         <span class="app-dropzone__title">
           {{ multiple ? t('fileDropzone.titleMultiple') : t('fileDropzone.title') }}
         </span>
         <span class="app-dropzone__hint">{{ helperText }}</span>
-      </div>
+      </span>
 
       <span
         v-if="selectedFiles.length > 0 && !busy"
@@ -214,7 +214,7 @@ function clearSelection(): void {
       >
         {{ t('fileDropzone.replace') }}
       </span>
-    </div>
+    </button>
 
     <ul
       v-if="selectedFiles.length > 0"
@@ -250,7 +250,10 @@ function clearSelection(): void {
       aria-live="polite"
     >
       <div class="app-dropzone__progress-head">
-        <span class="app-dropzone__progress-text">
+        <span
+          :id="`${inputId}-progress-label`"
+          class="app-dropzone__progress-text"
+        >
           {{ statusText || t('fileDropzone.uploading') }}
         </span>
         <span
@@ -265,12 +268,13 @@ function clearSelection(): void {
           class="app-dropzone__cancel"
           @click.stop="emit('cancel')"
         >
-          {{ t('fileDropzone.cancelUpload') }}
+          {{ cancelLabel || t('fileDropzone.cancelUpload') }}
         </button>
       </div>
       <div
         class="app-dropzone__track"
         role="progressbar"
+        :aria-labelledby="`${inputId}-progress-label`"
         :aria-valuemin="0"
         :aria-valuemax="100"
         :aria-valuenow="normalizedProgress ?? undefined"
@@ -330,6 +334,7 @@ function clearSelection(): void {
   background: var(--surface-2);
   color: var(--text-1);
   cursor: pointer;
+  text-align: start;
   outline: none;
   transition: var(--theme-transition);
 }

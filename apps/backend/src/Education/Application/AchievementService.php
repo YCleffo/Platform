@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Activity\Application\ActivityPayload;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Confirmed source records are the only inputs. No client score or award command exists. */
@@ -30,6 +31,10 @@ final readonly class AchievementService
 
             if (is_array($row)) {
                 $this->lock($scope->organizationId, (string) $row['studentId']);
+                if (in_array((string) $row['state'], ['CANCELLED', 'INVALIDATED'], true)) {
+                    $this->reconcile($scope->organizationId, (string) $row['studentId']);
+                    return;
+                }
                 if (!in_array((string) $row['state'], ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
                     throw new EducationError(409, 'attempt_not_finished');
                 }
@@ -116,6 +121,21 @@ final readonly class AchievementService
         });
     }
 
+    public function reconcileForRevokedAttempt(string $organizationId, string $attemptId): ?string
+    {
+        $students = $this->db->createCommand(
+            "SELECT DISTINCT student_id::text FROM education.achievement_events
+             WHERE organization_id=CAST(:org AS uuid) AND source_type='attempt' AND source_id=CAST(:attempt AS uuid)
+             ORDER BY 1",
+            [':org' => $organizationId, ':attempt' => $attemptId],
+        )->queryColumn();
+        $ids = ActivityPayload::stringList($students);
+        foreach ($ids as $studentId) {
+            $this->reconcileForStudent($organizationId, $studentId);
+        }
+        return $ids[0] ?? null;
+    }
+
     private function event(string $org, string $student, string $type, string $source, string $at, array $payload): void
     {
         $this->db->createCommand(
@@ -143,7 +163,9 @@ final readonly class AchievementService
                     WHERE a.id=e.source_id AND a.organization_id=e.organization_id AND s.id=e.student_id
                       AND a.state IN (\'EVALUATED\',\'COMPLETED\',\'EXPIRED\'))
                 OR EXISTS(SELECT 1 FROM education.activity_attempts a WHERE a.id=e.source_id
-                    AND a.organization_id=e.organization_id AND a.student_id=e.student_id AND a.status=\'finished\' AND a.revoked_at IS NULL)
+                    AND a.organization_id=e.organization_id AND a.student_id=e.student_id AND a.status=\'finished\' AND a.revoked_at IS NULL
+                    AND NOT EXISTS(SELECT 1 FROM activity.attempts current_attempt
+                        WHERE current_attempt.id=a.id AND current_attempt.organization_id=a.organization_id))
             )) OR
             (e.source_type=\'homework\' AND EXISTS(SELECT 1 FROM education.homework_submissions s
                 JOIN education.homework_recipients r ON r.id=s.recipient_id WHERE s.id=e.source_id
@@ -203,8 +225,8 @@ final readonly class AchievementService
         $streak = 0;
         $proof = null;
         foreach ($events as $event) {
-            $payload = $event['payload'];
-            $result = $payload['result'] ?? [];
+            $payload = ActivityPayload::assoc($event['payload']);
+            $result = ActivityPayload::assoc($payload['result'] ?? null);
             $typing = ($payload['activityCode'] ?? '') === 'platform-typing';
             $qualifies = false;
             switch ($type) {
@@ -234,9 +256,9 @@ final readonly class AchievementService
                     break;
                 case 'personal-best':
                     if ($typing) {
-                        $c = is_array($payload['config'] ?? null) ? $payload['config'] : [];
+                        $c = ActivityPayload::assoc($payload['config'] ?? null);
                         $dur = $c['durationSeconds'] ?? $c['timeLimitSeconds'] ?? 30;
-                        $key = implode(':', [$c['language'] ?? 'en', $c['mode'] ?? 'words', $c['difficulty'] ?? 1, $dur]);
+                        $key = implode(':', [(string) ($c['language'] ?? 'en'), (string) ($c['mode'] ?? 'words'), (int) ($c['difficulty'] ?? 1), (int) $dur]);
                         $wpm = (float) ($result['wpm'] ?? 0);
                         if (isset($best[$key]) && $wpm > $best[$key]) {
                             $current++;
@@ -261,7 +283,10 @@ final readonly class AchievementService
         return ['event' => $proof, 'current' => min($target, $current), 'target' => $target];
     }
 
-    /** Caller authorizes the student. Callback applies existing subject/actor resource privacy. */
+    /**
+     * Caller authorizes the student. Callback applies existing subject/actor resource privacy.
+     * @param (callable(string, string): bool)|null $allowed
+     */
     public function readForStudent(string $organizationId, string $studentId, ?callable $allowed = null): array
     {
         $events = $this->events($organizationId, $studentId);
@@ -277,12 +302,12 @@ final readonly class AchievementService
             FROM education.achievement_unlocks WHERE organization_id=CAST(:org AS uuid) AND student_id=CAST(:student AS uuid) AND revoked_at IS NULL',
             [':org' => $organizationId, ':student' => $studentId],
         )->queryAll() as $unlock) {
-            $unlocks[$unlock['id']] = $unlock;
+            $unlocks[(string) $unlock['id']] = $unlock;
         }
         $out = [];
         foreach ($this->definitions() as $definition) {
             $progress = $this->proof($definition, $events);
-            $unlock = $unlocks[$definition['id']] ?? null;
+            $unlock = $unlocks[(string) $definition['id']] ?? null;
             if ($unlock !== null && $progress['event'] === null) {
                 $unlock = null;
             }
@@ -308,7 +333,10 @@ final readonly class AchievementService
         return $out;
     }
 
-    /** Full filtered aggregates with a bounded history. Raw states and answer keys never leave this method. */
+    /**
+     * Full filtered aggregates with a bounded history. Raw states and answer keys never leave this method.
+     * @param (callable(string, string): bool)|null $allowed
+     */
     public function progressForStudent(string $organizationId, string $studentId, ?string $from = null, ?string $to = null, ?string $activity = null, ?callable $allowed = null): array
     {
         $params = [':org' => $organizationId, ':student' => $studentId];

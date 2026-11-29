@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Activity\Application\ActivityPluginRegistry;
+use App\Activity\Application\ActivityPayload;
 use App\Education\Application\{AchievementService, ActivityCode, ActivityResultView, EducationAccess, EducationError, EducationStore, HomeworkExtensions, Input, Scope};
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -71,7 +72,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                     (string) $row['code'],
                     (string) $row['activityId'],
                     $attemptConfig,
-                    is_array($assignment['activityConfig'] ?? null) ? $assignment['activityConfig'] : [],
+                    ActivityPayload::assoc($assignment['activityConfig'] ?? null),
                 )
             ) {
                 throw new EducationError(422, 'activity_result_required');
@@ -114,7 +115,9 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
 
     public function submissionView(Scope $scope, array $assignment, array $submission): array
     {
-        foreach ($submission['reviews'] ?? [] as $index => $review) {
+        $reviews = [];
+        foreach ($submission['reviews'] ?? [] as $entry) {
+            $review = ActivityPayload::assoc($entry);
             $person = $this->db->createCommand(
                 'SELECT a.person_id::text
                  FROM education.homework_reviews r
@@ -122,22 +125,26 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                  WHERE r.id = CAST(:id AS uuid)',
                 [':id' => $review['id']],
             )->queryScalar();
-            $submission['reviews'][$index]['reviewerName'] = is_string($person) ? ($this->access->personName($person) ?? '') : '';
+            $review['reviewerName'] = is_string($person) ? ($this->access->personName($person) ?? '') : '';
+            $reviews[] = $review;
         }
+        $submission['reviews'] = $reviews;
         $submission['files'] = $this->files(
             'f.recipient_id=CAST(:id AS uuid)',
             [':id' => $submission['recipientId'], ':org' => $scope->organizationId],
         );
-        if (isset($submission['currentVersion'])) {
-            $submission['currentVersion']['files'] = $this->files(
+        $versions = [];
+        foreach ($submission['versions'] ?? [] as $entry) {
+            $version = ActivityPayload::assoc($entry);
+            $version['files'] = $this->files(
                 'f.id IN (SELECT file_id FROM education.homework_version_files WHERE version_id=CAST(:id AS uuid))',
-                [':id' => $submission['currentVersion']['id'], ':org' => $scope->organizationId],
+                [':id' => $version['id'], ':org' => $scope->organizationId],
             );
-            $submission['currentVersion']['activityResult'] = $this->result(
-                $submission['currentVersion']['activityAttemptId'] ?? null,
-                $scope,
-            );
+            $version['activityResult'] = $this->result($version['activityAttemptId'] ?? null, $scope);
+            $versions[] = $version;
         }
+        $submission['versions'] = $versions;
+        $submission['currentVersion'] = $versions === [] ? null : $versions[array_key_last($versions)];
         $submission['selectedActivityResult'] = $this->result($submission['selectedActivityAttemptId'] ?? null, $scope);
 
         return $submission;
@@ -252,7 +259,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         if (!$this->activityPlugins->has($code)) {
             throw new EducationError(422, 'activity_unavailable');
         }
-        $rawConfig = is_array($assignment['activityConfig'] ?? null) ? $assignment['activityConfig'] : [];
+        $rawConfig = ActivityPayload::assoc($assignment['activityConfig'] ?? null);
         $canonicalConfig = ActivityCode::toCanonicalConfig($this->activityPlugins, $code, $rawConfig, false);
         $targetActivity = $this->resolveOrCreateCanonicalActivity($scope, $code, $canonicalConfig);
 
@@ -399,9 +406,9 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         )->queryAll();
     }
 
-    private function result(?string $attempt, Scope $scope): ?array
+    private function result(mixed $attempt, Scope $scope): ?array
     {
-        return $attempt === null ? null : $this->activityResults->forAttempt($scope->organizationId, $attempt);
+        return is_string($attempt) ? $this->activityResults->forAttempt($scope->organizationId, $attempt) : null;
     }
 
     private function notify(Scope $scope, string $person, string $event, array $assignment, string $path, string $key): void
@@ -413,13 +420,14 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
             'returned' => 'homework_returned',
             default => 'homework_reviewed',
         };
-        $title = match ($event) {
-            'assigned' => 'Новое домашнее задание: ' . $assignment['title'],
-            'deadline_changed' => 'Обновлён срок: ' . $assignment['title'],
-            'submitted' => 'Работа сдана: ' . $assignment['title'],
-            'returned' => 'Работа возвращена на доработку: ' . $assignment['title'],
-            default => 'Работа проверена: ' . $assignment['title'],
+        $prefix = match ($event) {
+            'assigned' => 'Новое домашнее задание: ',
+            'deadline_changed' => 'Обновлён срок: ',
+            'submitted' => 'Работа сдана: ',
+            'returned' => 'Работа возвращена на доработку: ',
+            default => 'Работа проверена: ',
         };
+        $title = $prefix . (string) $assignment['title'];
         $this->db->createCommand(
             'INSERT INTO education.notifications
                 (organization_id,person_id,kind,resource_id,resource_path,subject,body,event_key)

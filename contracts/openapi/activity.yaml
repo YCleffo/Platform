@@ -1,0 +1,728 @@
+openapi: 3.0.3
+info:
+  title: Platform Activity API
+  version: 1.0.0
+  description: >-
+    Activity authoring, assignment, attempts, results and reusable questions.
+    Core authentication and organization authorization apply to every operation.
+security:
+  - bearerAuth: []
+paths:
+  /api/activity/plugins:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: listActivityPlugins
+      summary: List registered Activity plugins
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityList'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/items:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: listActivityItems
+      summary: List visible Activity items
+      parameters:
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: pluginCode, schema: { type: string } }
+        - { in: query, name: q, schema: { type: string } }
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityList'
+        default:
+          $ref: '#/components/responses/ActivityError'
+    post:
+      operationId: createActivityItem
+      summary: Create an Activity item and its initial version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityWrite'
+      responses:
+        '201':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityItem'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getActivityItem
+      summary: Read the active Activity version with role-based question disclosure
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityItem'
+        default:
+          $ref: '#/components/responses/ActivityError'
+    put:
+      operationId: updateActivityItem
+      summary: Update or publish an Activity version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivityWrite'
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityItem'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/items/{id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: listActivityVersions
+      summary: List Activity version history
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Records'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/items/{id}/duplicate:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: duplicateActivityItem
+      summary: Create a draft copy of an accessible Activity
+      responses:
+        '201':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityItem'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/items/{id}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: assignActivityItem
+      summary: Create an assignment for a permitted target
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentWrite'
+      responses:
+        '201':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Record'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/assignments:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: listActivityAssignments
+      summary: List assignments visible to the caller
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityList'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/items/{id}/attempts:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: startActivityAttempt
+      summary: Start or resume an authorized attempt pinned to its version
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttemptStart'
+      responses:
+        '201':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Attempt'
+        default:
+          $ref: '#/components/responses/ActivityError'
+    get:
+      operationId: listActivityAttempts
+      summary: List reviewable attempts for an Activity
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityList'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/attempts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: getActivityAttempt
+      summary: Read attempt status and policy-filtered results
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Attempt'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/attempts/{id}/draft:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    put:
+      operationId: saveActivityAttemptDraft
+      summary: Save the draft at the expected revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftWrite'
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DraftSaved'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/attempts/{id}/submit:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: submitActivityAttempt
+      summary: Submit an attempt at the expected revision and evaluate on the server
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmissionWrite'
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Attempt'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/attempts/{id}/review:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: reviewActivityAttempt
+      summary: Record a manual review and optionally publish its result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewWrite'
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Attempt'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/attempts/{id}/regrade:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: regradeActivityAttempt
+      summary: Recalculate the attempt result from persisted answers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Record'
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Attempt'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/attempts/{id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: publishActivityAttemptResult
+      summary: Publish or withdraw the result of a reviewable attempt
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishWrite'
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Attempt'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/question-bank:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: listActivityQuestionBank
+      summary: List question bank entries available to the author
+      parameters:
+        - { in: query, name: category, schema: { type: string } }
+        - { in: query, name: difficulty, schema: { type: integer } }
+        - { in: query, name: type, schema: { type: string } }
+        - { in: query, name: q, schema: { type: string } }
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ActivityList'
+        default:
+          $ref: '#/components/responses/ActivityError'
+    post:
+      operationId: createActivityQuestion
+      summary: Create a question bank entry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionWrite'
+      responses:
+        '201':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Record'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/question-bank/import:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: importActivityQuestions
+      summary: Import question bank entries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionImport'
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Record'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/question-bank/{id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: archiveActivityQuestion
+      summary: Archive or restore an accessible question bank entry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArchiveWrite'
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Record'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/analytics:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: getActivityAnalytics
+      summary: Read analytics available to the caller
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Record'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/typing/bootstrap:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: bootstrapTypingActivity
+      summary: Resolve the organization’s canonical typing Activity
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Record'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/plugins/{id}/bootstrap:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/PluginCode'
+    post:
+      operationId: bootstrapPluginActivity
+      summary: Resolve an Activity for a supported plugin code
+      responses:
+        '200':
+          description: Authorized Activity result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Record'
+        default:
+          $ref: '#/components/responses/ActivityError'
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  parameters:
+    Organization:
+      in: header
+      name: X-Education-Organization
+      description: Organization identifier. The server accepts X-Platform-Organization or organizationId when this header is absent.
+      schema: { type: string, format: uuid }
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+    PluginCode:
+      in: path
+      name: id
+      required: true
+      schema: { type: string }
+  responses:
+    ActivityError:
+      description: Authentication, authorization, missing resource, conflicting revision or invalid input.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  requestId: { type: string }
+  schemas:
+    Success:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+    Record:
+      type: object
+      additionalProperties: true
+    Records:
+      type: array
+      items: { $ref: '#/components/schemas/Record' }
+    ActivityList:
+      type: object
+      required: [items]
+      properties:
+        items: { $ref: '#/components/schemas/Records' }
+    ActivityItem:
+      type: object
+      required: [id, pluginCode, title, status]
+      properties:
+        id: { type: string, format: uuid }
+        pluginCode: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED, ARCHIVED] }
+        activeVersionId: { type: string, format: uuid, nullable: true }
+        config: { $ref: '#/components/schemas/Record' }
+        content: { $ref: '#/components/schemas/Record' }
+    ActivityWrite:
+      type: object
+      properties:
+        pluginCode: { type: string }
+        title: { type: string }
+        description: { type: string }
+        instructions: { type: string }
+        content: { $ref: '#/components/schemas/Record' }
+        config: { $ref: '#/components/schemas/Record' }
+        publish: { type: boolean }
+        timeLimitSeconds: { type: integer, nullable: true }
+        passingScorePercent: { type: integer }
+        maxAttempts: { type: integer }
+    AssignmentWrite:
+      type: object
+      required: [targetType, targetId]
+      properties:
+        targetType: { type: string }
+        targetId: { type: string, format: uuid }
+    AttemptStart:
+      type: object
+      properties:
+        assignmentId: { type: string, format: uuid }
+        resumeActive: { type: boolean }
+        idempotencyKey: { type: string, maxLength: 128 }
+        config: { $ref: '#/components/schemas/Record' }
+    DraftWrite:
+      type: object
+      required: [revision]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        answers: { $ref: '#/components/schemas/Record' }
+        telemetry: { $ref: '#/components/schemas/Record' }
+    SubmissionWrite:
+      allOf:
+        - $ref: '#/components/schemas/DraftWrite'
+        - type: object
+          properties:
+            idempotencyKey:
+              type: string
+              description: Reuse the key with the same payload to replay a committed submission.
+            submission: { $ref: '#/components/schemas/Record' }
+    DraftSaved:
+      type: object
+      required: [saved, revision, serverNow, remainingSeconds]
+      properties:
+        saved: { type: boolean }
+        revision: { type: integer }
+        serverNow: { type: string, format: date-time }
+        remainingSeconds: { type: integer, nullable: true }
+    Attempt:
+      type: object
+      required: [id, activityId, versionId, state, revision]
+      properties:
+        id: { type: string, format: uuid }
+        activityId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        assignmentId: { type: string, format: uuid, nullable: true }
+        state: { type: string }
+        revision: { type: integer }
+        exercise: { $ref: '#/components/schemas/Record' }
+        evaluation: { $ref: '#/components/schemas/Record' }
+        resultsPublished: { type: boolean }
+        canRevealAnswers: { type: boolean }
+    ReviewWrite:
+      type: object
+      properties:
+        rawScore: { type: number }
+        reviewNotes: { type: string }
+        publish: { type: boolean }
+        questionReviews:
+          oneOf:
+            - $ref: '#/components/schemas/Records'
+            - $ref: '#/components/schemas/Record'
+    PublishWrite:
+      type: object
+      properties:
+        publish: { type: boolean, default: true }
+    ArchiveWrite:
+      type: object
+      properties:
+        restore: { type: boolean, default: false }
+    QuestionWrite:
+      type: object
+      properties:
+        questionType: { type: string }
+        category: { type: string }
+        difficulty: { type: integer, minimum: 1, maximum: 3 }
+        content: { $ref: '#/components/schemas/Record' }
+        answerKey: {}
+        defaultPoints: { type: integer, minimum: 1, maximum: 100 }
+    QuestionImport:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/QuestionWrite' }

@@ -25,9 +25,9 @@
 - **Стек (сохранён без замены технологий):** PostgreSQL `18.6` (`infra/postgres/Dockerfile`, две раздельные БД: Core `platform` и Commercial `platform_commercial`), Redis `8-alpine`, SeaweedFS `4.53` (`compose.s3.yaml`, `compose.storage.yaml`), PHP `8.3.36` FrankenPHP `1.13.4` (`apps/backend/docker/Dockerfile`, `apps/control-plane/docker/Dockerfile`), Vue 3 (`apps/frontend/dist`), WebSocket (`backend-realtime`), фоновые workers (`backend-email-worker`, `backend-scheduler`, `control-scheduler`, `control-outbox-worker`).
 - **Исправленная неисправность healthcheck:** `platform-backend-realtime` ранее находился в статусе `unhealthy`, так как наследовал `HEALTHCHECK` базового образа FrankenPHP (`localhost:2019/metrics`), не запуская Caddy. В `compose.yaml` добавлена целевая TCP-проверка `127.0.0.1:8084`.
 - **Изоляция окружений и релизная сборка:**
-  - Добавлен [`compose.prod.yaml`](file:///c:/Platform/compose.prod.yaml): переключает `backend` и workers на `target: prod` (`APP_ENV=prod`, `APP_DEBUG=0`, `XDEBUG_MODE=off`, `LOCAL_MAIL_ENABLED=false`), убирает dev-монтирования `./apps/backend:/app`, отключает `mailpit` и `backend-fast`, снимает host-порты PostgreSQL/Redis (`ports: !reset []`), задаёт `stop_grace_period`.
-  - Добавлен шаблон [`.env.prod.example`](file:///c:/Platform/.env.prod.example) без реальных секретов.
-  - Добавлен пример обратного прокси [`infra/proxy/Caddyfile.example`](file:///c:/Platform/infra/proxy/Caddyfile.example) (HTTPS, раздача `apps/frontend/dist`, проксирование `/api/control*` → `127.0.0.1:8090`, `/ws*` → `127.0.0.1:8084`, `/api*` → `127.0.0.1:8080`, блокировка внешнего доступа к `/metrics` и `/health/isolation`).
+  - Добавлен [`compose.prod.yaml`](../../compose.prod.yaml): переключает `backend` и workers на `target: prod` (`APP_ENV=prod`, `APP_DEBUG=0`, `XDEBUG_MODE=off`, `LOCAL_MAIL_ENABLED=false`), убирает dev-монтирования `./apps/backend:/app`, отключает `mailpit` и `backend-fast`, снимает host-порты PostgreSQL/Redis (`ports: !reset []`), задаёт `stop_grace_period`.
+  - Добавлен шаблон [`.env.prod.example`](../../.env.prod.example) без реальных секретов.
+  - Добавлен пример обратного прокси [`infra/proxy/Caddyfile.example`](../../infra/proxy/Caddyfile.example) (HTTPS, раздача `apps/frontend/dist`, проксирование `/api/control*` → `127.0.0.1:8090`, `/ws*` → `127.0.0.1:8084`, `/api*` → `127.0.0.1:8080`, блокировка внешнего доступа к `/metrics` и `/health/isolation`).
 - **Лимиты, заголовки и endpoints:**
   - `SecurityHeadersMiddleware` выставляет `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Content-Security-Policy`, `Cache-Control: no-store` для `/api/auth` и `/api/core`.
   - `RequestSizeLimitMiddleware` ограничивает тело HTTP-запроса `5 MiB`; PHP `security.ini` задаёт `upload_max_filesize=10M`, `post_max_size=12M`, `zend.exception_ignore_args=On`; S3 presigned uploads ограничены `S3_UPLOAD_MAX_BYTES` (по умолчанию 5 GiB, `.env.example` / `.env.prod.example` — 10 GiB).
@@ -38,13 +38,13 @@
 
 ## 3. Изменённые и добавленные файлы
 
-- [`compose.yaml`](file:///c:/Platform/compose.yaml) — добавлен `healthcheck` для `backend-realtime` (`tcp://127.0.0.1:8084`).
-- [`compose.prod.yaml`](file:///c:/Platform/compose.prod.yaml) — production/staging override для Compose.
-- [`.env.prod.example`](file:///c:/Platform/.env.prod.example) — шаблон переменных окружения для staging/production (без секретов).
-- [`infra/proxy/Caddyfile.example`](file:///c:/Platform/infra/proxy/Caddyfile.example) — шаблон внешнего reverse proxy (HTTPS + SPA + API + WebSocket + блокировка внутренних endpoints).
-- [`docs/operations/ENVIRONMENT.md`](file:///c:/Platform/docs/operations/ENVIRONMENT.md) — актуализирована ссылка на `.env.prod.example`, `compose.prod.yaml` и `infra/proxy/Caddyfile.example`.
-- [`docs/operations/SAFE_DATABASE_UPGRADE.md`](file:///c:/Platform/docs/operations/SAFE_DATABASE_UPGRADE.md) — добавлен раздел `Откат (Rollback)` с явным предупреждением о несовместимых миграциях БД.
-- [`docs/audits/PLATFORM_18_ACCEPTANCE.md`](file:///c:/Platform/docs/audits/PLATFORM_18_ACCEPTANCE.md) — текущий отчёт приёмки.
+- [`compose.yaml`](../../compose.yaml) — добавлен `healthcheck` для `backend-realtime` (`tcp://127.0.0.1:8084`).
+- [`compose.prod.yaml`](../../compose.prod.yaml) — production/staging override для Compose.
+- [`.env.prod.example`](../../.env.prod.example) — шаблон переменных окружения для staging/production (без секретов).
+- [`infra/proxy/Caddyfile.example`](../../infra/proxy/Caddyfile.example) — шаблон внешнего reverse proxy (HTTPS + SPA + API + WebSocket + блокировка внутренних endpoints).
+- [`docs/operations/ENVIRONMENT.md`](../operations/ENVIRONMENT.md) — актуализирована ссылка на `.env.prod.example`, `compose.prod.yaml` и `infra/proxy/Caddyfile.example`.
+- [`docs/operations/SAFE_DATABASE_UPGRADE.md`](../operations/SAFE_DATABASE_UPGRADE.md) — добавлен раздел `Откат (Rollback)` с явным предупреждением о несовместимых миграциях БД.
+- [`docs/audits/PLATFORM_18_ACCEPTANCE.md`](PLATFORM_18_ACCEPTANCE.md) — текущий отчёт приёмки.
 
 ---
 

@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from typing import TypedDict
 from urllib.parse import unquote, urlsplit
 
-from migrate import ROOT, container
+from migrate import ROOT, container, sql
 
 
 class ComposeService(TypedDict):
@@ -29,7 +29,12 @@ def resolved_credentials(services: Mapping[str, ComposeService], plane: str) -> 
 def provision(plane: str, services: Mapping[str, ComposeService]) -> None:
     service = 'postgres' if plane == 'core' else 'control-postgres'
     database = 'platform' if plane == 'core' else 'platform_commercial'
-    schemas = 'core,platform_runtime,public' if plane == 'core' else 'commercial,public'
+    schemas = 'commercial,public'
+    if plane == 'core':
+        schemas = 'core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace'
+        optional = sql(service, "SELECT nspname FROM pg_namespace WHERE nspname IN ('education','device_management') ORDER BY nspname;").splitlines()
+        if optional:
+            schemas += ',' + ','.join(optional)
     name = container(service)
     meta = json.loads(subprocess.check_output(['docker', 'inspect', name]))[0]
     admin = dict(item.split('=', 1) for item in meta['Config']['Env'] if '=' in item)

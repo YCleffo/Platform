@@ -19,7 +19,7 @@ return [
         ConnectionInterface $db,
         PermissionService $permissions,
     ): ActivityDomainPolicyInterface {
-        if (class_exists(EducationActivityDomainPolicy::class)) {
+        if (getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationActivityDomainPolicy::class)) {
             return new EducationActivityDomainPolicy($db, $permissions);
         }
         return new DefaultActivityDomainPolicy($db, $permissions);

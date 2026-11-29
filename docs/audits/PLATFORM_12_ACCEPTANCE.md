@@ -1,7 +1,7 @@
 # PLATFORM_12 ACCEPTANCE REPORT — Universal Workspace & Platform Consolidation
 
 **Status:** `ACCEPTED (GATE 01–24)`  
-**Machine-Readable Evidence:** [platform12-evidence.json](file:///c:/Platform/docs/audits/platform12-evidence.json) · [platform11-evidence.json](file:///c:/Platform/docs/audits/platform11-evidence.json) · [platform09-r2-evidence.json](file:///c:/Platform/docs/audits/platform09-r2-evidence.json)
+**Machine-Readable Evidence:** [platform12-evidence.json](platform12-evidence.json) · [platform11-evidence.json](platform11-evidence.json) · [platform09-r2-evidence.json](platform09-r2-evidence.json)
 
 ## 1. Scope & Capabilities Delivered
 
@@ -14,7 +14,7 @@
    - **Universal Action Engine & Operations Center:** `immediate`, `reversible` (10-second CAS undo window with live countdown in `UndoToastHost.vue` and honest `409 undo_window_expired` handling), `deferred`, and `background` modes, plus real media upload cancellation (`POST /api/media/{id}/cancel`) with SeaweedFS S3 purge.
    - **Universal Trash (`/trash`):** Soft-delete across Storage, Media, Activity, and Education Homework with 30-day retention, `409 restore_conflict` + `renameOnConflict` restore, permanent S3 purge, and confirmed `trash.empty`.
    - **Command Palette (`Ctrl+K`) & Enhanced Notifications Center (`/notifications-center`):** Global keyboard shortcuts, grouped notifications toggle, category filters, bulk read/archive, batch `resourceAvailable` checks (including deleted chat messages via `messageId`), and honest Web Push status (`vapid_keys_not_configured`).
-   - **Contracts, Schema & Design System:** [workspace.yaml](file:///c:/Platform/contracts/openapi/workspace.yaml), [Workspace_v1.dbml](file:///c:/Platform/docs/database/workspace/Workspace_v1.dbml) (5 tables), and WCAG contrast audit in [palette.ts](file:///c:/Platform/apps/frontend/src/app/appearance/palette.ts).
+   - **Contracts, Schema & Design System:** [workspace.yaml](../../contracts/openapi/workspace.yaml), [Workspace_v1.dbml](../database/workspace/Workspace_v1.dbml) (5 tables), and WCAG contrast audit in `palette.ts`.
 
 ## 2. Full Verification Summary
 

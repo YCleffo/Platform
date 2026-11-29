@@ -383,16 +383,16 @@ onBeforeUnmount(() => {
 .app-video-player {
   display: flex;
   flex-direction: column;
-  background: #000;
-  border-radius: var(--radius-card-m, 12px);
+  background: var(--color-black);
+  border-radius: var(--radius-card-m);
   overflow: hidden;
-  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--border);
   max-width: 100%;
   outline: none;
 }
 
 .app-video-player:focus-visible {
-  box-shadow: 0 0 0 2px var(--accent, #00d2ff);
+  outline: 2px solid var(--focus-border);
 }
 
 .app-video-player--fullscreen {
@@ -408,7 +408,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   min-height: 180px;
   cursor: pointer;
-  background: #000;
+  background: var(--color-black);
 }
 
 .app-video-player__video {
@@ -427,11 +427,13 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  background: color-mix(in srgb, var(--color-black) 65%, transparent);
+  color: var(--color-white);
   padding: 16px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
 }
 
 .app-video-player__seek-badge {
@@ -441,10 +443,11 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.72);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
+  background: color-mix(in srgb, var(--color-black) 72%, transparent);
+  color: var(--color-white);
+  font-size: var(--type-body-large-size);
+  line-height: var(--type-body-large-line);
+  font-weight: var(--type-h3-weight);
   pointer-events: none;
 }
 
@@ -453,18 +456,20 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  background: var(--surface-primary, #141820);
-  color: var(--text-primary, #fff);
+  background: var(--surface);
+  color: var(--text-1);
   flex-wrap: wrap;
 }
 
 .app-video-player__btn {
-  background: var(--surface-secondary, rgba(255, 255, 255, 0.08));
-  color: var(--text-primary, #fff);
-  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  background: var(--surface-2);
+  color: var(--text-1);
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
   cursor: pointer;
   min-height: 28px;
 }
@@ -475,9 +480,11 @@ onBeforeUnmount(() => {
 }
 
 .app-video-player__time {
-  font-size: 11px;
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary, #9ba3af);
+  color: var(--text-2);
   white-space: nowrap;
 }
 
@@ -493,26 +500,26 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 0;
   height: 4px;
-  background: rgba(255, 255, 255, 0.25);
+  background: color-mix(in srgb, var(--color-white) 25%, transparent);
   border-radius: 2px;
   pointer-events: none;
 }
 
 .app-video-player__scrubber {
   width: 100%;
-  accent-color: var(--accent, #00d2ff);
+  accent-color: var(--accent);
   cursor: pointer;
   margin: 0;
 }
 
 .app-video-player__volume {
   width: 64px;
-  accent-color: var(--accent, #00d2ff);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
 .app-video-player__speed {
-  font-weight: 600;
+  font-weight: var(--type-h3-weight);
   font-variant-numeric: tabular-nums;
 }
 

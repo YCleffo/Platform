@@ -222,7 +222,12 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
 }
 
 async function loadOlderMessages(): Promise<void> {
-  if (!activeRoomId.value || !props.organizationId || loadingOlder.value || !hasMoreMessages.value) {
+  if (
+    !activeRoomId.value ||
+    !props.organizationId ||
+    loadingOlder.value ||
+    !hasMoreMessages.value
+  ) {
     return;
   }
   const oldest = messages.value[0];
@@ -276,7 +281,12 @@ async function jumpToMessage(roomId: string, messageId: string): Promise<void> {
 }
 
 function onMessagesScroll(): void {
-  if (messagesBox.value && messagesBox.value.scrollTop < 40 && hasMoreMessages.value && !loadingOlder.value) {
+  if (
+    messagesBox.value &&
+    messagesBox.value.scrollTop < 40 &&
+    hasMoreMessages.value &&
+    !loadingOlder.value
+  ) {
     void loadOlderMessages();
   }
 }

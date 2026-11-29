@@ -1,0 +1,395 @@
+{
+  "phase": "PLATFORM_19_R",
+  "verdict": "PLATFORM_19_R_PARTIAL",
+  "baseline": {
+    "sha": "085fabbcb3bd0cc85d9366bfb319de24d245c629",
+    "runId": 46028330645,
+    "attempt": 1,
+    "lastSuccessfulRunId": 45421507361,
+    "lastSuccessfulSha": "8cd4437e610f208e4a866c2affbf989c075ac034",
+    "jobs": [
+      {
+        "name": "Core fast feedback",
+        "jobId": 140605396599,
+        "result": "FAIL",
+        "failedSteps": [
+          "Validate, install and audit locked dependencies"
+        ]
+      },
+      {
+        "name": "Windows Agent",
+        "jobId": 140605396833,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Redis image security",
+        "jobId": 140605396884,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Windows tools",
+        "jobId": 140605396985,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "CI configuration",
+        "jobId": 140605397017,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Frontend quality",
+        "jobId": 140605397047,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify shared style variables and animation timings"
+        ]
+      },
+      {
+        "name": "Core quality and tests",
+        "jobId": 140605397165,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify Composer Platform and Security"
+        ]
+      },
+      {
+        "name": "Core account browser E2E",
+        "jobId": 140605397213,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify own and representative privacy request lifecycle"
+        ]
+      },
+      {
+        "name": "Commercial fast feedback",
+        "jobId": 140605397221,
+        "result": "FAIL",
+        "failedSteps": [
+          "Validate, install and audit locked dependencies"
+        ]
+      },
+      {
+        "name": "Education FRONTEND_07",
+        "jobId": 140605397230,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify FRONTEND_07 browser release scenarios and evidence"
+        ]
+      },
+      {
+        "name": "Core ↔ Commercial E2E",
+        "jobId": 140605397248,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Commercial quality and tests",
+        "jobId": 140605397266,
+        "result": "FAIL",
+        "failedSteps": [
+          "Validate and install locked dependencies"
+        ]
+      },
+      {
+        "name": "Database and documentation",
+        "jobId": 140605397267,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify migration-bound metadata and generated references"
+        ]
+      },
+      {
+        "name": "Commercial workspace and access E2E",
+        "jobId": 140605397273,
+        "result": "FAIL",
+        "failedSteps": [
+          "Run browser account workspace flow"
+        ]
+      },
+      {
+        "name": "Education roles and storage E2E",
+        "jobId": 140605397331,
+        "result": "FAIL",
+        "failedSteps": [
+          "Install Education and verify its PostgreSQL workflows"
+        ]
+      },
+      {
+        "name": "Commercial billing and operators E2E",
+        "jobId": 140605397366,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify two real operators, MFA, finance and privacy evidence"
+        ]
+      },
+      {
+        "name": "Billing renewal and recovery",
+        "jobId": 140605397421,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Mailpit image security",
+        "jobId": 140605397433,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "PostgreSQL image security",
+        "jobId": 140605397484,
+        "result": "PASS",
+        "failedSteps": []
+      }
+    ]
+  },
+  "candidate": {
+    "branch": "platform-19-r-recovery",
+    "sha": null,
+    "runId": null,
+    "attempt": null,
+    "jobs": [
+      {
+        "name": "Core fast feedback",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Windows Agent",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Redis image security",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Windows tools",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "CI configuration",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Frontend quality",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Core quality and tests",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Core account browser E2E",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Commercial fast feedback",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Education FRONTEND_07",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Core ↔ Commercial E2E",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Commercial quality and tests",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Database and documentation",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Commercial workspace and access E2E",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Education roles and storage E2E",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Commercial billing and operators E2E",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Billing renewal and recovery",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "Mailpit image security",
+        "result": "NOT_RUN"
+      },
+      {
+        "name": "PostgreSQL image security",
+        "result": "NOT_RUN"
+      }
+    ]
+  },
+  "verification": [
+    {
+      "command": "composer validate --strict; composer install --no-interaction --prefer-dist --no-progress; composer check-platform-reqs; composer audit --locked --format=json",
+      "environment": "Windows PHP 8.3.30 / Composer 2.11.2; apps/backend and apps/control-plane; intl, sodium and pdo_pgsql enabled in a temporary INI scan directory",
+      "exitCode": 0,
+      "advisories": 0,
+      "abandoned": 0,
+      "evidence": "Composer command output",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "php vendor/bin/phpstan analyse --no-progress --memory-limit=768M",
+      "environment": "apps/control-plane, Windows PHP 8.3.30",
+      "exitCode": 0,
+      "evidence": "PHPStan command output",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "dotnet build apps/agent/Platform.Agent.sln --configuration Release; dotnet run --no-build --configuration Release for Platform.Agent.Tests, Platform.Agent.RegressionTests and Platform.Agent.StorageTests; dotnet list apps/agent/Platform.Agent.sln package --vulnerable --include-transitive",
+      "environment": "Windows .NET SDK 10.0.404",
+      "exitCode": 0,
+      "tests": 66,
+      "failures": 0,
+      "advisories": 0,
+      "evidence": "Windows Agent harness output",
+      "assertions": null,
+      "skipped": null
+    },
+    {
+      "command": "MSBuild apps/agent/Platform.CredentialProvider/Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145",
+      "environment": "Windows Visual Studio 18; local v145 build, v143 unavailable locally",
+      "exitCode": 0,
+      "evidence": "MSBuild output; one LNK4070 warning from the local linker",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "PowerShell Parser::ParseFile; scripts/ci/test-project-zip.ps1",
+      "environment": "Windows PowerShell with both Git executable paths",
+      "exitCode": 0,
+      "scriptCount": 36,
+      "evidence": "PowerShell output",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "npm ci; npm audit --audit-level=high; npm run test; npm run typecheck; npm run lint; npm run format:check; npm run check:styles; npm run check:tokens; npm run check:icons; npm run check:i18n",
+      "environment": "Windows Node / Frontend; pre-commit working tree",
+      "exitCode": 0,
+      "tests": 640,
+      "files": 134,
+      "failures": 0,
+      "evidence": "Local grouped frontend logs in the OS temporary directory (platform19r-frontend-*)",
+      "assertions": null,
+      "skipped": null
+    },
+    {
+      "command": "php /app/bin/migrate-database.php",
+      "environment": "Isolated PostgreSQL 18; fresh Core-only, fresh full Education, concurrent invocations and rerun",
+      "exitCode": 0,
+      "evidence": "Migration output and SQL migration-history checks",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "php /education-tools/verify-upgrade.php",
+      "environment": "Isolated PostgreSQL 18 education_upgrade_20261128_153358_123a24",
+      "exitCode": 0,
+      "assertions": 9,
+      "failures": 0,
+      "evidence": "Upgrade script checks for legacy and canonical IDs, result states, messages and permissions",
+      "tests": null,
+      "skipped": null
+    },
+    {
+      "command": "php vendor/bin/phpunit tests/Unit/PlatformRuntime/RuntimeMigrationArtifactTest.php",
+      "environment": "Isolated PHP environment",
+      "exitCode": 0,
+      "tests": 5,
+      "assertions": 9,
+      "failures": 0,
+      "evidence": "PHPUnit summary",
+      "skipped": null
+    },
+    {
+      "command": "php bin/console doctrine:migrations:migrate --no-interaction",
+      "environment": "Isolated PostgreSQL 18 Commercial database",
+      "exitCode": 0,
+      "migrations": 43,
+      "queries": 318,
+      "evidence": "Doctrine migration output",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "bash scripts/operations/provision-db-role.sh and runtime-role SQL probes",
+      "environment": "Isolated PostgreSQL 18",
+      "exitCode": 0,
+      "assertions": 5,
+      "failures": 0,
+      "evidence": "Core database role probe output",
+      "tests": null,
+      "skipped": null
+    },
+    {
+      "command": "bash scripts/ci/database-restore-drill.sh core",
+      "environment": "Docker Compose platform19r-restore; fully migrated Core and Education, temporary PostgreSQL and backup archive",
+      "exitCode": 0,
+      "evidence": "Verified backup set 1922c406-9a22-4d22-8870-f88988a86e59 and successful core restore drill",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "python scripts/database/export_schema.py --plane <plane> --from-snapshot --check; python scripts/documentation/build-reference.py --check; python scripts/documentation/build-coverage.py --check; python scripts/documentation/build-education-coverage.py --check; python scripts/documentation/check-links.py; npm run check:dbml --prefix scripts/documentation; npm run check:python --prefix scripts/documentation",
+      "environment": "Windows PowerShell; 10 catalog planes",
+      "exitCode": 0,
+      "diagrams": 12,
+      "evidence": "Schema, link, DBML and Pyright command output",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "node apps/frontend/scripts/frontend07-coverage.mjs",
+      "environment": "Windows; current registered routes and OpenAPI documents",
+      "exitCode": 0,
+      "registeredRoutes": 566,
+      "documentedRoutes": 465,
+      "evidence": "docs/audits/frontend07-coverage.json",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    }
+  ],
+  "databaseSafety": {
+    "existingDatabaseWritten": false,
+    "existingVolumesRemoved": false,
+    "isolatedEnvironments": [
+      "platform19r-backend",
+      "platform19r-db-isolated",
+      "platform19r-restore",
+      "education_upgrade_20261128_153358_123a24"
+    ]
+  }
+}

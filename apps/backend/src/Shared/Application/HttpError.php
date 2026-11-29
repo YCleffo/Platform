@@ -9,7 +9,7 @@ use RuntimeException;
 /**
  * Shared structured HTTP domain error for modular API actions.
  */
-class HttpError extends RuntimeException
+final class HttpError extends RuntimeException
 {
     /** @param array<string, mixed>|null $meta */
     public function __construct(

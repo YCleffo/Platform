@@ -1136,10 +1136,50 @@
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "results_published_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "results_published_by_person_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
       "indexes": [
+        {
+          "keys": [
+            "organization_id",
+            "activity_id",
+            "state",
+            "submitted_at"
+          ],
+          "name": "activity_attempts_activity_state_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 4,
+          "predicate": null,
+          "definition": "CREATE INDEX activity_attempts_activity_state_idx ON activity.attempts USING btree (organization_id, activity_id, state, submitted_at DESC)",
+          "attribute_count": 4
+        },
         {
           "keys": [
             "organization_id",
@@ -1171,6 +1211,21 @@
           "predicate": null,
           "definition": "CREATE INDEX activity_attempts_participant_idx ON activity.attempts USING btree (organization_id, participant_person_id, activity_id, created_at DESC)",
           "attribute_count": 4
+        },
+        {
+          "keys": [
+            "organization_id",
+            "participant_person_id",
+            "results_published_at"
+          ],
+          "name": "activity_attempts_published_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 3,
+          "predicate": "(results_published_at IS NOT NULL)",
+          "definition": "CREATE INDEX activity_attempts_published_idx ON activity.attempts USING btree (organization_id, participant_person_id, results_published_at) WHERE (results_published_at IS NOT NULL)",
+          "attribute_count": 3
         },
         {
           "keys": [
@@ -3388,6 +3443,18 @@
           "generated": "",
           "type_name": "varchar",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "auto_publish_results",
+          "type": "boolean",
+          "comment": null,
+          "default": "true",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -3510,6 +3577,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "UNIQUE (activity_id, version_number)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "versions_auto_publish_results_not_null",
+          "columns": [
+            "auto_publish_results"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL auto_publish_results",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -3837,10 +3919,12 @@
     "activity"
   ],
   "functions": [],
-  "server_version": "18.6 (Debian 18.6-1.pgdg13+2)",
+  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_activity_engine.sql",
-    "002_activity_consolidation.sql"
+    "002_activity_consolidation.sql",
+    "003_unified_results_grading.sql",
+    "004_activity_final_consolidation.sql"
   ],
   "migration_sources": [
     {
@@ -3850,6 +3934,14 @@
     {
       "path": "apps/backend/migrations/activity/002_activity_consolidation.sql",
       "sha256": "d4c126b3eb5a6b386e690a043cf845535024e5b00baf78cec508421d7a41c609"
+    },
+    {
+      "path": "apps/backend/migrations/activity/003_unified_results_grading.sql",
+      "sha256": "811f2128cc32bf05972e7d9eb9d4b9b1798fdcfaccfe12c56398cdd55ea34420"
+    },
+    {
+      "path": "apps/backend/migrations/activity/004_activity_final_consolidation.sql",
+      "sha256": "8a432db528faddb65aaeb8cc6f2f4b21cba1f0cb9a4b7857f340f8397d1fbbb0"
     }
   ]
 }

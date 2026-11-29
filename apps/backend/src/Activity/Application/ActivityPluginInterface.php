@@ -21,7 +21,7 @@ interface ActivityPluginInterface
     /** @return list<string> */
     public function capabilities(): array;
 
-    /** @return array<string, mixed> */
+    /** @return array<string, array<string, mixed>> */
     public function configSchema(): array;
 
     /** @return array<string, mixed> */

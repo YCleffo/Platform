@@ -114,7 +114,7 @@ final readonly class ParentReadService
             throw new EducationError(503, 'file_store_unavailable');
         }
         $file = $this->db->createCommand(
-            "SELECT f.id::text, f.assignment_id::text AS \"assignmentId\", f.name, f.mime, f.size_bytes AS \"sizeBytes\", f.storage_key::text AS \"storageKey\"
+            "SELECT f.id::text, f.assignment_id::text AS \"assignmentId\", f.name, f.mime, f.sha256, f.size_bytes AS \"sizeBytes\", f.storage_key::text AS \"storageKey\"
              FROM education.homework_files f
              JOIN education.homework_assignments h ON h.id = f.assignment_id AND h.organization_id = f.organization_id
              JOIN education.homework_recipients r ON r.assignment_id = h.id AND r.organization_id = h.organization_id
@@ -130,8 +130,12 @@ final readonly class ParentReadService
         if (!is_array($file) || !$this->allowed($scope, 'homework', (string) $file['assignmentId'])) {
             throw new EducationError(404, 'file_not_found');
         }
+        $stream = $this->files->open((string) $file['storageKey'], (int) $file['sizeBytes'], (string) $file['sha256']);
+        if (!is_resource($stream)) {
+            throw new EducationError(503, 'file_store_unavailable');
+        }
         return [
-            'stream' => $this->files->open((string) $file['storageKey']),
+            'stream' => $stream,
             'name' => (string) $file['name'],
             'mime' => (string) $file['mime'],
             'size' => (int) $file['sizeBytes'],
@@ -165,6 +169,7 @@ final readonly class ParentReadService
         return $page;
     }
 
+    /** @return list<array<string, mixed>> */
     private function lessons(ParentScope $scope, string $start, string $end, int $offset, int $limit, bool $descending, bool $completedOnly = false): array
     {
         $direction = $descending ? 'DESC' : 'ASC';
@@ -194,6 +199,7 @@ final readonly class ParentReadService
         return array_values(array_filter($rows, fn(array $row): bool => $this->allowed($scope, 'lesson', $row['id']) && $this->allowed($scope, 'group', $row['groupId'])));
     }
 
+    /** @return array{items:list<array<string, mixed>>,limit:int,offset:int,nextOffset:?int} */
     private function homework(ParentScope $scope, int $offset): array
     {
         $rows = $this->all(
@@ -233,7 +239,8 @@ final readonly class ParentReadService
             );
             $items[] = $row;
         }
-        return [...$page,'items' => $items];
+        $page['items'] = $items;
+        return $page;
     }
 
     private function attendance(ParentScope $scope, array $query): array
@@ -427,21 +434,30 @@ final readonly class ParentReadService
     {
         return[':org' => $scope->organizationId,':student' => $scope->studentId];
     }
+    /**
+     * @template T
+     * @param list<T> $items
+     * @return array{items:list<T>,limit:int,offset:int,nextOffset:?int}
+     */
     private static function page(array $items, int $offset): array
     {
         return['items' => array_slice($items, 0, 50),'limit' => 50,'offset' => $offset,'nextOffset' => count($items) > 50 ? $offset + 50 : null];
     }
+    /** @return list<array<string, mixed>> */
     private function all(string $sql, array $params): array
     {
-        $items = $this->db->createCommand($sql, $params)->queryAll();
-        foreach ($items as &$row) {
+        $items = [];
+        foreach ($this->db->createCommand($sql, $params)->queryAll() as $row) {
+            $item = [];
             foreach ($row as $key => $value) {
-                if (str_ends_with($key, 'At') && is_string($value)) {
-                    $row[$key] = ParentFamily::instant($value);
+                if (is_string($key)) {
+                    $item[$key] = str_ends_with($key, 'At') && is_string($value)
+                        ? ParentFamily::instant($value)
+                        : $value;
                 }
             }
+            $items[] = $item;
         }
-        unset($row);
         return $items;
     }
 
@@ -923,11 +939,11 @@ final readonly class ParentReadService
                 [':msg' => $messageId, ':person' => $scope->personId],
             );
 
-            $reactions = array_values(array_map(static fn(array $r): array => [
+            $reactions = array_map(static fn(array $r): array => [
                 'emoji' => is_scalar($r['emoji'] ?? null) ? (string) $r['emoji'] : '',
                 'count' => (int) ($r['count'] ?? 0),
                 'reacted' => (bool) ($r['reacted'] ?? false),
-            ], $reactionsRows));
+            ], $reactionsRows);
             $events = [];
             if ($this->realtime !== null) {
                 $events[] = $this->realtime->publish(

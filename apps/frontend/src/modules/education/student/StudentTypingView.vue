@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import { activityApi, type ActivityAttempt, type ActivityItem } from '@/modules/activity/activityApi';
-import TypingArenaPlugin from '@/modules/activity/plugins/TypingArenaPlugin.vue';
-import { defaultTypingArenaConfig, type TypingArenaConfig } from '@/modules/activity/typing/typingEngine';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { activityApi } from '@/modules/activity/activityApi';
+import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import { invalidateEducationCache } from '../cache';
 import { homeworkApi } from '../homework/api';
-import { useHomeworkResource } from '../homework/resources';
+import { useHomeworkMutation, useHomeworkResource } from '../homework/resources';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 import StudentLearningAssignments from './StudentLearningAssignments.vue';
@@ -16,9 +15,13 @@ import { studentSession } from './session';
 const { t } = useEducationI18n();
 const org = computed(() => studentSession.organizationId);
 const route = useRoute();
+const router = useRouter();
 
 const homeworkId = computed(() =>
   typeof route.query.homework === 'string' ? route.query.homework : '',
+);
+const attemptId = computed(() =>
+  typeof route.query.attempt === 'string' ? route.query.attempt : '',
 );
 const learning = useLearningAssignments('platform-typing', () => homeworkId.value);
 const assigned = useHomeworkResource(
@@ -29,134 +32,54 @@ const assigned = useHomeworkResource(
       : Promise.resolve(null),
   [homeworkId],
 );
+const bootstrap = useHomeworkResource(() => org.value, activityApi.bootstrapTyping);
+const attachment = useHomeworkMutation(
+  () => org.value,
+  () => homeworkId.value,
+);
 
 const canRunAssigned = computed(
   () =>
-    assigned.data.value &&
-    assigned.data.value.assignment.status === 'PUBLISHED' &&
-    ['typing', 'activity'].includes(assigned.data.value.assignment.type) &&
+    assigned.data.value?.assignment.status === 'PUBLISHED' &&
+    assigned.data.value.assignment.activityCode === 'platform-typing' &&
+    Boolean(assigned.data.value.recipient.activityAssignmentId) &&
     ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'].includes(assigned.data.value.submission.state),
 );
-
-const typingItem = ref<ActivityItem | null>(null);
-const attempt = ref<ActivityAttempt | null>(null);
-const history = ref<Array<Record<string, unknown>>>([]);
-const arenaLoading = ref(false);
-const arenaError = ref<unknown>(null);
-
-const isAssignedSession = computed(
-  () => Boolean(homeworkId.value || learning.id.value),
+const assignmentId = computed(() =>
+  homeworkId.value
+    ? (assigned.data.value?.recipient.activityAssignmentId ?? undefined)
+    : learning.selected.value?.id,
 );
+const activityId = computed(() => learning.selected.value?.activityId ?? bootstrap.data.value?.id);
+const canRun = computed(() => (homeworkId.value ? canRunAssigned.value : learning.allowed.value));
 
-const isReadonly = computed(
-  () => attempt.value !== null && !['CREATED', 'IN_PROGRESS'].includes(attempt.value.state),
-);
+function started(id: string): void {
+  if (route.query.attempt !== id) {
+    void router.replace({ query: { ...route.query, attempt: id } });
+  }
+}
 
-async function loadHistory(): Promise<void> {
-  if (!org.value) return;
-  try {
-    const res = await activityApi.analytics(org.value, { pluginCode: 'platform-typing' });
-    history.value = res.recentAttempts.filter((r) =>
-      ['EVALUATED', 'COMPLETED'].includes(String(r.state ?? '')),
+async function finished(result: { attemptId: string }): Promise<void> {
+  if (homeworkId.value && org.value) {
+    const organization = org.value;
+    const homework = homeworkId.value;
+    await attachment.run(
+      () => homeworkApi.attachActivity(organization, homework, result.attemptId),
+      (value) => {
+        assigned.data.value = value;
+      },
     );
-  } catch {
-    // ignore non-fatal history load error
   }
+  invalidateEducationCache([
+    'homework',
+    'student',
+    'students',
+    'groups',
+    'lessons',
+    'messages',
+    'header',
+  ]);
 }
-
-async function startSession(configOverride?: TypingArenaConfig): Promise<void> {
-  if (!org.value) return;
-  if (homeworkId.value && !canRunAssigned.value) return;
-  if (!homeworkId.value && !learning.allowed.value) return;
-
-  arenaLoading.value = true;
-  arenaError.value = null;
-  try {
-    if (!typingItem.value) {
-      typingItem.value = await activityApi.bootstrapTyping(org.value);
-    }
-
-    const assignmentId = homeworkId.value
-      ? (assigned.data.value?.recipient.activityAssignmentId ?? undefined)
-      : (learning.selected.value?.id ?? undefined);
-
-    const cfg = assignmentId
-      ? undefined
-      : (configOverride ??
-          defaultTypingArenaConfig(
-            (assigned.data.value?.assignment.activityConfig as Record<string, unknown> | undefined) ??
-              (learning.selected.value?.effectiveConfig as Record<string, unknown> | undefined),
-          ));
-
-    attempt.value = await activityApi.startAttempt(org.value, typingItem.value.id, {
-      assignmentId,
-      resumeActive: Boolean(assignmentId),
-      ...(cfg ? { config: cfg as unknown as Record<string, unknown> } : {}),
-    });
-  } catch (err) {
-    arenaError.value = err;
-  } finally {
-    arenaLoading.value = false;
-  }
-}
-
-async function onSubmit(
-  submission: Record<string, unknown>,
-  telemetry: Record<string, unknown>,
-): Promise<void> {
-  if (!org.value || !attempt.value || isReadonly.value) return;
-  arenaError.value = null;
-  try {
-    const evaluated = await activityApi.submitAttempt(org.value, attempt.value.id, {
-      submission,
-      telemetry,
-      revision: attempt.value.revision,
-    });
-    attempt.value = evaluated;
-
-    if (homeworkId.value) {
-      await homeworkApi.attachActivity(org.value, homeworkId.value, evaluated.id);
-    }
-
-    invalidateEducationCache([
-      'homework',
-      'student',
-      'students',
-      'groups',
-      'lessons',
-      'messages',
-      'header',
-    ]);
-    await loadHistory();
-  } catch (err) {
-    arenaError.value = err;
-  }
-}
-
-async function onRestart(nextConfig: TypingArenaConfig): Promise<void> {
-  if (isAssignedSession.value) return;
-  await startSession(nextConfig);
-}
-
-watch(
-  [org, homeworkId, () => learning.id.value, canRunAssigned, () => learning.allowed.value],
-  () => {
-    if (!org.value) return;
-    void loadHistory();
-    if (homeworkId.value ? canRunAssigned.value : learning.allowed.value) {
-      void startSession();
-    } else {
-      attempt.value = null;
-    }
-  },
-  { immediate: true },
-);
-
-onMounted(() => {
-  if (org.value) {
-    void loadHistory();
-  }
-});
 </script>
 
 <template>
@@ -209,9 +132,9 @@ onMounted(() => {
     </template>
 
     <EducationState
-      :loading="arenaLoading"
-      :error="arenaError"
-      @retry="startSession()"
+      :loading="bootstrap.loading.value"
+      :error="bootstrap.error.value"
+      @retry="bootstrap.refresh"
     />
 
     <p
@@ -221,17 +144,18 @@ onMounted(() => {
       {{ t('education.homeworkLocked') }}
     </p>
 
-    <TypingArenaPlugin
-      v-if="attempt"
-      :exercise="attempt.exercise"
-      :initial-answers="attempt.answers"
-      :readonly="isReadonly"
-      :config="attempt.config"
-      :attempt="attempt"
-      :assigned="isAssignedSession"
-      :history="history"
-      @submit="onSubmit"
-      @restart="onRestart"
+    <EducationState :error="attachment.error.value" />
+    <ActivityRunnerView
+      v-if="canRun && activityId"
+      :key="`${org}:${homeworkId}:${learning.id.value}`"
+      :organization-id="org"
+      :participant-person-id="studentSession.personId"
+      :activity-id="activityId"
+      :assignment-id="assignmentId"
+      :attempt-id="attemptId || undefined"
+      embedded
+      @started="started"
+      @finished="finished"
     />
   </section>
 </template>

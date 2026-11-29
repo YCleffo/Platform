@@ -51,7 +51,9 @@ const effectiveSubmode = computed<TypingSubmode>(() => {
   if (s === 'words' || s === 'quote' || s === 'custom') return s;
   return 'time';
 });
-const isZen = computed(() => effectiveSubmode.value === 'zen' || (promptText.value === '' && !props.readonly));
+const isZen = computed(
+  () => effectiveSubmode.value === 'zen' || (promptText.value === '' && !props.readonly),
+);
 const timeLimitSeconds = computed(() => Number(props.exercise.timeLimitSeconds ?? 0));
 const language = computed<TypingLanguage>(() =>
   (props.exercise.language ?? localConfig.value.language) === 'ru' ? 'ru' : 'en',
@@ -83,6 +85,20 @@ const hoveredSample = computed(() => {
 const expectedGraphemes = computed(() => splitGraphemes(promptText.value, language.value));
 const promptWords = computed(() => buildPromptWords(expectedGraphemes.value));
 const actualGraphemes = ref<string[]>(splitGraphemes(typedText.value, language.value));
+const historyRows = computed(() =>
+  (props.history ?? []).map((row) => {
+    const metrics = typeof row.metrics === 'object' && row.metrics !== null ? row.metrics : {};
+    return {
+      id: String(row.id),
+      wpm: ('wpm' in metrics ? metrics.wpm : undefined) ?? row.rawScore ?? 0,
+      accuracy: ('accuracy' in metrics ? metrics.accuracy : undefined) ?? row.percentage ?? 0,
+      cpm: ('cpm' in metrics ? metrics.cpm : undefined) ?? '—',
+      language: String('language' in metrics ? (metrics.language ?? '') : '').toUpperCase(),
+      submode: String('submode' in metrics ? (metrics.submode ?? 'time') : 'time'),
+      completedAt: row.completedAt ? new Date(String(row.completedAt)).toLocaleString() : '',
+    };
+  }),
+);
 
 watch(
   () => [props.exercise, props.attempt?.id],
@@ -241,7 +257,11 @@ function applyTypedValue(nextValue: string): void {
     ? Math.max(1, (Date.now() - startedAtMs.value) / 1000)
     : Math.max(1, elapsedMs.value / 1000);
 
-  emit('update:submission', { typedText: typedText.value, elapsedSeconds: sec }, buildTelemetry(sec));
+  emit(
+    'update:submission',
+    { typedText: typedText.value, elapsedSeconds: sec },
+    buildTelemetry(sec),
+  );
 
   void nextTick(updateCaretPosition);
 
@@ -413,7 +433,7 @@ onBeforeUnmount(() => {
     >
       <div class="uact-arena__group">
         <button
-          v-for="sub in (['time', 'words', 'quote', 'zen', 'custom'] as const)"
+          v-for="sub in ['time', 'words', 'quote', 'zen', 'custom'] as const"
           :key="sub"
           type="button"
           class="uact-arena__pill"
@@ -489,7 +509,7 @@ onBeforeUnmount(() => {
           {{ actT('typingNumbers') }}
         </button>
         <button
-          v-for="diff in ([1, 2, 3] as const)"
+          v-for="diff in [1, 2, 3] as const"
           :key="diff"
           type="button"
           class="uact-arena__pill"
@@ -502,7 +522,7 @@ onBeforeUnmount(() => {
 
       <div class="uact-arena__group">
         <button
-          v-for="lang in (['en', 'ru'] as const)"
+          v-for="lang in ['en', 'ru'] as const"
           :key="lang"
           type="button"
           class="uact-arena__pill"
@@ -567,19 +587,24 @@ onBeforeUnmount(() => {
           <template v-else>{{ Math.floor(elapsedMs / 1000) }}s</template>
         </span>
         <span class="uact-arena__stat">
-          <strong>{{ stats.wpm }}</strong> {{ actT('typingWpm') }}
+          <strong>{{ stats.wpm }}</strong>
+          {{ actT('typingWpm') }}
         </span>
         <span class="uact-arena__stat">
-          <strong>{{ stats.rawWpm }}</strong> {{ actT('typingRaw') }}
+          <strong>{{ stats.rawWpm }}</strong>
+          {{ actT('typingRaw') }}
         </span>
         <span class="uact-arena__stat">
-          <strong>{{ stats.cpm }}</strong> {{ actT('typingCpm') }}
+          <strong>{{ stats.cpm }}</strong>
+          {{ actT('typingCpm') }}
         </span>
         <span class="uact-arena__stat">
-          <strong>{{ stats.accuracy }}%</strong> {{ actT('typingAccuracy') }}
+          <strong>{{ stats.accuracy }}%</strong>
+          {{ actT('typingAccuracy') }}
         </span>
         <span class="uact-arena__stat">
-          <strong>{{ stats.errors }}</strong> {{ actT('typingErrors') }}
+          <strong>{{ stats.errors }}</strong>
+          {{ actT('typingErrors') }}
         </span>
         <AppBadge
           v-if="isComposing"
@@ -622,18 +647,20 @@ onBeforeUnmount(() => {
               class="uact-char"
               :class="{
                 'uact-char--ok':
-                  item.index < actualGraphemes.length &&
-                  actualGraphemes[item.index] === item.char,
+                  item.index < actualGraphemes.length && actualGraphemes[item.index] === item.char,
                 'uact-char--err':
-                  item.index < actualGraphemes.length &&
-                  actualGraphemes[item.index] !== item.char,
+                  item.index < actualGraphemes.length && actualGraphemes[item.index] !== item.char,
               }"
-            >{{ item.char === ' ' ? '\u00A0' : item.char }}</span>
+            >
+              {{ item.char === ' ' ? '\u00A0' : item.char }}
+            </span>
           </span>
           <span
             data-idx="end"
             class="uact-char uact-char--end"
-          >&nbsp;</span>
+          >
+            &nbsp;
+          </span>
         </div>
 
         <div
@@ -763,10 +790,8 @@ onBeforeUnmount(() => {
             v-if="hoveredSample"
             class="uact-arena__chart-tooltip"
           >
-            {{ hoveredSample.second }}s ·
-            {{ hoveredSample.wpm }} WPM ·
-            {{ hoveredSample.rawWpm }} Raw ·
-            {{ hoveredSample.errors }} err
+            {{ hoveredSample.second }}s · {{ hoveredSample.wpm }} WPM ·
+            {{ hoveredSample.rawWpm }} Raw · {{ hoveredSample.errors }} err
           </span>
         </div>
         <svg
@@ -840,25 +865,22 @@ onBeforeUnmount(() => {
 
     <!-- Personal Results History -->
     <div
-      v-if="history && history.length > 0"
+      v-if="historyRows.length > 0"
       class="uact-arena__history"
     >
       <h3>{{ actT('typingHistoryTitle') }}</h3>
       <div class="uact-arena__history-list">
         <div
-          v-for="row in history"
-          :key="String(row.id)"
+          v-for="row in historyRows"
+          :key="row.id"
           class="uact-arena__history-row"
         >
-          <strong>{{ (row.metrics as Record<string, unknown>)?.wpm ?? row.rawScore ?? 0 }} WPM</strong>
-          <span>{{ (row.metrics as Record<string, unknown>)?.accuracy ?? row.percentage ?? 0 }}%</span>
-          <span>{{ (row.metrics as Record<string, unknown>)?.cpm ?? '—' }} CPM</span>
+          <strong>{{ row.wpm }} WPM</strong>
+          <span>{{ row.accuracy }}%</span>
+          <span>{{ row.cpm }} CPM</span>
+          <span class="uact-arena__history-meta">{{ row.language }} · {{ row.submode }}</span>
           <span class="uact-arena__history-meta">
-            {{ String((row.metrics as Record<string, unknown>)?.language ?? '').toUpperCase() }}
-            · {{ String((row.metrics as Record<string, unknown>)?.submode ?? 'time') }}
-          </span>
-          <span class="uact-arena__history-meta">
-            {{ row.completedAt ? new Date(String(row.completedAt)).toLocaleString() : '' }}
+            {{ row.completedAt }}
           </span>
         </div>
       </div>
@@ -876,7 +898,9 @@ onBeforeUnmount(() => {
 .uact-arena--zen-focus .uact-arena__toolbar,
 .uact-arena--zen-focus .uact-arena__history {
   opacity: 0.25;
-  transition: opacity 0.25s ease;
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-control-duration) var(--motion-ease);
 }
 
 .uact-arena__toolbar {
@@ -909,8 +933,9 @@ onBeforeUnmount(() => {
   color: var(--text-2);
   padding: 5px 10px;
   border-radius: var(--radius-control-s);
-  font-size: 0.85rem;
-  font-weight: 500;
+  font-size: var(--type-body-medium-emphasis-size);
+  line-height: var(--type-body-medium-emphasis-line);
+  font-weight: var(--type-body-medium-emphasis-weight);
   cursor: pointer;
   transition: var(--theme-transition);
 }
@@ -923,7 +948,7 @@ onBeforeUnmount(() => {
 .uact-arena__pill--active {
   color: var(--accent);
   background: var(--bg);
-  border-color: var(--accent);
+  border-color: var(--accent-text);
 }
 
 .uact-arena__assigned-banner {
@@ -936,7 +961,9 @@ onBeforeUnmount(() => {
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-2);
-  font-size: 0.9rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 
 .uact-arena__custom-box {
@@ -970,15 +997,18 @@ onBeforeUnmount(() => {
 }
 
 .uact-arena__timer {
-  font-size: 1.25rem;
-  font-weight: 700;
+  font-size: var(--type-h1-size);
+  line-height: var(--type-h1-line);
+  font-weight: var(--type-h1-weight);
   color: var(--accent);
   min-width: 56px;
 }
 
 .uact-arena__stat {
   color: var(--text-2);
-  font-size: 0.95rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 
 .uact-arena__stat strong {
@@ -992,7 +1022,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   padding: 18px 20px;
   cursor: text;
-  transition: border-color 0.15s ease;
+  transition: var(--theme-transition);
 }
 
 .uact-arena__stage--focused {
@@ -1004,8 +1034,9 @@ onBeforeUnmount(() => {
   height: calc(3 * 2.1em + 12px);
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 1.3rem;
-  line-height: 2.1em;
+  font-size: var(--type-h1-size);
+  font-weight: var(--type-h1-weight);
+  line-height: calc(var(--type-h1-line) + var(--space-12));
   letter-spacing: 0.01em;
   user-select: none;
   display: flex;
@@ -1020,7 +1051,7 @@ onBeforeUnmount(() => {
 
 .uact-char {
   color: var(--text-2);
-  transition: color 0.06s ease;
+  transition: var(--theme-transition);
 }
 
 .uact-char--ok {
@@ -1045,12 +1076,14 @@ onBeforeUnmount(() => {
   border-radius: 2px;
   background: var(--accent);
   pointer-events: none;
-  transition: transform 75ms ease-out;
+  transition:
+    var(--theme-transition),
+    transform var(--motion-fast-duration) var(--motion-ease);
   will-change: transform;
 }
 
 .uact-arena__caret--idle {
-  animation: uact-blink 1s steps(2, start) infinite;
+  animation: uact-blink var(--motion-caret-duration) steps(2, start) infinite;
 }
 
 @keyframes uact-blink {
@@ -1062,14 +1095,17 @@ onBeforeUnmount(() => {
 .uact-arena__zen-view {
   min-height: 120px;
   font-family: var(--font-mono);
-  font-size: 1.15rem;
-  line-height: 1.7;
+  font-size: var(--type-h2-size);
+  font-weight: var(--type-h2-weight);
+  line-height: var(--type-h2-line);
 }
 
 .uact-arena__zen-hint {
   margin: 0 0 8px;
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
   color: var(--text-2);
 }
 
@@ -1089,7 +1125,7 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(3px);
   border-radius: var(--radius-control-m);
   color: var(--text-1);
-  font-weight: 500;
+  font-weight: var(--type-body-medium-emphasis-weight);
   pointer-events: none;
 }
 
@@ -1123,7 +1159,9 @@ onBeforeUnmount(() => {
 .uact-arena__hint,
 .uact-arena__note {
   color: var(--text-2);
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
   margin: 0;
 }
 
@@ -1165,17 +1203,20 @@ onBeforeUnmount(() => {
 }
 
 .uact-arena__metric-card--hero .uact-arena__metric-val {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .uact-arena__metric-val {
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-size: var(--type-metric-number-size);
+  line-height: var(--type-metric-number-line);
+  font-weight: var(--type-metric-number-weight);
   font-variant-numeric: tabular-nums;
 }
 
 .uact-arena__metric-lbl {
-  font-size: 0.8rem;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
   color: var(--text-2);
 }
 
@@ -1192,13 +1233,15 @@ onBeforeUnmount(() => {
 .uact-arena__chart-head {
   display: flex;
   justify-content: space-between;
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
   color: var(--text-2);
 }
 
 .uact-arena__chart-tooltip {
   color: var(--text-1);
-  font-weight: 600;
+  font-weight: var(--type-h3-weight);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1215,7 +1258,9 @@ onBeforeUnmount(() => {
 
 .uact-arena__history h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--type-h3-size);
+  font-weight: var(--type-h3-weight);
+  line-height: var(--type-h3-line);
 }
 
 .uact-arena__history-list {
@@ -1238,6 +1283,8 @@ onBeforeUnmount(() => {
 
 .uact-arena__history-meta {
   color: var(--text-2);
-  font-size: 0.85rem;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
 }
 </style>

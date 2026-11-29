@@ -77,7 +77,11 @@ async function loadDashboard(): Promise<void> {
 }
 
 function handleOrganizationChange(nextOrgId: string | string[]): void {
-  if (typeof nextOrgId === 'string' && nextOrgId !== '' && nextOrgId !== operations.organizationId) {
+  if (
+    typeof nextOrgId === 'string' &&
+    nextOrgId !== '' &&
+    nextOrgId !== operations.organizationId
+  ) {
     operations.setOrganizationId(nextOrgId);
   }
 }

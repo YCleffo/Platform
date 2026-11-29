@@ -18,7 +18,10 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 $redis = $params['redis'] ?? [];
 
 return [
-    RealtimeChannelAuthorizerInterface::class => ['class' => DefaultRealtimeChannelAuthorizer::class],
+    RealtimeChannelAuthorizerInterface::class => [
+        'class' => DefaultRealtimeChannelAuthorizer::class,
+        '__construct()' => ['educationEnabled' => getenv('EDUCATION_ENABLED') === '1'],
+    ],
     WebSocketServer::class => [
         '__construct()' => [
             'redisHost' => (string) ($redis['host'] ?? '127.0.0.1'),
@@ -31,13 +34,13 @@ return [
             'ticketSecret' => (string) ($params['auth']['totpEncryptionKey'] ?? ''),
         ],
     ],
-    ChatContextPolicyInterface::class => class_exists(EducationChatContextPolicy::class)
+    ChatContextPolicyInterface::class => getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationChatContextPolicy::class)
         ? ['class' => EducationChatContextPolicy::class]
         : ['class' => DefaultChatContextPolicy::class],
     MediaAccessAuthorizer::class => static function (
         ConnectionInterface $db,
     ): MediaAccessAuthorizer {
-        $education = class_exists(EducationMediaAccessAuthorizer::class)
+        $education = getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationMediaAccessAuthorizer::class)
             ? new EducationMediaAccessAuthorizer($db)
             : null;
         return new ChatMediaAccessAuthorizer($db, $education);

@@ -52,8 +52,12 @@ async function loadQuestions(): Promise<void> {
         questionType: it.questionType as QuestionType,
         content: {
           prompt: String(it.content?.prompt ?? ''),
-          options: Array.isArray(it.content?.options) ? (it.content.options as QuestionBankItem['content']['options']) : undefined,
-          pairs: Array.isArray(it.content?.pairs) ? (it.content.pairs as QuestionBankItem['content']['pairs']) : undefined,
+          options: Array.isArray(it.content?.options)
+            ? (it.content.options as QuestionBankItem['content']['options'])
+            : undefined,
+          pairs: Array.isArray(it.content?.pairs)
+            ? (it.content.pairs as QuestionBankItem['content']['pairs'])
+            : undefined,
           items: Array.isArray(it.content?.items) ? (it.content.items as string[]) : undefined,
           tolerance: typeof it.content?.tolerance === 'number' ? it.content.tolerance : undefined,
         },
@@ -93,7 +97,11 @@ function handleSelect(item: QuestionBankItem): void {
     clonedAnswerKey = idMap.get(item.answerKey) ?? clonedOptions?.[0]?.id ?? item.answerKey;
   } else if (item.questionType === 'multi_choice' && Array.isArray(item.answerKey)) {
     clonedAnswerKey = item.answerKey.map((k) => idMap.get(String(k)) ?? String(k));
-  } else if (item.questionType === 'matching' && item.answerKey && typeof item.answerKey === 'object') {
+  } else if (
+    item.questionType === 'matching' &&
+    item.answerKey &&
+    typeof item.answerKey === 'object'
+  ) {
     clonedAnswerKey = { ...(item.answerKey as Record<string, string>) };
   } else if (item.questionType === 'ordering' && Array.isArray(item.answerKey)) {
     clonedAnswerKey = [...item.answerKey];

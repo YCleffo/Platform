@@ -49,10 +49,10 @@ final readonly class WorkspaceAction
                 throw new HttpError(400, 'missing_organization_header');
             }
 
-            $studentIdParam = is_string($query['studentId'] ?? null) ? $query['studentId'] : null;
+            $studentIdParam = $query['studentId'] ?? null;
 
             $result = match ($operation) {
-                'dashboard' => $dashboard->getDashboard($identity, $orgId, $studentIdParam),
+                'dashboard' => $dashboard->getDashboard($identity, $orgId, is_string($studentIdParam) ? $studentIdParam : null),
                 'search' => $search->search($identity, $orgId, $query),
                 'preferences_get' => $preferences->getAll($identity, $orgId),
                 'preferences_set' => $preferences->set($identity, $orgId, $body),

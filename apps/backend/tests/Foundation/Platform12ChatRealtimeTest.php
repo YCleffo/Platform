@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Chat\Application\ChatService;
-use App\Chat\Infrastructure\DefaultChatContextPolicy;
+use App\Chat\Infrastructure\ChatPrivacyContributor;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Rbac\Application\PermissionService;
 use App\Education\Infrastructure\EducationChatBridge;
 use App\Education\Infrastructure\EducationChatContextPolicy;
@@ -15,9 +16,9 @@ use App\Environment;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeService;
-use App\Realtime\Infrastructure\DefaultRealtimeChannelAuthorizer;
 use App\Realtime\Infrastructure\WebSocketServer;
 use App\Shared\Application\HttpError;
+use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Predis\ClientInterface;
 use ReflectionMethod;
@@ -551,5 +552,30 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->assertCount(2, $presences);
         $this->assertSame('online', $presences[0]['status']);
         $this->assertSame('offline', $presences[1]['status']);
+
+        $longMessage = str_repeat('Ж', 5000);
+        $this->chat->sendMessage($teacher['identity'], $orgId, $roomId, ['body' => $longMessage]);
+        $contributor = new ChatPrivacyContributor($this->db);
+        $teacherData = $contributor->collect(new PersonalDataExportContext(
+            $teacher['personId'],
+            'request',
+            $teacher['personId'],
+            $teacher['accountId'],
+            null,
+            new DateTimeImmutable(),
+        ));
+        $studentData = $contributor->collect(new PersonalDataExportContext(
+            $student['personId'],
+            'request',
+            $student['personId'],
+            $student['accountId'],
+            null,
+            new DateTimeImmutable(),
+        ));
+        $this->assertSame(['membership'], array_column($studentData->records, 'type'));
+        $messages = array_filter($teacherData->records, static fn(array $row): bool => $row['type'] === 'message');
+        $exportedText = array_map(static fn(array $row): string => implode('', $row['textParts']), $messages);
+        $this->assertContains('Fast message 1', $exportedText);
+        $this->assertContains($longMessage, $exportedText);
     }
 }

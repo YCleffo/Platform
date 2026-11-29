@@ -110,8 +110,7 @@ const pendingManualGrading = computed(() => educationWidgetData.value.pendingMan
 const upcomingLessons = computed(() => educationWidgetData.value.upcomingLessons ?? []);
 const recentNotifications = computed<DashboardNotificationItem[]>(() => {
   const widget = data.value?.dashboard?.widgets.find((w) => w.id === 'notifications.unread') as
-    | { data?: { items?: DashboardNotificationItem[] } }
-    | undefined;
+    { data?: { items?: DashboardNotificationItem[] } } | undefined;
   return widget?.data?.items ?? [];
 });
 

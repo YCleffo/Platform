@@ -343,19 +343,22 @@ final readonly class MediaService
             $actualBytes = 0;
             $hashCtx = hash_init('sha256');
             $sample = '';
-            while (!feof($stream)) {
-                $chunk = fread($stream, 65536);
-                if ($chunk === false || $chunk === '') {
-                    continue;
+            try {
+                while (!feof($stream)) {
+                    $chunk = fread($stream, 65536);
+                    if ($chunk === false || ($chunk === '' && !feof($stream))) {
+                        throw new MediaError(503, 'storage_read_failed');
+                    }
+                    if (strlen($sample) < 2048) {
+                        $sample .= substr($chunk, 0, 2048 - strlen($sample));
+                    }
+                    $actualBytes += strlen($chunk);
+                    hash_update($hashCtx, $chunk);
                 }
-                if (strlen($sample) < 2048) {
-                    $sample .= substr($chunk, 0, 2048 - strlen($sample));
-                }
-                $actualBytes += strlen($chunk);
-                hash_update($hashCtx, $chunk);
+            } finally {
+                fclose($stream);
             }
             $actualSha256 = hash_final($hashCtx);
-            fclose($stream);
 
             if ($actualBytes !== (int) $asset['size_bytes']) {
                 throw new MediaError(422, 'size_mismatch');
@@ -364,17 +367,21 @@ final readonly class MediaService
                 throw new MediaError(422, 'checksum_mismatch');
             }
 
-            $finfo = new \finfo(FILEINFO_MIME_TYPE);
-            $detectedMime = $sample !== '' ? ($finfo->buffer($sample) ?: (string) $asset['original_mime']) : (string) $asset['original_mime'];
+            $originalMime = (string) $asset['original_mime'];
+            $probeMime = $sample === '' ? false : (new \finfo(FILEINFO_MIME_TYPE))->buffer($sample);
+            $detectedMime = is_string($probeMime) && $probeMime !== '' ? $probeMime : $originalMime;
             $mediaKind = MediaKind::tryFrom((string) $asset['kind']);
-            if ($mediaKind !== null && !self::isMimeAllowedForKind($mediaKind, $detectedMime, (string) $asset['original_mime'])) {
+            if ($mediaKind !== null && !self::isMimeAllowedForKind($mediaKind, $detectedMime, $originalMime)) {
                 throw new MediaError(422, 'unsupported_mime_type');
             }
 
             if ($sourceKey !== $storageKey) {
                 $copyStream = $this->storage->open($stagingKey);
-                $this->storage->write($storageKey, $copyStream);
-                fclose($copyStream);
+                try {
+                    $this->storage->write($storageKey, $copyStream);
+                } finally {
+                    fclose($copyStream);
+                }
                 if (!$this->storage->exists($storageKey)) {
                     throw new MediaError(503, 'storage_write_failed');
                 }
@@ -393,7 +400,7 @@ final readonly class MediaService
             $codec = isset($metadata['codec']) && is_string($metadata['codec']) ? $metadata['codec'] : null;
 
             $verifiedMime = $detectedMime === 'application/octet-stream'
-                ? self::baseMimeType((string) $asset['original_mime'])
+                ? self::baseMimeType($originalMime)
                 : self::baseMimeType($detectedMime);
 
             $affected = $this->db->createCommand(

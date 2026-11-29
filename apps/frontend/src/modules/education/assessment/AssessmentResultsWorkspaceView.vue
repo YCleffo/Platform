@@ -24,11 +24,12 @@ const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
 
-const resolvedAssessmentId = computed(() =>
-  props.assessmentId || (typeof route.params.id === 'string' ? route.params.id : ''),
+const resolvedAssessmentId = computed(
+  () => props.assessmentId || (typeof route.params.id === 'string' ? route.params.id : ''),
 );
-const resolvedAttemptId = computed(() =>
-  props.attemptId || (typeof route.params.attemptId === 'string' ? route.params.attemptId : ''),
+const resolvedAttemptId = computed(
+  () =>
+    props.attemptId || (typeof route.params.attemptId === 'string' ? route.params.attemptId : ''),
 );
 const organizationId = computed(
   () => workspace.organizationId || studentSession.organizationId || '',
@@ -226,13 +227,7 @@ onMounted(async () => {
               <div class="edu-attempt-item__top">
                 <strong>{{ att.participantName }}</strong>
                 <AppBadge
-                  :tone="
-                    att.state === 'PENDING_REVIEW'
-                      ? 'warn'
-                      : att.passed
-                        ? 'ok'
-                        : 'danger'
-                  "
+                  :tone="att.state === 'PENDING_REVIEW' ? 'warn' : att.passed ? 'ok' : 'danger'"
                 >
                   {{
                     att.state === 'PENDING_REVIEW'
@@ -296,13 +291,17 @@ onMounted(async () => {
 
 .edu-results-workspace__head h1 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--type-metric-number-size);
+  font-weight: var(--type-metric-number-weight);
+  line-height: var(--type-metric-number-line);
 }
 
 .edu-results-workspace__sub {
   margin: 0.2rem 0 0;
   color: var(--text-2);
-  font-size: 0.9rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 
 .edu-results-workspace__error {
@@ -310,8 +309,8 @@ onMounted(async () => {
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
   background: var(--surface-2);
-  border: 1px solid var(--danger, #dc2626);
-  color: var(--danger, #dc2626);
+  border: 1px solid var(--danger);
+  color: var(--danger-text);
 }
 
 .edu-results-workspace__grid {
@@ -347,15 +346,17 @@ onMounted(async () => {
   padding: 0.35rem 0.65rem;
   border-radius: 0.375rem;
   border: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--surface);
   color: var(--text-2);
-  font-size: 0.8rem;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
   cursor: pointer;
 }
 
 .edu-filter-tab--active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 
@@ -374,7 +375,7 @@ onMounted(async () => {
   padding: 0.75rem;
   border-radius: 0.5rem;
   border: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--surface);
   color: var(--text-1);
   cursor: pointer;
   display: flex;
@@ -397,7 +398,9 @@ onMounted(async () => {
 .edu-attempt-item__meta {
   display: flex;
   justify-content: space-between;
-  font-size: 0.78rem;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
   color: var(--text-2);
 }
 
@@ -411,6 +414,8 @@ onMounted(async () => {
 
 .edu-results-workspace__muted {
   color: var(--text-2);
-  font-size: 0.9rem;
+  font-size: var(--type-body-large-size);
+  font-weight: var(--type-body-large-weight);
+  line-height: var(--type-body-large-line);
 }
 </style>

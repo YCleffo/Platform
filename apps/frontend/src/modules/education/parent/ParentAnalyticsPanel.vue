@@ -140,8 +140,10 @@ function formatDate(val: string): string {
           <span
             class="edu-parent-analytics__score-pill"
             :class="{
-              'edu-parent-analytics__score-pill--good': attendanceRate !== null && attendanceRate >= 85,
-              'edu-parent-analytics__score-pill--warn': attendanceRate !== null && attendanceRate < 85,
+              'edu-parent-analytics__score-pill--good':
+                attendanceRate !== null && attendanceRate >= 85,
+              'edu-parent-analytics__score-pill--warn':
+                attendanceRate !== null && attendanceRate < 85,
             }"
           >
             {{ attendanceRate !== null ? `${attendanceRate}%` : '—' }}

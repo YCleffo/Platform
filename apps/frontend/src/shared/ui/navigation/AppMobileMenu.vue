@@ -444,7 +444,6 @@ onBeforeUnmount(deactivateOverlay);
                 <button
                   type="button"
                   class="mobile-menu__quick-button"
-                  :aria-label="isDark ? $t('theme.light') : $t('theme.dark')"
                   @click="toggleTheme"
                 >
                   <span
@@ -468,7 +467,6 @@ onBeforeUnmount(deactivateOverlay);
                 <button
                   type="button"
                   class="mobile-menu__quick-button"
-                  :aria-label="`${localeLabel}: ${$t('theme.locale')}`"
                   @click="toggleLocale"
                 >
                   <span class="mobile-menu__locale-tag">{{ localeLabel }}</span>

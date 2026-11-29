@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure;
 
+use App\Core\Privacy\Application\ModulePersonalDataContributor;
 use App\Core\Privacy\Application\PagedPersonalDataContributor;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataSection;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-final readonly class WorkspacePrivacyContributor implements PagedPersonalDataContributor
+final readonly class WorkspacePrivacyContributor implements PagedPersonalDataContributor, ModulePersonalDataContributor
 {
     public function __construct(private ConnectionInterface $db) {}
+
+    public function isInstalled(): bool
+    {
+        $schema = $this->db->createCommand("SELECT to_regnamespace('workspace')::text")->queryScalar();
+        return $schema === 'workspace';
+    }
 
     public function code(): string
     {

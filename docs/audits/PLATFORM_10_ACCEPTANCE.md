@@ -5,16 +5,16 @@
 
 ## 1. Delivered Modules & Database Schemas
 
-- **`chat` schema** ([Chat_v1.dbml](file:///c:/Platform/docs/database/chat/Chat_v1.dbml)): 8 tables, 7 physical foreign keys — `chat.rooms`, `chat.members`, `chat.messages`, plus reactions/read receipts/mentions/outbox integration. Legacy Education conversations migrated preserving UUIDs.
-- **`realtime` schema** ([Realtime_v1.dbml](file:///c:/Platform/docs/database/realtime/Realtime_v1.dbml)): 3 tables — `realtime.outbox_events` (`seq` bigserial replay log), `realtime.connections`, `realtime.module_migrations`.
-- **`notifications` schema** ([Notifications_v1.dbml](file:///c:/Platform/docs/database/notifications/Notifications_v1.dbml)): 4 tables — `notifications.items`, `notifications.preferences`, `notifications.push_subscriptions`, `notifications.module_migrations`.
+- **`chat` schema** ([Chat_v1.dbml](../database/chat/Chat_v1.dbml)): 8 tables, 7 physical foreign keys — `chat.rooms`, `chat.members`, `chat.messages`, plus reactions/read receipts/mentions/outbox integration. Legacy Education conversations migrated preserving UUIDs.
+- **`realtime` schema** ([Realtime_v1.dbml](../database/realtime/Realtime_v1.dbml)): 3 tables — `realtime.outbox_events` (`seq` bigserial replay log), `realtime.connections`, `realtime.module_migrations`.
+- **`notifications` schema** ([Notifications_v1.dbml](../database/notifications/Notifications_v1.dbml)): 4 tables — `notifications.items`, `notifications.preferences`, `notifications.push_subscriptions`, `notifications.module_migrations`.
 - **Decoupled Backend Architecture:**
   - `App\Chat\Application\{ChatService, ChatContextPolicyInterface}` & `App\Chat\Api\ChatAction`
   - `App\Realtime\Application\{RealtimeService, RealtimeEvent, RealtimeChannelAuthorizerInterface}`, `App\Realtime\WebSocketServer`, `App\Realtime\Api\RealtimeAction`
   - `App\Notifications\Application\NotificationsService` & `App\Notifications\Api\NotificationsAction`
   - Bridge adapters inside Education (`EducationChatBridge`, `EducationChatContextPolicy`) mirroring legacy threads without reverse domain coupling.
 - **Universal Frontend Client:**
-  - [realtimeClient.ts](file:///c:/Platform/apps/frontend/src/shared/realtime/realtimeClient.ts) (`WebSocket` transport, exponential reconnect backoff, `sinceSeq` recovery, `BroadcastChannel` cross-tab dedup)
+  - [realtimeClient.ts](../../apps/frontend/src/shared/realtime/realtimeClient.ts) (`WebSocket` transport, exponential reconnect backoff, `sinceSeq` recovery, `BroadcastChannel` cross-tab dedup)
   - `/chat`, `/chat/:id` (`UniversalChatPage.vue`, `UniversalMessenger.vue` including interactive `activity_card` rendering)
   - `/notifications-center` (`UniversalNotificationsPage.vue`, `NotificationsCenterView.vue`)
 

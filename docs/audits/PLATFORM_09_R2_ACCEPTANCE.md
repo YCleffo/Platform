@@ -4,7 +4,7 @@
 **Verdict:** `PLATFORM_09_R2_LOCAL_READY`
 **Date:** 2026-11-25
 **Baseline Git Commit:** `8cd4437e610f208e4a866c2affbf989c075ac034` (`main` + hardened working tree)
-**Supersedes:** [PLATFORM_09_ACCEPTANCE.md](file:///c:/Platform/docs/audits/PLATFORM_09_ACCEPTANCE.md) (marked superseded due to runtime SQL, ACL, S3 integrity, and client playback defects exposed during independent audit).
+**Supersedes:** [PLATFORM_09_ACCEPTANCE.md](PLATFORM_09_ACCEPTANCE.md) (marked superseded due to runtime SQL, ACL, S3 integrity, and client playback defects exposed during independent audit).
 
 ---
 
@@ -48,7 +48,7 @@ Every critical blocker identified in the independent PLATFORM_09 audit was repro
 
 ## 3. Related Audit Artifacts
 
-- [PLATFORM_09_R2_SECURITY.md](file:///c:/Platform/docs/audits/PLATFORM_09_R2_SECURITY.md)
-- [PLATFORM_09_R2_E2E_MATRIX.md](file:///c:/Platform/docs/audits/PLATFORM_09_R2_E2E_MATRIX.md)
-- [PLATFORM_09_R2_REMAINING_GAPS.md](file:///c:/Platform/docs/audits/PLATFORM_09_R2_REMAINING_GAPS.md)
-- [platform09-r2-evidence.json](file:///c:/Platform/docs/audits/platform09-r2-evidence.json)
+- [PLATFORM_09_R2_SECURITY.md](PLATFORM_09_R2_SECURITY.md)
+- [PLATFORM_09_R2_E2E_MATRIX.md](PLATFORM_09_R2_E2E_MATRIX.md)
+- [PLATFORM_09_R2_REMAINING_GAPS.md](PLATFORM_09_R2_REMAINING_GAPS.md)
+- [platform09-r2-evidence.json](platform09-r2-evidence.json)

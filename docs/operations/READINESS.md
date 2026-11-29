@@ -1,12 +1,8 @@
 # Условия выпуска Platform
 
-Статус: **INTEGRATED_LOCAL / PRODUCTION_GATED**. Локальная интеграция компонентов (Core, Education, DeviceManagement, Storage, Windows Agent, Frontend) полностью верифицирована сквозными проверками и контрактами. Результаты последней локальной проверки зафиксированы в [аудите](../AUDIT.md) и отчёте CLASSROOM_03. Эта страница задаёт условия промышленного выпуска, а не историю локальных запусков.
+Промышленный выпуск требует отдельной приёмки. Статус текущей сборки и результаты проверок находятся в [приёмке PLATFORM_19_R](../audits/PLATFORM_19_R_ACCEPTANCE.md).
 
-Локальная интеграция и CI-контракты подтверждены:
-- Все 10 плоскостей БД (Core, Commercial, Education, DeviceManagement, Storage, Chat, Realtime, Notifications, Activity, Workspace — 5 таблиц `workspace` и 11 каталогов DBML) синхронизированы без дрифта (`export_schema.py --check`, `check-dbml.cjs`).
-- S3 SeaweedFS SigV4 трансферы и хранилище манифестов полностью верифицированы.
-- Windows Agent (.NET 10, 66 тестов) и C++ Credential Provider x64 компилируются и проходят регрессионные проверки.
-- Frontend (642 теста в 131 файле, линтеры, токены, 100% паритет RU/EN i18n, 555 маршрутов в `frontend07-coverage`) и Backend (391 Codeception unit + 51 PHPUnit Foundation тестов) полностью проходят проверки.
+Успешные результаты CLASSROOM_03 зафиксированы в [историческом отчёте](../audits/2026-11-20.md). Для выпуска действительны результаты проверок текущего SHA.
 
 До промышленной эксплуатации на боевом контуре необходимо:
 

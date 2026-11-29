@@ -107,7 +107,7 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
             return false;
         }
         if ($this->isOrgAdmin($identity->accountId)) {
-            return true;
+            return $this->assignmentTargetExists($organizationId, $targetType, $targetId);
         }
 
         return match ($targetType) {
@@ -214,12 +214,41 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
             return [];
         }
 
-        $params = in_array($targetType, ['room', 'organization'], true)
-            ? [':org' => $organizationId, ':tid' => $targetId, ':by' => $assignerPersonId]
-            : [':org' => $organizationId, ':tid' => $targetId];
+        $params = [':org' => $organizationId];
+        if ($targetType !== 'organization') {
+            $params[':tid'] = $targetId;
+        }
+        if (in_array($targetType, ['room', 'organization'], true)) {
+            $params[':by'] = $assignerPersonId;
+        }
 
         $rows = $this->db->createCommand($sql, $params)->queryColumn();
         return array_values(array_unique(ActivityPayload::stringList($rows)));
+    }
+
+    private function assignmentTargetExists(string $organizationId, string $targetType, string $targetId): bool
+    {
+        if ($targetType === 'organization') {
+            return $targetId === $organizationId;
+        }
+
+        $scope = match ($targetType) {
+            'group' => 'education.groups WHERE id = CAST(:target AS uuid)',
+            'student' => 'education.students WHERE id = CAST(:target AS uuid)',
+            'lesson' => 'education.lessons WHERE id = CAST(:target AS uuid)',
+            'homework' => 'education.homework_assignments WHERE id = CAST(:target AS uuid)',
+            'room' => 'chat.rooms WHERE id = CAST(:target AS uuid)',
+            'person' => "core.organization_memberships WHERE person_id = CAST(:target AS uuid) AND status = 'active'",
+            default => null,
+        };
+        if ($scope === null) {
+            return false;
+        }
+
+        return (bool) $this->db->createCommand(
+            "SELECT EXISTS(SELECT 1 FROM {$scope} AND organization_id = CAST(:org AS uuid))",
+            [':target' => $targetId, ':org' => $organizationId],
+        )->queryScalar();
     }
 
     public function isAssignmentRecipient(

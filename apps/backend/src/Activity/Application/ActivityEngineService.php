@@ -199,8 +199,8 @@ final readonly class ActivityEngineService
             ? $input['gradingPolicy'] : 'highest';
         $status = ($input['publish'] ?? false) === true ? 'PUBLISHED' : 'DRAFT';
         if ($status === 'PUBLISHED' && $pluginCode === 'platform-assessment') {
-            $questions = is_array($content['questions'] ?? null) ? $content['questions'] : [];
-            AssessmentActivityPlugin::validateQuestions($questions);
+            $questions = $content['questions'] ?? null;
+            AssessmentActivityPlugin::validateQuestions(is_array($questions) ? $questions : []);
         }
 
         $activityId = '';
@@ -295,7 +295,7 @@ final readonly class ActivityEngineService
         // Published versions are immutable: only lifecycle transitions (CLOSED/ARCHIVED) or publishing a new version are allowed.
         if ($currentStatus === 'PUBLISHED' && !$publishRequested) {
             $requestedStatus = is_string($input['status'] ?? null) ? $input['status'] : $currentStatus;
-            if (in_array($requestedStatus, ['CLOSED', 'ARCHIVED'], true) && $requestedStatus !== $currentStatus) {
+            if (in_array($requestedStatus, ['CLOSED', 'ARCHIVED'], true)) {
                 $this->db->createCommand(
                     'UPDATE activity.items SET status = :status, updated_at = now()
                      WHERE id = CAST(:aid AS uuid) AND organization_id = CAST(:org AS uuid)',
@@ -319,7 +319,8 @@ final readonly class ActivityEngineService
             : (is_array($current['config']) ? ActivityPayload::assoc($current['config']) : []);
         $revealPolicy = $this->normalizeRevealPolicy($config['revealAnswersPolicy'] ?? $input['revealAnswersPolicy'] ?? $current['revealAnswersPolicy'] ?? 'after_grading');
         $config['revealAnswersPolicy'] = $revealPolicy;
-        $content = is_array($input['content'] ?? null) ? $input['content'] : (is_array($current['content']) ? $current['content'] : []);
+        $requestedContent = $input['content'] ?? null;
+        $content = ActivityPayload::assoc(is_array($requestedContent) ? $requestedContent : ($current['content'] ?? null));
         if (array_key_exists('timeLimitSeconds', $input)) {
             if ($input['timeLimitSeconds'] === null || $input['timeLimitSeconds'] === '') {
                 $timeLimit = null;
@@ -355,8 +356,8 @@ final readonly class ActivityEngineService
                 ? $input['status'] : $currentStatus);
 
         if ($newStatus === 'PUBLISHED' && ($current['pluginCode'] ?? '') === 'platform-assessment') {
-            $questions = is_array($content['questions'] ?? null) ? $content['questions'] : [];
-            AssessmentActivityPlugin::validateQuestions($questions);
+            $questions = $content['questions'] ?? null;
+            AssessmentActivityPlugin::validateQuestions(is_array($questions) ? $questions : []);
         }
 
         $activeVersionId = is_string($current['activeVersionId'] ?? null) ? $current['activeVersionId'] : null;
@@ -769,7 +770,7 @@ final readonly class ActivityEngineService
 
     /**
      * @param array<string, mixed> $input
-     * @return array{saved: bool, revision: int}
+     * @return array{saved: bool, revision: int, serverNow: string, remainingSeconds: ?int}
      */
     public function saveDraft(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, array $input): array
     {
@@ -788,9 +789,9 @@ final readonly class ActivityEngineService
         $telemetry = is_array($rawTelemetry) ? $rawTelemetry : [];
 
         /** @var array{expired: bool, revision: int, remainingSeconds: int|null} $draftTx */
-        $draftTx = $this->db->transaction(function () use ($orgId, $attId, $personId, $expectedRev, $answers, $telemetry): array {
+        $draftTx = $this->db->transaction(function () use ($identity, $orgId, $attId, $personId, $expectedRev, $answers, $telemetry): array {
             $row = $this->db->createCommand(
-                'SELECT a.state, a.revision, a.expires_at,
+                'SELECT a.state, a.revision, a.expires_at, a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson",
                         i.plugin_code AS "pluginCode", v.passing_score_percent AS "passingScorePercent"
@@ -808,6 +809,7 @@ final readonly class ActivityEngineService
             if ((string) $row['state'] !== 'IN_PROGRESS') {
                 throw new HttpError(409, 'attempt_not_editable');
             }
+            $this->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
             if ($row['expires_at'] !== null && strtotime((string) $row['expires_at']) < time()) {
                 $this->finalizeExpiredAttemptRow($attId, $personId, $row);
                 return ['expired' => true, 'revision' => 0, 'remainingSeconds' => 0];
@@ -863,12 +865,14 @@ final readonly class ActivityEngineService
         $rawTelemetry = $input['telemetry'] ?? null;
 
         $rawIdempotency = $input['idempotencyKey'] ?? null;
-        $hasIdempotency = is_string($rawIdempotency) && trim($rawIdempotency) !== '';
+        $submissionFingerprint = is_string($rawIdempotency) && trim($rawIdempotency) !== ''
+            ? hash('sha256', json_encode(self::canonicalizeSubmission($input), JSON_THROW_ON_ERROR))
+            : null;
 
-        /** @var array{outcome: string, state: string} $tx */
-        $tx = $this->db->transaction(function () use ($identity, $orgId, $attId, $personId, $expectedRev, $input, $rawSubmission, $rawAnswers, $rawTelemetry, $hasIdempotency): array {
+        $outcome = $this->db->transaction(function () use ($identity, $orgId, $attId, $personId, $expectedRev, $input, $rawSubmission, $rawAnswers, $rawTelemetry, $submissionFingerprint): string {
             $row = $this->db->createCommand(
                 'SELECT a.state, a.revision, a.expires_at, a.activity_id::text AS "activityId",
+                        a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson",
                         i.plugin_code AS "pluginCode", i.author_person_id::text AS "authorPersonId", i.title,
@@ -886,14 +890,23 @@ final readonly class ActivityEngineService
                 throw new HttpError(404, 'attempt_not_found');
             }
             if ((string) $row['state'] !== 'IN_PROGRESS') {
-                if ($hasIdempotency) {
-                    return ['outcome' => 'already_finalized', 'state' => (string) $row['state']];
+                if ($submissionFingerprint !== null) {
+                    $fingerprint = $this->db->createCommand(
+                        "SELECT metadata->>'submissionFingerprint' FROM activity.attempt_events
+                         WHERE attempt_id = CAST(:id AS uuid) AND reason = 'attempt_submitted'
+                         ORDER BY created_at DESC, id DESC LIMIT 1",
+                        [':id' => $attId],
+                    )->queryScalar();
+                    if (is_string($fingerprint) && hash_equals($fingerprint, $submissionFingerprint)) {
+                        return 'already_finalized';
+                    }
                 }
                 throw new HttpError(409, 'attempt_already_finalized');
             }
+            $this->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
             if ($row['expires_at'] !== null && strtotime((string) $row['expires_at']) < time()) {
                 $this->finalizeExpiredAttemptRow($attId, $personId, $row);
-                return ['outcome' => 'expired', 'state' => 'EXPIRED'];
+                return 'expired';
             }
             $currentRev = (int) $row['revision'];
             if ($expectedRev !== $currentRev) {
@@ -906,7 +919,7 @@ final readonly class ActivityEngineService
             $savedAnswers = ActivityPayload::decodeObject((string) ($row['ansJson'] ?? '{}'));
             $submission = is_array($rawSubmission)
                 ? ActivityPayload::assoc($rawSubmission)
-                : (is_array($rawAnswers) ? ['answers' => $rawAnswers] : $input);
+                : (is_array($rawAnswers) ? ['answers' => $rawAnswers] : array_diff_key($input, ['revision' => true, 'idempotencyKey' => true]));
             if (!isset($submission['answers']) && $savedAnswers !== []) {
                 $submission['answers'] = $savedAnswers;
             }
@@ -958,6 +971,7 @@ final readonly class ActivityEngineService
                 'percentage' => $eval['percentage'],
                 'passed' => $eval['passed'],
                 'autoPublished' => $autoPublish,
+                'submissionFingerprint' => $submissionFingerprint,
             ]);
 
             $this->realtime->publish(
@@ -987,18 +1001,18 @@ final readonly class ActivityEngineService
                 );
             }
 
-            return ['outcome' => 'submitted', 'state' => $nextState];
+            return 'submitted';
         });
 
-        if ($tx['outcome'] === 'expired') {
+        if ($outcome === 'expired') {
             throw new HttpError(409, 'attempt_expired');
         }
 
-        if ($tx['outcome'] === 'submitted') {
+        if ($outcome === 'submitted') {
             $this->realtime->relayPending(50);
         }
         $attempt = $this->getAttempt($identity, $orgId, $attId);
-        if ($tx['outcome'] === 'submitted' && $tx['state'] === 'EVALUATED' && $this->resultListener !== null) {
+        if (($attempt['state'] ?? null) === 'EVALUATED' && $this->resultListener !== null) {
             $this->resultListener->onAttemptEvaluated($orgId, $attId, $attempt);
         }
         return $attempt;
@@ -1026,8 +1040,9 @@ final readonly class ActivityEngineService
             if (!is_array($qr)) {
                 continue;
             }
-            $qid = is_string($qr['questionId'] ?? null) && $qr['questionId'] !== ''
-                ? $qr['questionId']
+            $questionId = $qr['questionId'] ?? null;
+            $qid = is_string($questionId) && $questionId !== ''
+                ? $questionId
                 : (is_string($key) ? $key : '');
             if ($qid === '') {
                 continue;
@@ -1169,7 +1184,7 @@ final readonly class ActivityEngineService
             )->execute();
 
             $this->recordTransition($attId, $prevState, 'EVALUATED', $reviewerId, 'manual_review', [
-                'previousScore' => $row['prevScore'] !== null ? (float) $row['prevScore'] : null,
+                'previousScore' => isset($row['prevScore']) ? (float) $row['prevScore'] : null,
                 'newScore' => $score,
                 'previousPercentage' => $row['prevPct'] !== null ? (float) $row['prevPct'] : null,
                 'newPercentage' => $pct,
@@ -1273,7 +1288,7 @@ final readonly class ActivityEngineService
             $plugin = $this->plugins->get((string) $row['pluginCode']);
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
 
-            if (!$resetManual && isset($prevEval['breakdown'], $eval['breakdown']) && is_array($prevEval['breakdown']) && is_array($eval['breakdown'])) {
+            if (!$resetManual && isset($prevEval['breakdown']) && is_array($prevEval['breakdown'])) {
                 $manualByQid = [];
                 foreach ($prevEval['breakdown'] as $pb) {
                     if (is_array($pb) && !empty($pb['manuallyReviewed']) && isset($pb['questionId'])) {
@@ -1286,9 +1301,6 @@ final readonly class ActivityEngineService
                     $stillPending = false;
                     $merged = [];
                     foreach ($eval['breakdown'] as $nb) {
-                        if (!is_array($nb)) {
-                            continue;
-                        }
                         $qid = (string) ($nb['questionId'] ?? '');
                         if (isset($manualByQid[$qid])) {
                             $nb['pointsEarned'] = (float) ($manualByQid[$qid]['pointsEarned'] ?? 0.0);
@@ -1547,7 +1559,8 @@ final readonly class ActivityEngineService
         )->queryAll();
 
         $policy = $this->policy();
-        $authorId = is_string($activity['authorPersonId'] ?? null) ? $activity['authorPersonId'] : null;
+        $rawAuthorId = $activity['authorPersonId'] ?? null;
+        $authorId = is_string($rawAuthorId) ? $rawAuthorId : null;
         $visible = [];
         foreach ($rows as $r) {
             $participantId = (string) $r['participantPersonId'];
@@ -1747,9 +1760,6 @@ final readonly class ActivityEngineService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
 
-        // Auto-expire overdue IN_PROGRESS attempt in a committed transaction before reading
-        $this->expireAttemptIfOverdue($orgId, $attId);
-
         $row = $this->db->createCommand(
             'SELECT
                 a.id::text, a.activity_id::text AS "activityId", a.version_id::text AS "versionId",
@@ -1789,6 +1799,18 @@ final readonly class ActivityEngineService
             throw new HttpError(403, 'attempt_forbidden');
         }
 
+        $rawExpiresAt = $row['expiresAt'] ?? null;
+        $expiresAtStr = is_string($rawExpiresAt) && $rawExpiresAt !== '' ? $rawExpiresAt : null;
+        if ($row['state'] === 'IN_PROGRESS') {
+            if ($participantId === $personId) {
+                $this->assertAttemptAssignmentAccess($identity, $orgId, $assignmentId);
+            }
+            if ($expiresAtStr !== null && strtotime($expiresAtStr) < time()
+                && $this->expireAttemptIfOverdue($orgId, $attId)) {
+                return $this->getAttempt($identity, $orgId, $attId);
+            }
+        }
+
         $isAuthorOrReviewer = ($authorPersonId === $personId)
             || $this->isOrgAdmin($identity->accountId)
             || ($participantId !== $personId && $this->permissions->hasPermission($identity->accountId, 'activity.review'));
@@ -1797,7 +1819,8 @@ final readonly class ActivityEngineService
         $revealPolicy = $this->normalizeRevealPolicy($row['versionRevealPolicy'] ?? $versionCfg['revealAnswersPolicy'] ?? 'after_grading');
         $state = (string) $row['state'];
         $assignmentDueAt = is_string($row['assignmentDueAt']) && $row['assignmentDueAt'] !== '' ? $row['assignmentDueAt'] : null;
-        $resultsPublishedAt = is_string($row['resultsPublishedAt'] ?? null) && $row['resultsPublishedAt'] !== '' ? $row['resultsPublishedAt'] : null;
+        $rawResultsPublishedAt = $row['resultsPublishedAt'] ?? null;
+        $resultsPublishedAt = is_string($rawResultsPublishedAt) && $rawResultsPublishedAt !== '' ? $rawResultsPublishedAt : null;
 
         $canRevealAnswers = $this->shouldRevealAnswers($isAuthorOrReviewer, $revealPolicy, $state, $assignmentDueAt, $resultsPublishedAt);
 
@@ -1853,6 +1876,7 @@ final readonly class ActivityEngineService
         $history = [];
         foreach ($historyRows as $hr) {
             $meta = ActivityPayload::decodeObject((string) ($hr['metaJson'] ?? '{}'));
+            unset($meta['submissionFingerprint']);
             if (!$isAuthorOrReviewer && $resultsPublishedAt === null) {
                 unset($meta['newScore'], $meta['previousScore'], $meta['newPercentage'], $meta['previousPercentage'], $meta['questionOverrides']);
             }
@@ -1878,7 +1902,6 @@ final readonly class ActivityEngineService
         $row['resultHistory'] = $history;
         $nowTs = time();
         $row['serverNow'] = gmdate(DATE_ATOM, $nowTs);
-        $expiresAtStr = is_string($row['expiresAt'] ?? null) && $row['expiresAt'] !== '' ? $row['expiresAt'] : null;
         if ($expiresAtStr !== null && in_array($state, ['CREATED', 'IN_PROGRESS'], true)) {
             $expTs = strtotime($expiresAtStr);
             $row['remainingSeconds'] = $expTs !== false ? max(0, $expTs - $nowTs) : null;
@@ -2112,9 +2135,30 @@ final readonly class ActivityEngineService
         return is_array($row) ? $row : null;
     }
 
-    private function expireAttemptIfOverdue(string $orgId, string $attemptId): void
+    private function assertAttemptAssignmentAccess(AuthenticatedIdentity $identity, string $orgId, mixed $assignmentId): void
     {
-        $this->db->transaction(function () use ($orgId, $attemptId): void {
+        if (!is_string($assignmentId) || $assignmentId === '') {
+            return;
+        }
+
+        $assignment = $this->db->createCommand(
+            "SELECT id::text, target_type AS \"targetType\", target_id::text AS \"targetId\"
+             FROM activity.assignments
+             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
+               AND status = 'ACTIVE' AND revoked_at IS NULL",
+            [':id' => $assignmentId, ':org' => $orgId],
+        )->queryOne();
+        if (!is_array($assignment)) {
+            throw new HttpError(409, 'assignment_unavailable');
+        }
+        if (!$this->policy()->isAssignmentRecipient($identity, $orgId, ActivityPayload::assoc($assignment))) {
+            throw new HttpError(403, 'assignment_forbidden');
+        }
+    }
+
+    private function expireAttemptIfOverdue(string $orgId, string $attemptId): bool
+    {
+        return $this->db->transaction(function () use ($orgId, $attemptId): bool {
             $row = $this->db->createCommand(
                 "SELECT a.state, a.expires_at, a.participant_person_id::text AS \"participantPersonId\",
                         a.runtime_config::text AS \"cfgJson\", a.draft_state::text AS \"exJson\",
@@ -2129,9 +2173,10 @@ final readonly class ActivityEngineService
                 [':id' => $attemptId, ':org' => $orgId],
             )->queryOne();
             if (!is_array($row) || (string) ($row['state'] ?? '') !== 'IN_PROGRESS' || $row['expires_at'] === null || strtotime((string) $row['expires_at']) >= time()) {
-                return;
+                return false;
             }
             $this->finalizeExpiredAttemptRow($attemptId, (string) $row['participantPersonId'], $row);
+            return true;
         });
     }
 
@@ -2253,22 +2298,6 @@ final readonly class ActivityEngineService
         }
         $plugin = $this->plugins->get($pluginCode);
 
-        $existingId = $this->db->createCommand(
-            "SELECT id::text
-             FROM activity.items
-             WHERE organization_id = CAST(:org AS uuid)
-               AND plugin_code = :code
-               AND status = 'PUBLISHED'
-               AND visibility IN ('public_catalog', 'organization')
-             ORDER BY created_at ASC
-             LIMIT 1",
-            [':org' => $orgId, ':code' => $pluginCode],
-        )->queryScalar();
-
-        if (is_string($existingId) && $existingId !== '') {
-            return $this->getActivity($identity, $orgId, $existingId);
-        }
-
         $defaultCfg = $plugin->defaultConfig();
         if (!isset($defaultCfg['revealAnswersPolicy'])) {
             $defaultCfg['revealAnswersPolicy'] = 'immediate';
@@ -2285,9 +2314,7 @@ final readonly class ActivityEngineService
             ? $defaultCfg['minAccuracy']
             : 65;
 
-        $createdId = '';
-        $this->db->transaction(function () use (
-            &$createdId,
+        $activityId = $this->db->transaction(function () use (
             $identity,
             $orgId,
             $personId,
@@ -2298,7 +2325,27 @@ final readonly class ActivityEngineService
             $defaultCfg,
             $timeLimit,
             $passing,
-        ): void {
+        ): string {
+            $this->db->createCommand(
+                'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
+                [':key' => 'activity.bootstrap:' . $orgId . ':' . $pluginCode],
+            )->execute();
+
+            $existingId = $this->db->createCommand(
+                "SELECT id::text
+                 FROM activity.items
+                 WHERE organization_id = CAST(:org AS uuid)
+                   AND plugin_code = :code
+                   AND status = 'PUBLISHED'
+                   AND visibility IN ('public_catalog', 'organization')
+                 ORDER BY created_at ASC, id
+                 LIMIT 1",
+                [':org' => $orgId, ':code' => $pluginCode],
+            )->queryScalar();
+            if (is_string($existingId)) {
+                return $existingId;
+            }
+
             $createdId = (string) $this->db->createCommand(
                 "INSERT INTO activity.items (
                     organization_id, plugin_code, author_person_id, author_account_id,
@@ -2340,9 +2387,11 @@ final readonly class ActivityEngineService
                 'UPDATE activity.items SET active_version_id = CAST(:vid AS uuid) WHERE id = CAST(:aid AS uuid)',
                 [':vid' => $verId, ':aid' => $createdId],
             )->execute();
+
+            return $createdId;
         });
 
-        return $this->getActivity($identity, $orgId, $createdId);
+        return $this->getActivity($identity, $orgId, $activityId);
     }
 
     /**
@@ -2411,6 +2460,17 @@ final readonly class ActivityEngineService
         return is_string($policy) && in_array($policy, ['never', 'immediate', 'after_grading', 'deadline'], true)
             ? $policy
             : 'after_grading';
+    }
+
+    private static function canonicalizeSubmission(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        if (!array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+        return array_map(self::canonicalizeSubmission(...), $value);
     }
 
     private function shouldRevealAnswers(

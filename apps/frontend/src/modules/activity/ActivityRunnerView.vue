@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError } from '@/shared/api/errors';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { activityApi, type ActivityAttempt } from './activityApi';
+import { activityApi, type ActivityAttempt, type ActivityFinishedResult } from './activityApi';
 import { actT } from './activityI18n';
 import { loadLocalDraft, removeLocalDraft, saveLocalDraft } from './draftStorage';
 import TypingArenaPlugin from './plugins/TypingArenaPlugin.vue';
@@ -20,30 +21,22 @@ const props = defineProps<{
   attemptId?: string;
   assignmentId?: string;
   organizationId?: string;
+  participantPersonId?: string;
   embedded?: boolean;
+  showClose?: boolean;
   initialConfig?: Record<string, unknown>;
 }>();
 
 const emit = defineEmits<{
   started: [attemptId: string];
-  finished: [
-    result: {
-      attemptId: string;
-      score: number;
-      maxScore: number;
-      percentage: number;
-      passed: boolean;
-      breakdown?: Array<Record<string, unknown>>;
-      feedback?: string;
-    },
-  ];
+  finished: [result: ActivityFinishedResult];
   close: [];
 }>();
 
 const route = useRoute();
 const router = useRouter();
 
-const orgId = ref(props.organizationId ?? '');
+const orgId = ref('');
 const personId = ref('');
 const attempt = ref<ActivityAttempt | null>(null);
 const loading = ref(true);
@@ -53,6 +46,7 @@ const statusMsg = ref('');
 const saveState = ref<'idle' | 'saving' | 'saved' | 'offline' | 'conflict' | 'error'>('idle');
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true);
 const currentSubmission = ref<Record<string, unknown>>({});
+const initialAnswers = ref<Record<string, unknown>>({});
 const currentTelemetry = ref<Record<string, unknown>>({});
 const typingHistory = ref<Array<Record<string, unknown>>>([]);
 const secondsLeft = ref<number | null>(null);
@@ -61,11 +55,15 @@ let serverDeadlinePerfMs: number | null = null;
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let draftInFlight: Promise<void> | null = null;
+let draftDirty = false;
 let expiryRefreshTriggered = false;
 let unsubRealtime: (() => void) | null = null;
 let tabChannel: BroadcastChannel | null = null;
 let submitIdempotencyKey: string | null = null;
-const tabId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Math.random());
+let generation = 0;
+let finishedRevision: number | null = null;
+const tabId =
+  typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Math.random());
 
 const resolvedAssignmentId = computed<string | undefined>(() => {
   if (props.assignmentId) return props.assignmentId;
@@ -79,12 +77,31 @@ const resolvedAttemptId = computed<string | undefined>(() => {
   return typeof q === 'string' && q !== '' ? q : undefined;
 });
 
+function isActive(attempt: ActivityAttempt): boolean {
+  return attempt.state === 'CREATED' || attempt.state === 'IN_PROGRESS';
+}
+
+function isAnswerMap(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function answerPayload(value: Record<string, unknown>): Record<string, unknown> {
+  return isAnswerMap(value.answers) ? value.answers : value;
+}
+
+function restoreSubmission(
+  current: ActivityAttempt,
+  answers = answerPayload(current.answers),
+): void {
+  initialAnswers.value = answers;
+  currentSubmission.value = current.pluginCode === 'platform-typing' ? answers : { answers };
+  currentTelemetry.value = current.telemetry;
+}
+
 const isDeadlineReached = computed(() => secondsLeft.value === 0);
 
 const isReadonly = computed(
-  () =>
-    attempt.value !== null &&
-    (!['CREATED', 'IN_PROGRESS'].includes(attempt.value.state) || isDeadlineReached.value),
+  () => attempt.value !== null && (!isActive(attempt.value) || isDeadlineReached.value),
 );
 
 const formattedTimeLeft = computed(() => {
@@ -170,15 +187,20 @@ function setupTabChannel(attId: string): void {
     if (!msg || msg.tabId === tabId) return;
     if (msg.type === 'revision_updated' || msg.type === 'attempt_submitted') {
       saveState.value = 'conflict';
-      void syncAttemptStateFromServer(attId);
+      void syncAttemptStateFromServer(attId).catch(reportSyncFailure);
     }
   };
 }
 
 function emitFinishedIfFinalized(att: ActivityAttempt): void {
-  if (['EVALUATED', 'COMPLETED', 'PENDING_REVIEW', 'EXPIRED'].includes(att.state)) {
+  if (
+    finishedRevision !== att.revision &&
+    ['EVALUATED', 'COMPLETED', 'PENDING_REVIEW', 'EXPIRED'].includes(att.state)
+  ) {
+    finishedRevision = att.revision;
     emit('finished', {
       attemptId: att.id,
+      state: att.state,
       score: Number(att.rawScore ?? 0),
       maxScore: Number(att.maxScore ?? 0),
       percentage: Number(att.percentage ?? 0),
@@ -189,24 +211,31 @@ function emitFinishedIfFinalized(att: ActivityAttempt): void {
   }
 }
 
-async function resolveContext(): Promise<void> {
-  if (!orgId.value || !personId.value) {
-    const res = await coreAdminHttp.request<{ items: Array<{ id: string }>; personId: string }>(
-      '/chat/organizations',
-      { method: 'GET' },
-    );
-    personId.value = res.personId;
-    if (!orgId.value && res.items[0]) orgId.value = res.items[0].id;
-  }
+function reportSyncFailure(error: unknown): void {
+  saveState.value = navigator.onLine ? 'error' : 'offline';
+  errorMsg.value = error instanceof Error ? error.message : actT('saveError');
 }
 
 async function syncAttemptStateFromServer(attId: string): Promise<void> {
-  if (!orgId.value) return;
-  const fresh = await activityApi.getAttempt(orgId.value, attId);
+  const operation = generation;
+  if (!orgId.value || attempt.value?.id !== attId) return;
+  let fresh: ActivityAttempt;
+  try {
+    fresh = await activityApi.getAttempt(orgId.value, attId);
+  } catch (error) {
+    if (operation === generation) throw error;
+    return;
+  }
+  if (
+    operation !== generation ||
+    attempt.value?.id !== attId ||
+    fresh.revision < attempt.value.revision
+  )
+    return;
   attempt.value = fresh;
   syncMonotonicDeadline(fresh.remainingSeconds, fresh.expiresAt, fresh.serverNow, fresh.state);
-  currentSubmission.value = { ...(fresh.answers ?? {}) };
-  if (!['CREATED', 'IN_PROGRESS'].includes(fresh.state) && personId.value) {
+  restoreSubmission(fresh);
+  if (!isActive(fresh) && personId.value) {
     clearStoredAttemptId(
       orgId.value,
       personId.value,
@@ -238,237 +267,277 @@ function updateClock(): void {
     }
     if (!expiryRefreshTriggered) {
       expiryRefreshTriggered = true;
-      void syncAttemptStateFromServer(attempt.value.id).catch(() => {
-        // Ignore transient errors while refreshing expired attempt
-      });
+      void syncAttemptStateFromServer(attempt.value.id).catch(reportSyncFailure);
     }
   }
 }
 
-async function initAttempt(): Promise<void> {
-  if (autosaveTimer) {
-    clearTimeout(autosaveTimer);
-    autosaveTimer = null;
-  }
+function clearAttemptResources(): void {
+  if (countdownTimer) clearInterval(countdownTimer);
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  countdownTimer = null;
+  autosaveTimer = null;
+  draftInFlight = null;
+  draftDirty = false;
+  unsubRealtime?.();
+  unsubRealtime = null;
+  tabChannel?.close();
+  tabChannel = null;
+}
+
+async function initAttempt(restartConfig?: Record<string, unknown>): Promise<void> {
+  const operation = ++generation;
+  const selectedAttemptId = restartConfig ? undefined : resolvedAttemptId.value;
+  const activityId = props.activityId ?? attempt.value?.activityId;
+  const assignmentId = resolvedAssignmentId.value;
+  clearAttemptResources();
   expiryRefreshTriggered = false;
   submitIdempotencyKey = null;
+  finishedRevision = null;
+  serverDeadlinePerfMs = null;
+  secondsLeft.value = null;
   saveState.value = 'idle';
+  submitting.value = false;
   loading.value = true;
   errorMsg.value = '';
   statusMsg.value = '';
+  typingHistory.value = [];
   attempt.value = null;
   try {
-    await resolveContext();
-    if (!orgId.value) throw new Error('Organization context is unavailable');
+    let organization = props.organizationId ?? '';
+    let person = props.participantPersonId ?? '';
+    if (!organization || !person) {
+      const context = await coreAdminHttp.request<{
+        items: Array<{ id: string }>;
+        personId: string;
+      }>('/chat/organizations', { method: 'GET' });
+      organization ||= context.items[0]?.id ?? '';
+      person ||= context.personId;
+    }
+    if (operation !== generation) return;
+    if (!organization) throw new Error('Organization context is unavailable');
 
-    if (resolvedAttemptId.value) {
-      attempt.value = await activityApi.getAttempt(orgId.value, resolvedAttemptId.value);
-    } else if (props.activityId) {
-      const asgnId = resolvedAssignmentId.value;
-      const storedAttId = personId.value
-        ? readStoredAttemptId(orgId.value, personId.value, props.activityId, asgnId)
-        : null;
-
-      if (storedAttId) {
+    let current: ActivityAttempt | undefined;
+    if (selectedAttemptId) {
+      current = await activityApi.getAttempt(organization, selectedAttemptId);
+    } else if (activityId) {
+      const storedId =
+        person && !restartConfig
+          ? readStoredAttemptId(organization, person, activityId, assignmentId)
+          : null;
+      if (storedId) {
         try {
-          const existing = await activityApi.getAttempt(orgId.value, storedAttId);
-          if (['CREATED', 'IN_PROGRESS'].includes(existing.state)) {
-            attempt.value = existing;
-          } else if (personId.value) {
-            clearStoredAttemptId(orgId.value, personId.value, props.activityId, asgnId);
-          }
-        } catch {
-          if (personId.value) {
-            clearStoredAttemptId(orgId.value, personId.value, props.activityId, asgnId);
-          }
+          const stored = await activityApi.getAttempt(organization, storedId);
+          if (isActive(stored)) current = stored;
+        } catch (error) {
+          if (operation !== generation) return;
+          if (!(error instanceof ApiError && error.status === 404)) throw error;
         }
+        if (operation !== generation) return;
+        if (!current) clearStoredAttemptId(organization, person, activityId, assignmentId);
       }
 
-      if (!attempt.value) {
-        attempt.value = await activityApi.startAttempt(orgId.value, props.activityId, {
-          assignmentId: asgnId,
-          resumeActive: true,
-          ...(!asgnId && props.initialConfig ? { config: props.initialConfig } : {}),
+      if (!current) {
+        const config = restartConfig ?? props.initialConfig;
+        current = await activityApi.startAttempt(organization, activityId, {
+          assignmentId,
+          resumeActive: !restartConfig,
+          ...(!assignmentId && config ? { config } : {}),
         });
-      }
-
-      if (attempt.value && ['CREATED', 'IN_PROGRESS'].includes(attempt.value.state)) {
-        emit('started', attempt.value.id);
-        if (personId.value) {
-          storeActiveAttemptId(
-            orgId.value,
-            personId.value,
-            attempt.value.activityId,
-            attempt.value.id,
-            attempt.value.assignmentId ?? asgnId,
-          );
-        }
-        if (!props.embedded && router && route && route.query.attemptId !== attempt.value.id) {
-          void router.replace({
-            query: {
-              ...route.query,
-              attemptId: attempt.value.id,
-            },
-          });
-        }
       }
     } else {
       throw new Error('Activity ID or Attempt ID is required');
     }
 
-    if (attempt.value) {
-      syncMonotonicDeadline(
-        attempt.value.remainingSeconds,
-        attempt.value.expiresAt,
-        attempt.value.serverNow,
-        attempt.value.state,
-      );
-      setupTabChannel(attempt.value.id);
-    }
+    if (operation !== generation) return;
+    const local =
+      person && isActive(current) ? await loadLocalDraft(organization, person, current.id) : null;
+    if (operation !== generation) return;
 
-    if (attempt.value && personId.value) {
-      if (attempt.value.state === 'IN_PROGRESS') {
-        const local = await loadLocalDraft(orgId.value, personId.value, attempt.value.id);
-        if (
-          local &&
-          local.attemptId === attempt.value.id &&
-          local.revision >= attempt.value.revision
-        ) {
-          currentSubmission.value = { answers: local.answers };
-        } else {
-          currentSubmission.value = { ...(attempt.value.answers ?? {}) };
-        }
-      } else {
-        currentSubmission.value = { ...(attempt.value.answers ?? {}) };
-        clearStoredAttemptId(
-          orgId.value,
-          personId.value,
-          attempt.value.activityId,
-          attempt.value.assignmentId ?? undefined,
+    orgId.value = organization;
+    personId.value = person;
+    attempt.value = current;
+    restoreSubmission(
+      current,
+      local && local.revision >= current.revision ? local.answers : undefined,
+    );
+    syncMonotonicDeadline(
+      current.remainingSeconds,
+      current.expiresAt,
+      current.serverNow,
+      current.state,
+    );
+    setupTabChannel(current.id);
+
+    if (person) {
+      if (isActive(current)) {
+        storeActiveAttemptId(
+          organization,
+          person,
+          current.activityId,
+          current.id,
+          current.assignmentId ?? undefined,
         );
-        void removeLocalDraft(orgId.value, personId.value, attempt.value.id);
+      } else {
+        clearStoredAttemptId(
+          organization,
+          person,
+          current.activityId,
+          current.assignmentId ?? undefined,
+        );
+        void removeLocalDraft(organization, person, current.id);
       }
-
-      void realtimeClient.connect(orgId.value);
-      unsubRealtime?.();
-      unsubRealtime = realtimeClient.subscribe(`user:${personId.value}`, (ev) => {
+      void realtimeClient.connect(organization).catch(() => undefined);
+      unsubRealtime = realtimeClient.subscribe(`user:${person}`, (event) => {
+        const currentId = attempt.value?.id;
         if (
-          ev.eventType === 'activity.attempt.evaluated' &&
-          String(ev.payload.attemptId) === attempt.value?.id
+          currentId &&
+          event.eventType === 'activity.attempt.evaluated' &&
+          event.payload.attemptId === currentId
         ) {
-          void syncAttemptStateFromServer(attempt.value!.id);
+          void syncAttemptStateFromServer(currentId).catch(reportSyncFailure);
         }
       });
     }
 
-    if (countdownTimer) clearInterval(countdownTimer);
+    if (!selectedAttemptId && isActive(current)) {
+      emit('started', current.id);
+      if (!props.embedded && router && route && route.query.attemptId !== current.id) {
+        void router.replace({ query: { ...route.query, attemptId: current.id } });
+      }
+    }
     updateClock();
     countdownTimer = setInterval(updateClock, 1000);
-    if (attempt.value?.pluginCode === 'platform-typing' && orgId.value) {
-      void refreshTypingHistory();
+    if (current.pluginCode === 'platform-typing') void refreshTypingHistory();
+  } catch (error) {
+    if (operation === generation) {
+      errorMsg.value = error instanceof Error ? error.message : 'Failed to load activity';
     }
-  } catch (err) {
-    errorMsg.value = err instanceof Error ? err.message : 'Failed to load activity';
   } finally {
-    loading.value = false;
+    if (operation === generation) loading.value = false;
   }
 }
 
 watch(
-  () => [props.activityId, props.attemptId, props.assignmentId, route?.query?.assignmentId],
-  () => {
+  [
+    () => props.organizationId,
+    () => props.participantPersonId,
+    () => props.activityId,
+    resolvedAssignmentId,
+    coreAdminSessionEpoch,
+    resolvedAttemptId,
+  ],
+  (next, previous) => {
+    // A route can reflect a freshly started attempt without triggering a duplicate read.
+    if (
+      next[5] &&
+      next[5] === attempt.value?.id &&
+      next.slice(0, 5).every((value, index) => value === previous[index])
+    )
+      return;
     void initAttempt();
   },
 );
 
-function onSubmissionUpdate(sub: Record<string, unknown>, tel: Record<string, unknown>): void {
-  if (
-    !attempt.value ||
-    isReadonly.value ||
-    secondsLeft.value === 0 ||
-    !orgId.value ||
-    !personId.value
-  ) {
-    return;
-  }
-  currentSubmission.value = sub;
-  currentTelemetry.value = tel;
-
-  const ans = (sub.answers as Record<string, unknown> | undefined) ?? sub;
-  void saveLocalDraft(orgId.value, personId.value, attempt.value.id, attempt.value.revision, ans);
-
-  if (!isOnline.value) {
-    saveState.value = 'offline';
-    return;
-  }
-
+function queueDraftSave(): void {
   if (autosaveTimer) clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => {
+    autosaveTimer = null;
     void saveDraftNow();
   }, 800);
 }
 
-async function saveDraftNow(): Promise<void> {
-  if (!attempt.value || isReadonly.value || secondsLeft.value === 0) return;
+function onSubmissionUpdate(
+  submission: Record<string, unknown>,
+  telemetry: Record<string, unknown>,
+): void {
+  const current = attempt.value;
+  if (!current || isReadonly.value || !orgId.value || submitting.value) return;
+  currentSubmission.value = submission;
+  currentTelemetry.value = telemetry;
+  draftDirty = true;
+
+  if (personId.value) {
+    void saveLocalDraft(
+      orgId.value,
+      personId.value,
+      current.id,
+      current.revision,
+      answerPayload(submission),
+    );
+  }
   if (!isOnline.value) {
     saveState.value = 'offline';
     return;
   }
-  if (draftInFlight) {
-    await draftInFlight;
+  queueDraftSave();
+}
+
+async function saveDraftNow(): Promise<void> {
+  const current = attempt.value;
+  if (!current || isReadonly.value || submitting.value || draftInFlight) return;
+  if (!isOnline.value) {
+    saveState.value = 'offline';
     return;
   }
+  const operation = generation;
+  draftDirty = false;
   saveState.value = 'saving';
   const run = (async () => {
     try {
-      const res = await activityApi.saveDraft(orgId.value, attempt.value!.id, {
-        answers:
-          (currentSubmission.value.answers as Record<string, unknown>) ?? currentSubmission.value,
+      const response = await activityApi.saveDraft(orgId.value, current.id, {
+        answers: answerPayload(currentSubmission.value),
         telemetry: currentTelemetry.value,
-        revision: attempt.value!.revision,
+        revision: current.revision,
       });
-      if (attempt.value) {
-        attempt.value.revision = res.revision;
-        if (res.remainingSeconds !== undefined || res.serverNow) {
-          syncMonotonicDeadline(
-            res.remainingSeconds,
-            attempt.value.expiresAt,
-            res.serverNow,
-            attempt.value.state,
-          );
-        }
+      if (operation !== generation || !attempt.value || response.revision < attempt.value.revision)
+        return;
+
+      attempt.value.revision = response.revision;
+      if (response.remainingSeconds !== undefined || response.serverNow) {
+        syncMonotonicDeadline(
+          response.remainingSeconds,
+          attempt.value.expiresAt,
+          response.serverNow,
+          attempt.value.state,
+        );
+      }
+      if (draftDirty && personId.value) {
+        void saveLocalDraft(
+          orgId.value,
+          personId.value,
+          current.id,
+          response.revision,
+          answerPayload(currentSubmission.value),
+        );
       }
       saveState.value = 'saved';
       statusMsg.value = actT('revisionSynced');
-      tabChannel?.postMessage({
-        type: 'revision_updated',
-        revision: res.revision,
-        tabId,
-      });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && attempt.value) {
-        if (
-          err.code === 'revision_conflict' ||
-          err.code === 'attempt_expired' ||
-          err.code === 'attempt_not_editable'
-        ) {
-          await syncAttemptStateFromServer(attempt.value.id);
-          if (err.code === 'revision_conflict') {
-            saveState.value = 'conflict';
-            statusMsg.value = actT('multiTabConflict');
-            return;
-          }
+      tabChannel?.postMessage({ type: 'revision_updated', revision: response.revision, tabId });
+      if (draftDirty && !submitting.value) queueDraftSave();
+    } catch (error) {
+      if (operation !== generation) return;
+      if (
+        error instanceof ApiError &&
+        error.status === 409 &&
+        ['revision_conflict', 'attempt_expired', 'attempt_not_editable'].includes(error.code)
+      ) {
+        try {
+          await syncAttemptStateFromServer(current.id);
+        } catch (failure) {
+          if (operation === generation) reportSyncFailure(failure);
+          return;
+        }
+        if (operation !== generation) return;
+        if (error.code === 'revision_conflict') {
+          saveState.value = 'conflict';
+          statusMsg.value = actT('multiTabConflict');
+          return;
         }
       }
-      if (!navigator.onLine || !(err instanceof ApiError)) {
-        isOnline.value = navigator.onLine;
-        saveState.value = 'offline';
-        return;
-      }
-      saveState.value = 'error';
-      errorMsg.value = err instanceof Error ? err.message : 'Draft save failed';
+      reportSyncFailure(error);
     } finally {
-      draftInFlight = null;
+      if (operation === generation) draftInFlight = null;
     }
   })();
   draftInFlight = run;
@@ -479,17 +548,20 @@ async function submitNow(
   sub?: Record<string, unknown>,
   tel?: Record<string, unknown>,
 ): Promise<void> {
-  if (!attempt.value || isReadonly.value || secondsLeft.value === 0 || submitting.value) return;
+  if (!attempt.value || isReadonly.value || submitting.value) return;
+  const operation = generation;
+  submitting.value = true;
   if (autosaveTimer) {
     clearTimeout(autosaveTimer);
     autosaveTimer = null;
   }
-  if (draftInFlight) {
-    await draftInFlight;
+  if (draftInFlight) await draftInFlight;
+  if (operation !== generation) return;
+  if (!attempt.value || isReadonly.value) {
+    submitting.value = false;
+    return;
   }
-  if (!attempt.value || isReadonly.value || secondsLeft.value === 0) return;
 
-  submitting.value = true;
   errorMsg.value = '';
   if (!submitIdempotencyKey) {
     submitIdempotencyKey =
@@ -501,12 +573,17 @@ async function submitNow(
   try {
     const finalSub = sub ?? currentSubmission.value;
     const finalTel = tel ?? currentTelemetry.value;
-    attempt.value = await activityApi.submitAttempt(orgId.value, attempt.value.id, {
+    const submitted = await activityApi.submitAttempt(orgId.value, attempt.value.id, {
       submission: finalSub,
       telemetry: finalTel,
       revision: attempt.value.revision,
       idempotencyKey: submitIdempotencyKey,
     });
+    if (operation !== generation) return;
+    const current = attempt.value;
+    if (!current || submitted.revision < current.revision) return;
+    attempt.value = submitted;
+    restoreSubmission(submitted);
     syncMonotonicDeadline(
       attempt.value.remainingSeconds,
       attempt.value.expiresAt,
@@ -528,19 +605,20 @@ async function submitNow(
     }
     emitFinishedIfFinalized(attempt.value);
   } catch (err) {
+    if (operation !== generation) return;
     if (err instanceof ApiError && err.status === 409 && attempt.value) {
       if (
         err.code === 'revision_conflict' ||
         err.code === 'attempt_expired' ||
         err.code === 'attempt_already_finalized'
       ) {
-        await syncAttemptStateFromServer(attempt.value.id);
+        await syncAttemptStateFromServer(attempt.value.id).catch(reportSyncFailure);
         return;
       }
     }
     errorMsg.value = err instanceof Error ? err.message : 'Submit failed';
   } finally {
-    submitting.value = false;
+    if (operation === generation) submitting.value = false;
   }
 }
 
@@ -558,8 +636,10 @@ function handleOffline(): void {
 
 async function refreshTypingHistory(): Promise<void> {
   if (!orgId.value) return;
+  const operation = generation;
   try {
     const res = await activityApi.analytics(orgId.value, { pluginCode: 'platform-typing' });
+    if (operation !== generation) return;
     typingHistory.value = res.recentAttempts.filter((r) =>
       ['EVALUATED', 'COMPLETED'].includes(String(r.state ?? '')),
     );
@@ -568,37 +648,12 @@ async function refreshTypingHistory(): Promise<void> {
   }
 }
 
-async function restartTypingAttempt(nextConfig: object): Promise<void> {
-  if (!attempt.value || !orgId.value || attempt.value.assignmentId) return;
-  if (autosaveTimer) {
-    clearTimeout(autosaveTimer);
-    autosaveTimer = null;
-  }
-  errorMsg.value = '';
-  statusMsg.value = '';
-  try {
-    if (personId.value) {
-      clearStoredAttemptId(orgId.value, personId.value, attempt.value.activityId, undefined);
-      void removeLocalDraft(orgId.value, personId.value, attempt.value.id);
-    }
-    const fresh = await activityApi.startAttempt(orgId.value, attempt.value.activityId, {
-      resumeActive: false,
-      config: nextConfig as Record<string, unknown>,
-    });
-    attempt.value = fresh;
-    currentSubmission.value = {};
-    currentTelemetry.value = {};
-    if (personId.value) {
-      storeActiveAttemptId(orgId.value, personId.value, fresh.activityId, fresh.id, undefined);
-    }
-    if (route.query.attemptId && route.query.attemptId !== fresh.id) {
-      void router.replace({ query: { ...route.query, attemptId: fresh.id } });
-    }
-    updateClock();
-  } catch (err) {
-    errorMsg.value = err instanceof Error ? err.message : 'Failed to restart typing session';
-  }
+function restartPractice(config: object): void {
+  if (!attempt.value || attempt.value.assignmentId || loading.value || submitting.value) return;
+  void initAttempt({ ...config });
 }
+
+defineExpose({ restartPractice });
 
 onMounted(() => {
   window.addEventListener('online', handleOnline);
@@ -609,10 +664,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('online', handleOnline);
   window.removeEventListener('offline', handleOffline);
-  if (countdownTimer) clearInterval(countdownTimer);
-  if (autosaveTimer) clearTimeout(autosaveTimer);
-  unsubRealtime?.();
-  tabChannel?.close();
+  generation += 1;
+  clearAttemptResources();
 });
 </script>
 
@@ -636,14 +689,16 @@ onBeforeUnmount(() => {
             class="uact-runner__timer"
             :class="{ 'is-urgent': secondsLeft !== null && secondsLeft <= 60 }"
           >
-            {{ actT('timeRemaining') }}: <strong>{{ formattedTimeLeft }}</strong>
+            {{ actT('timeRemaining') }}:
+            <strong>{{ formattedTimeLeft }}</strong>
           </span>
         </div>
         <div
-          v-if="!isReadonly"
+          v-if="!isReadonly || showClose"
           class="uact-runner__btns"
         >
           <AppButton
+            v-if="!isReadonly"
             size="s"
             variant="secondary"
             @click="saveDraftNow"
@@ -651,7 +706,7 @@ onBeforeUnmount(() => {
             {{ actT('saveDraft') }}
           </AppButton>
           <AppButton
-            v-if="embedded"
+            v-if="showClose"
             size="s"
             variant="ghost"
             @click="emit('close')"
@@ -682,7 +737,8 @@ onBeforeUnmount(() => {
       <div
         v-else-if="
           (attempt.state === 'EVALUATED' || attempt.state === 'COMPLETED') &&
-          attempt.pluginCode !== 'platform-typing'
+          attempt.pluginCode !== 'platform-typing' &&
+          attempt.percentage !== null
         "
         class="uact-result"
       >
@@ -696,7 +752,7 @@ onBeforeUnmount(() => {
       <TypingArenaPlugin
         v-if="attempt.pluginCode === 'platform-typing'"
         :exercise="attempt.exercise"
-        :initial-answers="attempt.answers"
+        :initial-answers="initialAnswers"
         :readonly="isReadonly"
         :config="attempt.config"
         :attempt="attempt"
@@ -704,12 +760,12 @@ onBeforeUnmount(() => {
         :history="typingHistory"
         @update:submission="onSubmissionUpdate"
         @submit="submitNow"
-        @restart="restartTypingAttempt"
+        @restart="restartPractice"
       />
       <AssessmentRunnerPlugin
         v-else-if="attempt.pluginCode === 'platform-assessment'"
         :exercise="attempt.exercise"
-        :initial-answers="(attempt.answers.answers as Record<string, unknown>) ?? attempt.answers"
+        :initial-answers="initialAnswers"
         :readonly="isReadonly"
         :save-state="saveState"
         :is-online="isOnline"
@@ -722,7 +778,7 @@ onBeforeUnmount(() => {
       <MathSprintPlugin
         v-else-if="attempt.pluginCode === 'platform-math-sprint'"
         :exercise="attempt.exercise"
-        :initial-answers="(attempt.answers.answers as Record<string, unknown>) ?? attempt.answers"
+        :initial-answers="initialAnswers"
         :readonly="isReadonly"
         @update:submission="onSubmissionUpdate"
         @submit="submitNow"
@@ -730,7 +786,7 @@ onBeforeUnmount(() => {
       <LogicLabPlugin
         v-else-if="attempt.pluginCode === 'platform-logic'"
         :exercise="attempt.exercise"
-        :initial-answers="(attempt.answers.answers as Record<string, unknown>) ?? attempt.answers"
+        :initial-answers="initialAnswers"
         :readonly="isReadonly"
         :evaluation="attempt.evaluation"
         @update:submission="onSubmissionUpdate"
@@ -739,7 +795,7 @@ onBeforeUnmount(() => {
       <MemoryStudioPlugin
         v-else-if="attempt.pluginCode === 'platform-memory'"
         :exercise="attempt.exercise"
-        :initial-answers="(attempt.answers.answers as Record<string, unknown>) ?? attempt.answers"
+        :initial-answers="initialAnswers"
         :readonly="isReadonly"
         @update:submission="onSubmissionUpdate"
         @submit="submitNow"
@@ -770,7 +826,9 @@ onBeforeUnmount(() => {
 }
 .uact-runner__title-row h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--type-h1-size);
+  font-weight: var(--type-h1-weight);
+  line-height: var(--type-h1-line);
 }
 .uact-runner__timer {
   padding: 4px 10px;

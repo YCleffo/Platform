@@ -344,7 +344,9 @@ async function handleFilesSelected(selected: File[]): Promise<void> {
         onProgress: (info) => {
           const loadedTotal = completedBytes + info.loaded;
           const pct =
-            totalBytes > 0 ? Math.min(100, Math.round((loadedTotal / totalBytes) * 100)) : info.percent;
+            totalBytes > 0
+              ? Math.min(100, Math.round((loadedTotal / totalBytes) * 100))
+              : info.percent;
           uploadProgress.value = pct;
           tracker.updateProgress({
             loaded: loadedTotal,
@@ -1059,8 +1061,9 @@ onMounted(() => {
 }
 
 .cloud-drive__trash-link {
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-emphasis-weight);
   text-decoration: none;
 }
@@ -1076,6 +1079,8 @@ onMounted(() => {
   margin-top: var(--space-4);
   color: var(--text-2);
   font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
 }
 
 .cloud-drive__quota-header {
@@ -1093,6 +1098,8 @@ onMounted(() => {
 .cloud-drive__quota-stats {
   color: var(--text-2);
   font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
 }
 
 .cloud-drive__toolbar {
@@ -1115,6 +1122,8 @@ onMounted(() => {
   border-radius: var(--radius-control-s);
   color: var(--text-2);
   font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
 }
 
 .cloud-drive__crumb--active {
@@ -1141,7 +1150,7 @@ onMounted(() => {
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-control-m);
   border: 1px solid var(--accent);
-  background: var(--accent-soft-1);
+  background: var(--accent-soft);
 }
 
 .cloud-drive__table-wrapper {
@@ -1162,6 +1171,8 @@ onMounted(() => {
   border-bottom: 1px solid var(--border);
   text-align: left;
   font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
 }
 
 .cloud-drive__check-col {
@@ -1195,6 +1206,8 @@ onMounted(() => {
 .cloud-drive__muted-cell {
   color: var(--text-2);
   font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
 }
 
 .cloud-drive__align-right {
@@ -1232,11 +1245,15 @@ onMounted(() => {
 .cloud-drive__info-row dt {
   color: var(--text-2);
   font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
 }
 
 .cloud-drive__info-row dd {
   color: var(--text-1);
   font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
   word-break: break-all;
 }
 

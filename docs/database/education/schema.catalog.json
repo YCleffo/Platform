@@ -2759,6 +2759,477 @@
     },
     {
       "rls": false,
+      "name": "activity_journal_sync",
+      "schema": "education",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": "uuidv7()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "attempt_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "activity_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "student_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "lesson_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "lesson_result_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "activity_raw_score",
+          "type": "numeric(10,2)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "numeric",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "activity_max_score",
+          "type": "numeric(10,2)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "numeric",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "completion_percentage",
+          "type": "numeric(5,2)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "numeric",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "educational_grade",
+          "type": "character varying(32)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "delivery_key",
+          "type": "character varying(128)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "synced_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "organization_id",
+            "lesson_id"
+          ],
+          "name": "activity_journal_sync_lesson_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(lesson_id IS NOT NULL)",
+          "definition": "CREATE INDEX activity_journal_sync_lesson_idx ON education.activity_journal_sync USING btree (organization_id, lesson_id) WHERE (lesson_id IS NOT NULL)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "organization_id",
+            "attempt_id"
+          ],
+          "name": "activity_journal_sync_organization_id_attempt_id_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX activity_journal_sync_organization_id_attempt_id_key ON education.activity_journal_sync USING btree (organization_id, attempt_id)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "activity_journal_sync_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX activity_journal_sync_pkey ON education.activity_journal_sync USING btree (id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "organization_id",
+            "student_id",
+            "synced_at"
+          ],
+          "name": "activity_journal_sync_student_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 3,
+          "predicate": null,
+          "definition": "CREATE INDEX activity_journal_sync_student_idx ON education.activity_journal_sync USING btree (organization_id, student_id, synced_at DESC)",
+          "attribute_count": 3
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_activity_id_not_null",
+          "columns": [
+            "activity_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL activity_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_attempt_id_not_null",
+          "columns": [
+            "attempt_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL attempt_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_delivery_key_not_null",
+          "columns": [
+            "delivery_key"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL delivery_key",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "activity_journal_sync_educational_grade_check",
+          "columns": [
+            "educational_grade"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (educational_grade::text = ANY (ARRAY['pending'::character varying, 'mastered'::character varying, 'developing'::character varying, 'needs_support'::character varying]::text[]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_educational_grade_not_null",
+          "columns": [
+            "educational_grade"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL educational_grade",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "activity_journal_sync_lesson_id_fkey",
+          "columns": [
+            "lesson_id"
+          ],
+          "on_delete": "n",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (lesson_id) REFERENCES education.lessons(id) ON DELETE SET NULL",
+          "target_table": "lessons",
+          "target_schema": "education",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "activity_journal_sync_lesson_result_id_fkey",
+          "columns": [
+            "lesson_result_id"
+          ],
+          "on_delete": "n",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (lesson_result_id) REFERENCES education.lesson_results(id) ON DELETE SET NULL",
+          "target_table": "lesson_results",
+          "target_schema": "education",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "activity_journal_sync_organization_id_attempt_id_key",
+          "columns": [
+            "organization_id",
+            "attempt_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (organization_id, attempt_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_organization_id_not_null",
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL organization_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "activity_journal_sync_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "activity_journal_sync_student_id_fkey",
+          "columns": [
+            "student_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (student_id) REFERENCES education.students(id) ON DELETE CASCADE",
+          "target_table": "students",
+          "target_schema": "education",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_student_id_not_null",
+          "columns": [
+            "student_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL student_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_synced_at_not_null",
+          "columns": [
+            "synced_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL synced_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "activity_journal_sync_updated_at_not_null",
+          "columns": [
+            "updated_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL updated_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "activity_results",
       "schema": "education",
       "columns": [
@@ -10173,9 +10644,9 @@
           "on_delete": "a",
           "on_update": "a",
           "deferrable": false,
-          "definition": "FOREIGN KEY (attempt_id) REFERENCES education.activity_attempts(id)",
-          "target_table": "activity_attempts",
-          "target_schema": "education",
+          "definition": "FOREIGN KEY (attempt_id) REFERENCES activity.attempts(id)",
+          "target_table": "attempts",
+          "target_schema": "activity",
           "target_columns": [
             "id"
           ],
@@ -11355,9 +11826,9 @@
           "on_delete": "a",
           "on_update": "a",
           "deferrable": false,
-          "definition": "FOREIGN KEY (activity_assignment_id) REFERENCES education.activity_assignments(id)",
-          "target_table": "activity_assignments",
-          "target_schema": "education",
+          "definition": "FOREIGN KEY (activity_assignment_id) REFERENCES activity.assignments(id)",
+          "target_table": "assignments",
+          "target_schema": "activity",
           "target_columns": [
             "id"
           ],
@@ -12469,9 +12940,9 @@
           "on_delete": "a",
           "on_update": "a",
           "deferrable": false,
-          "definition": "FOREIGN KEY (activity_attempt_id) REFERENCES education.activity_attempts(id)",
-          "target_table": "activity_attempts",
-          "target_schema": "education",
+          "definition": "FOREIGN KEY (activity_attempt_id) REFERENCES activity.attempts(id)",
+          "target_table": "attempts",
+          "target_schema": "activity",
           "target_columns": [
             "id"
           ],
@@ -13113,9 +13584,9 @@
           "on_delete": "a",
           "on_update": "a",
           "deferrable": false,
-          "definition": "FOREIGN KEY (selected_activity_attempt_id) REFERENCES education.activity_attempts(id)",
-          "target_table": "activity_attempts",
-          "target_schema": "education",
+          "definition": "FOREIGN KEY (selected_activity_attempt_id) REFERENCES activity.attempts(id)",
+          "target_table": "attempts",
+          "target_schema": "activity",
           "target_columns": [
             "id"
           ],
@@ -21135,7 +21606,7 @@
     {
       "name": "check_homework_integration",
       "schema": "education",
-      "definition": "CREATE OR REPLACE FUNCTION education.check_homework_integration()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE recipient education.homework_recipients; assignment_org uuid; attempt education.activity_attempts;\nBEGIN\n IF TG_TABLE_NAME='homework_files' THEN\n   SELECT organization_id INTO assignment_org FROM education.homework_assignments WHERE id=NEW.assignment_id;\n   IF assignment_org IS DISTINCT FROM NEW.organization_id THEN RAISE EXCEPTION 'Homework file tenant mismatch' USING ERRCODE='23514'; END IF;\n   IF NEW.recipient_id IS NOT NULL THEN\n     SELECT * INTO recipient FROM education.homework_recipients WHERE id=NEW.recipient_id;\n     IF recipient.organization_id IS DISTINCT FROM NEW.organization_id OR recipient.assignment_id IS DISTINCT FROM NEW.assignment_id\n       OR recipient.person_id IS DISTINCT FROM NEW.owner_person_id THEN\n       RAISE EXCEPTION 'Homework file recipient mismatch' USING ERRCODE='23514';\n     END IF;\n   END IF;\n ELSE\n   SELECT * INTO recipient FROM education.homework_recipients WHERE id=NEW.recipient_id;\n   SELECT * INTO attempt FROM education.activity_attempts WHERE id=NEW.attempt_id;\n   IF recipient.organization_id IS DISTINCT FROM NEW.organization_id OR attempt.organization_id IS DISTINCT FROM NEW.organization_id\n     OR attempt.student_id IS DISTINCT FROM recipient.student_id OR attempt.assignment_id IS DISTINCT FROM recipient.activity_assignment_id\n     OR attempt.status IS DISTINCT FROM 'finished' THEN\n     RAISE EXCEPTION 'Homework activity evidence mismatch' USING ERRCODE='23514';\n   END IF;\n END IF;\n RETURN NEW;\nEND $function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION education.check_homework_integration()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n    recipient education.homework_recipients;\n    assignment_org uuid;\n    attempt_org uuid;\n    attempt_person uuid;\n    attempt_assignment uuid;\n    attempt_state text;\nBEGIN\n    IF TG_TABLE_NAME = 'homework_files' THEN\n        SELECT organization_id INTO assignment_org FROM education.homework_assignments WHERE id = NEW.assignment_id;\n        IF assignment_org IS DISTINCT FROM NEW.organization_id THEN\n            RAISE EXCEPTION 'Homework file tenant mismatch' USING ERRCODE = '23514';\n        END IF;\n        IF NEW.recipient_id IS NOT NULL THEN\n            SELECT * INTO recipient FROM education.homework_recipients WHERE id = NEW.recipient_id;\n            IF recipient.organization_id IS DISTINCT FROM NEW.organization_id\n                OR recipient.assignment_id IS DISTINCT FROM NEW.assignment_id\n                OR recipient.person_id IS DISTINCT FROM NEW.owner_person_id THEN\n                RAISE EXCEPTION 'Homework file recipient mismatch' USING ERRCODE = '23514';\n            END IF;\n        END IF;\n    ELSE\n        SELECT * INTO recipient FROM education.homework_recipients WHERE id = NEW.recipient_id;\n        SELECT a.organization_id, a.participant_person_id, a.assignment_id, a.state\n            INTO attempt_org, attempt_person, attempt_assignment, attempt_state\n            FROM activity.attempts a WHERE a.id = NEW.attempt_id;\n\n        IF recipient.organization_id IS DISTINCT FROM NEW.organization_id\n            OR attempt_org IS DISTINCT FROM NEW.organization_id\n            OR attempt_person IS DISTINCT FROM recipient.person_id\n            OR attempt_assignment IS DISTINCT FROM recipient.activity_assignment_id\n            OR attempt_state IS NULL OR attempt_state NOT IN ('EVALUATED', 'COMPLETED', 'EXPIRED') THEN\n            RAISE EXCEPTION 'Homework activity evidence mismatch' USING ERRCODE = '23514';\n        END IF;\n    END IF;\n    RETURN NEW;\nEND\n$function$\n"
     },
     {
       "name": "check_lesson_curriculum_binding",
@@ -21163,8 +21634,1404 @@
       "definition": "CREATE OR REPLACE FUNCTION education.parent_account_identity()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF NOT EXISTS(SELECT 1 FROM core.accounts a WHERE a.id=NEW.account_id AND a.person_id=NEW.guardian_person_id AND a.account_type='human')\n THEN RAISE EXCEPTION 'Parent account person mismatch' USING ERRCODE='23514'; END IF;\n RETURN NEW;\nEND $function$\n"
     }
   ],
-  "server_version": "18.6 (Debian 18.6-1.pgdg13+2)",
+  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "external_tables": [
+    {
+      "rls": false,
+      "name": "assignments",
+      "schema": "activity",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": "uuidv7()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "activity_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "version_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "assigned_by_person_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "target_type",
+          "type": "character varying(32)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "target_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "opens_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "due_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "allow_late",
+          "type": "boolean",
+          "comment": null,
+          "default": "false",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "config_override",
+          "type": "jsonb",
+          "comment": null,
+          "default": "'{}'::jsonb",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "status",
+          "type": "character varying(24)",
+          "comment": null,
+          "default": "'ACTIVE'::character varying",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "source_legacy_type",
+          "type": "character varying(40)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "source_legacy_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "organization_id",
+            "activity_id",
+            "status"
+          ],
+          "name": "activity_assignments_active_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 3,
+          "predicate": "(revoked_at IS NULL)",
+          "definition": "CREATE INDEX activity_assignments_active_idx ON activity.assignments USING btree (organization_id, activity_id, status) WHERE (revoked_at IS NULL)",
+          "attribute_count": 3
+        },
+        {
+          "keys": [
+            "organization_id",
+            "target_type",
+            "target_id",
+            "created_at"
+          ],
+          "name": "activity_assignments_org_target_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 4,
+          "predicate": null,
+          "definition": "CREATE INDEX activity_assignments_org_target_idx ON activity.assignments USING btree (organization_id, target_type, target_id, created_at DESC)",
+          "attribute_count": 4
+        },
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "assignments_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX assignments_pkey ON activity.assignments USING btree (id)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "f",
+          "name": "assignments_activity_id_fkey",
+          "columns": [
+            "activity_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE",
+          "target_table": "items",
+          "target_schema": "activity",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_activity_id_not_null",
+          "columns": [
+            "activity_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL activity_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_allow_late_not_null",
+          "columns": [
+            "allow_late"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL allow_late",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_assigned_by_person_id_not_null",
+          "columns": [
+            "assigned_by_person_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL assigned_by_person_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "assignments_config_override_check",
+          "columns": [
+            "config_override"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(config_override) = 'object'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_config_override_not_null",
+          "columns": [
+            "config_override"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL config_override",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_created_at_not_null",
+          "columns": [
+            "created_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL created_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_organization_id_not_null",
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL organization_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "assignments_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "assignments_status_check",
+          "columns": [
+            "status"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (status::text = ANY (ARRAY['ACTIVE'::character varying, 'CLOSED'::character varying, 'CANCELLED'::character varying]::text[]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_status_not_null",
+          "columns": [
+            "status"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL status",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_target_id_not_null",
+          "columns": [
+            "target_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL target_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "assignments_target_type_check",
+          "columns": [
+            "target_type"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (target_type::text = ANY (ARRAY['group'::character varying, 'person'::character varying, 'student'::character varying, 'lesson'::character varying, 'homework'::character varying, 'room'::character varying, 'organization'::character varying]::text[]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_target_type_not_null",
+          "columns": [
+            "target_type"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL target_type",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "assignments_version_id_fkey",
+          "columns": [
+            "version_id"
+          ],
+          "on_delete": "a",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (version_id) REFERENCES activity.versions(id)",
+          "target_table": "versions",
+          "target_schema": "activity",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "assignments_version_id_not_null",
+          "columns": [
+            "version_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL version_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
+      "name": "attempts",
+      "schema": "activity",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": "uuidv7()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "activity_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "version_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "assignment_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "participant_person_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "participant_account_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "state",
+          "type": "character varying(30)",
+          "comment": null,
+          "default": "'CREATED'::character varying",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revision",
+          "type": "integer",
+          "comment": null,
+          "default": "1",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "int4",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "seed",
+          "type": "bigint",
+          "comment": null,
+          "default": "0",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "int8",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "character varying(128)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "runtime_config",
+          "type": "jsonb",
+          "comment": null,
+          "default": "'{}'::jsonb",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "draft_state",
+          "type": "jsonb",
+          "comment": null,
+          "default": "'{}'::jsonb",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "telemetry",
+          "type": "jsonb",
+          "comment": null,
+          "default": "'{}'::jsonb",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "answers",
+          "type": "jsonb",
+          "comment": null,
+          "default": "'{}'::jsonb",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "evaluation",
+          "type": "jsonb",
+          "comment": null,
+          "default": "'{}'::jsonb",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "jsonb",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "raw_score",
+          "type": "numeric(10,2)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "numeric",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "max_score",
+          "type": "numeric(10,2)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "numeric",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "percentage",
+          "type": "numeric(5,2)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "numeric",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "passed",
+          "type": "boolean",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "submitted_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "evaluated_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "reviewer_person_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "review_notes",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "source_legacy_type",
+          "type": "character varying(40)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "source_legacy_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "results_published_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "results_published_by_person_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "organization_id",
+            "activity_id",
+            "state",
+            "submitted_at"
+          ],
+          "name": "activity_attempts_activity_state_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 4,
+          "predicate": null,
+          "definition": "CREATE INDEX activity_attempts_activity_state_idx ON activity.attempts USING btree (organization_id, activity_id, state, submitted_at DESC)",
+          "attribute_count": 4
+        },
+        {
+          "keys": [
+            "organization_id",
+            "participant_person_id",
+            "activity_id",
+            "idempotency_key"
+          ],
+          "name": "activity_attempts_idempotency_idx",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 4,
+          "predicate": "(idempotency_key IS NOT NULL)",
+          "definition": "CREATE UNIQUE INDEX activity_attempts_idempotency_idx ON activity.attempts USING btree (organization_id, participant_person_id, activity_id, idempotency_key) WHERE (idempotency_key IS NOT NULL)",
+          "attribute_count": 4
+        },
+        {
+          "keys": [
+            "organization_id",
+            "participant_person_id",
+            "activity_id",
+            "created_at"
+          ],
+          "name": "activity_attempts_participant_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 4,
+          "predicate": null,
+          "definition": "CREATE INDEX activity_attempts_participant_idx ON activity.attempts USING btree (organization_id, participant_person_id, activity_id, created_at DESC)",
+          "attribute_count": 4
+        },
+        {
+          "keys": [
+            "organization_id",
+            "participant_person_id",
+            "results_published_at"
+          ],
+          "name": "activity_attempts_published_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 3,
+          "predicate": "(results_published_at IS NOT NULL)",
+          "definition": "CREATE INDEX activity_attempts_published_idx ON activity.attempts USING btree (organization_id, participant_person_id, results_published_at) WHERE (results_published_at IS NOT NULL)",
+          "attribute_count": 3
+        },
+        {
+          "keys": [
+            "version_id",
+            "state",
+            "participant_person_id"
+          ],
+          "name": "activity_attempts_version_state_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 3,
+          "predicate": null,
+          "definition": "CREATE INDEX activity_attempts_version_state_idx ON activity.attempts USING btree (version_id, state, participant_person_id)",
+          "attribute_count": 3
+        },
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "attempts_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX attempts_pkey ON activity.attempts USING btree (id)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "f",
+          "name": "attempts_activity_id_fkey",
+          "columns": [
+            "activity_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE",
+          "target_table": "items",
+          "target_schema": "activity",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_activity_id_not_null",
+          "columns": [
+            "activity_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL activity_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_answers_check",
+          "columns": [
+            "answers"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(answers) = 'object'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_answers_not_null",
+          "columns": [
+            "answers"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL answers",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "attempts_assignment_id_fkey",
+          "columns": [
+            "assignment_id"
+          ],
+          "on_delete": "n",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL",
+          "target_table": "assignments",
+          "target_schema": "activity",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_created_at_not_null",
+          "columns": [
+            "created_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL created_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_draft_state_check",
+          "columns": [
+            "draft_state"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(draft_state) = 'object'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_draft_state_not_null",
+          "columns": [
+            "draft_state"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL draft_state",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_evaluation_check",
+          "columns": [
+            "evaluation"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(evaluation) = 'object'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_evaluation_not_null",
+          "columns": [
+            "evaluation"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL evaluation",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_organization_id_not_null",
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL organization_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_participant_person_id_not_null",
+          "columns": [
+            "participant_person_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL participant_person_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "attempts_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_revision_check",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (revision > 0)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_revision_not_null",
+          "columns": [
+            "revision"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL revision",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_runtime_config_check",
+          "columns": [
+            "runtime_config"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(runtime_config) = 'object'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_runtime_config_not_null",
+          "columns": [
+            "runtime_config"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL runtime_config",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_seed_not_null",
+          "columns": [
+            "seed"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL seed",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_state_check",
+          "columns": [
+            "state"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (state::text = ANY (ARRAY['CREATED'::character varying, 'IN_PROGRESS'::character varying, 'SUBMITTED'::character varying, 'PENDING_REVIEW'::character varying, 'EVALUATED'::character varying, 'COMPLETED'::character varying, 'EXPIRED'::character varying, 'CANCELLED'::character varying, 'INVALIDATED'::character varying]::text[]))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_state_not_null",
+          "columns": [
+            "state"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL state",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_telemetry_check",
+          "columns": [
+            "telemetry"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (jsonb_typeof(telemetry) = 'object'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_telemetry_not_null",
+          "columns": [
+            "telemetry"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL telemetry",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_updated_at_not_null",
+          "columns": [
+            "updated_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL updated_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "attempts_version_id_fkey",
+          "columns": [
+            "version_id"
+          ],
+          "on_delete": "a",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (version_id) REFERENCES activity.versions(id)",
+          "target_table": "versions",
+          "target_schema": "activity",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_version_id_not_null",
+          "columns": [
+            "version_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL version_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
     {
       "rls": false,
       "name": "accounts",
@@ -22423,7 +24290,11 @@
     "019_message_idempotency.sql",
     "020_messaging_rich_media.sql",
     "021_assessments.sql",
-    "022_assessment_hardening.sql"
+    "022_assessment_hardening.sql",
+    "023_activity_journal_adapter.sql",
+    "023a_question_bank_archive.sql",
+    "024_homework_activity_consolidation.sql",
+    "025_workspace_and_homework_integrity.sql"
   ],
   "migration_sources": [
     {
@@ -22513,6 +24384,22 @@
     {
       "path": "apps/backend/migrations/education/022_assessment_hardening.sql",
       "sha256": "e7e56bcf3beec4893cf91b6580bd8cf5c4d72d014949295c4cdea49143cbcf4d"
+    },
+    {
+      "path": "apps/backend/migrations/education/023_activity_journal_adapter.sql",
+      "sha256": "7fb988bed9efb62a73a1e183963376514b3d6bb0243009154a56b5fe6d911fe3"
+    },
+    {
+      "path": "apps/backend/migrations/education/023a_question_bank_archive.sql",
+      "sha256": "a784dc2cd1eed64b63d113d4e5de496199af5ff9a5735871a1457002ec03e11c"
+    },
+    {
+      "path": "apps/backend/migrations/education/024_homework_activity_consolidation.sql",
+      "sha256": "c55c9db5deafe87e9e383af79e64e03f25851091b86ca03262a564ae4e432517"
+    },
+    {
+      "path": "apps/backend/migrations/education/025_workspace_and_homework_integrity.sql",
+      "sha256": "95693e8567e79e79c922ab7797600a6071dd18ee7e75c6aeab8e64bee713f75f"
     }
   ]
 }

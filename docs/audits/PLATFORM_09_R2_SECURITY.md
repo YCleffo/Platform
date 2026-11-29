@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-25
 **Baseline Commit:** `8cd4437e610f208e4a866c2affbf989c075ac034` (branch `main` + hardened working tree)
-**Supersedes:** [PLATFORM_09_SECURITY.md](file:///c:/Platform/docs/audits/PLATFORM_09_SECURITY.md)
+**Supersedes:** [PLATFORM_09_SECURITY.md](PLATFORM_09_SECURITY.md)
 
 ## 1. Security Vulnerabilities Reproduced & Remediated
 
