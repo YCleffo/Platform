@@ -148,8 +148,9 @@ function choose(item: MenuItem): void {
   transition: var(--theme-transition);
   display: grid;
   place-items: center;
-  width: var(--control-h-s);
-  height: var(--control-h-s);
+  flex-shrink: 0;
+  width: max(24px, var(--control-h-s));
+  height: max(24px, var(--control-h-s));
   border: 0;
   border-radius: var(--radius-control-s);
   color: var(--text-1);

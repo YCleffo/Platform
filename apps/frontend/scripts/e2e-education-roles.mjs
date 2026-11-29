@@ -106,8 +106,9 @@ async function login(actor, redirect) {
   await authenticate(redirect);
   async function reopen() {
     const { pathname, search } = new URL(page.url());
-    await page.reload();
-    await authenticate(pathname + search);
+    const response = await page.reload({ waitUntil: 'domcontentloaded' });
+    assert.ok(response?.ok() || response?.status() === 304, `Reload of ${pathname} returned ${response?.status() ?? 'no response'}`);
+    await signIn(pathname + search);
   }
   async function api(path, {
     method = 'GET', body, status = 200, resource = 'education', organizationId = organization,

@@ -169,8 +169,10 @@ async function eventually(action, message) {
   }
   throw new Error(message);
 }
+const teacherSidebar = '.education-shell .edu-sidebar__nav';
+const teacherBottomNav = '.education-shell .app-bottom-nav';
 function workspaceLink(page, path) {
-  return page.locator(`.edu-sidebar__nav:visible a[href="${path}"], .edu-navigation:visible a[href="${path}"]`);
+  return page.locator(`${teacherSidebar}:visible a[href="${path}"], ${teacherBottomNav}:visible a[href="${path}"]`);
 }
 async function today(page) {
   await workspaceLink(page, '/today').click();
@@ -190,8 +192,8 @@ async function inspect(page, label, expectedSection = '/today') {
     label + ': horizontal overflow',
   );
   const desktop = page.viewportSize().width >= 768;
-  const navigation = page.locator(desktop ? '.edu-sidebar__nav' : '.edu-navigation');
-  const duplicate = page.locator(desktop ? '.edu-navigation' : '.edu-sidebar__nav');
+  const navigation = page.locator(desktop ? teacherSidebar : teacherBottomNav);
+  const duplicate = page.locator(desktop ? teacherBottomNav : teacherSidebar);
   assert.equal(await navigation.isVisible(), true, label + ': expected navigation');
   assert.equal(await duplicate.isVisible(), false, label + ': duplicate navigation');
   const active = navigation.locator('[aria-current="page"]');
@@ -200,8 +202,15 @@ async function inspect(page, label, expectedSection = '/today') {
   assert.equal(await active.getAttribute('href'), expectedSection);
   if (!desktop) {
     assert.equal(await navigation.locator('a').count(), 5);
-    const { height } = await navigation.boundingBox();
-    assert.ok(Math.abs(height - 72) < 1, label + ': navigation height ' + height);
+    const { y, height } = await navigation.boundingBox();
+    assert.ok(y + height <= page.viewportSize().height, label + ': navigation outside viewport');
+    const targets = await navigation.locator('a').evaluateAll((links) =>
+      links.map((link) => {
+        const { width, height } = link.getBoundingClientRect();
+        return { width, height };
+      }),
+    );
+    assert.ok(targets.every(({ width, height }) => width >= 44 && height >= 44), label + ': undersized navigation target');
   }
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   assert.deepEqual(
@@ -237,7 +246,7 @@ try {
     await page.waitForURL((url) => url.pathname === destination);
     await page.locator(`.edu-page-title a[href="${source}"]`).click();
     await page.waitForURL((url) => url.pathname + url.search === source);
-    await page.locator('.edu-navigation a[href="/people"][aria-current="page"]').waitFor();
+    await workspaceLink(page, '/people').and(page.locator('[aria-current="page"]')).waitFor();
   }
   report('Navigation: People list branches reach group and student forms; form header returns to the matching list and query');
   await today(page);
@@ -370,7 +379,7 @@ try {
     'utf8',
   );
   await page
-    .locator('#education-material-file')
+    .locator('form input[type="file"]')
     .setInputFiles({ name: 'lesson-material.txt', mimeType: 'text/plain', buffer: bytes });
   await page.locator('form button[type=submit]').click();
   await page.getByText('lesson-material.txt', { exact: true }).waitFor();
@@ -442,7 +451,7 @@ try {
   await page.getByText('Сейчас нет занятия', { exact: true }).waitFor();
   await today(page);
   await page.locator('[data-action="uploadMaterials"]').click();
-  await page.locator('#education-material-file').waitFor();
+  await page.locator('form input[type="file"]').waitFor({ state: 'attached' });
   await workspaceLink(page, '/calendar').click();
   await page.getByRole('link', { name: 'Добавить событие', exact: true }).click();
   await page.locator('#education-create-title').fill('Созвон с родителями');
@@ -553,17 +562,28 @@ try {
   await page.locator('#education-message-body').fill('Встречаемся после занятия.');
   await page.locator('form button[type=submit]').click();
   await page.waitForURL((url) => /^\/messages\/[a-f0-9-]+$/.test(url.pathname));
-  const threadId = page.url().split('/').at(-1);
-  await page.getByText('Встречаемся после занятия.', { exact: true }).waitFor();
+  const threadPath = new URL(page.url()).pathname;
+  const threadId = threadPath.split('/').at(-1);
+  const openingMessage = 'Встречаемся после занятия.';
+  const reply = 'Да, спасибо.';
+  const messages = (target) => target.locator('.uchat__messages');
+  await messages(page).getByText(openingMessage, { exact: true }).waitFor();
   const colleague = await session(seeded.accounts.colleague);
   await colleague.page.locator('.edu-greeting').waitFor();
   assert.equal((await colleague.api('/today/header')).unreadCount, 1);
   await workspaceLink(colleague.page, '/messages').click();
-  await colleague.page.locator(`.edu-list a[href="/messages/${threadId}"]`).click();
-  await colleague.page.getByText('Встречаемся после занятия.', { exact: true }).waitFor();
-  await colleague.page.locator('#education-reply').fill('Да, спасибо.');
-  await colleague.page.locator('form button[type=submit]').click();
-  await colleague.page.getByText('Да, спасибо.', { exact: true }).waitFor();
+  await colleague.page.locator('.uchat__rooms').getByRole('button').filter({ hasText: openingMessage }).click();
+  await colleague.page.waitForURL((url) => url.pathname === threadPath);
+  await messages(colleague.page).getByText(openingMessage, { exact: true }).waitFor();
+  const composer = colleague.page.locator('.uchat__composer');
+  await composer.getByRole('textbox').fill(reply);
+  const sendResponse = colleague.page.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/api/chat/rooms/${threadId}/messages` &&
+    response.request().method() === 'POST',
+  );
+  await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  assert.ok((await sendResponse).ok(), 'The chat reply was not accepted.');
+  await messages(colleague.page).getByText(reply, { exact: true }).waitFor();
   const outsider = await session(seeded.accounts.outsider);
   await outsider.page.locator('.edu-greeting').waitFor();
   await outsider.api(`/threads/${threadId}/messages`, {
@@ -591,21 +611,22 @@ try {
     /data:image\/png;base64,([A-Za-z0-9+/=\s]+)/,
   )?.[1];
   assert.ok(avatarData, 'Canonical profile image is missing.');
-  await page.locator('#education-avatar-file').setInputFiles({
+  const profileForm = page.locator('form').filter({ has: page.locator('#education-display-name') });
+  await profileForm.locator('input[type="file"]').setInputFiles({
     name: 'profile.png',
     mimeType: 'image/png',
     buffer: Buffer.from(avatarData, 'base64'),
   });
-  await page.locator('#education-display-name').fill('Юрий');
-  await page.locator('form').first().locator('button[type=submit]').click();
-  await page.locator('.edu-avatar img').waitFor();
+  await profileForm.locator('#education-display-name').fill('Юрий');
+  await profileForm.locator('button[type=submit]').click();
+  await profileForm.locator('.edu-avatar img').waitFor();
   assert.ok((await api('/today/header')).avatarFileId, 'Profile avatar was not persisted.');
   report('profile alias and actual private avatar upload persist through the real API');
   await today(page);
   for (const language of ['ru-RU', 'en-US']) {
     await workspaceLink(page, '/more').click();
     await selectDropdown(page, 'education-language', language);
-    await page.locator('form').nth(1).locator('button[type=submit]').click();
+    await page.locator('form').filter({ has: page.locator('#education-language') }).locator('button[type=submit]').click();
     await page
       .getByRole('status')
       .filter({ hasText: language === 'ru-RU' ? 'Сохранено' : 'Saved' })

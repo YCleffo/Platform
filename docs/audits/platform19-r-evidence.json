@@ -148,61 +148,55 @@
   },
   "candidate": {
     "branch": "platform-19-r-recovery",
-    "sha": "ae9f78457051b2a98d927585612f2250bb541e72",
-    "runId": 46281299699,
+    "sha": "2d7e8c748699ee974e8bee598345a3bfe821f8bf",
+    "runId": 46312943898,
     "attempt": 1,
     "jobs": [
       {
         "name": "Core fast feedback",
-        "jobId": 141403872104,
-        "result": "FAIL",
-        "failedSteps": [
-          "Run Psalm static analysis"
-        ]
+        "jobId": 141503319388,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Windows Agent",
-        "jobId": 141403872152,
+        "jobId": 141503319649,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Redis image security",
-        "jobId": 141403872255,
+        "jobId": 141503319613,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Windows tools",
-        "jobId": 141403872108,
+        "jobId": 141503319393,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "CI configuration",
-        "jobId": 141403872072,
+        "jobId": 141503319555,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Frontend quality",
-        "jobId": 141403872181,
-        "result": "FAIL",
-        "failedSteps": [
-          "Verify appearance, accessibility, core and commercial UI in parallel"
-        ]
+        "jobId": 141503319457,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Core quality and tests",
-        "jobId": 141403871893,
-        "result": "FAIL",
-        "failedSteps": [
-          "Run Psalm Static Analysis"
-        ]
+        "jobId": 141503319537,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Core account browser E2E",
-        "jobId": 141403872199,
+        "jobId": 141503319486,
         "result": "FAIL",
         "failedSteps": [
           "Verify Core configuration forms and public publication"
@@ -210,47 +204,45 @@
       },
       {
         "name": "Commercial fast feedback",
-        "jobId": 141403872141,
+        "jobId": 141503319587,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Education FRONTEND_07",
-        "jobId": 141403872111,
-        "result": "PASS",
-        "failedSteps": []
+        "jobId": 141503319655,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify FRONTEND_07 browser release scenarios and evidence"
+        ]
       },
       {
         "name": "Core ↔ Commercial E2E",
-        "jobId": 141403872146,
+        "jobId": 141503319429,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Commercial quality and tests",
-        "jobId": 141403872119,
+        "jobId": 141503319130,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Database and documentation",
-        "jobId": 141403872253,
-        "result": "FAIL",
-        "failedSteps": [
-          "Verify migration-bound metadata and generated references"
-        ]
+        "jobId": 141503319666,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Commercial workspace and access E2E",
-        "jobId": 141403872177,
-        "result": "FAIL",
-        "failedSteps": [
-          "Run browser account workspace flow"
-        ]
+        "jobId": 141503319422,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Education roles and storage E2E",
-        "jobId": 141403872039,
+        "jobId": 141503319654,
         "result": "FAIL",
         "failedSteps": [
           "Verify Education through real Core identities, files and browser"
@@ -258,33 +250,74 @@
       },
       {
         "name": "Commercial billing and operators E2E",
-        "jobId": 141403872236,
-        "result": "FAIL",
-        "failedSteps": [
-          "Verify two real operators, MFA, finance and privacy evidence"
-        ]
+        "jobId": 141503319590,
+        "result": "PASS",
+        "failedSteps": []
       },
       {
         "name": "Billing renewal and recovery",
-        "jobId": 141403872084,
+        "jobId": 141503319622,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Mailpit image security",
-        "jobId": 141403872288,
+        "jobId": 141503319494,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "PostgreSQL image security",
-        "jobId": 141403872274,
+        "jobId": 141503319414,
         "result": "PASS",
         "failedSteps": []
       }
     ]
   },
   "verification": [
+    {
+      "command": "docker stop; docker rm -v; docker volume rm; docker image rm; docker ps -a; docker volume ls; docker image ls",
+      "environment": "Docker Desktop, desktop-linux context. Explicit Platform test resource names.",
+      "exitCode": 0,
+      "removedContainers": 9,
+      "removedVolumes": 5,
+      "removedImages": 6,
+      "preservedVolumes": [
+        "platform_postgres_data",
+        "platform_control_postgres_data",
+        "platform_redis_data",
+        "platform_seaweedfs_data"
+      ],
+      "evidence": "Clean Docker inventory and status comparison after targeted cleanup. One auto-removed container was absent from the explicit remove call. Global Docker cache was retained.",
+      "tests": null,
+      "assertions": null,
+      "failures": null,
+      "skipped": null
+    },
+    {
+      "command": "docker exec -e DB_HOST=postgres-test -e CLASSROOM_TEST_DATABASE=classroom02_test platform19r-backend-backend-test php vendor/bin/phpunit --no-progress --display-warnings --bootstrap tests/bootstrap.php tests/Education tests/Foundation tests/Storage02 tests/Classroom/ClassroomPostgresRegressionTest.php tests/Unit/DeviceManagement/ClassroomLifecycleRegressionTest.php",
+      "environment": "Isolated Docker runtime with PHP 8.3.36, PostgreSQL, Redis and SeaweedFS",
+      "exitCode": 0,
+      "tests": 216,
+      "assertions": 4634,
+      "failures": 0,
+      "skipped": 0,
+      "warnings": 1,
+      "evidence": "PHPUnit summary. Platform10And11DomainTest warning: SQL fixture omits prevPct."
+    },
+    {
+      "command": "node scripts/verify-typography.mjs",
+      "environment": "Windows, Chromium, isolated Vite production build and browser API fixtures",
+      "exitCode": 0,
+      "routes": 68,
+      "states": 552,
+      "assertions": 13426,
+      "fontCount": 3,
+      "tests": null,
+      "failures": 0,
+      "skipped": null,
+      "evidence": "Playwright typography matrix summary"
+    },
     {
       "command": "composer validate --strict; composer install --no-interaction --prefer-dist --no-progress; composer check-platform-reqs; composer audit --locked --format=json",
       "environment": "Windows PHP 8.3.30 / Composer 2.11.2; apps/backend and apps/control-plane; intl, sodium and pdo_pgsql enabled in a temporary INI scan directory",
@@ -444,6 +477,144 @@
       "platform19r-db-isolated",
       "platform19r-restore",
       "education_upgrade_20261128_153358_123a24"
+    ]
+  },
+  "previousCandidate": {
+    "branch": "platform-19-r-recovery",
+    "sha": "ae9f78457051b2a98d927585612f2250bb541e72",
+    "runId": 46281299699,
+    "attempt": 1,
+    "jobs": [
+      {
+        "name": "Core fast feedback",
+        "jobId": 141403872104,
+        "result": "FAIL",
+        "failedSteps": [
+          "Run Psalm static analysis"
+        ]
+      },
+      {
+        "name": "Windows Agent",
+        "jobId": 141403872152,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Redis image security",
+        "jobId": 141403872255,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Windows tools",
+        "jobId": 141403872108,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "CI configuration",
+        "jobId": 141403872072,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Frontend quality",
+        "jobId": 141403872181,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify appearance, accessibility, core and commercial UI in parallel"
+        ]
+      },
+      {
+        "name": "Core quality and tests",
+        "jobId": 141403871893,
+        "result": "FAIL",
+        "failedSteps": [
+          "Run Psalm Static Analysis"
+        ]
+      },
+      {
+        "name": "Core account browser E2E",
+        "jobId": 141403872199,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify Core configuration forms and public publication"
+        ]
+      },
+      {
+        "name": "Commercial fast feedback",
+        "jobId": 141403872141,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Education FRONTEND_07",
+        "jobId": 141403872111,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Core ↔ Commercial E2E",
+        "jobId": 141403872146,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Commercial quality and tests",
+        "jobId": 141403872119,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Database and documentation",
+        "jobId": 141403872253,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify migration-bound metadata and generated references"
+        ]
+      },
+      {
+        "name": "Commercial workspace and access E2E",
+        "jobId": 141403872177,
+        "result": "FAIL",
+        "failedSteps": [
+          "Run browser account workspace flow"
+        ]
+      },
+      {
+        "name": "Education roles and storage E2E",
+        "jobId": 141403872039,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify Education through real Core identities, files and browser"
+        ]
+      },
+      {
+        "name": "Commercial billing and operators E2E",
+        "jobId": 141403872236,
+        "result": "FAIL",
+        "failedSteps": [
+          "Verify two real operators, MFA, finance and privacy evidence"
+        ]
+      },
+      {
+        "name": "Billing renewal and recovery",
+        "jobId": 141403872084,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "Mailpit image security",
+        "jobId": 141403872288,
+        "result": "PASS",
+        "failedSteps": []
+      },
+      {
+        "name": "PostgreSQL image security",
+        "jobId": 141403872274,
+        "result": "PASS",
+        "failedSteps": []
+      }
     ]
   }
 }
