@@ -60,7 +60,7 @@ try {
   await a.getByRole('button', { name: 'Open menu', exact: true }).click();
   const menu = a.locator('.mobile-menu[role="dialog"]');
   await menu.getByRole('button', { name: 'Light theme', exact: true }).click();
-  await menu.getByRole('button', { name: /Change language/ }).click();
+  await menu.getByRole('button', { name: 'EN Language', exact: true }).click();
   await a.waitForFunction(() => document.documentElement.lang === 'ru' && document.documentElement.dataset.theme === 'light');
   await a.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
