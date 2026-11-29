@@ -10284,7 +10284,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 641,
+          "line": 644,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -17516,7 +17516,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 576,
+          "line": 579,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -25329,7 +25329,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 488,
+          "line": 491,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -39308,14 +39308,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentLogicView.vue",
-          "line": 105,
+          "line": 109,
           "routes": [
             "education-student-logic"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentTypingView.vue",
-          "line": 67,
+          "line": 74,
           "routes": [
             "education-student-typing"
           ]
@@ -44502,7 +44502,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentLogicView.vue",
-          "line": 120,
+          "line": 124,
           "routes": [
             "education-student-logic"
           ]

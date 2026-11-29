@@ -32,7 +32,10 @@ const assigned = useHomeworkResource(
       : Promise.resolve(null),
   [homeworkId],
 );
-const bootstrap = useHomeworkResource(() => org.value, activityApi.bootstrapTyping);
+const bootstrap = useHomeworkResource(
+  () => (homeworkId.value ? '' : org.value),
+  activityApi.bootstrapTyping,
+);
 const attachment = useHomeworkMutation(
   () => org.value,
   () => homeworkId.value,
@@ -50,7 +53,11 @@ const assignmentId = computed(() =>
     ? (assigned.data.value?.recipient.activityAssignmentId ?? undefined)
     : learning.selected.value?.id,
 );
-const activityId = computed(() => learning.selected.value?.activityId ?? bootstrap.data.value?.id);
+const activityId = computed(() =>
+  homeworkId.value
+    ? (assigned.data.value?.recipient.activityId ?? undefined)
+    : (learning.selected.value?.activityId ?? bootstrap.data.value?.id),
+);
 const canRun = computed(() => (homeworkId.value ? canRunAssigned.value : learning.allowed.value));
 
 function started(id: string): void {

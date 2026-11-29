@@ -58,7 +58,7 @@ const resumable = computed(() =>
 );
 
 const bootstrap = useHomeworkResource(
-  () => org.value,
+  () => (homeworkId.value ? '' : org.value),
   (organization, signal) => activityApi.bootstrapPlugin(organization, 'platform-logic', signal),
 );
 const runner = ref<InstanceType<typeof ActivityRunnerView> | null>(null);
@@ -71,7 +71,11 @@ const resolvedAssignmentId = computed(() =>
     ? (assigned.data.value?.recipient.activityAssignmentId ?? undefined)
     : (learning.selected.value?.id ?? undefined),
 );
-const activityId = computed(() => learning.selected.value?.activityId ?? bootstrap.data.value?.id);
+const activityId = computed(() =>
+  homeworkId.value
+    ? (assigned.data.value?.recipient.activityId ?? undefined)
+    : (learning.selected.value?.activityId ?? bootstrap.data.value?.id),
+);
 
 const practiceConfig = computed(() => ({
   language: practiceLanguage.value,

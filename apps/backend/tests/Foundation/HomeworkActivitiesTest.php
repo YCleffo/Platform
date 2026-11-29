@@ -65,10 +65,8 @@ final class HomeworkActivitiesTest extends HomeworkFixture
         $homework = $this->typing(['maxAttempts' => 1, 'dueAt' => null]);
         $detail = $this->detail($homework['id']);
         $assignmentId = $detail['recipient']['activityAssignmentId'];
-        $activityId = $this->db->createCommand(
-            'SELECT activity_id::text FROM activity.assignments WHERE id=CAST(:id AS uuid)',
-            [':id' => $assignmentId],
-        )->queryScalar();
+        $activityId = $detail['recipient']['activityId'];
+        self::assertIsString($assignmentId);
         self::assertIsString($activityId);
 
         $runner = $this->container->get(ActivityEngineService::class);

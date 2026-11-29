@@ -143,6 +143,7 @@ await context.route('**/api/**', async (route) => {
     return core({ items: [], total: 0, hasMore: false, offset: 0 });
   if (path === '/api/activity/items') return core({ items: [activity] });
   if (path === `/api/activity/items/${activityId}`) return core(activity);
+  if (path === '/api/activity/analytics') return core({ summary: {}, recentAttempts: [] });
   if (path === '/api/notifications')
     return core({ items: [], unreadCount: 0, total: 0 });
   if (path === '/api/auth/login')

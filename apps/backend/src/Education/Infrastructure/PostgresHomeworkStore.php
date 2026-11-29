@@ -51,8 +51,9 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
     public function studentRecipient(Scope $scope, string $assignmentId, bool $lock = false): array
     {
         return $this->required(
-            'SELECT ' . self::RECIPIENT . ' FROM education.homework_recipients r
+            'SELECT ' . self::RECIPIENT . ', a.activity_id::text AS "activityId" FROM education.homework_recipients r
             JOIN education.homework_assignments h ON h.id=r.assignment_id AND h.organization_id=r.organization_id
+            LEFT JOIN activity.assignments a ON a.id=r.activity_assignment_id AND a.organization_id=r.organization_id
             WHERE r.organization_id=CAST(:org AS uuid) AND r.assignment_id=CAST(:id AS uuid)
             AND r.student_id=CAST(:student AS uuid) AND r.person_id=CAST(:person AS uuid) AND h.status<>\'DRAFT\'' . ($lock ? ' FOR UPDATE OF r' : ''),
             [':org' => $scope->organizationId, ':id' => $assignmentId, ':student' => $scope->studentId, ':person' => $scope->personId],

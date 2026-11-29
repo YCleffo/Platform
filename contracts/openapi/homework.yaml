@@ -2362,6 +2362,16 @@
           "assignedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "activityAssignmentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false,

@@ -53,6 +53,7 @@ vi.mock('../homework/api', () => {
       recipient: {
         id: '01950000-0000-7000-8000-000000000088',
         activityAssignmentId: '01950000-0000-7000-8000-000000000099',
+        activityId: '01950000-0000-7000-8000-000000000098',
       },
       submission: { state: 'IN_PROGRESS' },
   };
@@ -127,6 +128,7 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
 
   it('attaches finished canonical attempt to homework recipient when run inside homework mode', async () => {
     const { homeworkApi } = await import('../homework/api');
+    const { activityApi } = await import('@/modules/activity/activityApi');
     mockQuery.value = { homework: '01950000-0000-7000-8000-000000000077' };
 
     const wrapper = mount(StudentLogicView, {
@@ -137,7 +139,7 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
             emits: ['finished'],
             props: ['organizationId', 'activityId', 'assignmentId'],
             template:
-              '<button data-test="finish-sim" :data-asgn="assignmentId" @click="$emit(\'finished\', { attemptId: \'01950000-0000-7000-8000-000000000123\', score: 5, maxScore: 5, percentage: 100, passed: true })">Finish</button>',
+              '<button data-test="finish-sim" :data-aid="activityId" :data-asgn="assignmentId" @click="$emit(\'finished\', { attemptId: \'01950000-0000-7000-8000-000000000123\', score: 5, maxScore: 5, percentage: 100, passed: true })">Finish</button>',
           },
         },
       },
@@ -147,7 +149,9 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
 
     const btn = wrapper.find('[data-test="finish-sim"]');
     expect(btn.exists()).toBe(true);
+    expect(btn.attributes('data-aid')).toBe('01950000-0000-7000-8000-000000000098');
     expect(btn.attributes('data-asgn')).toBe('01950000-0000-7000-8000-000000000099');
+    expect(activityApi.bootstrapPlugin).not.toHaveBeenCalled();
 
     await btn.trigger('click');
     await flush();

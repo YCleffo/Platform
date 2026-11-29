@@ -350,6 +350,9 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
     }
 
     if (operation !== generation) return;
+    if (assignmentId && current.assignmentId !== assignmentId) {
+      throw new Error(actT('loadError'));
+    }
     const local =
       person && isActive(current) ? await loadLocalDraft(organization, person, current.id) : null;
     if (operation !== generation) return;

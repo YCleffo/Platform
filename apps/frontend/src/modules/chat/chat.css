@@ -139,9 +139,9 @@
 }
 
 .uchat__room-name {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-h3-weight);
-  line-height: var(--type-body-small-line);
+  font-size: var(--type-body-small-emphasis-size);
+  font-weight: var(--type-body-small-emphasis-weight);
+  line-height: var(--type-body-small-emphasis-line);
   display: flex;
   align-items: center;
   gap: 6px;
