@@ -73,3 +73,38 @@ docker compose --profile control up -d --no-build --pull never --force-recreate 
 ## STORAGE_02 cleanup (2026-11-15)
 
 Removed 11 retired test containers, 6 test volumes and 8 exclusively owned empty test networks after encrypted backup verification. Removed 1.714 GB of unused build cache. Main PostgreSQL/Redis/S3 volumes and MyBots were preserved. The successful exited s3-init container is expected by Compose dependencies. [Current procedure and evidence](STORAGE_02.md).
+
+## Сжатие `docker_data.vhdx` (WSL 2)
+
+Динамический виртуальный диск `docker_data.vhdx` не сжимается автоматически после `docker builder prune` / `docker image prune`. Системный диск `main\ext4.vhdx` (~96 MB, корень дистрибутива `docker-desktop`) трогать не нужно.
+
+1. Пока Docker Desktop **запущен**, сбросьте освобождённые блоки ext4 через `fstrim`:
+
+```powershell
+wsl -d docker-desktop fstrim -v /mnt/docker-desktop-disk
+```
+
+2. Полностью закройте Docker Desktop (`Quit Docker Desktop` в трее).
+3. Остановите WSL:
+
+```powershell
+wsl --shutdown
+```
+
+4. В PowerShell **от имени администратора** выполните через `diskpart`:
+
+```powershell
+diskpart
+```
+
+Внутри `diskpart`:
+
+```text
+select vdisk file="D:\Docker\disk\docker_data.vhdx"
+attach vdisk readonly
+compact vdisk
+detach vdisk
+exit
+```
+
+5. Запустите Docker Desktop.
