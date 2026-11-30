@@ -11548,11 +11548,8 @@
           },
           "durationSeconds": {
             "type": "integer",
-            "enum": [
-              15,
-              30,
-              60
-            ]
+            "minimum": 0,
+            "description": "Elapsed seconds of the completed attempt."
           },
           "language": {
             "type": "string",
