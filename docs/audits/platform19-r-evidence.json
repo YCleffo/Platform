@@ -148,97 +148,97 @@
   },
   "candidate": {
     "branch": "platform-19-r-recovery",
-    "sha": "68bf4ec62450ab317f59d0c4fd88ed9c6ba70460",
-    "runId": 46357003684,
+    "sha": "49a0fccba4db317d1d1db6c96b4dc87aea638e64",
+    "runId": 46357880999,
     "attempt": 1,
     "jobs": [
       {
         "name": "Core fast feedback",
-        "jobId": 141643330291,
+        "jobId": 141646125545,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Windows Agent",
-        "jobId": 141643330178,
+        "jobId": 141646125425,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Redis image security",
-        "jobId": 141643330324,
+        "jobId": 141646125654,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Windows tools",
-        "jobId": 141643330209,
+        "jobId": 141646125501,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "CI configuration",
-        "jobId": 141643330198,
+        "jobId": 141646125502,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Frontend quality",
-        "jobId": 141643330415,
+        "jobId": 141646125640,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Core quality and tests",
-        "jobId": 141643330313,
+        "jobId": 141646125252,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Core account browser E2E",
-        "jobId": 141643330234,
+        "jobId": 141646125620,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Commercial fast feedback",
-        "jobId": 141643329982,
+        "jobId": 141646125579,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Education FRONTEND_07",
-        "jobId": 141643330487,
+        "jobId": 141646125591,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Core ↔ Commercial E2E",
-        "jobId": 141643330471,
+        "jobId": 141646125594,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Commercial quality and tests",
-        "jobId": 141643330337,
+        "jobId": 141646125532,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Database and documentation",
-        "jobId": 141643330398,
+        "jobId": 141646125676,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Commercial workspace and access E2E",
-        "jobId": 141643330305,
+        "jobId": 141646125688,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Education roles and storage E2E",
-        "jobId": 141643330386,
+        "jobId": 141646125587,
         "result": "FAIL",
         "failedSteps": [
           "Verify Education through real Core identities, files and browser"
@@ -246,25 +246,25 @@
       },
       {
         "name": "Commercial billing and operators E2E",
-        "jobId": 141643330335,
+        "jobId": 141646125660,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Billing renewal and recovery",
-        "jobId": 141643330226,
+        "jobId": 141646125607,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "Mailpit image security",
-        "jobId": 141643330355,
+        "jobId": 141646125661,
         "result": "PASS",
         "failedSteps": []
       },
       {
         "name": "PostgreSQL image security",
-        "jobId": 141643330303,
+        "jobId": 141646125610,
         "result": "PASS",
         "failedSteps": []
       }
@@ -737,6 +737,130 @@
         {
           "name": "PostgreSQL image security",
           "jobId": 141503319414,
+          "result": "PASS",
+          "failedSteps": []
+        }
+      ]
+    },
+    {
+      "branch": "platform-19-r-recovery",
+      "sha": "68bf4ec62450ab317f59d0c4fd88ed9c6ba70460",
+      "runId": 46357003684,
+      "attempt": 1,
+      "jobs": [
+        {
+          "name": "Core fast feedback",
+          "jobId": 141643330291,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Windows Agent",
+          "jobId": 141643330178,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Redis image security",
+          "jobId": 141643330324,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Windows tools",
+          "jobId": 141643330209,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "CI configuration",
+          "jobId": 141643330198,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Frontend quality",
+          "jobId": 141643330415,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Core quality and tests",
+          "jobId": 141643330313,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Core account browser E2E",
+          "jobId": 141643330234,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Commercial fast feedback",
+          "jobId": 141643329982,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Education FRONTEND_07",
+          "jobId": 141643330487,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Core ↔ Commercial E2E",
+          "jobId": 141643330471,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Commercial quality and tests",
+          "jobId": 141643330337,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Database and documentation",
+          "jobId": 141643330398,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Commercial workspace and access E2E",
+          "jobId": 141643330305,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Education roles and storage E2E",
+          "jobId": 141643330386,
+          "result": "FAIL",
+          "failedSteps": [
+            "Verify Education through real Core identities, files and browser"
+          ]
+        },
+        {
+          "name": "Commercial billing and operators E2E",
+          "jobId": 141643330335,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Billing renewal and recovery",
+          "jobId": 141643330226,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "Mailpit image security",
+          "jobId": 141643330355,
+          "result": "PASS",
+          "failedSteps": []
+        },
+        {
+          "name": "PostgreSQL image security",
+          "jobId": 141643330303,
           "result": "PASS",
           "failedSteps": []
         }

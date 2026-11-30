@@ -4966,6 +4966,9 @@
             "type": "integer",
             "minimum": 1
           },
+          "unlocked": {
+            "type": "boolean"
+          },
           "unlockedAt": {
             "type": "string",
             "format": "date-time",

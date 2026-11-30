@@ -46,7 +46,13 @@ final class AchievementTest extends ActivityEngineFixture
         self::assertSame($before, $this->unlockRows());
         self::assertSame(1, $this->rowCount('achievement_events', 'source_id', $first['attemptId']));
         $mine = $this->education->read('student_achievements', $this->learner['scope'], []);
-        self::assertNotEmpty($mine);
+        $awards = array_column($mine['items'], null, 'code');
+        self::assertArrayHasKey('first-training', $awards);
+        $training = $awards['first-training'];
+        self::assertNotEmpty($training['id']);
+        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T/', $training['unlockedAt']);
+        self::assertSame('attempt', $training['sourceType']);
+        self::assertSame($first['attemptId'], $training['sourceId']);
         self::assertSame([], $this->activeCodes($this->peer['id']));
         $peer = $this->education->read('student_achievements', $this->peer['scope'], []);
         self::assertNotSame($mine, $peer, 'Another student must not receive the current learner unlocks.');

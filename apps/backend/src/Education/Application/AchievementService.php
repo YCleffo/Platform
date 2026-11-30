@@ -296,6 +296,7 @@ final readonly class AchievementService
                 static fn(array $e): bool => $allowed($e['sourceType'] === 'homework' ? 'homework' : 'attempt', (string) $e['sourceId']),
             ));
         }
+        $visibleEvents = array_column($events, null, 'id');
         $unlocks = [];
         foreach ($this->db->createCommand(
             'SELECT definition_id::text AS id,source_event_id::text AS event,unlocked_at::text AS at
@@ -322,10 +323,15 @@ final readonly class AchievementService
                     }
                 }
             }
+            $source = $visibleEvents[$unlock['event'] ?? ''] ?? null;
             $out[] = [
+                'id' => (string) $definition['id'],
                 'code' => $definition['code'], 'ruleVersion' => (int) $definition['ruleVersion'],
                 'name' => $definition['name'], 'description' => $definition['description'],
-                'unlocked' => $unlock !== null, 'unlockedAt' => $unlock['at'] ?? null,
+                'unlocked' => $unlock !== null,
+                'unlockedAt' => $unlock === null ? null : (new \DateTimeImmutable((string) $unlock['at']))->format(DATE_ATOM),
+                'sourceType' => $source['sourceType'] ?? null,
+                'sourceId' => $source['sourceId'] ?? null,
                 'progress' => ['current' => $progress['current'], 'target' => $progress['target']],
             ];
         }

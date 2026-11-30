@@ -253,6 +253,7 @@ async function verifyActivities(teacher, student, first) {
   for (const code of ['first-training', 'first-logic']) {
     const confirmed = achievements.items.find((item) => item.code === code && item.unlockedAt);
     assert.ok(confirmed, `Server did not confirm achievement ${code}.`);
+    assert.match(confirmed.unlockedAt, /^\d{4}-\d{2}-\d{2}T/);
     await page.locator('.edu-achievement--unlocked').getByText(confirmed.name, { exact: true }).waitFor();
   }
   await navigateClientSide(page, '/student/home');
