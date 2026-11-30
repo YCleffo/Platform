@@ -256,6 +256,8 @@ final class StudentPortalTest extends TestCase
             'platform-typing',
         );
         self::assertSame('platform-typing', $assignment['activityCode']);
+        self::assertSame($group['name'], $assignment['groupName']);
+        self::assertNull($assignment['studentPersonId']);
         $this->assertError(422, fn() => $this->service->write(
             'activities_assign',
             $this->teacherScope,

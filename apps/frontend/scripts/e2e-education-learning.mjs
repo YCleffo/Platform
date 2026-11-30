@@ -151,6 +151,8 @@ async function assignLearningActivity(teacher, groupId, code) {
   );
   assert.equal(assigned.activityCode, code);
   assert.equal(assigned.groupId, groupId);
+  assert.ok(assigned.groupName, 'The created assignment includes its group name.');
+  assert.equal(assigned.studentPersonId, null);
   await page.getByText('Активность назначена.', { exact: true }).waitFor();
   const assignments = page.locator('details').filter({
     has: page.locator('summary').getByText('Учебные назначения', { exact: true }),

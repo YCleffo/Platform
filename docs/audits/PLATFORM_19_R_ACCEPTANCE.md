@@ -2,7 +2,7 @@
 
 ## 1. Verdict
 
-**PLATFORM_19_R_PARTIAL**. На проверенном кандидате ветки `platform-19-r-recovery` прошли 16 из 19 задач GitHub Actions. [Машиночитаемые результаты](platform19-r-evidence.json).
+**PLATFORM_19_R_PARTIAL**. На проверенном кандидате ветки `platform-19-r-recovery` прошли 18 из 19 задач GitHub Actions. [Машиночитаемые результаты](platform19-r-evidence.json).
 
 ## 2. Baseline
 
@@ -23,6 +23,8 @@
 - Генерируемый S3 env пропускал маскирование временных ключей в workflow. Сборка тестового образа Commercial сохраняла Composer token в слое окружения. Токен теперь доступен только шагу установки зависимостей через BuildKit.
 - Корневой `.gitignore` скрывал шаблон `.env.prod.example`. Ссылки открывались в локальном дереве и не проходили проверку в чистом checkout.
 - Для Typing и Logic с домашним заданием интерфейс брал ID общего упражнения, хотя назначение закрепляет конкретную версию другой записи. Канонический старт также применял лимит версии без учёта лимита домашнего задания.
+- На ширине 1024 px строка поиска занимала место области навигации в панели Core. На этой ширине остаётся ссылка на поиск, а текстовый ввод появляется на широких экранах.
+- В чате поздний ответ со списком сообщений мог затереть только что отправленный ответ. При загрузке истории сохраняются новые подтверждённые и ожидающие отправки сообщения, а устаревший ответ для другой комнаты отбрасывается.
 
 ## 4. Implementation
 
@@ -41,7 +43,7 @@
 
 ## 5. File changes
 
-Кандидат `2d7e8c748699ee974e8bee598345a3bfe821f8bf` включает 184 изменённых, 13 новых и 5 удалённых файлов относительно baseline. Локальное дополнение `DOCKER_MAINTENANCE.md`, которое было в рабочем дереве до начала восстановления, сохранено отдельным коммитом.
+Кандидат `68bf4ec62450ab317f59d0c4fd88ed9c6ba70460` включает 187 изменённых, 13 новых и 5 удалённых файлов относительно baseline. Локальное дополнение `DOCKER_MAINTENANCE.md`, которое было в рабочем дереве до начала восстановления, сохранено отдельным коммитом.
 
 ## 6. Verification
 
@@ -54,6 +56,7 @@
 | Windows PowerShell | Синтаксис 36 скриптов и проверка проектного архива прошли. |
 | Frontend, Node 26 | 640 Vitest в 134 файлах, 20 Node contract tests, 2 теста evidence и 15 E2E guard probes прошли. В локальной проверке axe пять комбинаций страницы, темы и размера экрана прошли без нарушений. |
 | Frontend, production build и Chromium | Матрица типографики прошла 68 маршрутов и 552 состояния с 13 426 проверками текста и измерением трёх локальных шрифтов. Отдельные браузерные проверки подтвердили адаптивность, доступность, настройки и административные сценарии. |
+| Frontend, локальные проверки `68bf4ec6` | На production preview `/admin/settings` при 1024 × 768 px прошёл правило axe `target-size`. Панель действий не перекрывает навигацию, ссылка поиска остаётся доступной. Два теста `UniversalMessenger` и проверка TypeScript прошли. |
 | Core и Education, изолированный Docker | Набор Education, Foundation, Storage02 и Classroom завершился с кодом 0. Пройдены 216 тестов и 4634 assertions. Один тест на ручную проверку результатов сообщил предупреждение из-за отсутствующего поля `prevPct` в заглушке SQL. |
 | Изолированный PostgreSQL 18 | Чистый Core, полный Education, конкурентный повтор и обновление исторических данных прошли. Doctrine применила 43 миграции Commercial. |
 | Изолированный Compose, `platform19r-restore` | Штатный архив Core с Education прошёл проверку манифеста и SHA-256, затем восстановился в новую тестовую базу. |
@@ -61,29 +64,29 @@
 
 ## 7. CI matrix
 
-Столбец baseline относится к SHA `085fabbcb3bd0cc85d9366bfb319de24d245c629`, run 46028330645, attempt 1. Результаты кандидата относятся к SHA `2d7e8c748699ee974e8bee598345a3bfe821f8bf`, [запуск 46312943898, попытка 1](https://github.com/YCleffo/Platform/actions/runs/46312943898).
+Столбец baseline относится к SHA `085fabbcb3bd0cc85d9366bfb319de24d245c629`, run 46028330645, attempt 1. Результаты кандидата относятся к SHA `68bf4ec62450ab317f59d0c4fd88ed9c6ba70460`, [запуск 46357003684, попытка 1](https://github.com/YCleffo/Platform/actions/runs/46357003684).
 
 | Задача | Baseline | Кандидат |
 | --- | --- | --- |
-| Core fast feedback | FAIL — Validate, install and audit locked dependencies | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319388) |
-| Windows Agent | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319649) |
-| Redis image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319613) |
-| Windows tools | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319393) |
-| CI configuration | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319555) |
-| Frontend quality | FAIL — Verify shared style variables and animation timings | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319457) |
-| Core quality and tests | FAIL — Verify Composer Platform and Security | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319537) |
-| Core account browser E2E | FAIL — Verify own and representative privacy request lifecycle | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319486) — Verify Core configuration forms and public publication |
-| Commercial fast feedback | FAIL — Validate, install and audit locked dependencies | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319587) |
-| Education FRONTEND_07 | FAIL — Verify FRONTEND_07 browser release scenarios and evidence | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319655) — Verify FRONTEND_07 browser release scenarios and evidence |
-| Core ↔ Commercial E2E | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319429) |
-| Commercial quality and tests | FAIL — Validate and install locked dependencies | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319130) |
-| Database and documentation | FAIL — Verify migration-bound metadata and generated references | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319666) |
-| Commercial workspace and access E2E | FAIL — Run browser account workspace flow | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319422) |
-| Education roles and storage E2E | FAIL — Install Education and verify its PostgreSQL workflows | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319654) — Verify Education through real Core identities, files and browser |
-| Commercial billing and operators E2E | FAIL — Verify two real operators, MFA, finance and privacy evidence | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319590) |
-| Billing renewal and recovery | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319622) |
-| Mailpit image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319494) |
-| PostgreSQL image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46312943898/job/141503319414) |
+| Core fast feedback | FAIL — Validate, install and audit locked dependencies | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330291) |
+| Windows Agent | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330178) |
+| Redis image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330324) |
+| Windows tools | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330209) |
+| CI configuration | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330198) |
+| Frontend quality | FAIL — Verify shared style variables and animation timings | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330415) |
+| Core quality and tests | FAIL — Verify Composer Platform and Security | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330313) |
+| Core account browser E2E | FAIL — Verify own and representative privacy request lifecycle | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330234) |
+| Commercial fast feedback | FAIL — Validate, install and audit locked dependencies | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643329982) |
+| Education FRONTEND_07 | FAIL — Verify FRONTEND_07 browser release scenarios and evidence | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330487) |
+| Core ↔ Commercial E2E | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330471) |
+| Commercial quality and tests | FAIL — Validate and install locked dependencies | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330337) |
+| Database and documentation | FAIL — Verify migration-bound metadata and generated references | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330398) |
+| Commercial workspace and access E2E | FAIL — Run browser account workspace flow | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330305) |
+| Education roles and storage E2E | FAIL — Install Education and verify its PostgreSQL workflows | [FAIL](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330386) — Verify Education through real Core identities, files and browser |
+| Commercial billing and operators E2E | FAIL — Verify two real operators, MFA, finance and privacy evidence | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330335) |
+| Billing renewal and recovery | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330226) |
+| Mailpit image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330355) |
+| PostgreSQL image security | PASS | [PASS](https://github.com/YCleffo/Platform/actions/runs/46357003684/job/141643330303) |
 
 ## 8. Database safety
 
@@ -93,9 +96,7 @@
 
 ## 9. Remaining blockers
 
-- Core account browser E2E — правило axe `target-size` для кнопки скрытых уровней на ширине 1024 px. Минимальный размер кнопки исправлен. Требуется повтор браузерного сценария.
-- Education roles and storage E2E — браузерный сценарий использовал старую нижнюю панель, поля загрузки и разметку сообщений. Селекторы переведены на действующие компоненты. Требуется повтор на реальном Education runtime.
-- Education FRONTEND_07 — зачисление и журнал прошли. Classroom и Storage завершились на повторном входе после перезагрузки. Сценарий теперь проверяет HTTP-ответ на reload и выполняет явный вход с возвратом на тот же маршрут. Требуется повтор обоих сценариев.
+- Education roles and storage E2E. Проверки преподавателя, чата, частных файлов и домашнего задания прошли. В сценарии назначения учебной активности сервер сохранил запись, но в ответе отсутствовали `groupName` и `studentPersonId`. Клиент отклонил ответ. Поля добавлены, требуется подтвердить весь сценарий на новом кандидате.
 
 ## 10. Roadmap
 
