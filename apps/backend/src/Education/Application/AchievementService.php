@@ -323,7 +323,8 @@ final readonly class AchievementService
                     }
                 }
             }
-            $source = $visibleEvents[$unlock['event'] ?? ''] ?? null;
+            $eventId = $unlock['event'] ?? null;
+            $source = ActivityPayload::assoc(is_string($eventId) ? ($visibleEvents[$eventId] ?? null) : null);
             $out[] = [
                 'id' => (string) $definition['id'],
                 'code' => $definition['code'], 'ruleVersion' => (int) $definition['ruleVersion'],
