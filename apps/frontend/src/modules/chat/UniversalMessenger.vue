@@ -120,6 +120,7 @@ let draftTimer: ReturnType<typeof setTimeout> | null = null;
 let typingStopTimer: ReturnType<typeof setTimeout> | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let typingGcTimer: ReturnType<typeof setInterval> | null = null;
+let roomLoadGeneration = 0;
 
 const activeRoom = computed(
   () => roomDetails.value ?? rooms.value.find((r) => r.id === activeRoomId.value) ?? null,
@@ -179,7 +180,14 @@ async function loadRooms(): Promise<void> {
 }
 
 async function openRoom(roomId: string, aroundMessageId?: string): Promise<void> {
-  if (!roomId || !props.organizationId) return;
+  const organizationId = props.organizationId;
+  if (!roomId || !organizationId) return;
+  const generation = ++roomLoadGeneration;
+  if (activeRoomId.value !== roomId) {
+    messages.value = [];
+    roomDetails.value = null;
+    hasMoreMessages.value = false;
+  }
   activeRoomId.value = roomId;
   emit('select-room', roomId);
   typingUsers.value = {};
@@ -188,18 +196,33 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
 
   unsubRoom?.();
   unsubRoom = realtimeClient.subscribe(`room:${roomId}`, handleRoomEvent);
+  const previousIds = new Set(messages.value.map((message) => message.id));
 
   try {
     const [detail, msgs] = await Promise.all([
-      chatApi.getRoom(props.organizationId, roomId),
+      chatApi.getRoom(organizationId, roomId),
       chatApi.listMessages(
-        props.organizationId,
+        organizationId,
         roomId,
         aroundMessageId ? { aroundMessageId } : undefined,
       ),
     ]);
+    if (
+      generation !== roomLoadGeneration ||
+      organizationId !== props.organizationId ||
+      roomId !== activeRoomId.value
+    )
+      return;
     roomDetails.value = detail;
-    messages.value = [...msgs.items].reverse();
+    const ids = new Set(msgs.items.map((message) => message.id));
+    const clientKeys = new Set(msgs.items.map((message) => message.metadata?.clientKey));
+    const pending = messages.value.filter(
+      (message) =>
+        (message.optimisticPending || !previousIds.has(message.id)) &&
+        !ids.has(message.id) &&
+        (!message.clientKey || !clientKeys.has(message.clientKey)),
+    );
+    messages.value = [...[...msgs.items].reverse(), ...pending];
     hasMoreMessages.value = msgs.hasMore;
     if (detail.draftText && !composerText.value) {
       composerText.value = detail.draftText;
@@ -217,6 +240,12 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
       scrollToBottom();
     }
   } catch (err) {
+    if (
+      generation !== roomLoadGeneration ||
+      organizationId !== props.organizationId ||
+      roomId !== activeRoomId.value
+    )
+      return;
     errorBanner.value = err instanceof Error ? err.message : 'Failed to open chat';
   }
 }
@@ -474,6 +503,7 @@ function onComposerInput(): void {
 }
 
 async function sendTextMessage(): Promise<void> {
+  const organizationId = props.organizationId;
   const rid = activeRoomId.value;
   const body = composerText.value.trim();
   if (!rid || !body) return;
@@ -527,14 +557,18 @@ async function sendTextMessage(): Promise<void> {
   }
 
   try {
-    const saved = await chatApi.sendMessage(props.organizationId, rid, {
+    const saved = await chatApi.sendMessage(organizationId, rid, {
       body,
       replyToId: replyId,
       clientKey,
       metadata: { clientKey },
     });
-    const idx = messages.value.findIndex((m) => m.id === optimistic.id || m.id === saved.id);
-    if (idx >= 0) messages.value[idx] = saved;
+    if (organizationId !== props.organizationId) return;
+    if (rid === activeRoomId.value) {
+      const idx = messages.value.findIndex((m) => m.id === optimistic.id || m.id === saved.id);
+      if (idx >= 0) messages.value[idx] = saved;
+      else messages.value.push(saved);
+    }
     void loadRooms();
   } catch {
     optimistic.optimisticFailed = true;
@@ -905,6 +939,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  roomLoadGeneration += 1;
   unsubStatus?.();
   unsubRoom?.();
   unsubUser?.();

@@ -991,6 +991,11 @@ onBeforeUnmount(() => {
   gap: var(--space-16);
   padding-top: var(--space-16);
 }
+@media (max-width: 1200px) {
+  .admin__topbar-actions :deep(.ws-shell-controls__search) {
+    display: none;
+  }
+}
 @media (max-width: 960px) {
   .admin {
     grid-template-columns: minmax(0, 1fr);

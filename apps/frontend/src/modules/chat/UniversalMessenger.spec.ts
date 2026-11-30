@@ -193,4 +193,38 @@ describe('UniversalMessenger', () => {
     expect(wrapper.text()).toContain('Teacher One');
     expect(wrapper.text()).toContain('Student One');
   });
+
+  it('keeps a sent message when the initial history response arrives late', async () => {
+    const history = await chatApi.listMessages('org-1', 'room-1');
+    let finishHistory!: (value: typeof history) => void;
+    vi.mocked(chatApi.listMessages).mockReturnValue(new Promise((resolve) => { finishHistory = resolve; }));
+    vi.mocked(chatApi.sendMessage).mockResolvedValue({
+      ...history.items[0]!,
+      id: 'msg-2',
+      seq: 11,
+      senderPersonId: 'person-1',
+      senderName: 'Teacher One',
+      body: 'Reply sent before history loads',
+    });
+    const wrapper = mount(UniversalMessenger, {
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { stubs: { RouterLink: true } },
+    });
+
+    try {
+      await flushPromises();
+      const composer = wrapper.get('.uchat__composer textarea');
+      await composer.setValue('Reply sent before history loads');
+      await composer.trigger('keydown.enter');
+      await flushPromises();
+      expect(wrapper.get('[data-message-id="msg-2"]').text()).toContain('Reply sent before history loads');
+
+      finishHistory(history);
+      await flushPromises();
+      expect(wrapper.get('[data-message-id="msg-1"]').text()).toContain('Hello teacher');
+      expect(wrapper.get('[data-message-id="msg-2"]').text()).toContain('Reply sent before history loads');
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });

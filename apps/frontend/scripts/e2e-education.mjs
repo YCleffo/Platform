@@ -582,8 +582,15 @@ try {
     response.request().method() === 'POST',
   );
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
-  assert.ok((await sendResponse).ok(), 'The chat reply was not accepted.');
-  await messages(colleague.page).getByText(reply, { exact: true }).waitFor();
+  const sent = await sendResponse;
+  assert.ok(sent.ok(), 'The chat reply was not accepted.');
+  const { data: savedReply } = await sent.json();
+  assert.equal(savedReply.body, reply, 'The server returned the saved reply text.');
+  assert.match(savedReply.id, /^[a-f0-9-]+$/);
+  await messages(colleague.page)
+    .locator(`[data-message-id="${savedReply.id}"]`)
+    .getByText(reply, { exact: true })
+    .waitFor();
   const outsider = await session(seeded.accounts.outsider);
   await outsider.page.locator('.edu-greeting').waitFor();
   await outsider.api(`/threads/${threadId}/messages`, {
