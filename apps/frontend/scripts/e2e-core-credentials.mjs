@@ -4,12 +4,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
+import { checkCoreBrowserFixture } from './core-browser-fixture.mjs';
 import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 const env = process.env;
 if (process.argv.includes('--check-guard')) { const gate = await evaluateCoreMutationGate(env); assert.equal(gate.allowed, false); console.log('Core credential mutations refuse without disposable runtime proof.'); process.exit(0); }
 const proof = await playwrightRequest.newContext({ ignoreHTTPSErrors:true }); let gate;
 try { gate = await evaluateCoreMutationGate(env, async url => { const response = await proof.get(url); return { status:response.status(), json:()=>response.json() }; }); } finally { await proof.dispose(); }
 assert.equal(gate.allowed, true, gate.reasons.join('; '));
+checkCoreBrowserFixture(env, 'oidc');
 function fixture(command, ...args) {
   assert.ok(env.CORE_TEST_CONTAINER);
   try { return JSON.parse(execFileSync('docker', ['exec', env.CORE_TEST_CONTAINER, 'php', 'tests/e2e/core-auth-fixture.php', command, ...args], { encoding:'utf8', stdio:['ignore','pipe','pipe'] })); }
@@ -84,8 +86,10 @@ try {
   const durations=[]; const activeIds=persisted.passkeys.filter(key=>key.revoked_at===null).map(key=>key.id);
   await Promise.all(Array.from({length:20},async()=>{for(let i=0;i<5;i++){
     const path=i%2===0?'/auth/me/passkeys':'/auth/me/identities'; const started=performance.now();
-    const response=await context.request.get(env.CORE_API_URL+'/api'+path,{headers:{Authorization:`Bearer ${access}`},timeout:10000});
-    assert.equal(response.status(),200); const data=(await response.json()).data; assert.ok(Array.isArray(data.items));
+    let response;
+    try { response=await fetch(env.CORE_API_URL+'/api'+path,{headers:{Authorization:`Bearer ${access}`},signal:AbortSignal.timeout(10000),redirect:'error'}); }
+    catch { throw new Error(`Concurrent credential read failed for ${path}.`); }
+    assert.equal(response.status,200); const data=(await response.json()).data; assert.ok(Array.isArray(data.items));
     if(path.endsWith('/passkeys')) assert.deepEqual(data.items.map(key=>key.id),activeIds); else assert.deepEqual(data.items,[]);
     durations.push(performance.now()-started);
   }}));

@@ -829,20 +829,7 @@ final readonly class ChatService
 
             if ($peerIds !== []) {
                 $previewText = $body !== null ? mb_substr($body, 0, 140) : '[' . $kind . ']';
-                $notifEvents = $this->notifications->notifyBatch(
-                    organizationId: $orgId,
-                    personIds: $peerIds,
-                    category: 'message',
-                    kind: 'message',
-                    title: $roomTitle,
-                    body: $previewText,
-                    roomId: $rid,
-                    messageId: $insertedId,
-                    resourceType: 'chat_room',
-                    resourceId: $rid,
-                    resourcePath: '/messages/' . $rid,
-                    payload: ['roomId' => $rid, 'messageId' => $insertedId, 'senderPersonId' => $personId],
-                );
+                $notifEvents = $this->notifications->notifyRoomMessage($orgId, $peerIds, $rid, $insertedId, $personId, $roomTitle, $previewText);
                 foreach ($notifEvents as $ne) {
                     $publishedEvents[] = $ne;
                 }
@@ -1137,12 +1124,10 @@ final readonly class ChatService
                 [':room' => $rid, ':person' => $personId, ':at' => $at, ':mid' => $msgId],
             )->execute();
 
-            $this->db->createCommand(
-                'UPDATE notifications.items SET read_at = COALESCE(read_at, now())
-                 WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)
-                   AND room_id = CAST(:room AS uuid) AND read_at IS NULL',
-                [':org' => $orgId, ':person' => $personId, ':room' => $rid],
-            )->execute();
+            $invalidation = $this->notifications->markRoomRead($orgId, $personId, $rid, $msgId, $at);
+            if ($invalidation !== null) {
+                $publishedEvents[] = $invalidation;
+            }
 
             $publishedEvents[] = $this->realtime->publish(
                 organizationId: $orgId,

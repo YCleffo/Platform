@@ -1,70 +1,15 @@
 // PLATFORM_12 GATE 23 Full Workspace, Search, Trash, Action Engine, Activity Integrity, Chat WS, Notifications, Responsive & Theme E2E
 // Real Chromium (Playwright), Real Vite HTTP+WS Proxy, Real FrankenPHP + WS Server, Redis Pub/Sub, PostgreSQL, SeaweedFS S3.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { request as pwRequest } from 'playwright';
 import { launchBrowser, navigateClientSide, selectDropdown, stableScreenshot } from './e2e-support.mjs';
+import { legacyArtifacts, requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const frontendRoot = path.resolve(__dirname, '..');
-const repoRoot = path.resolve(frontendRoot, '..', '..');
-
-const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
-const FRONTEND_PORT = Number(process.env.R12_FRONTEND_PORT || 5178);
-const FRONTEND_URL = process.env.APP_FRONTEND_URL || `http://127.0.0.1:${FRONTEND_PORT}`;
-
-function runFixture(command, ...args) {
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', 'tests/e2e/platform12-workspace-fixture.php', command, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
-
-async function startVite() {
-  if (process.env.APP_FRONTEND_URL) return null;
-  const viteCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const child = spawn(viteCmd, ['vite', '--host', '127.0.0.1', '--port', String(FRONTEND_PORT), '--strictPort'], {
-    cwd: frontendRoot,
-    env: {
-      ...process.env,
-      VITE_CORE_PROXY_TARGET: BACKEND_URL,
-      VITE_REALTIME_PROXY_TARGET: BACKEND_URL.replace(/^http/, 'ws'),
-      VITE_ALLOWED_HOSTS: '127.0.0.1,localhost',
-    },
-    shell: process.platform === 'win32',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const deadline = Date.now() + 45_000;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(`${FRONTEND_URL}/admin/login`);
-      if (res.status < 500) return child;
-    } catch {
-      // wait
-    }
-    await new Promise((r) => setTimeout(r, 350));
-  }
-  throw new Error(`Vite server failed to start on ${FRONTEND_URL}`);
-}
-
-async function stopChild(child) {
-  if (!child?.pid) return;
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
-    } catch {
-      // ignore
-    }
-  } else {
-    child.kill('SIGTERM');
-  }
-}
+const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
+  await requireLegacyCoreRuntime('tests/e2e/platform12-workspace-fixture.php');
 
 async function loginAdminBrowser(browser, actor, targetPath, options = {}) {
   const viewport = options.viewport || { width: 1440, height: 900 };
@@ -138,12 +83,10 @@ const seeded = runFixture('seed');
 const { nonce, orgA, orgB, teacher, student1, student2, parent1, unconfirmedParent, outsider } = seeded;
 console.log(`--- PLATFORM_12 GATE 23 WORKSPACE E2E VERIFICATION ---`);
 console.log(`Nonce: ${nonce} | OrgA: ${orgA} | OrgB: ${orgB}`);
-
-let vite = null;
 let browser = null;
 let apiCtx = null;
 const contexts = [];
-const screenshotDir = path.join(repoRoot, 'docs', 'audits', 'screenshots');
+const screenshotDir = path.join(legacyArtifacts, 'screenshots');
 mkdirSync(screenshotDir, { recursive: true });
 
 const results = {};
@@ -181,7 +124,12 @@ async function apiReq(urlPath, { token, orgId, method = 'GET', jsonBody, rawBody
   } else if (rawBody !== undefined) {
     opts.data = rawBody;
   }
-  const res = await apiCtx.fetch(urlPath, opts);
+  let res;
+  try {
+    res = await apiCtx.fetch(urlPath, opts);
+  } catch {
+    throw new Error(`Workspace API request failed for ${method} ${new URL(urlPath, BACKEND_URL).pathname}.`);
+  }
   const text = await res.text();
   let json = null;
   try {
@@ -197,7 +145,6 @@ let studentCtx = null;
 
 try {
   apiCtx = await pwRequest.newContext({ baseURL: BACKEND_URL, ignoreHTTPSErrors: true });
-  vite = await startVite();
   browser = await launchBrowser();
 
   // Shared pre-seeded entities for Search, Activity, Chat, Notifications
@@ -883,6 +830,7 @@ try {
 
   // SC-12: Activity integrity E2E: student opens exam with assignmentId, saves answers, reloads -> restores same attemptId, submits, revealAnswersPolicy: 'never'
   let examAttemptId = null;
+  let pendingExamRevision = null;
   await runScenario('SC-12', 'Activity integrity E2E: assignmentId, reload restores same attemptId, submit, revealAnswersPolicy=never', async () => {
     await navigateClientSide(studentCtx.page, `/activities/${examActivityId}/run?assignmentId=${examAssignmentId}`);
     await studentCtx.page.getByText(`Controlled Quantum Exam ${nonce}`).waitFor({ state: 'visible', timeout: 15_000 });
@@ -895,12 +843,21 @@ try {
 
     // Fill answers and save draft
     await studentCtx.page.locator('input[type="radio"][value="4"]').check();
-    await studentCtx.page.locator('textarea.uact-assess__input').fill(`Energy is conserved ${nonce}`);
-    const saveDraftResp = studentCtx.page.waitForResponse(
-      (res) => res.url().includes(`/api/activity/attempts/${examAttemptId}/draft`) && res.status() === 200,
-    );
-    await studentCtx.page.getByRole('button', { name: 'Save draft' }).click();
-    await saveDraftResp;
+    await studentCtx.page.getByRole('button', { name: /^Next/ }).click();
+    await studentCtx.page.getByText('Describe conservation of energy').waitFor({ state: 'visible' });
+    const essay = studentCtx.page.locator('textarea.uact-assess__input');
+    const savedEssay = `Energy is conserved ${nonce}`;
+    await Promise.all([
+      studentCtx.page.waitForResponse((res) =>
+        new URL(res.url()).pathname === `/api/activity/attempts/${examAttemptId}/draft` &&
+        res.request().method() === 'PUT' && res.status() === 200 &&
+        res.request().postDataJSON()?.answers?.q2 === savedEssay,
+      ),
+      (async () => {
+        await essay.fill(savedEssay);
+        await studentCtx.page.getByRole('button', { name: 'Save draft', exact: true }).click();
+      })(),
+    ]);
 
     // Reload page -> must restore SAME attemptId (no duplicate attempt!) and saved answers
     const preReloadUrl = studentCtx.page.url();
@@ -927,6 +884,10 @@ try {
     assert.equal(afterReloadAttemptId, examAttemptId, 'Reload must restore exact same attemptId');
     const checked = await studentCtx.page.locator('input[type="radio"][value="4"]').isChecked();
     assert.equal(checked, true, 'Saved radio answer must be restored after reload');
+    await studentCtx.page.getByRole('button', { name: /^Next/ }).click();
+    assert.equal(await essay.inputValue(), savedEssay, 'The second answer must also survive reload');
+    await studentCtx.page.getByRole('button', { name: /Previous$/ }).click();
+    assert.equal(await studentCtx.page.locator('input[type="radio"][value="4"]').isChecked(), true);
 
     // Verify no duplicate attempt in DB/API
     const listAssign = await apiReq(`/api/activity/assignments?targetId=${student1.personId}`, {
@@ -937,20 +898,30 @@ try {
     assert.equal(myAssign.myAttemptsCount, 1, 'Reload must NEVER create duplicate attempt');
 
     // Submit attempt
-    const submitResp = studentCtx.page.waitForResponse(
-      (res) => res.url().includes(`/api/activity/attempts/${examAttemptId}/submit`) && res.status() === 200,
-    );
     await studentCtx.page.getByRole('button', { name: 'Submit & Evaluate' }).click();
-    await submitResp;
+    const confirmation = studentCtx.page.getByRole('dialog').filter({ hasText: 'Submit assessment?' });
+    const [submission] = await Promise.all([
+      studentCtx.page.waitForResponse((res) =>
+        new URL(res.url()).pathname === `/api/activity/attempts/${examAttemptId}/submit` &&
+        res.request().method() === 'POST',
+      ),
+      confirmation.getByRole('button', { name: 'Submit answers', exact: true }).click(),
+    ]);
+    assert.equal(submission.status(), 200);
     await studentCtx.page.locator('.uact-result').waitFor({ state: 'visible' });
 
     // Verify revealAnswersPolicy: 'never' hides answer keys in API
     const attAfterSub = await apiReq(`/api/activity/attempts/${examAttemptId}`, { token: student1.token, orgId: orgA });
     assert.equal(attAfterSub.status, 200);
-    assert.equal(attAfterSub.json.data.exercise._answerKeys, undefined);
-    assert.equal(attAfterSub.json.data.exercise.questions[0].answerKey, undefined);
-    assert.equal(attAfterSub.json.data.evaluation.breakdown[0].expected, undefined);
-    assert.equal(attAfterSub.json.data.evaluation.breakdown[0].correctAnswer, undefined);
+    const pending = attAfterSub.json.data;
+    assert.equal(pending.state, 'PENDING_REVIEW');
+    assert.ok(Number.isInteger(pending.revision));
+    pendingExamRevision = pending.revision;
+    assert.equal(pending.resultsPublished, false);
+    assert.equal(pending.rawScore, null);
+    assert.equal(pending.exercise._answerKeys, undefined);
+    assert.equal(pending.exercise.questions.find(({ id }) => id === 'q1')?.answerKey, undefined);
+    assert.equal(pending.evaluation.breakdown, undefined, 'Pending grades must omit the private breakdown');
 
     return { examActivityId, examAssignmentId, examAttemptId };
   });
@@ -961,14 +932,39 @@ try {
       token: teacher.token,
       orgId: orgA,
       method: 'POST',
-      jsonBody: { rawScore: 5, reviewNotes: 'Excellent explanation!' },
+      jsonBody: { revision: pendingExamRevision, rawScore: 5, reviewNotes: 'Excellent explanation!' },
     });
     assert.equal(revRes.status, 200);
     assert.equal(revRes.json.data.state, 'EVALUATED');
+    const staleReview = await apiReq(`/api/activity/attempts/${examAttemptId}/review`, {
+      token: teacher.token,
+      orgId: orgA,
+      method: 'POST',
+      jsonBody: { revision: pendingExamRevision, rawScore: 2 },
+    });
+    assert.equal(staleReview.status, 409, 'A stale reviewer cannot replace the saved grade');
+
+    const repeatedPublish = await apiReq(`/api/activity/attempts/${examAttemptId}/publish`, {
+      token: teacher.token,
+      orgId: orgA,
+      method: 'POST',
+      jsonBody: { publish: true },
+    });
+    assert.equal(repeatedPublish.status, 200);
+    assert.equal(repeatedPublish.json.data.revision, revRes.json.data.revision);
+    assert.equal(repeatedPublish.json.data.resultsPublishedAt, revRes.json.data.resultsPublishedAt);
 
     // Even after grading, revealAnswersPolicy: 'never' still hides keys from student
     const stuGetAfterGrade = await apiReq(`/api/activity/attempts/${examAttemptId}`, { token: student1.token, orgId: orgA });
-    assert.equal(stuGetAfterGrade.json.data.exercise.questions[0].answerKey, undefined);
+    assert.equal(stuGetAfterGrade.status, 200);
+    const graded = stuGetAfterGrade.json.data;
+    assert.equal(graded.resultsPublished, true);
+    assert.equal(Number(graded.rawScore), 5);
+    assert.equal(graded.exercise.questions.find(({ id }) => id === 'q1')?.answerKey, undefined);
+    const gradedQuestion = graded.evaluation.breakdown.find(({ questionId }) => questionId === 'q1');
+    assert.ok(gradedQuestion, 'Published grade must return the evaluated question');
+    assert.equal(gradedQuestion.expected, undefined);
+    assert.equal(gradedQuestion.correctAnswer, undefined);
 
     // Confirmed parent sees child's progress
     const p1Prog = await apiReq(`/api/education/parent/children/${student1.studentId}/progress`, {
@@ -976,6 +972,25 @@ try {
       orgId: orgA,
     });
     assert.equal(p1Prog.status, 200, `Confirmed parent progress failed: ${p1Prog.text}`);
+    const parentGrade = p1Prog.json.data.activities.find(({ id }) => id === examAttemptId);
+    assert.ok(parentGrade, 'The published attempt must appear in the confirmed parent projection');
+    assert.equal(Number(parentGrade.rawScore), 5);
+
+    const withdrawal = await apiReq(`/api/activity/attempts/${examAttemptId}/publish`, {
+      token: teacher.token,
+      orgId: orgA,
+      method: 'POST',
+      jsonBody: { publish: false },
+    });
+    assert.equal(withdrawal.status, 200);
+    assert.equal(withdrawal.json.data.resultsPublished, false);
+    const parentAfterWithdrawal = await apiReq(`/api/education/parent/children/${student1.studentId}/progress`, {
+      token: parent1.token,
+      orgId: orgA,
+    });
+    assert.equal(parentAfterWithdrawal.status, 200);
+    assert.ok(!parentAfterWithdrawal.json.data.activities.some(({ id }) => id === examAttemptId),
+      'An unpublished result must leave the parent projection');
 
     // Confirmed parent CANNOT see unrelated student2 -> 403/404
     const p1Other = await apiReq(`/api/education/parent/children/${student2.studentId}/progress`, {
@@ -1059,7 +1074,7 @@ try {
       jsonBody: { organizationId: orgA },
     });
     assert.equal(stuTicket.status, 200);
-    const wsUrl = `${BACKEND_URL.replace(/^http/, 'ws')}${stuTicket.json.data.wsPath}?ticket=${encodeURIComponent(stuTicket.json.data.ticket)}`;
+    const wsUrl = `${FRONTEND_URL.replace(/^http/, 'ws')}${stuTicket.json.data.wsPath}?ticket=${encodeURIComponent(stuTicket.json.data.ticket)}`;
 
     const wsFrames = [];
     const ws = new WebSocket(wsUrl);
@@ -1468,8 +1483,7 @@ try {
     scenarios: results,
   };
 
-  mkdirSync(path.join(repoRoot, 'docs', 'audits'), { recursive: true });
-  writeFileSync(path.join(repoRoot, 'docs', 'audits', 'platform12-evidence.json'), JSON.stringify(summary, null, 2));
+  writeFileSync(path.join(legacyArtifacts, 'platform12-evidence.json'), JSON.stringify(summary, null, 2));
 
   console.log('\n=== GATE 23 SUMMARY JSON ===');
   console.log(JSON.stringify(summary, null, 2));
@@ -1479,10 +1493,10 @@ try {
   }
   await apiCtx?.dispose().catch(() => {});
   await browser?.close().catch(() => {});
-  await stopChild(vite);
   try {
     runFixture('cleanup', nonce);
-  } catch (cleanupErr) {
-    console.error('Cleanup error:', cleanupErr);
+  } catch {
+    console.error('Disposable Workspace fixture cleanup failed.');
+    process.exitCode = 1;
   }
 }

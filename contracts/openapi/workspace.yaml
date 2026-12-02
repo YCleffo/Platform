@@ -13,9 +13,22 @@ paths:
   /api/workspace/dashboard:
     get:
       summary: Получить агрегированный workspace dashboard с учётом модулей и прав
+      parameters:
+        - in: query
+          name: view
+          description: Возвращает учебный обзор и уведомления для активной учётной записи ученика в выбранной организации.
+          schema:
+            type: string
+            enum: [student]
+        - in: query
+          name: studentId
+          description: Выбранный ребёнок для родительского обзора.
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
-          description: Успех
+          description: Обзор с доступными виджетами. Поле unavailableProviders перечисляет поставщиков, которые временно не вернули данные.
         "401":
           description: Требуется аутентификация
         "403":
@@ -42,13 +55,58 @@ paths:
           name: limit
           schema:
             type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
         - in: query
           name: offset
           schema:
             type: integer
+            minimum: 0
+            default: 0
       responses:
         "200":
           description: Результаты и фасеты
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [query, scope, category, items, total, limit, offset, hasMore, facets]
+                    properties:
+                      query: { type: string }
+                      scope: { type: string, enum: [organization, global] }
+                      category: { type: string, nullable: true }
+                      limit: { type: integer }
+                      offset: { type: integer }
+                      total: { type: integer, minimum: 0 }
+                      hasMore:
+                        type: boolean
+                        description: Доступна следующая страница в пределах первых 200 результатов ранжирования.
+                      facets:
+                        type: object
+                        additionalProperties: { type: integer, minimum: 0 }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, entityType, entityId, category, title, route]
+                          properties:
+                            id: { type: string }
+                            entityType: { type: string }
+                            entityId: { type: string }
+                            category: { type: string }
+                            title: { type: string }
+                            subtitle: { type: string }
+                            snippet: { type: string }
+                            route: { type: string }
+                            module: { type: string }
+                            organizationId: { type: string, format: uuid }
+                            updatedAt: { type: string, nullable: true }
+                            score: { type: number }
         "401":
           description: Требуется аутентификация
         "403":

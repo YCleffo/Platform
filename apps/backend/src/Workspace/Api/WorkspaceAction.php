@@ -52,7 +52,12 @@ final readonly class WorkspaceAction
             $studentIdParam = $query['studentId'] ?? null;
 
             $result = match ($operation) {
-                'dashboard' => $dashboard->getDashboard($identity, $orgId, is_string($studentIdParam) ? $studentIdParam : null),
+                'dashboard' => $dashboard->getDashboard(
+                    $identity,
+                    $orgId,
+                    is_string($studentIdParam) ? $studentIdParam : null,
+                    ($query['view'] ?? null) === 'student',
+                ),
                 'search' => $search->search($identity, $orgId, $query),
                 'preferences_get' => $preferences->getAll($identity, $orgId),
                 'preferences_set' => $preferences->set($identity, $orgId, $body),

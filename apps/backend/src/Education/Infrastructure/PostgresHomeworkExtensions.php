@@ -7,6 +7,7 @@ namespace App\Education\Infrastructure;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityPayload;
 use App\Education\Application\{AchievementService, ActivityCode, ActivityResultView, EducationAccess, EducationError, EducationStore, HomeworkExtensions, Input, Scope};
+use App\Notifications\Application\NotificationsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Bridges Homework to canonical Activity Engine, file store and notification center. */
@@ -21,6 +22,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         private AchievementService $achievements,
         private ActivityAwardNotifications $awards,
         private ParentNotifications $parents,
+        private NotificationsService $notifications,
     ) {}
 
     public function validateSubmission(Scope $scope, array $assignment, array $submission): ?string
@@ -408,7 +410,9 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
 
     private function result(mixed $attempt, Scope $scope): ?array
     {
-        return is_string($attempt) ? $this->activityResults->forAttempt($scope->organizationId, $attempt) : null;
+        return is_string($attempt)
+            ? $this->activityResults->forAttempt($scope->organizationId, $attempt, publishedOnly: $scope->studentId !== null)
+            : null;
     }
 
     private function notify(Scope $scope, string $person, string $event, array $assignment, string $path, string $key): void
@@ -428,21 +432,17 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
             default => 'Работа проверена: ',
         };
         $title = $prefix . (string) $assignment['title'];
-        $this->db->createCommand(
-            'INSERT INTO education.notifications
-                (organization_id,person_id,kind,resource_id,resource_path,subject,body,event_key)
-             VALUES (CAST(:org AS uuid),CAST(:person AS uuid),:kind,CAST(:resource AS uuid),:path,:subject,:body,:key)
-             ON CONFLICT (organization_id,person_id,event_key) WHERE event_key IS NOT NULL DO NOTHING',
-            [
-                ':org' => $scope->organizationId,
-                ':person' => $person,
-                ':kind' => $kind,
-                ':resource' => $assignment['id'],
-                ':path' => $path,
-                ':subject' => $title,
-                ':body' => $title,
-                ':key' => 'homework:' . $key,
-            ],
-        )->execute();
+        $this->notifications->notify(
+            organizationId: $scope->organizationId,
+            personId: $person,
+            category: 'homework',
+            kind: $kind,
+            title: $title,
+            body: $title,
+            resourceType: 'homework',
+            resourceId: (string) $assignment['id'],
+            resourcePath: $path,
+            eventKey: 'homework:' . $key,
+        );
     }
 }

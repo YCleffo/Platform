@@ -140,14 +140,22 @@ final class HomeworkWorkflowTest extends HomeworkFixture
         $firstReview = $this->homework->write('review', $this->teacher, $review, $submitted['id']);
         $this->sameResponse($firstReview, $this->homework->write('review', $this->teacher, $review, $submitted['id']));
         self::assertSame(1, $this->rowCount('homework_reviews', 'submission_id', $submitted['id']));
+        $params = [':org' => $this->teacher->organizationId, ':id' => $assignment['id']];
         $events = $this->db->createCommand(
-            "SELECT person_id::text,kind,count(*)::int AS total FROM education.notifications WHERE organization_id=CAST(:org AS uuid) AND resource_id=CAST(:id AS uuid) GROUP BY person_id,kind",
-            [':org' => $this->teacher->organizationId, ':id' => $assignment['id']],
+            "SELECT person_id::text,kind,count(*)::int AS total FROM notifications.items WHERE organization_id=CAST(:org AS uuid) AND resource_id=CAST(:id AS uuid) GROUP BY person_id,kind",
+            $params,
         )->queryAll();
-        self::assertNotEmpty($events);
+        self::assertEqualsCanonicalizing(
+            ['homework_published', 'homework_published', 'homework_submitted', 'homework_reviewed'],
+            array_column($events, 'kind'),
+        );
         foreach ($events as $event) {
             self::assertSame(1, (int) $event['total'], 'A replay must not send the same event twice to one person.');
         }
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM education.notifications WHERE organization_id=CAST(:org AS uuid) AND resource_id=CAST(:id AS uuid)',
+            $params,
+        )->queryScalar());
     }
 
     public function testStaleAssignmentAndAnswerEditorsCannotOverwriteNewerChanges(): void

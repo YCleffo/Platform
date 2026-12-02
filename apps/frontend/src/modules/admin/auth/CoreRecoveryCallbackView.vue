@@ -26,7 +26,10 @@ const callback = {
   error: route.query.error,
 };
 const { submitting, message, run } = useAsyncAction(async () => {
-  const { provider, purpose } = await consumeRecoveryCallback(callback.provider, callback.state);
+  const { provider, purpose, returnTo } = await consumeRecoveryCallback(
+    callback.provider,
+    callback.state,
+  );
   if (purpose === 'identity-link') {
     await relayIdentityCallback(provider, callback.state as string, callback.code, callback.error);
     linkDelivered.value = true;
@@ -44,7 +47,11 @@ const { submitting, message, run } = useAsyncAction(async () => {
     await auth.completeExternalLogin(provider, callback.state as string, callback.code);
     if (!controller.signal.aborted) {
       handoff = true;
-      await router.replace({ name: auth.isAuthenticated ? 'admin-dashboard' : 'admin-login' });
+      await router.replace(
+        auth.isAuthenticated
+          ? (returnTo ?? '/admin')
+          : { name: 'admin-login', query: { redirect: returnTo } },
+      );
     }
     return;
   }

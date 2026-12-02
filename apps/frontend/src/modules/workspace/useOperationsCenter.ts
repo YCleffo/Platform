@@ -1,7 +1,7 @@
-import { computed, getCurrentInstance, reactive, ref } from 'vue';
+import { computed, getCurrentInstance, reactive, ref, watch } from 'vue';
 import { defineStore, getActivePinia } from 'pinia';
 import { i18n } from '@/shared/i18n';
-import { coreAdminSession } from '@/core/admin/session';
+import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { mediaApi, type UploadProgressInfo } from '@/shared/api/mediaApi';
 import {
@@ -104,6 +104,8 @@ function createOperationsCenterState() {
   let countdownTimer: ReturnType<typeof setInterval> | null = null;
   let realtimeUnsub: (() => void) | null = null;
   let uploadSeq = 0;
+  let scopeRevision = 0;
+  let syncRevision = 0;
 
   function ensureTicker(): void {
     const hasUndoable = undoQueue.value.some((u) => !u.expired && u.remainingSeconds > 0);
@@ -188,10 +190,15 @@ function createOperationsCenterState() {
     syncUndoEntryFromOp(op);
   }
 
-  function setOrganizationId(nextOrgId: string | null): void {
-    const changed = nextOrgId !== organizationId.value;
+  function applyOrganizationId(nextOrgId: string | null): boolean {
+    if (nextOrgId === organizationId.value) return false;
     organizationId.value = nextOrgId;
-    if (changed && nextOrgId && coreAdminSession.accessToken()) {
+    clearOperations();
+    return true;
+  }
+
+  function setOrganizationId(nextOrgId: string | null): void {
+    if (applyOrganizationId(nextOrgId) && nextOrgId && coreAdminSession.accessToken()) {
       void realtimeClient.connect(nextOrgId).catch(() => undefined);
       void syncOperations().catch(() => undefined);
     }
@@ -204,18 +211,16 @@ function createOperationsCenterState() {
     if (!coreAdminSession.accessToken()) {
       return organizationId.value;
     }
+    const revision = scopeRevision;
     try {
       const res = await coreAdminHttp.request<{
         items: Array<{ id: string; name: string }>;
         personId: string;
       }>('/chat/organizations', { method: 'GET' });
+      if (revision !== scopeRevision) return null;
       organizations.value = Array.isArray(res?.items) ? res.items : [];
-      if (
-        (!organizationId.value ||
-          !organizations.value.some((org) => org.id === organizationId.value)) &&
-        organizations.value[0]
-      ) {
-        organizationId.value = organizations.value[0].id;
+      if (!organizations.value.some((org) => org.id === organizationId.value)) {
+        applyOrganizationId(organizations.value[0]?.id ?? null);
       }
     } catch {
       // Safe fallback in isolated unit tests or unauthenticated shells
@@ -224,23 +229,26 @@ function createOperationsCenterState() {
   }
 
   async function syncOperations(params?: { status?: string; limit?: number; offset?: number }): Promise<void> {
+    const org = organizationId.value ?? (await ensureOrganization());
+    if (!org || org !== organizationId.value) return;
+    const revision = ++syncRevision;
     loading.value = true;
     error.value = '';
     try {
-      await ensureOrganization();
       const res = await workspaceApi.listOperations({
         ...params,
-        organizationId: organizationId.value,
+        organizationId: org,
       });
+      if (revision !== syncRevision) return;
       operations.value = res.items ?? [];
       nowMs.value = Date.now();
       for (const op of operations.value) {
         syncUndoEntryFromOp(op);
       }
     } catch (caught) {
-      error.value = resolveErrorMessage(caught);
+      if (revision === syncRevision) error.value = resolveErrorMessage(caught);
     } finally {
-      loading.value = false;
+      if (revision === syncRevision) loading.value = false;
     }
   }
 
@@ -252,7 +260,7 @@ function createOperationsCenterState() {
     const entry = reactive<ClientUploadEntry>({
       id,
       mediaId: input.mediaId,
-      organizationId: input.organizationId,
+      organizationId: input.organizationId ?? organizationId.value ?? undefined,
       label: input.label,
       loaded: 0,
       total,
@@ -366,6 +374,7 @@ function createOperationsCenterState() {
   async function undoOperation(
     operationId: string,
   ): Promise<{ ok: boolean; restored?: boolean; expired?: boolean; message?: string }> {
+    const revision = scopeRevision;
     const toastEntry = undoQueue.value.find((item) => item.operationId === operationId);
     if (toastEntry) {
       toastEntry.busy = true;
@@ -374,15 +383,17 @@ function createOperationsCenterState() {
 
     try {
       const res = await workspaceApi.undoOperation(operationId, organizationId.value);
-      upsertOperation(res.operation);
-      undoQueue.value = undoQueue.value.filter((item) => item.operationId !== operationId);
-      ensureTicker();
+      if (revision === scopeRevision) {
+        upsertOperation(res.operation);
+        dismissUndo(operationId);
+      }
       return { ok: true, restored: res.restored };
     } catch (caught) {
       const expired = isUndoWindowExpiredError(caught);
       const message = expired
         ? String(i18n.global.t('workspace.opsUndoExpired'))
         : resolveErrorMessage(caught);
+      if (revision !== scopeRevision) return { ok: false, expired, message };
       if (toastEntry) {
         toastEntry.busy = false;
         toastEntry.expired = expired;
@@ -406,25 +417,29 @@ function createOperationsCenterState() {
   }
 
   async function cancelOperation(operationId: string): Promise<WorkspaceOperation | null> {
+    const revision = scopeRevision;
     const res = await workspaceApi.cancelOperation(operationId, organizationId.value);
-    upsertOperation(res.operation);
+    if (revision === scopeRevision) upsertOperation(res.operation);
     return res.operation;
   }
 
   async function retryOperation(operationId: string): Promise<WorkspaceOperation | null> {
+    const revision = scopeRevision;
     const res = await workspaceApi.retryOperation(operationId, organizationId.value);
-    upsertOperation(res.operation);
+    if (revision === scopeRevision) upsertOperation(res.operation);
     return res.operation;
   }
 
   async function executeAction(
     payload: ExecuteWorkspaceActionPayload,
   ): Promise<ExecuteWorkspaceActionResponse> {
+    const revision = scopeRevision;
+    const org = payload.organizationId ?? organizationId.value ?? undefined;
     const res = await workspaceApi.executeAction({
       ...payload,
-      organizationId: payload.organizationId ?? organizationId.value ?? undefined,
+      organizationId: org,
     });
-    if (res.operation) {
+    if (res.operation && revision === scopeRevision && org === (organizationId.value ?? undefined)) {
       upsertOperation(res.operation);
     }
     return res;
@@ -432,32 +447,52 @@ function createOperationsCenterState() {
 
   function initRealtime(): () => void {
     if (realtimeUnsub) return realtimeUnsub;
-    realtimeUnsub = realtimeClient.onAnyEvent((ev) => {
-      if (ev.eventType === 'workspace.operation.updated') {
+    const unsubscribe = realtimeClient.onAnyEvent((ev) => {
+      if (ev.eventType === 'workspace.operation.updated' && ev.organizationId === organizationId.value) {
         const raw = ev.payload.operation ?? ev.payload;
         if (raw && typeof raw === 'object' && 'id' in raw && 'status' in raw) {
           upsertOperation(normalizeWorkspaceOperation(raw));
         }
       }
     });
+    realtimeUnsub = () => {
+      unsubscribe();
+      realtimeUnsub = null;
+    };
     return realtimeUnsub;
   }
 
-  function reset(): void {
+  function clearOperations(): void {
+    scopeRevision += 1;
+    syncRevision += 1;
     stopTicker();
     operations.value = [];
-    clientUploads.value = [];
     undoQueue.value = [];
     error.value = '';
     loading.value = false;
   }
 
-  const runningUploads = computed(() =>
-    clientUploads.value.filter((u) => u.status === 'preparing' || u.status === 'uploading'),
+  function reset(): void {
+    clearOperations();
+    organizationId.value = null;
+    organizations.value = [];
+    drawerOpen.value = false;
+    commandPaletteOpen.value = false;
+    for (const upload of clientUploads.value) upload.abortController?.abort();
+    clientUploads.value = [];
+  }
+
+  watch(coreAdminSessionEpoch, reset, { flush: 'sync' });
+
+  const visibleUploads = computed(() =>
+    clientUploads.value.filter((upload) => !organizationId.value || upload.organizationId === organizationId.value),
   );
-  const failedUploads = computed(() => clientUploads.value.filter((u) => u.status === 'failed'));
+  const runningUploads = computed(() =>
+    visibleUploads.value.filter((u) => u.status === 'preparing' || u.status === 'uploading'),
+  );
+  const failedUploads = computed(() => visibleUploads.value.filter((u) => u.status === 'failed'));
   const finishedUploads = computed(() =>
-    clientUploads.value.filter((u) => u.status === 'completed' || u.status === 'cancelled'),
+    visibleUploads.value.filter((u) => u.status === 'completed' || u.status === 'cancelled'),
   );
 
   const runningOperations = computed(() =>
@@ -490,7 +525,7 @@ function createOperationsCenterState() {
 
   return {
     operations,
-    clientUploads,
+    clientUploads: visibleUploads,
     undoQueue,
     drawerOpen,
     commandPaletteOpen,

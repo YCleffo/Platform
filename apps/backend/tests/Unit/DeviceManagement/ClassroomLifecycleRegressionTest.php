@@ -6,9 +6,13 @@ namespace App\Tests\Unit\DeviceManagement;
 
 use App\DeviceManagement\Application\DeviceAvailableActions;
 use App\DeviceManagement\Application\DeviceError;
+use App\DeviceManagement\Application\Scope;
 use App\DeviceManagement\Application\SessionEvidence;
 use App\DeviceManagement\Application\SessionTransitions;
+use App\DeviceManagement\Infrastructure\PostgresDeviceStore;
 use PHPUnit\Framework\TestCase;
+use Yiisoft\Db\Command\CommandInterface;
+use Yiisoft\Db\Connection\ConnectionInterface;
 
 final class ClassroomLifecycleRegressionTest extends TestCase
 {
@@ -91,6 +95,33 @@ final class ClassroomLifecycleRegressionTest extends TestCase
         self::assertContains('end_session', DeviceAvailableActions::forDevice($this->device(), ['status' => 'ACTIVE'], true));
         self::assertNotContains('end_session', DeviceAvailableActions::forDevice($this->device(), ['status' => 'ACTIVE', 'desiredStatus' => 'ENDING'], true));
         self::assertNotContains('end_session', DeviceAvailableActions::forDevice($this->device(), ['status' => 'ACTIVE'], false));
+    }
+
+    public function testEndRequestAcquiresDeviceLockBeforeSessionLock(): void
+    {
+        $deviceLocked = false;
+        $device = $this->createMock(CommandInterface::class);
+        $device->expects(self::once())->method('queryOne')->willReturnCallback(static function () use (&$deviceLocked): array {
+            $deviceLocked = true;
+            return ['id' => 'device'];
+        });
+        $session = $this->createMock(CommandInterface::class);
+        $session->expects(self::once())->method('queryOne')->willReturnCallback(static function () use (&$deviceLocked): array {
+            self::assertTrue($deviceLocked);
+            return ['id' => 'session', 'status' => 'CLOSED', 'desiredStatus' => 'CLOSED'];
+        });
+        $db = $this->createMock(ConnectionInterface::class);
+        $db->expects(self::once())->method('transaction')->willReturnCallback(static fn(callable $operation): mixed => $operation());
+        $db->expects(self::exactly(2))->method('createCommand')->willReturnCallback(static function (string $sql) use ($device, $session): CommandInterface {
+            self::assertStringContainsString('FOR UPDATE', $sql);
+            if (str_contains($sql, 'FROM device_management.devices')) {
+                return $device;
+            }
+            self::assertStringContainsString('FROM device_management.device_sessions', $sql);
+            return $session;
+        });
+
+        (new PostgresDeviceStore($db))->requestSessionEnd(new Scope('org', 'actor', 'person', 'en-US', 'UTC'), 'device', 'session');
     }
 
     public function testRecoveryCanResumeFailedSessionWithoutPermittingDirectActive(): void

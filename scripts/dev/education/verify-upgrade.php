@@ -82,12 +82,33 @@ try {
     $room = $db->query("INSERT INTO education.threads(organization_id,subject) VALUES('$org','Legacy room') RETURNING id::text")->fetchColumn();
     $message = $db->query("INSERT INTO education.messages(thread_id,organization_id,sender_person_id,body)
         VALUES('$room','$org','$teacher','Historical message') RETURNING id::text")->fetchColumn();
+    $db->exec("INSERT INTO education.thread_members(thread_id,organization_id,person_id,last_read_at,last_read_message_id)
+        VALUES('$room','$org','$studentPerson',now(),'$message')");
+    $db->exec("INSERT INTO education.message_reactions(message_id,organization_id,person_id,emoji)
+        VALUES('$message','$org','$studentPerson','👍')");
     $notification = $db->query("INSERT INTO education.notifications(organization_id,person_id,thread_id,message_id)
         VALUES('$org','$studentPerson','$room','$message') RETURNING id::text")->fetchColumn();
     $db->commit();
 
+    $auditSql = file_get_contents(__DIR__ . '/reconcile-history.sql');
+    if ($auditSql === false) throw new RuntimeException('Missing reconciliation SQL.');
+    $audit = static fn (): array => $db->query($auditSql)->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
     $timeline->apply(true);
+    $firstAudit = $audit();
     $timeline->apply(true);
+    $secondAudit = $audit();
+    $cleanAudit = count($secondAudit) === 11 && array_reduce($secondAudit, static fn (bool $ok, array $entry): bool =>
+        $ok && (int) $entry['source_count'] === 1 && (int) $entry['matched_count'] === 1
+            && (int) $entry['missing_count'] === 0 && (int) $entry['difference_count'] === 0, true);
+
+    $db->beginTransaction();
+    try {
+        $db->exec("INSERT INTO education.threads(organization_id,subject) VALUES('$org','Unimported legacy room')");
+        $db->exec("UPDATE chat.messages SET body='Changed canonical body' WHERE id='$message'");
+        $partialAudit = $audit();
+    } finally {
+        $db->rollBack();
+    }
     $checks = [
         'historical identity and journal rows' => $before === $snapshot($db),
         'typing result and assignment' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.attempts WHERE id='$attempt'
@@ -100,6 +121,10 @@ try {
         'question bank' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.question_bank WHERE id='$question' AND answer_key='true')")->fetchColumn(),
         'chat message' => $db->query("SELECT EXISTS (SELECT 1 FROM chat.messages WHERE id='$message' AND room_id='$room' AND body='Historical message')")->fetchColumn(),
         'notification' => $db->query("SELECT EXISTS (SELECT 1 FROM notifications.items WHERE id='$notification' AND room_id='$room' AND message_id='$message')")->fetchColumn(),
+        'historical semantic reconciliation' => $cleanAudit,
+        'repeated upgrade does not change reconciliation' => $firstAudit === $secondAudit,
+        'partial imports and semantic differences are detected' => (int) $partialAudit['chat_room']['missing_count'] === 1
+            && (int) $partialAudit['chat_message']['difference_count'] === 1,
         'canonical homework foreign keys' => (int) $db->query("SELECT count(*) FROM pg_constraint WHERE contype='f'
             AND conrelid IN ('education.homework_recipients'::regclass,'education.homework_submissions'::regclass,
                 'education.homework_submission_versions'::regclass,'education.homework_attempt_links'::regclass)

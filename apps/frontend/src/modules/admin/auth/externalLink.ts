@@ -31,7 +31,7 @@ export async function linkExternalIdentity(
       provider,
       start,
       'identity-link',
-      popup.sessionStorage,
+      { storage: popup.sessionStorage },
     );
     const state = new URL(url).searchParams.get('state')!;
     channel = new BroadcastChannel(await channelName(state));

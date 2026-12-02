@@ -92,6 +92,20 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
             )->execute();
 
             $this->db->createCommand(
+                'DELETE FROM notifications.items WHERE person_id = CAST(:subject AS uuid)',
+                [':subject' => $subject],
+            )->execute();
+            $this->db->createCommand(
+                'DELETE FROM notifications.preferences
+                 WHERE account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))',
+                [':subject' => $subject],
+            )->execute();
+            $this->db->createCommand(
+                'DELETE FROM notifications.push_subscriptions WHERE person_id = CAST(:subject AS uuid)',
+                [':subject' => $subject],
+            )->execute();
+
+            $this->db->createCommand(
                 "INSERT INTO workspace.privacy_receipts(item_id, result)
                  VALUES (CAST(:item AS uuid), 'deleted')
                  ON CONFLICT (item_id) DO NOTHING",

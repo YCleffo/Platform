@@ -3,12 +3,16 @@
 declare(strict_types=1);
 
 use App\Activity\Application\ActivityDomainPolicyInterface;
+use App\Education\Application\EducationAccess;
+use App\Education\Application\EducationService;
 use App\Media\Application\MediaAccessAuthorizer;
+use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Infrastructure\S3Config;
 use App\Storage\Infrastructure\S3Objects;
 use App\Workspace\Application\DashboardProviderRegistry;
+use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\SearchProviderRegistry;
 use App\Workspace\Application\TrashProviderRegistry;
 use App\Workspace\Application\WorkspaceAudit;
@@ -37,6 +41,7 @@ use App\Workspace\Infrastructure\Search\DocumentsSearchProvider;
 use App\Workspace\Infrastructure\Search\EducationSearchProvider;
 use App\Workspace\Infrastructure\Search\SectionSearchProvider;
 use App\Workspace\Infrastructure\StorageFileTrashProvider;
+use Psr\Container\ContainerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 return [
@@ -44,15 +49,28 @@ return [
         ConnectionInterface $db,
         WorkspaceAccess $access,
         ActivityDomainPolicyInterface $activityPolicy,
+        NotificationsService $notifications,
+        ContainerInterface $container,
     ): DashboardProviderRegistry {
+        $studentHome = null;
+        if (getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationService::class)) {
+            $studentHome = static function (DashboardContext $context) use ($container): array {
+                $scope = $container->get(EducationAccess::class)->studentScope(
+                    $context->identity,
+                    $context->organizationId,
+                    'education.student.use',
+                );
+                return $container->get(EducationService::class)->read('student_dashboard', $scope, []) ?? [];
+            };
+        }
         return new DashboardProviderRegistry([
             new CoreDashboardProvider($db),
-            new NotificationsDashboardProvider($db),
+            new NotificationsDashboardProvider($db, $notifications),
             new WorkspaceOperationsDashboardProvider($db),
             new StorageMediaDashboardProvider($db),
             new ActivityDashboardProvider($db, $activityPolicy),
             new ChatDashboardProvider($db),
-            new EducationDashboardProvider($db, $access),
+            new EducationDashboardProvider($db, $access, $studentHome),
             new DeviceDashboardProvider($db, $access),
         ]);
     },

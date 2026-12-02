@@ -215,15 +215,27 @@ final readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicy
         ?string $assignmentId,
         ?string $activityAuthorPersonId,
     ): bool {
+        return $identity->personId === $participantPersonId
+            || $this->canReviewParticipantAttempt($identity, $organizationId, $participantPersonId, $assignmentId, $activityAuthorPersonId);
+    }
+
+    public function canReviewParticipantAttempt(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $participantPersonId,
+        ?string $assignmentId,
+        ?string $activityAuthorPersonId,
+    ): bool {
         $personId = $identity->personId ?? '';
         if ($personId === '') {
             return false;
         }
-        if ($participantPersonId === $personId || $this->isOrgAdmin($identity->accountId)) {
+        if ($this->isOrgAdmin($identity->accountId)) {
             return true;
         }
         if ($this->permissions->hasPermission($identity->accountId, 'activity.review')) {
-            return $activityAuthorPersonId === null || $activityAuthorPersonId === $personId;
+            return $activityAuthorPersonId === $personId
+                || ($activityAuthorPersonId === null && $participantPersonId !== $personId);
         }
         return false;
     }

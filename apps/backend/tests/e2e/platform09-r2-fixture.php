@@ -12,20 +12,36 @@ use App\Core\Client\Domain\DeviceInfo;
 use App\Core\Geo\Domain\GeoLocation;
 use App\Core\Internationalization\Application\LocaleContext;
 use App\Core\Internationalization\Domain\Locale;
+use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\Core\Time\Application\ResolvedTimeZone;
 use App\Core\Time\Domain\TimeZone;
 use App\Environment;
 use App\Storage\Application\StorageFileAdapter;
+use App\Storage\Infrastructure\S3Config;
+use App\Tests\Storage02\IsolatedS3Runtime;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
+
+$proof = getenv('E2E_ISOLATION_PROOF');
+if (!is_string($proof) || strlen($proof) < 32 || !hash_equals(hash('sha256', $proof), $argv[1] ?? '')) {
+    throw new RuntimeException('Legacy E2E fixture requires the proven disposable Core container.');
+}
+array_splice($argv, 1, 1);
 
 $runner = new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv());
 $container = $runner->getContainer();
 $db = $container->get(ConnectionInterface::class);
-$issuer = $container->get(SessionIssuer::class);
-$hasher = $container->get(PasswordHasherInterface::class);
+TestRuntimeGuard::assertDestructiveOperationsAllowed($db);
+IsolatedS3Runtime::assertConfigured($container->get(S3Config::class));
 
 $command = $argv[1] ?? '';
+if ($command === 'probe') {
+    echo json_encode(['isolated' => true], JSON_THROW_ON_ERROR);
+    exit(0);
+}
+
+$issuer = $container->get(SessionIssuer::class);
+$hasher = $container->get(PasswordHasherInterface::class);
 
 function testClientContext(): ClientContext
 {
@@ -100,7 +116,7 @@ function seedActor(
 
 if ($command === 'seed') {
     $nonce = bin2hex(random_bytes(6));
-    $password = 'Platform09SecurePass!';
+    $password = bin2hex(random_bytes(24));
     $pwdHash = $hasher->hash($password);
     $ctx = testClientContext();
 
@@ -253,7 +269,8 @@ if ($command === 'expire-attempt') {
     $attemptId = $argv[2] ?? '';
     if ($attemptId !== '') {
         $db->createCommand(
-            "UPDATE education.assessment_attempts SET started_at = now() - interval '2 hours' WHERE id = CAST(:id AS uuid)",
+            "UPDATE activity.attempts SET started_at = now() - interval '2 hours',
+                expires_at = now() - interval '1 hour' WHERE id = CAST(:id AS uuid)",
             [':id' => $attemptId],
         )->execute();
         echo json_encode(['status' => 'expired', 'attemptId' => $attemptId]);
@@ -296,8 +313,8 @@ if ($command === 'verify-db') {
     $result = [];
     if (!empty($payload['assessmentAttemptId'])) {
         $result['assessmentAttempt'] = $db->createCommand(
-            'SELECT id::text, state, score, max_score AS "maxScore", percentage, passed, revision
-             FROM education.assessment_attempts WHERE id = CAST(:id AS uuid)',
+            'SELECT id::text, state, raw_score AS score, max_score AS "maxScore", percentage, passed, revision
+             FROM activity.attempts WHERE id = CAST(:id AS uuid)',
             [':id' => (string) $payload['assessmentAttemptId']],
         )->queryOne();
     }
@@ -356,9 +373,7 @@ if ($command === 'cleanup') {
             $db->createCommand("DELETE FROM education.activity_attempts WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.homework_recipients WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.activity_assignments WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("ALTER TABLE education.homework_revisions DISABLE TRIGGER homework_revision_immutable")->execute();
             $db->createCommand("DELETE FROM education.homework_revisions WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("ALTER TABLE education.homework_revisions ENABLE TRIGGER homework_revision_immutable")->execute();
             $db->createCommand("DELETE FROM education.homework_assignments WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.assessment_attempts WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("UPDATE education.assessments SET latest_version_id = NULL WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
@@ -372,6 +387,8 @@ if ($command === 'cleanup') {
             $db->createCommand("DELETE FROM education.group_students WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.group_teachers WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.groups WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
+            $db->createCommand("DELETE FROM education.achievement_unlocks WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
+            $db->createCommand("DELETE FROM education.achievement_events WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.student_accounts WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.students WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.teachers WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();

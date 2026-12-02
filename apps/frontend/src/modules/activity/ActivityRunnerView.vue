@@ -395,7 +395,9 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
         const currentId = attempt.value?.id;
         if (
           currentId &&
-          event.eventType === 'activity.attempt.evaluated' &&
+          ['activity.attempt.evaluated', 'activity.attempt.results_published'].includes(
+            event.eventType,
+          ) &&
           event.payload.attemptId === currentId
         ) {
           void syncAttemptStateFromServer(currentId).catch(reportSyncFailure);

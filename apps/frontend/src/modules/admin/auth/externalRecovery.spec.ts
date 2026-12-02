@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { consumeRecoveryCallback, prepareRecoveryRedirect, requireRecoveryStorage } from './externalRecovery';
+import { consumeRecoveryCallback, prepareRecoveryRedirect, requireRecoveryStorage, safeCoreAdminRedirect } from './externalRecovery';
 const state = 'state-' + 'a'.repeat(43);
 function start(provider = 'google', changes: Record<string, string> = {}) {
   const url = new URL(provider === 'google' ? 'https://accounts.google.com/o/oauth2/v2/auth' : 'https://oauth.telegram.org/auth');
@@ -11,6 +11,26 @@ beforeEach(() => { sessionStorage.clear(); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('External MFA recovery correlation', () => {
+  it('carries the protected destination through a one-time provider sign-in callback', async () => {
+    const returnTo = '/admin/security/passkeys?from=profile#recent';
+    const outbound = await prepareRecoveryRedirect('google', start(), 'login', { returnTo });
+    expect(new URL(outbound).searchParams.has('returnTo')).toBe(false);
+    await expect(consumeRecoveryCallback('google', state)).resolves.toEqual({
+      provider: 'google',
+      purpose: 'login',
+      returnTo,
+    });
+    expect(sessionStorage.getItem('platform.core.mfa-recovery')).toBeNull();
+  });
+
+  it('returns to the dashboard for destinations outside the admin area or back to login', async () => {
+    for (const value of ['/admin/../login', '/admin/login?redirect=/admin', '/shop', '//other.test/admin', null]) {
+      expect(safeCoreAdminRedirect(value)).toBe('/admin');
+      await prepareRecoveryRedirect('google', start(), 'login', { returnTo: value });
+      await expect(consumeRecoveryCallback('google', state)).resolves.toMatchObject({ returnTo: '/admin' });
+    }
+  });
+
   it.each(['mfa-recovery', 'login'] as const)('preserves the server client binding across a full-page %s redirect', async purpose => {
     vi.resetModules();
     const original = await import('@/core/admin/clientInstance');

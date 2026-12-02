@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Workspace\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Domain\WorkspaceAccess;
@@ -865,7 +866,7 @@ final readonly class WorkspaceOperationService
              FROM notifications.items
              WHERE organization_id = CAST(:org AS uuid)
                AND person_id = CAST(:person AS uuid)
-               AND id = ANY(CAST(:ids AS uuid[]))
+               AND id = ANY(CAST(:ids AS uuid[])) AND ' . NotificationsService::PERSONAL_VISIBILITY . '
              FOR UPDATE',
             [':org' => $orgId, ':person' => $personId, ':ids' => '{' . implode(',', $ids) . '}'],
         )->queryAll();
@@ -898,7 +899,7 @@ final readonly class WorkspaceOperationService
             'UPDATE notifications.items SET read_at = NULL
              WHERE organization_id = CAST(:org AS uuid)
                AND person_id = CAST(:person AS uuid)
-               AND id = ANY(CAST(:ids AS uuid[]))',
+               AND id = ANY(CAST(:ids AS uuid[])) AND ' . NotificationsService::PERSONAL_VISIBILITY,
             [':org' => $orgId, ':person' => $personId, ':ids' => '{' . implode(',', $ids) . '}'],
         )->execute();
     }
@@ -920,7 +921,7 @@ final readonly class WorkspaceOperationService
              WHERE organization_id = CAST(:org AS uuid)
                AND person_id = CAST(:person AS uuid)
                AND archived_at IS NULL
-               AND id = ANY(CAST(:ids AS uuid[]))
+               AND id = ANY(CAST(:ids AS uuid[])) AND ' . NotificationsService::PERSONAL_VISIBILITY . '
              RETURNING id::text',
             [':org' => $orgId, ':person' => $personId, ':ids' => '{' . implode(',', $ids) . '}'],
         )->queryColumn();
@@ -943,7 +944,7 @@ final readonly class WorkspaceOperationService
             'UPDATE notifications.items SET archived_at = NULL
              WHERE organization_id = CAST(:org AS uuid)
                AND person_id = CAST(:person AS uuid)
-               AND id = ANY(CAST(:ids AS uuid[]))',
+               AND id = ANY(CAST(:ids AS uuid[])) AND ' . NotificationsService::PERSONAL_VISIBILITY,
             [':org' => $orgId, ':person' => $personId, ':ids' => '{' . implode(',', $ids) . '}'],
         )->execute();
     }

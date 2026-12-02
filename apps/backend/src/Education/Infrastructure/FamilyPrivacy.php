@@ -19,6 +19,8 @@ final readonly class FamilyPrivacy
         $params = [':subject' => $subject];
         $this->db->createCommand('DELETE FROM education.notifications WHERE parent_student_id IN (' . $students . ')
             OR (parent_student_id IS NOT NULL AND person_id=CAST(:subject AS uuid))', $params)->execute();
+        $this->db->createCommand('DELETE FROM notifications.items WHERE parent_student_id IN (' . $students . ')
+            OR (parent_student_id IS NOT NULL AND person_id=CAST(:subject AS uuid))', $params)->execute();
         $this->db->createCommand('DELETE FROM education.parent_invites WHERE guardian_person_id=CAST(:subject AS uuid)
             OR student_id IN (' . $students . ') OR created_by_account_id IN (' . $accounts . ')', $params)->execute();
         $previous = $this->db->createCommand("SELECT current_setting('education.family_erasure',true)")->queryScalar();

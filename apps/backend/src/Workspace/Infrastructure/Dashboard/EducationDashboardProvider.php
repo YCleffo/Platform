@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure\Dashboard;
 
+use App\Education\Application\EducationError;
+use App\Shared\Application\HttpError;
 use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\DashboardProviderInterface;
 use App\Workspace\Domain\WorkspaceAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Closure;
 
 final readonly class EducationDashboardProvider implements DashboardProviderInterface
 {
+    /** @param (Closure(DashboardContext): array<string, mixed>)|null $studentHome */
     public function __construct(
         private ConnectionInterface $db,
         private WorkspaceAccess $access,
+        private ?Closure $studentHome = null,
     ) {}
 
     public function code(): string
@@ -31,6 +36,9 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
         if (!$context->hasPermission('education.access')) {
             return false;
         }
+        if ($context->studentView) {
+            return $this->studentHome !== null;
+        }
         $roles = $context->educationRoles;
         return $roles['teacher'] || $roles['student'] || $roles['parent'] || $roles['admin'];
     }
@@ -39,6 +47,20 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
     {
         if (!$this->access->tableExists('education.lessons')) {
             return [];
+        }
+
+        if ($context->studentView && $this->studentHome !== null) {
+            try {
+                $home = ($this->studentHome)($context);
+            } catch (EducationError $error) {
+                throw new HttpError($error->status, $error->reason);
+            }
+            return ['widgets' => [[
+                'id' => 'education.student',
+                'module' => 'education',
+                'title' => 'Education',
+                'data' => $home,
+            ]]];
         }
 
         $roles = $context->educationRoles;

@@ -469,6 +469,12 @@ final readonly class PostgresDeviceStore implements DeviceStore
     public function requestSessionEnd(Scope $scope, string $deviceId, string $sessionId): void
     {
         $this->db->transaction(function () use ($scope, $deviceId, $sessionId): void {
+            // Keep the same device-first lock order as agent state transitions.
+            $this->one(
+                'SELECT d.id::text FROM device_management.devices d WHERE ' . self::where('d') . '
+                AND d.id=CAST(:device AS uuid) FOR UPDATE',
+                [...self::owner($scope), ':device' => $deviceId],
+            ) ?? throw new DeviceError(404, 'not_found');
             $session = $this->one(
                 'SELECT id::text,status,desired_status AS "desiredStatus" FROM device_management.device_sessions
                 WHERE device_id=CAST(:device AS uuid) AND id=CAST(:session AS uuid) AND organization_id=CAST(:org AS uuid)

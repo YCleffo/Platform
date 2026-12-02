@@ -20,6 +20,36 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
         return $this->db->transaction($action);
     }
 
+    public function journalReviews(Scope $scope, array $lessonIds, ?string $studentId): array
+    {
+        if ($lessonIds === []) {
+            return [];
+        }
+
+        $rows = $this->db->createCommand(
+            <<<'SQL'
+            SELECT h.lesson_id::text AS "lessonId", h.id::text AS "assignmentId", h.title,
+                   s.id::text AS "submissionId", r.student_id::text AS "studentId", r.person_id::text AS "personId",
+                   review.result_status AS "resultStatus", review.comment, review.created_at::text AS "reviewedAt"
+            FROM education.homework_assignments h
+            JOIN education.homework_recipients r ON r.assignment_id=h.id AND r.organization_id=h.organization_id
+            JOIN education.homework_submissions s ON s.recipient_id=r.id AND s.organization_id=r.organization_id
+            JOIN LATERAL (
+                SELECT v.id FROM education.homework_submission_versions v
+                WHERE v.submission_id=s.id AND v.organization_id=s.organization_id ORDER BY v.sequence DESC LIMIT 1
+            ) current_version ON true
+            JOIN education.homework_reviews review ON review.submission_version_id=current_version.id
+                AND review.submission_id=s.id AND review.organization_id=s.organization_id
+            WHERE h.organization_id=CAST(:org AS uuid) AND h.lesson_id=ANY(CAST(:lessons AS uuid[]))
+              AND h.status IN ('PUBLISHED','CLOSED','ARCHIVED') AND h.deleted_at IS NULL AND s.state='REVIEWED'
+              AND review.decision='accepted' AND (CAST(:student AS uuid) IS NULL OR r.student_id=CAST(:student AS uuid))
+            SQL . ' AND ' . self::TEACHER . ' ORDER BY h.created_at,h.id,r.student_id',
+            [...self::teacher($scope), ':lessons' => '{' . implode(',', $lessonIds) . '}', ':student' => $studentId],
+        )->queryAll();
+        /** @var list<array<string,mixed>> $rows */
+        return $rows;
+    }
+
     private const ASSIGNMENT = 'h.id::text,h.organization_id::text AS "organizationId",h.author_account_id::text AS "authorAccountId",
         h.author_person_id::text AS "authorPersonId",h.title,h.description,h.instructions,h.type,h.group_id::text AS "groupId",
         h.lesson_id::text AS "lessonId",h.due_at::text AS "dueAt",h.allow_late AS "allowLate",h.activity_code AS "activityCode",
@@ -170,7 +200,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
     private function where(Scope $scope, array $filters, string $now, bool $student): array
     {
         $params = [':org' => $scope->organizationId, ':now' => $now];
-        $where = 'h.organization_id=CAST(:org AS uuid)';
+        $where = 'h.organization_id=CAST(:org AS uuid) AND h.deleted_at IS NULL';
         if ($student) {
             $where .= ' AND h.status<>\'DRAFT\' AND r.student_id=CAST(:student AS uuid) AND r.person_id=CAST(:person AS uuid)';
             $params += [':student' => $scope->studentId, ':person' => $scope->personId];

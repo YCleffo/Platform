@@ -54,7 +54,7 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
                AND i.deleted_at IS NULL
                AND i.status <> 'ARCHIVED'
                AND {$matchExpr}
-             ORDER BY score DESC, i.updated_at DESC
+            ORDER BY score DESC, i.updated_at DESC, i.id ASC
              LIMIT 250",
             [
                 ':orgs' => SearchSqlHelper::uuidArrayLiteral($query->permittedOrgIds),
@@ -84,7 +84,7 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
                 title: (string) $r['title'],
                 subtitle: sprintf('%s · %s', (string) $r['pluginCode'], (string) $r['status']),
                 snippet: SearchSqlHelper::snippet($desc !== '' ? $desc : (string) $r['title'], $query->query),
-                route: '/activities/' . (string) $r['id'],
+                route: '/activities/' . (string) $r['id'] . '/run',
                 module: 'activity',
                 organizationId: (string) $r['organizationId'],
                 updatedAt: isset($r['updatedAt']) ? (string) $r['updatedAt'] : null,

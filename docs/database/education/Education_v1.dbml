@@ -894,6 +894,7 @@ Table education.result_revisions {
   comment text [null]
   revised_at "timestamp with time zone" [not null, default: `now()`]
   revised_by_account_id uuid [not null]
+  source_activity_attempt_id uuid [null, note: 'Activity attempt that produced this revision. Retained as attribution if the attempt is erased.']
   indexes {
     (result_id, revised_at, id) [name: 'result_revisions_result', type: btree]
   }

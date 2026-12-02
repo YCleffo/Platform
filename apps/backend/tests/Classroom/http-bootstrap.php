@@ -7,10 +7,8 @@ use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Internationalization\Application\TranslationService;
 use App\DeviceManagement\Application\DeviceService;
 use App\DeviceManagement\Infrastructure\PostgresDeviceStore;
+use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\StorageService;
-use App\Tests\Storage02\ObservedS3Objects;
-
-require_once dirname(__DIR__) . '/Storage02/ObservedS3Objects.php';
 use App\Storage\Infrastructure\PostgresStorageStore;
 use HttpSoft\Message\ResponseFactory as PsrResponseFactory;
 use Yiisoft\DataResponse\Formatter\JsonFormatter;
@@ -29,7 +27,8 @@ use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
  */
 function classroomHttpRuntime(): array
 {
-    if (getenv('CLASSROOM_HTTP_TEST') !== '1' || getenv('DB_NAME') !== 'classroom02_test') {
+    if (getenv('CLASSROOM_HTTP_TEST') !== '1' || getenv('APP_ENV') !== 'test'
+        || getenv('TEST_ISOLATED_RUNTIME') !== '1' || getenv('DB_NAME') !== 'classroom02_test') {
         throw new RuntimeException('The classroom HTTP harness requires the isolated classroom02_test database.');
     }
     $root = dirname(__DIR__, 2);
@@ -55,7 +54,7 @@ function classroomHttpRuntime(): array
         $container->get(App\Education\Application\EducationStore::class),
         $container->get(App\Education\Application\EducationAccess::class),
     );
-    $files = new ObservedS3Objects();
+    $files = $container->get(StorageFileAdapter::class);
     $storageStore = new PostgresStorageStore($db);
     $storageService = new StorageService(
         $storageStore,

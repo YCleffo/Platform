@@ -329,6 +329,7 @@ export const activityApi = {
     organizationId: string,
     attemptId: string,
     payload: {
+      revision?: number;
       rawScore?: number;
       questionReviews?: Array<{
         questionId: string;

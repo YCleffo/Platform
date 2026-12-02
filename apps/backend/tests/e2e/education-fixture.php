@@ -6,6 +6,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Core\Auth\Application\PasswordHasherInterface;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\Education\Application\EducationStore;
 use App\Environment;
@@ -21,7 +22,14 @@ if (getenv('EDUCATION_ENABLED') !== '1' || !is_string($proof) || strlen($proof) 
 }
 $command = $argv[1] ?? '';
 if (in_array($command, ['enable', 'disable'], true)) {
-    $container->get(\App\Core\Module\Application\ModuleRepository::class)->setEnabled('education', $command === 'enable');
+    if (!hash_equals($proof, $argv[2] ?? '')) {
+        throw new RuntimeException('Education module toggle must use the proven Core container.');
+    }
+    $enabled = $command === 'enable';
+    $change = $container->get(ModuleRepository::class)->setEnabled('education', $enabled);
+    if ($change?->after->enabled !== $enabled) {
+        throw new RuntimeException('Education module is missing or did not reach the requested state.');
+    }
     echo json_encode(['updated' => true], JSON_THROW_ON_ERROR);
     exit;
 }
@@ -30,6 +38,9 @@ if (!in_array($command, ['seed', 'seed-roles', 'expire-parent-invite', 'set-stor
 }
 $legacySeed = $command === 'seed';
 if ($legacySeed) {
+    if (!hash_equals($proof, $argv[2] ?? '')) {
+        throw new RuntimeException('Education fixture must use the proven Core container.');
+    }
     $container->get(\Predis\ClientInterface::class)->flushdb();
 } elseif (!hash_equals(hash('sha256', $proof), $argv[2] ?? '')) {
     throw new RuntimeException('Education role fixture must use the proven Core container.');
@@ -82,7 +93,10 @@ $result = $db->transaction(function () use ($db, $container, $command, $role): a
         default => [],
     };
     foreach ($testModules as $testModule) {
-        $container->get(\App\Core\Module\Application\ModuleRepository::class)->setEnabled($testModule, true);
+        $change = $container->get(ModuleRepository::class)->setEnabled($testModule, true);
+        if ($change?->after->enabled !== true) {
+            throw new RuntimeException('Required Education fixture module unavailable: ' . $testModule);
+        }
     }
     $organization = (string) $db->createCommand(
         "INSERT INTO core.organizations(code,name) VALUES(:code,'Education browser test') RETURNING id::text",

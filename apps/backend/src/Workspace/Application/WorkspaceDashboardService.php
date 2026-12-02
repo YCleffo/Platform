@@ -6,17 +6,20 @@ namespace App\Workspace\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
+use App\Shared\Application\HttpError;
 use App\Workspace\Domain\WorkspaceAccess;
+use Psr\Log\LoggerInterface;
 
 final readonly class WorkspaceDashboardService
 {
     public function __construct(
         private WorkspaceAccess $access,
         private DashboardProviderRegistry $registry,
+        private LoggerInterface $logger,
     ) {}
 
     /** @return array<string, mixed> */
-    public function getDashboard(AuthenticatedIdentity $identity, string $organizationId, ?string $studentId = null): array
+    public function getDashboard(AuthenticatedIdentity $identity, string $organizationId, ?string $studentId = null, bool $studentView = false): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
@@ -38,6 +41,7 @@ final readonly class WorkspaceDashboardService
             educationRoles: $educationRoles,
             locale: $identity->locale ?? 'ru-RU',
             studentId: $cleanStudentId,
+            studentView: $studentView,
         );
 
         $availableModules = [];
@@ -52,8 +56,12 @@ final readonly class WorkspaceDashboardService
         $widgets = [];
         $quickActions = [];
         $recentActivity = [];
+        $unavailableProviders = [];
 
         foreach ($this->registry->all() as $provider) {
+            if ($studentView && !in_array($provider->code(), ['education', 'notifications'], true)) {
+                continue;
+            }
             $moduleCode = $provider->moduleCode();
             if ($moduleCode !== null && !$context->isModuleEnabled($moduleCode)) {
                 continue;
@@ -61,7 +69,20 @@ final readonly class WorkspaceDashboardService
             if (!$provider->isAvailable($context)) {
                 continue;
             }
-            $data = $provider->provide($context);
+            try {
+                $data = $provider->provide($context);
+            } catch (\Throwable $failure) {
+                if (($studentView && $provider->code() === 'education')
+                    || ($failure instanceof HttpError && $failure->status < 500)) {
+                    throw $failure;
+                }
+                $unavailableProviders[] = $provider->code();
+                $this->logger->warning('Workspace dashboard provider unavailable', [
+                    'provider' => $provider->code(),
+                    'failureClass' => $failure::class,
+                ]);
+                continue;
+            }
             if (isset($data['summary'])) {
                 foreach ($data['summary'] as $k => $v) {
                     $summary[$k] = $v;
@@ -84,6 +105,10 @@ final readonly class WorkspaceDashboardService
             }
         }
 
+        if ($studentView && !in_array('education.student', array_column($widgets, 'id'), true)) {
+            throw new HttpError(403, 'access_denied');
+        }
+
         usort($recentActivity, static function (array $a, array $b): int {
             return strcmp((string) ($b['occurredAt'] ?? ''), (string) ($a['occurredAt'] ?? ''));
         });
@@ -100,6 +125,7 @@ final readonly class WorkspaceDashboardService
                 'education' => $educationRoles,
             ],
             'availableModules' => $availableModules,
+            'unavailableProviders' => $unavailableProviders,
             'summary' => $summary,
             'widgets' => $widgets,
             'quickActions' => $quickActions,

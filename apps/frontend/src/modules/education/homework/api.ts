@@ -37,6 +37,7 @@ export interface HomeworkHistory { id?: string; version: number; action: string;
 export interface HomeworkProgress { assigned: number; completed: number; pendingReview: number; returned: number; overdue: number; notStarted?: number; inProgress?: number }
 export type HomeworkPage<T> = Page<T> & { now: string };
 export type HomeworkStudentRow = HomeworkAssignment | { assignment: HomeworkAssignment; submission: { state: SubmissionState }; overdue?: boolean };
+export interface HomeworkSummaryData { progress: HomeworkProgress; tasks: { items: HomeworkStudentRow[] }; recent: { items: HomeworkStudentRow[] } | null }
 
 type Guard<T> = (value: unknown) => value is T;
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -56,6 +57,8 @@ const historyGuard: Guard<HomeworkHistory> = (v): v is HomeworkHistory => record
 const progressGuard: Guard<HomeworkProgress> = (v): v is HomeworkProgress => record(v) && ['assigned', 'completed', 'pendingReview', 'returned', 'overdue'].every(k => integer(v[k]));
 const pageGuard = <T>(item: Guard<T>): Guard<HomeworkPage<T>> => (v): v is HomeworkPage<T> => record(v) && Array.isArray(v.items) && v.items.length <= 50 && v.items.every(item) && integer(v.limit) && integer(v.offset) && (v.nextOffset === null || integer(v.nextOffset)) && instant(v.now);
 const studentRowGuard: Guard<HomeworkStudentRow> = (v): v is HomeworkStudentRow => homeworkAssignmentGuard(v) || record(v) && homeworkAssignmentGuard(v.assignment) && record(v.submission) && submissionStates.includes(v.submission.state as SubmissionState);
+const summaryItemsGuard = (v: unknown): boolean => record(v) && Array.isArray(v.items) && v.items.every(studentRowGuard);
+export const homeworkSummaryGuard: Guard<HomeworkSummaryData> = (v): v is HomeworkSummaryData => record(v) && progressGuard(v.progress) && summaryItemsGuard(v.tasks) && (v.recent === null || summaryItemsGuard(v.recent));
 const exerciseGuard: Guard<TypingExercise> = (v): v is TypingExercise => record(v) && record(v.attempt) && uuid(v.attempt.id) && record(v.exercise) && string(v.exercise.text) && [15, 30, 60].includes(Number(v.exercise.durationSeconds)) && ['ru', 'en'].includes(String(v.exercise.language));
 const anyRecord: Guard<Record<string, unknown>> = record;
 const pathId = (id: string): string => { if (!uuid(id)) throw new ApiError(404, 'http.not_found', 'Record not found.'); return id; };

@@ -10,12 +10,14 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataExporter;
+use App\Core\Rbac\Application\PermissionService;
 use App\Environment;
 use App\Media\Application\MediaError;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Domain\MediaStatus;
 use App\Notifications\Application\NotificationsService;
+use App\Notifications\Application\WebPushDelivery;
 use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\StorageScope;
@@ -28,6 +30,7 @@ use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
 use App\Workspace\Infrastructure\WorkspaceErasureHandler;
 use DateTimeImmutable;
+use Minishlink\WebPush\VAPID;
 use PHPUnit\Framework\TestCase;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
@@ -42,6 +45,7 @@ final class Platform12WorkspaceTest extends TestCase
     private WorkspaceTrashService $trash;
     private WorkspacePreferencesService $preferences;
     private NotificationsService $notifications;
+    private PermissionService $permissions;
     private MediaService $media;
     private StorageService $storageService;
     private StorageStore $storageStore;
@@ -77,6 +81,7 @@ final class Platform12WorkspaceTest extends TestCase
         $this->trash = $container->get(WorkspaceTrashService::class);
         $this->preferences = $container->get(WorkspacePreferencesService::class);
         $this->notifications = $container->get(NotificationsService::class);
+        $this->permissions = $container->get(PermissionService::class);
         $this->media = $container->get(MediaService::class);
         $this->storageService = $container->get(StorageService::class);
         $this->storageStore = $container->get(StorageStore::class);
@@ -139,6 +144,7 @@ final class Platform12WorkspaceTest extends TestCase
             $this->db->createCommand('DELETE FROM core.organizations WHERE id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
         }
         foreach ($this->createdAccountIds as $aid) {
+            $this->db->createCommand('DELETE FROM notifications.preferences WHERE account_id = CAST(:a AS uuid)', [':a' => $aid])->execute();
             $this->db->createCommand('DELETE FROM workspace.preferences WHERE account_id = CAST(:a AS uuid)', [':a' => $aid])->execute();
             $this->db->createCommand('DELETE FROM workspace.operations WHERE account_id = CAST(:a AS uuid)', [':a' => $aid])->execute();
             $this->db->createCommand('DELETE FROM workspace.trash_items WHERE deleted_by_account_id = CAST(:a AS uuid)', [':a' => $aid])->execute();
@@ -221,6 +227,7 @@ final class Platform12WorkspaceTest extends TestCase
 
     public function testDashboardRoleAndModuleFiltering(): void
     {
+        $this->enableModule('education');
         $this->enableModule('device_management');
         $orgId = $this->createOrg('dash');
         $teacher = $this->createMember($orgId, 'Teacher Dash', 'education.teacher');
@@ -234,6 +241,12 @@ final class Platform12WorkspaceTest extends TestCase
         $this->db->createCommand(
             'INSERT INTO education.students (organization_id, owner_account_id, person_id) VALUES (CAST(:o AS uuid), CAST(:a AS uuid), CAST(:p AS uuid))',
             [':o' => $orgId, ':a' => $teacher['accountId'], ':p' => $student['personId']],
+        )->execute();
+        $this->db->createCommand(
+            'INSERT INTO education.student_accounts (student_id, organization_id, account_id, person_id, activated_at)
+             SELECT id, organization_id, CAST(:a AS uuid), person_id, now() FROM education.students
+             WHERE organization_id = CAST(:o AS uuid) AND person_id = CAST(:p AS uuid)',
+            [':o' => $orgId, ':a' => $student['accountId'], ':p' => $student['personId']],
         )->execute();
 
         $this->db->createCommand(
@@ -258,6 +271,27 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertNotContains('device_management.alerts', $studentWidgetIds);
         self::assertArrayNotHasKey('deviceAlerts', $studentDash['summary']);
         self::assertSame(1, $studentDash['summary']['unreadNotifications']);
+
+        $studentPortal = $this->dashboard->getDashboard($student['identity'], $orgId, studentView: true);
+        $portalWidgets = array_column($studentPortal['widgets'], null, 'id');
+        self::assertCount(2, $portalWidgets);
+        self::assertSame(1, $portalWidgets['notifications.unread']['data']['unreadCount']);
+        self::assertNull($portalWidgets['education.student']['data']['nextLesson']);
+        self::assertSame([], $portalWidgets['education.student']['data']['assessments']);
+        self::assertSame(0, $portalWidgets['education.student']['data']['homeworkOverview']['progress']['assigned']);
+
+        $this->db->createCommand(
+            'UPDATE education.student_accounts SET revoked_at = now() WHERE organization_id = CAST(:o AS uuid)',
+            [':o' => $orgId],
+        )->execute();
+        $afterRevoke = $this->dashboard->getDashboard($student['identity'], $orgId);
+        self::assertFalse($afterRevoke['roleContext']['education']['student']);
+        try {
+            $this->dashboard->getDashboard($student['identity'], $orgId, studentView: true);
+            self::fail('Revoked accounts must be denied the student dashboard.');
+        } catch (HttpError $error) {
+            self::assertSame(403, $error->status);
+        }
     }
 
     public function testUniversalSearchRuEnAndZeroCrossTenantAndAclLeakage(): void
@@ -347,6 +381,43 @@ final class Platform12WorkspaceTest extends TestCase
         // Sections search in RU
         $secRes = $this->search->search($student1['identity'], $orgA, ['q' => 'корзина', 'category' => 'sections']);
         self::assertGreaterThanOrEqual(1, $secRes['total']);
+
+        $secondaryMembership = $this->db->createCommand(
+            'INSERT INTO core.organization_memberships (organization_id, person_id)
+             VALUES (CAST(:org AS uuid), CAST(:person AS uuid)) RETURNING id::text',
+            [':org' => $orgB, ':person' => $teacher['personId']],
+        )->queryScalar();
+        self::assertIsString($secondaryMembership);
+        $groupSearch = ['q' => 'Quantum', 'scope' => 'global', 'category' => 'groups', 'limit' => 1];
+        // Give the teacher a legitimate group membership in each organization before restricting one.
+        $this->db->createCommand(
+            "INSERT INTO education.groups (organization_id, owner_account_id, owner_person_id, name)
+             VALUES (CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid), 'Secondary Quantum Group')",
+            [':org' => $orgB, ':account' => $teacher['accountId'], ':person' => $teacher['personId']],
+        )->execute();
+        $pageOne = $this->search->search($teacher['identity'], $orgA, $groupSearch);
+        $pageTwo = $this->search->search($teacher['identity'], $orgA, [...$groupSearch, 'offset' => 1]);
+        self::assertSame(2, $pageOne['total']);
+        self::assertSame(2, $pageTwo['total']);
+        self::assertTrue($pageOne['hasMore']);
+        self::assertFalse($pageTwo['hasMore']);
+        self::assertNotSame($pageOne['items'][0]['id'], $pageTwo['items'][0]['id']);
+
+        $block = $this->db->createCommand(
+            "INSERT INTO core.privacy_processing_blocks
+                (subject_person_id, scope_type, resource_type, resource_id, reason_code, created_by_account_id, started_at)
+             VALUES (CAST(:person AS uuid), 'resource', 'core.organization_membership', CAST(:membership AS uuid),
+                'subject_request', CAST(:account AS uuid), now() - interval '1 minute') RETURNING id::text",
+            [':person' => $teacher['personId'], ':membership' => $secondaryMembership, ':account' => $teacher['accountId']],
+        )->queryScalar();
+        self::assertIsString($block);
+        try {
+            $restricted = $this->search->search($teacher['identity'], $orgA, $groupSearch);
+            self::assertSame(1, $restricted['total']);
+            self::assertSame([$orgA], array_column($restricted['items'], 'organizationId'));
+        } finally {
+            $this->db->createCommand('DELETE FROM core.privacy_processing_blocks WHERE id = CAST(:id AS uuid)', [':id' => $block])->execute();
+        }
     }
 
     public function testActionModesImmediateReversibleDeferredConfirmedAndSecurityGuard(): void
@@ -728,6 +799,90 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(2, $bulkArchive['archived']);
         self::assertSame(0, $bulkArchive['unreadCount']);
         self::assertCount(0, $this->notifications->listNotifications($user['identity'], $orgId)['items']);
+    }
+
+    public function testNotificationPreferencesResolveOrganizationBeforeGlobalAndPreserveUnchangedChannels(): void
+    {
+        $orgId = $this->createOrg('notification-preferences');
+        $user = $this->createMember($orgId, 'Preferences User', 'education.student');
+        $identity = $user['identity'];
+
+        $defaults = array_column($this->notifications->preferences($identity, $orgId), null, 'category');
+        self::assertTrue($defaults['homework']['email']);
+        self::assertTrue($defaults['homework']['realtime']);
+        $this->db->createCommand(
+            "INSERT INTO notifications.preferences (account_id, category, realtime, email, sound)
+             VALUES (CAST(:account AS uuid), 'homework', false, false, false),
+                    (CAST(:account AS uuid), 'security', true, false, true)",
+            [':account' => $user['accountId']],
+        )->execute();
+
+        $inherited = array_column($this->notifications->preferences($identity, $orgId), null, 'category');
+        self::assertFalse($inherited['homework']['realtime']);
+        self::assertFalse($inherited['homework']['email']);
+        self::assertTrue($inherited['security']['email']);
+
+        $this->notifications->updatePreference($identity, $orgId, ['category' => 'homework', 'realtime' => true]);
+        $this->db->createCommand(
+            "UPDATE notifications.preferences SET email = true, realtime = false
+             WHERE account_id = CAST(:account AS uuid) AND category = 'homework'
+               AND organization_id = '00000000-0000-0000-0000-000000000000'::uuid",
+            [':account' => $user['accountId']],
+        )->execute();
+        $overrides = array_column($this->notifications->updatePreference($identity, $orgId, ['category' => 'homework', 'sound' => true])['items'], null, 'category');
+        self::assertTrue($overrides['homework']['realtime']);
+        self::assertFalse($overrides['homework']['email']);
+        self::assertTrue($overrides['homework']['sound']);
+
+        $security = array_column($this->notifications->updatePreference($identity, $orgId, ['category' => 'security', 'email' => false])['items'], null, 'category');
+        self::assertTrue($security['security']['email']);
+    }
+
+    public function testWebPushQueueDeduplicatesAndClosesJobsAfterBrowserRevocation(): void
+    {
+        $org = $this->createOrg('push');
+        $user = $this->createMember($org, 'Push User', 'education.student');
+        $keys = VAPID::createVapidKeys();
+        $environment = [
+            'WEB_PUSH_ENABLED' => '1',
+            'WEB_PUSH_VAPID_SUBJECT' => 'mailto:fixture@example.test',
+            'WEB_PUSH_VAPID_PUBLIC_KEY' => $keys['publicKey'],
+            'WEB_PUSH_VAPID_PRIVATE_KEY' => $keys['privateKey'],
+            'WEB_PUSH_ALLOWED_HOSTS' => 'example.test',
+        ];
+        $original = [];
+        foreach ($environment as $name => $value) {
+            $original[$name] = getenv($name);
+            putenv($name . '=' . $value);
+        }
+        try {
+            self::assertNull(WebPushDelivery::allowedHost('http://example.test/subscription'));
+            self::assertNull(WebPushDelivery::allowedHost('https://other.example.test/subscription'));
+            $subscription = $this->notifications->registerPushSubscription($user['identity'], $org, [
+                'endpoint' => 'https://example.test/subscription',
+                'p256dh' => $keys['publicKey'],
+                'authSecret' => str_repeat('a', 22),
+            ]);
+            self::assertTrue($this->notifications->pushStatus($user['identity'], $org)['active']);
+            $this->notifications->updatePreference($user['identity'], $org, ['category' => 'assessment', 'webPush' => false]);
+            $this->notifications->notify($org, $user['personId'], 'assessment', 'test', 'Disabled');
+            $this->notifications->notify($org, $user['personId'], 'general', 'test', 'First', eventKey: 'push-repeat');
+            $this->notifications->notify($org, $user['personId'], 'general', 'test', 'Repeat', eventKey: 'push-repeat');
+            $this->notifications->notify($org, $user['personId'], 'general', 'test', 'Expired lease');
+            $id = [':id' => $subscription['id']];
+            $count = $this->db->createCommand('SELECT count(*) FROM notifications.push_deliveries WHERE subscription_id = CAST(:id AS uuid)', $id)->queryScalar();
+            self::assertSame(2, (int) $count);
+            $this->db->createCommand("UPDATE notifications.push_deliveries d SET attempts = 5, lease_until = now() - interval '1 second'
+                FROM notifications.items n WHERE n.id = d.notification_id AND d.subscription_id = CAST(:id AS uuid) AND n.title = 'Expired lease'", $id)->execute();
+            $this->notifications->revokePushSubscription($user['identity'], $org, $subscription['id']);
+            self::assertSame(2, (new WebPushDelivery($this->db, $this->permissions))->process(2));
+            $outcomes = $this->db->createCommand('SELECT outcome FROM notifications.push_deliveries WHERE subscription_id = CAST(:id AS uuid) ORDER BY outcome', $id)->queryColumn();
+            self::assertSame(['failed', 'skipped'], $outcomes);
+        } finally {
+            foreach ($original as $name => $value) {
+                putenv($value === false ? $name : $name . '=' . $value);
+            }
+        }
     }
 
     public function testWorkspacePrivacyExportAndIdempotentErasure(): void

@@ -45,6 +45,18 @@ python .\apps\agent\tests\ipc_smoke.py
 
 The IPC smoke explicitly disables both native-mode switches. It starts a disposable console process, checks the actual named pipe, then removes only its own temporary test directory. It never registers a service or COM provider and never changes Windows accounts/profiles.
 
+Run the HTTP scenario against the `backend-test` and `postgres-test` services of the same disposable Compose project with the test S3 overlay. The launcher checks isolation, creates a separate `classroom02_test` database and copies the current PHP sources and installed Composer dependencies into the scenario container. The scenario accepts only the container's dedicated loopback endpoint at `127.0.0.1:19762`.
+
+```powershell
+$project = 'platform21-r2-core-test'  # Use your running disposable Compose project name.
+$fixture = python apps/backend/tests/Classroom/http-launch.py `
+  --source-container "${project}-backend-test" `
+  --postgres-container "${project}-postgres-test" | ConvertFrom-Json
+dotnet run --project apps/agent/Platform.Agent.HttpScenario -- $fixture.fixturePath
+```
+
+The scenario verifies student switching, Storage confirmation before cleanup, conflict recovery from a reloaded Agent journal and revocation of the device credential. Keep the fixture JSON private because it contains synthetic device enrollment material.
+
 ## Configuration
 
 | Variable | Meaning |

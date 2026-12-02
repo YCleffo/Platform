@@ -25,6 +25,7 @@ final readonly class DashboardContext
         public array $educationRoles,
         public string $locale,
         public ?string $studentId = null,
+        public bool $studentView = false,
     ) {}
 
     public function hasPermission(string $code): bool

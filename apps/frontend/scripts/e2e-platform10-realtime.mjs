@@ -1,29 +1,15 @@
 // Real Multi-Browser & WebSocket Verification for PLATFORM_10 (GATE 02):
 // Real Chromium (Playwright) x2 tabs/contexts, Real Vite WS+HTTP Proxy, Real FrankenPHP + PHP WS Server, Real Redis Pub/Sub, Real PostgreSQL.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
 import http from 'node:http';
+import https from 'node:https';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { legacyArtifacts, requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const frontendRoot = path.resolve(__dirname, '..');
-const repoRoot = path.resolve(frontendRoot, '..', '..');
-
-const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
-const FRONTEND_PORT = Number(process.env.R10_FRONTEND_PORT || 5176);
-const FRONTEND_URL = process.env.APP_FRONTEND_URL || `http://127.0.0.1:${FRONTEND_PORT}`;
-
-function runFixture(command, ...args) {
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', 'tests/e2e/platform09-r2-fixture.php', command, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
+const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
+  await requireLegacyCoreRuntime('tests/e2e/platform09-r2-fixture.php');
 
 async function api(urlPath, options = {}) {
   const url = urlPath.startsWith('http') ? urlPath : `${BACKEND_URL}${urlPath}`;
@@ -36,45 +22,6 @@ async function api(urlPath, options = {}) {
     // plain text error
   }
   return { status: res.status, json, text };
-}
-
-async function startVite() {
-  const viteCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const child = spawn(viteCmd, ['vite', '--host', '127.0.0.1', '--port', String(FRONTEND_PORT), '--strictPort'], {
-    cwd: frontendRoot,
-    env: {
-      ...process.env,
-      VITE_CORE_PROXY_TARGET: BACKEND_URL,
-      VITE_REALTIME_PROXY_TARGET: BACKEND_URL.replace(/^http/, 'ws'),
-      VITE_ALLOWED_HOSTS: '127.0.0.1,localhost',
-    },
-    shell: process.platform === 'win32',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const deadline = Date.now() + 45_000;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(`${FRONTEND_URL}/education/login`);
-      if (res.status < 500) return child;
-    } catch {
-      // waiting
-    }
-    await new Promise((r) => setTimeout(r, 350));
-  }
-  throw new Error('Vite server failed to start');
-}
-
-async function stopChild(child) {
-  if (!child?.pid) return;
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
-    } catch {
-      // ignore
-    }
-  } else {
-    child.kill('SIGTERM');
-  }
 }
 
 async function loginAdminBrowser(browser, actor, targetPath) {
@@ -111,11 +58,9 @@ console.log('--- PLATFORM_10 UNIVERSAL CHAT, REALTIME WS & NOTIFICATIONS VERIFIC
 const seeded = runFixture('seed');
 const { nonce, organizationId, otherOrganizationId, teacher, teacher2, student, outsider } = seeded;
 console.log(`Seeded Nonce: ${nonce}, Org: ${organizationId}`);
-
-let vite = null;
 let browser = null;
 const contexts = [];
-const screenshotDir = path.join(repoRoot, 'docs', 'audits', 'screenshots');
+const screenshotDir = path.join(legacyArtifacts, 'screenshots');
 mkdirSync(screenshotDir, { recursive: true });
 const evidence = { version: 'PLATFORM_10', timestamp: new Date().toISOString(), nonce, tests: [], passed: 0, failed: 0 };
 
@@ -128,8 +73,10 @@ function record(id, title, details = {}) {
 try {
   // 1. Security: forged WS ticket & cross-org isolation
   const forgedWsStatus = await new Promise((resolve, reject) => {
-    const req = http.request(`${BACKEND_URL}/ws?ticket=forged.ticket`, {
+    const transport = FRONTEND_URL.startsWith('https:') ? https : http;
+    const req = transport.request(`${FRONTEND_URL}/ws?ticket=forged.ticket`, {
       method: 'GET',
+      rejectUnauthorized: false,
       headers: {
         Connection: 'Upgrade',
         Upgrade: 'websocket',
@@ -251,7 +198,6 @@ try {
   record('P10-API-01', 'Group Room, Idempotency, Edit, Pin, Draft Sync, Search, Delete-for-Me, Notifications Prefs');
 
   // 3. Real Dual-Browser Chromium WebSocket Realtime Test!
-  vite = await startVite();
   browser = await launchBrowser();
 
   const teacherCtx = await loginAdminBrowser(browser, teacher, `/chat/${roomId}`);
@@ -295,11 +241,11 @@ try {
   assert.equal(studentCtx.pageErrors.length, 0, `Student browser errors: ${studentCtx.pageErrors.join(';')}`);
   record('P10-E2E-REALTIME', 'Dual-Browser Real WebSocket Message Delivery, Typing Indicator, Live Reactions, Synced Draft & Notifications Center', {
     roomId,
-    screenshotChat: 'docs/audits/screenshots/p10-realtime-chat.png',
-    screenshotNotifications: 'docs/audits/screenshots/p10-notifications.png',
+    screenshotChat: 'screenshots/p10-realtime-chat.png',
+    screenshotNotifications: 'screenshots/p10-notifications.png',
   });
 
-  writeFileSync(path.join(repoRoot, 'docs', 'audits', 'platform10-evidence.json'), JSON.stringify(evidence, null, 2));
+  writeFileSync(path.join(legacyArtifacts, 'platform10-evidence.json'), JSON.stringify(evidence, null, 2));
   console.log('\n======================================================');
   console.log(`PLATFORM_10 VERIFICATION PASSED (${evidence.passed}/${evidence.passed})`);
   console.log('======================================================');
@@ -308,6 +254,5 @@ try {
     await ctx.close().catch(() => {});
   }
   await browser?.close().catch(() => {});
-  await stopChild(vite);
   runFixture('cleanup', nonce);
 }

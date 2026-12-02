@@ -104,6 +104,7 @@ async function submitReview(publish: boolean): Promise<void> {
       .filter((x): x is NonNullable<typeof x> => x !== null);
 
     const updated = await activityApi.reviewAttempt(props.organizationId, props.attempt.id, {
+      revision: props.attempt.revision,
       questionReviews: questionReviews.length > 0 ? questionReviews : undefined,
       rawScore: questionReviews.length === 0 ? Number(props.attempt.rawScore ?? 0) : undefined,
       reviewNotes: reviewNotes.value.trim(),

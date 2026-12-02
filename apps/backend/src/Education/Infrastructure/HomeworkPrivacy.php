@@ -40,6 +40,7 @@ final readonly class HomeworkPrivacy
             'DELETE FROM education.homework_submissions WHERE recipient_id IN (' . $recipients . ')',
             'DELETE FROM education.homework_recipients WHERE id IN (' . $recipients . ')',
             'DELETE FROM education.notifications WHERE resource_id IN (' . $assignments . ')',
+            'DELETE FROM notifications.items WHERE category = \'homework\' AND resource_id IN (' . $assignments . ')',
             'DELETE FROM education.homework_revisions WHERE assignment_id IN (' . $assignments . ')',
             'DELETE FROM education.homework_assignments WHERE id IN (' . $assignments . ')',
         ] as $sql) {

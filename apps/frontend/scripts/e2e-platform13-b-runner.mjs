@@ -1,64 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { launchBrowser, navigateClientSide } from './e2e-support.mjs';
+import { requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const frontendRoot = path.resolve(__dirname, '..');
-
-const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
-const FRONTEND_PORT = Number(process.env.P13B_FRONTEND_PORT || 5179);
-const FRONTEND_URL = process.env.APP_FRONTEND_URL || `http://127.0.0.1:${FRONTEND_PORT}`;
-
-function runFixture(command, ...args) {
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', 'tests/e2e/platform12-workspace-fixture.php', command, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
-
-async function startVite() {
-  if (process.env.APP_FRONTEND_URL) return null;
-  const viteCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const child = spawn(viteCmd, ['vite', '--host', '127.0.0.1', '--port', String(FRONTEND_PORT), '--strictPort'], {
-    cwd: frontendRoot,
-    env: {
-      ...process.env,
-      VITE_CORE_PROXY_TARGET: BACKEND_URL,
-      VITE_REALTIME_PROXY_TARGET: BACKEND_URL.replace(/^http/, 'ws'),
-      VITE_ALLOWED_HOSTS: '127.0.0.1,localhost',
-    },
-    shell: process.platform === 'win32',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const deadline = Date.now() + 45_000;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(`${FRONTEND_URL}/admin/login`);
-      if (res.status < 500) return child;
-    } catch {
-      // wait
-    }
-    await new Promise((r) => setTimeout(r, 350));
-  }
-  throw new Error(`Vite server failed to start on ${FRONTEND_URL}`);
-}
-
-async function stopChild(child) {
-  if (!child?.pid) return;
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
-    } catch {
-      // ignore
-    }
-  } else {
-    child.kill('SIGTERM');
-  }
-}
+const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
+  await requireLegacyCoreRuntime('tests/e2e/platform12-workspace-fixture.php');
 
 async function apiJson(token, method, url, orgId, data) {
   const res = await fetch(`${BACKEND_URL}${url}`, {
@@ -83,8 +28,6 @@ async function apiJson(token, method, url, orgId, data) {
 async function main() {
   const seeded = runFixture('seed');
   const { nonce, orgA: orgId, teacher, student1: student, outsider } = seeded;
-
-  let vite = null;
   let browser = null;
 
   try {
@@ -225,7 +168,6 @@ async function main() {
     console.log('[PASS] 6. CAS revision conflict (409) verified');
 
     // 7. Browser E2E: reload, offline recovery, system clock skew, navigation, submit confirmation
-    vite = await startVite();
     browser = await launchBrowser();
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true });
     await context.addInitScript(() => {
@@ -296,18 +238,24 @@ async function main() {
     // Submit via UI confirmation modal
     await page.locator('.uact-assess__footer button', { hasText: /Завершить|Submit/i }).click();
     await page.waitForSelector('.uact-assess__modal', { timeout: 5000 });
-    await page.locator('.uact-assess__modal-actions button', { hasText: /Отправить|Submit/i }).click();
+    const submitPath = `/api/activity/attempts/${attempt.id}/submit`;
+    const [submitted] = await Promise.all([
+      page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === submitPath),
+      page.locator('.uact-assess__modal-actions button', { hasText: /Отправить|Submit/i }).click(),
+    ]);
     await page.waitForSelector('.uact-result', { timeout: 10_000 });
     console.log('[PASS] 7c. Browser submit confirmation & evaluation result rendered');
 
     // 8. Idempotent re-submit via API with idempotencyKey
-    const ik = 'p13b-idemp-' + Date.now();
-    const resub1 = await apiJson(student.token, 'POST', `/api/activity/attempts/${attempt.id}/submit`, orgId, {
-      revision: 2,
-      idempotencyKey: ik,
-    });
+    const submitInput = submitted.request().postDataJSON();
+    assert.equal(typeof submitInput.idempotencyKey, 'string');
+    const resub1 = await apiJson(student.token, 'POST', submitPath, orgId, submitInput);
     assert.equal(resub1.status, 200, 'Idempotent re-submit should return 200');
     assert.equal(resub1.body.data.state, 'EVALUATED');
+    const conflictingSubmit = await apiJson(student.token, 'POST', submitPath, orgId, {
+      ...submitInput, idempotencyKey: 'p13b-conflict-' + Date.now(),
+    });
+    assert.equal(conflictingSubmit.status, 409, 'A new request cannot finalize the same attempt again');
     console.log('[PASS] 8. Idempotent re-submit verified');
 
     // 9. Time expiration policy: start 2nd attempt, expire it in DB, verify 409 attempt_expired + EXPIRED evaluation
@@ -317,10 +265,11 @@ async function main() {
     });
     assert.equal(start2.status, 201);
     const att2Id = start2.body.data.id;
-    await apiJson(student.token, 'PUT', `/api/activity/attempts/${att2Id}/draft`, orgId, {
+    const savedBeforeExpiry = await apiJson(student.token, 'PUT', `/api/activity/attempts/${att2Id}/draft`, orgId, {
       answers: { q1: 'paris' },
       revision: 1,
     });
+    assert.equal(savedBeforeExpiry.status, 200);
     runFixture('expire-attempt', att2Id);
     const lateSave = await apiJson(student.token, 'PUT', `/api/activity/attempts/${att2Id}/draft`, orgId, {
       answers: { q1: 'berlin' },
@@ -329,7 +278,8 @@ async function main() {
     assert.equal(lateSave.status, 409);
     const afterExp = await apiJson(student.token, 'GET', `/api/activity/attempts/${att2Id}`, orgId);
     assert.equal(afterExp.body.data.state, 'EXPIRED');
-    assert.ok(afterExp.body.data.rawScore !== null, 'Saved answers should be evaluated on expiration');
+    assert.equal(afterExp.body.data.resultsPublished, true);
+    assert.ok(Number(afterExp.body.data.rawScore) > 0, 'Only the correct answer saved before expiration should be scored');
     console.log('[PASS] 9. Time expiration policy verified (EXPIRED + saved answers evaluated)');
 
     // 10. Max attempts reached (2/2)
@@ -349,7 +299,6 @@ async function main() {
     console.log('\nALL PLATFORM_13_B E2E ACCEPTANCE CHECKS PASSED!');
   } finally {
     if (browser) await browser.close();
-    await stopChild(vite);
     try {
       runFixture('cleanup', nonce);
     } catch {

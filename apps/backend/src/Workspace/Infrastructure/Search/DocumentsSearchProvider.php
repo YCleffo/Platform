@@ -80,7 +80,7 @@ final readonly class DocumentsSearchProvider implements SearchProviderInterface
                    AND f.deleted_at IS NULL
                    AND {$acl}
                    AND {$matchExpr}
-                 ORDER BY score DESC, f.created_at DESC
+                 ORDER BY score DESC, COALESCE(v.created_at, f.created_at) DESC, f.id ASC
                  LIMIT :limit",
                 [...$params, ':limit' => $query->fetchLimit()],
             )->queryAll();
@@ -104,6 +104,10 @@ final readonly class DocumentsSearchProvider implements SearchProviderInterface
             }
         }
 
+        if ($query->entityType === 'storage.file') {
+            return ['items' => $items, 'totalsByCategory' => ['documents' => $total]];
+        }
+
         // 2. Media assets (exclude deleted_at IS NOT NULL and CANCELLED)
         $mediaMatch = SearchSqlHelper::matchExpr('a.original_name');
         $mediaScore = SearchSqlHelper::scoreExpr('a.original_name');
@@ -118,7 +122,7 @@ final readonly class DocumentsSearchProvider implements SearchProviderInterface
                AND a.deleted_at IS NULL
                AND a.status <> 'CANCELLED'
                AND {$mediaMatch}
-             ORDER BY score DESC, a.updated_at DESC
+             ORDER BY score DESC, a.updated_at DESC, a.id ASC
              LIMIT 200",
             [
                 ':orgs' => $orgsArray,
@@ -131,7 +135,7 @@ final readonly class DocumentsSearchProvider implements SearchProviderInterface
         foreach ($mediaRows as $m) {
             $orgId = (string) $m['organizationId'];
             $isOwner = strcasecmp((string) $m['ownerPersonId'], $query->personId) === 0;
-            if (!$isOwner && !$query->isOrgAdmin) {
+            if (!$isOwner) {
                 if ($this->mediaAuthorizer === null || !$this->mediaAuthorizer->canRead($orgId, $query->personId, (string) $m['id'])) {
                     continue;
                 }

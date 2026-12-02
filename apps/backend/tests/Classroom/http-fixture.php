@@ -23,9 +23,29 @@ if ($command === 'init') {
     if (is_file($path)) {
         throw new RuntimeException('Fixture already exists; reuse it or choose a fresh dedicated runtime.');
     }
+    $container = getenv('CLASSROOM_HTTP_CONTAINER');
+    if (!is_string($container) || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/D', $container)) {
+        throw new RuntimeException('Classroom HTTP container name is required.');
+    }
     (new RuntimeMigrationArtifact($db))->apply(true);
-    $fixture = $db->transaction(static function () use ($runtime, $db, $uuid, $devices, $storage): array {
+    $fixture = $db->transaction(static function () use ($runtime, $db, $uuid, $devices, $storage, $container): array {
         $scope = new Scope($uuid(), $uuid(), $uuid(), 'en-US', 'UTC');
+        $db->createCommand(
+            "INSERT INTO core.organizations(id,code,name) VALUES(CAST(:id AS uuid),:code,'Classroom HTTP fixture')",
+            [':id' => $scope->organizationId, ':code' => 'classroom.http.' . bin2hex(random_bytes(6))],
+        )->execute();
+        $db->createCommand(
+            "INSERT INTO core.persons(id,given_name,family_name) VALUES(CAST(:id AS uuid),'Teacher','HTTP Test')",
+            [':id' => $scope->personId],
+        )->execute();
+        $db->createCommand(
+            "INSERT INTO core.accounts(id,person_id,account_type,status) VALUES(CAST(:id AS uuid),CAST(:person AS uuid),'human','active')",
+            [':id' => $scope->accountId, ':person' => $scope->personId],
+        )->execute();
+        $storageModule = $runtime['container']->get(\App\Core\Module\Application\ModuleRepository::class)->setEnabled('storage', true);
+        if ($storageModule === null) {
+            throw new RuntimeException('The test schema must register the Storage module.');
+        }
         $classroom = $devices->createClassroom($scope, 'Classroom HTTP protocol scenario');
         $device = $devices->createDevice($scope, $classroom['id'], 'HTTP Test PC', 'HTTP-1');
         $code = bin2hex(random_bytes(12));
@@ -37,6 +57,10 @@ if ($command === 'init') {
             $db->createCommand(
                 'INSERT INTO core.persons(id,given_name,family_name,display_name) VALUES(CAST(:id AS uuid),:name,\'HTTP Test\',:display)',
                 [':id' => $person, ':name' => $name, ':display' => 'Student ' . $name],
+            )->execute();
+            $db->createCommand(
+                'INSERT INTO core.organization_memberships(organization_id,person_id) VALUES(CAST(:org AS uuid),CAST(:person AS uuid))',
+                [':org' => $scope->organizationId, ':person' => $person],
             )->execute();
             $db->createCommand(
                 'INSERT INTO education.students(id,person_id,organization_id,owner_account_id)
@@ -64,7 +88,8 @@ if ($command === 'init') {
             $students[$name] = ['id' => $student, 'personId' => $person, 'name' => 'Student ' . $name,
                 'initialPath' => 'work.txt', 'initialContent' => $content];
         }
-        return ['baseUrl' => 'http://127.0.0.1:18762', 'deviceId' => $device['id'], 'enrollmentCode' => $code,
+        return ['baseUrl' => 'http://127.0.0.1:19762', 'container' => $container,
+            'deviceId' => $device['id'], 'enrollmentCode' => $code,
             'classroomId' => $classroom['id'], 'organizationId' => $scope->organizationId,
             'teacherAccountId' => $scope->accountId, 'teacherPersonId' => $scope->personId, 'students' => $students];
     });

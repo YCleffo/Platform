@@ -27,6 +27,9 @@ public static class Program
             ("agent resumes from a restarted journal", AgentRestart),
             ("agent ignores an expired end command", AgentExpiredCommand),
             ("sync-in network recovery retries restoration before any upload", AgentSyncInRecovery),
+            ("canceled sync-in resumes without reporting a failure", AgentCanceledSyncIn),
+            ("canceled sync-out preserves the pending manifest and student bytes", AgentCanceledSyncOut),
+            ("agent polling exits normally when its idle wait is canceled", AgentCanceledWait),
             ("missing Documents blocks deletion and preserves server files", AgentMissingDocuments),
             ("prepared profile alone never confirms native Windows logon", AgentAwaitsWindowsLogon),
             ("lost native logon after restart preserves Documents for recovery", AgentLostWindowsLogon),
@@ -351,6 +354,73 @@ public static class Program
         server.RequestEnd();
         RunUntil(loop, reloaded, () => reloaded.SessionStatus == SessionStateMachine.Closed);
         Assert.Equal("after restart", server.ReadStudentFile("student-a", "a.txt") ?? string.Empty, "restart retry uploads changes");
+    }
+
+    private static void AgentCanceledSyncIn()
+    {
+        using var harness = Harness.Create();
+        using var cancellation = new CancellationTokenSource();
+        harness.Server.PutStudentFile("student-a", "work.txt", "server copy");
+        harness.Server.StartSession("student-a");
+        harness.Server.CancelNext("manifest_read", cancellation);
+
+        AssertTickCanceled(harness, cancellation.Token);
+        var reloaded = StateJournal.Load(harness.StateDirectory);
+        Assert.Equal(SessionStateMachine.SyncingIn, reloaded.SessionStatus, "sync-in remains resumable");
+        Assert.True(reloaded.LastError is null && reloaded.RetryOperations.Count == 0, "shutdown is not a retryable failure");
+        Assert.Equal(SessionStateMachine.SyncingIn, harness.Server.SessionStatus!, "server state remains unchanged on shutdown");
+
+        harness.RunUntil(() => harness.State.SessionStatus == SessionStateMachine.Active);
+        Assert.Equal("server copy", File.ReadAllText(Path.Combine(harness.State.DocumentsRoot!, "work.txt")), "next tick restores Documents");
+    }
+
+    private static void AgentCanceledSyncOut()
+    {
+        using var harness = Harness.Create();
+        using var cancellation = new CancellationTokenSource();
+        harness.Server.StartSession("student-a");
+        harness.RunUntil(() => harness.State.SessionStatus == SessionStateMachine.Active);
+        var work = Path.Combine(harness.State.DocumentsRoot!, "work.txt");
+        File.WriteAllText(work, "local copy");
+        harness.Server.RequestEnd();
+        harness.Server.CancelNext("manifest", cancellation);
+
+        AssertTickCanceled(harness, cancellation.Token);
+        var reloaded = StateJournal.Load(harness.StateDirectory);
+        Assert.Equal(SessionStateMachine.SyncingOut, reloaded.SessionStatus, "sync-out remains resumable");
+        Assert.True(reloaded.PendingManifestVersion > 0 && reloaded.PendingManifest.Count == 1, "pending manifest survives shutdown");
+        Assert.True(reloaded.LastError is null && reloaded.RetryOperations.SequenceEqual(new[] { $"sync_out:{reloaded.PendingManifestVersion}" }),
+            "shutdown keeps only the existing pending manifest retry");
+        Assert.Equal("local copy", File.ReadAllText(work), "unconfirmed Documents survive shutdown");
+
+        harness.RunUntil(() => harness.State.SessionStatus == SessionStateMachine.Closed);
+        Assert.Equal("local copy", harness.Server.ReadStudentFile("student-a", "work.txt")!, "next tick uploads the pending manifest");
+        Assert.True(!File.Exists(work), "cleanup waits for server confirmation");
+    }
+
+    private static void AgentCanceledWait()
+    {
+        using var harness = Harness.Create();
+        using var cancellation = new CancellationTokenSource();
+        using var client = harness.Server.CreateHttpClient();
+        var loop = new AgentLoop(harness.State, new AgentApiClient(client), new TestSessionManager(harness.ProfileRootDirectory), token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled(token);
+        });
+
+        loop.RunAsync(cancellation.Token).GetAwaiter().GetResult();
+        Assert.True(harness.State.LastError is null, "idle shutdown does not report an error");
+    }
+
+    private static void AssertTickCanceled(Harness harness, CancellationToken cancellation)
+    {
+        try
+        {
+            harness.Loop.TickOnceAsync(cancellation).GetAwaiter().GetResult();
+            throw new InvalidOperationException("The agent tick swallowed caller cancellation.");
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
     }
 
     private static void AgentExpiredCommand()

@@ -47,12 +47,14 @@ Focused automated checks:
 node scripts/dev/education-smoke.mjs
 node scripts/dev/education-contract-smoke.mjs
 
-# Preserves old records while applying 008/009 to a newly named isolated database:
+# Upgrades a newly named historical fixture and verifies Activity, Chat, Notifications and read-state reconciliation:
 docker exec platform-education-local-backend-1 php /education-tools/verify-upgrade.php
 
 # Actual service/database tests; each test rolls back its records:
 docker exec platform-education-local-backend-1 php vendor/bin/phpunit --no-configuration --bootstrap tests/bootstrap.php tests/Foundation/CurriculumFoundationTest.php tests/Foundation/StudentPortalTest.php
 ```
+
+`reconcile-history.sql` returns aggregate counts for each Education dataset with a canonical projection. Run it on a read-only connection to an upgraded Education database. Review missing records and semantic differences independently, since an authorised change after the import can legitimately produce a difference. The report contains no row IDs or personal data.
 
 Smoke artifacts and measurements are written to ignored `runtime/education-local/smoke`. The script checks four widths, two themes, real Core login, new learning workflows, private file access and student isolation. It creates new test records only after both direct API and UI proxy prove the same isolated nonce. It is not the repository E2E suite.
 

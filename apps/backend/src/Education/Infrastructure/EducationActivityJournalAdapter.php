@@ -63,11 +63,12 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
         $lessonId = $this->resolveLessonId($organizationId, $assignmentId);
         $lessonResultId = null;
 
-        if ($lessonId !== null && $educationalGrade !== 'pending') {
+        if ($lessonId !== null && ($attemptData['resultsPublished'] ?? false) === true && $educationalGrade !== 'pending') {
             $lessonResultId = $this->syncToLessonResult(
                 $organizationId,
                 $lessonId,
                 $studentId,
+                $attemptId,
                 $educationalGrade,
                 (string) ($attemptData['activityTitle'] ?? 'Activity'),
                 $rawScore,
@@ -138,6 +139,9 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
         array $attemptData,
         bool $published,
     ): void {
+        if (!$published) {
+            $this->restoreLessonResult($organizationId, $attemptId);
+        }
         $this->onAttemptEvaluated($organizationId, $attemptId, $attemptData);
 
         if (!$published || $this->parentNotifications === null) {
@@ -221,13 +225,14 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
         string $organizationId,
         string $lessonId,
         string $studentId,
+        string $attemptId,
         string $status,
         string $title,
         ?float $rawScore,
         ?float $maxScore,
         ?float $percentage,
     ): ?string {
-        return $this->db->transaction(function () use ($organizationId, $lessonId, $studentId, $status, $title, $rawScore, $maxScore, $percentage): ?string {
+        return $this->db->transaction(function () use ($organizationId, $lessonId, $studentId, $attemptId, $status, $title, $rawScore, $maxScore, $percentage): ?string {
             $lesson = $this->db->createCommand(
                 "SELECT l.id::text, l.owner_account_id::text AS \"ownerAccountId\", l.status
                  FROM education.lessons l
@@ -281,18 +286,84 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
             )->queryScalar();
 
             $this->db->createCommand(
-                'INSERT INTO education.result_revisions (organization_id, owner_account_id, result_id, status, comment, revised_by_account_id)
-                 VALUES (CAST(:org AS uuid), CAST(:owner AS uuid), CAST(:rid AS uuid), :status, :comment, CAST(:owner AS uuid))',
+                'INSERT INTO education.result_revisions (organization_id, owner_account_id, result_id, status, comment, revised_by_account_id, source_activity_attempt_id)
+                 VALUES (CAST(:org AS uuid), CAST(:owner AS uuid), CAST(:rid AS uuid), :status, :comment, CAST(:owner AS uuid), CAST(:attempt AS uuid))',
                 [
                     ':org' => $organizationId,
                     ':owner' => $ownerAccountId,
                     ':rid' => $resultId,
                     ':status' => $status,
                     ':comment' => $comment,
+                    ':attempt' => $attemptId,
                 ],
             )->execute();
 
             return $resultId;
+        });
+    }
+
+    private function restoreLessonResult(string $organizationId, string $attemptId): void
+    {
+        $this->db->transaction(function () use ($organizationId, $attemptId): void {
+            $source = [':org' => $organizationId, ':attempt' => $attemptId];
+            // Use the same lesson-then-result lock order as publication and manual grading.
+            $lesson = $this->db->createCommand(
+                'SELECT l.id FROM education.activity_journal_sync s
+                 JOIN education.lessons l ON l.id = s.lesson_id AND l.organization_id = s.organization_id
+                 WHERE s.organization_id = CAST(:org AS uuid) AND s.attempt_id = CAST(:attempt AS uuid)
+                 FOR UPDATE OF l',
+                $source,
+            )->queryScalar();
+            if ($lesson === false) {
+                return;
+            }
+            $result = $this->db->createCommand(
+                'SELECT r.id::text, r.status, r.comment, r.owner_account_id::text AS owner
+                 FROM education.activity_journal_sync s
+                 JOIN education.lesson_results r ON r.id = s.lesson_result_id AND r.organization_id = s.organization_id
+                 WHERE s.organization_id = CAST(:org AS uuid) AND s.attempt_id = CAST(:attempt AS uuid)
+                 FOR UPDATE OF r',
+                $source,
+            )->queryOne();
+            if (!is_array($result)) {
+                return;
+            }
+            $params = [':org' => $organizationId, ':result' => (string) $result['id']];
+            $latest = $this->db->createCommand(
+                'SELECT status, comment, source_activity_attempt_id::text AS source
+                 FROM education.result_revisions
+                 WHERE organization_id = CAST(:org AS uuid) AND result_id = CAST(:result AS uuid)
+                 ORDER BY revised_at DESC, id DESC LIMIT 1',
+                $params,
+            )->queryOne();
+            if (!is_array($latest) || $latest['source'] !== $attemptId
+                || $latest['status'] !== $result['status'] || $latest['comment'] !== $result['comment']) {
+                return;
+            }
+
+            $visible = $this->db->createCommand(
+                'SELECT v.status, v.comment, v.source_activity_attempt_id::text AS source
+                 FROM education.result_revisions v
+                 LEFT JOIN activity.attempts a ON a.id = v.source_activity_attempt_id AND a.organization_id = v.organization_id
+                 WHERE v.organization_id = CAST(:org AS uuid) AND v.result_id = CAST(:result AS uuid)
+                   AND (v.source_activity_attempt_id IS NULL OR a.results_published_at IS NOT NULL)
+                 ORDER BY v.revised_at DESC, v.id DESC LIMIT 1',
+                $params,
+            )->queryOne();
+            $values = [
+                ':status' => is_array($visible) ? (string) $visible['status'] : 'pending',
+                ':comment' => is_array($visible) ? $visible['comment'] : null,
+            ];
+            $this->db->createCommand(
+                'UPDATE education.lesson_results SET status = :status, comment = :comment, updated_at = now()
+                 WHERE organization_id = CAST(:org AS uuid) AND id = CAST(:result AS uuid)',
+                [...$params, ...$values],
+            )->execute();
+            $this->db->createCommand(
+                'INSERT INTO education.result_revisions (organization_id, owner_account_id, result_id, status, comment, revised_by_account_id, source_activity_attempt_id)
+                 VALUES (CAST(:org AS uuid), CAST(:owner AS uuid), CAST(:result AS uuid), :status, :comment, CAST(:owner AS uuid), CAST(:source AS uuid))',
+                [...$params, ...$values, ':owner' => (string) $result['owner'], ':source' => is_array($visible) ? $visible['source'] : null],
+            )->execute();
         });
     }
 }

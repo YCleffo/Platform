@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { ApiError } from '@/shared/api/errors';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 import ActivityProgressPanel from '../ActivityProgressPanel.vue';
-import type { Notification, Page } from '../api';
 import { workspaceApi, type WorkspaceDashboardResponse } from '@/shared/api/workspaceApi';
 import {
   parentApi,
@@ -18,12 +16,14 @@ import {
   type ParentProgress,
   type ParentUpcomingAssessment,
 } from './api';
-import { parentChildKey, useParentWorkspace } from './workspace';
+import { useParentWorkspace } from './workspace';
 import { useParentResource } from './resources';
 import ParentLessonList from './ParentLessonList.vue';
 import ParentHomeworkList from './ParentHomeworkList.vue';
 import UniversalMessenger from '@/modules/chat/UniversalMessenger.vue';
+import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import ParentAnalyticsPanel from './ParentAnalyticsPanel.vue';
+import { parentNotifications } from './parentNotifications';
 const workspace = useParentWorkspace();
 const route = useRoute();
 const { t, locale } = useEducationI18n();
@@ -63,7 +63,6 @@ interface SectionData {
   lessons?: ParentLesson[];
   homework?: ParentHomework[];
   progress?: ParentProgress;
-  notifications?: Notification[];
   nextOffset?: number | null;
 }
 const { data, error, loading, refresh } = useParentResource<SectionData>(
@@ -84,10 +83,7 @@ const { data, error, loading, refresh } = useParentResource<SectionData>(
       }
       case 'progress':
         return { progress: await parentApi.progress(child, signal, from.value, to.value) };
-      case 'notifications': {
-        const page: Page<Notification> = await parentApi.notifications(child, offset.value, signal);
-        return { notifications: page.items, nextOffset: page.nextOffset };
-      }
+      case 'notifications':
       case 'messages':
         return {};
       default: {
@@ -134,54 +130,6 @@ const dashboardRecentNotifications = computed<
     | undefined;
   return widget?.data?.items ?? [];
 });
-const readError = shallowRef<unknown>(null);
-const readBusy = ref(false);
-let readController: AbortController | null = null;
-function resetRead(): void {
-  readController?.abort();
-  readController = null;
-  readBusy.value = false;
-  readError.value = null;
-}
-watch([() => workspace.revision, () => workspace.selectedKey, coreAdminSessionEpoch], resetRead, {
-  flush: 'sync',
-});
-onScopeDispose(resetRead);
-async function readNotification(id: string): Promise<void> {
-  const child = workspace.child;
-  if (!child || readBusy.value) return;
-  const request = new AbortController();
-  const epoch = coreAdminSession.epoch();
-  const revision = workspace.revision;
-  const current = () =>
-    !request.signal.aborted &&
-    epoch === coreAdminSession.epoch() &&
-    revision === workspace.revision &&
-    workspace.selectedKey === parentChildKey(child);
-  readController = request;
-  readBusy.value = true;
-  readError.value = null;
-  try {
-    await parentApi.readNotification(child, id, request.signal);
-    if (current()) await refresh();
-  } catch (failure) {
-    if (!current()) return;
-    if (failure instanceof ApiError && failure.status === 403) {
-      workspace.denyChild();
-    } else if (failure instanceof ApiError && failure.status === 404) {
-      // A deleted notice and a revoked relationship both return 404 on the write.
-      // The scoped list read distinguishes them.
-      await refresh();
-    } else {
-      readError.value = failure;
-    }
-  } finally {
-    if (readController === request) {
-      readController = null;
-      readBusy.value = false;
-    }
-  }
-}
 function childSection(path: string) {
   const child = workspace.child;
   return { path, query: child ? { child: child.id, organization: child.organizationId } : {} };
@@ -208,18 +156,24 @@ const parentNotificationKinds = new Set([
   'parent_family_invited',
   'parent_family_invitation_revoked',
 ]);
-const notificationLabel = (notification: Notification) =>
-  t(
-    parentNotificationKinds.has(notification.kind ?? '')
-      ? `education.parentNotice_${notification.kind}`
-      : 'education.notifications',
-  );
+const notificationSource = computed(() =>
+  workspace.child
+    ? parentNotifications(workspace.child, (kind) =>
+        t(
+          parentNotificationKinds.has(kind)
+            ? `education.parentNotice_${kind}`
+            : 'education.notifications',
+        ),
+      )
+    : undefined,
+);
 </script>
 <template>
   <section class="edu-parent-section">
     <header class="edu-page-title">
       <h2>{{ t(`education.parent${section}`) }}</h2>
       <button
+        v-if="section !== 'notifications'"
         type="button"
         class="edu-link"
         :disabled="loading"
@@ -228,6 +182,17 @@ const notificationLabel = (notification: Notification) =>
         {{ t('education.refresh') }}
       </button>
     </header>
+    <NotificationsCenterView
+      v-if="
+        section === 'notifications' && workspace.child && workspace.context && notificationSource
+      "
+      :key="`${workspace.selectedKey}:${workspace.revision}`"
+      :organization-id="workspace.child.organizationId"
+      :person-id="workspace.context.personId"
+      :timezone="timezone"
+      :source="notificationSource"
+      @access-denied="workspace.denyChild()"
+    />
     <form
       v-if="['schedule', 'diary', 'progress'].includes(section)"
       class="edu-form edu-card"
@@ -559,44 +524,7 @@ const notificationLabel = (notification: Notification) =>
           </ul>
         </article>
       </template>
-      <template v-if="data.notifications">
-        <EducationState
-          :error="readError"
-          @retry="
-            resetRead();
-            refresh();
-          "
-        />
-        <EducationState
-          v-if="!data.notifications.length"
-          :empty="t('education.noNotifications')"
-        />
-        <ul
-          v-else
-          class="edu-list"
-        >
-          <li
-            v-for="notification in data.notifications"
-            :key="notification.id"
-            class="edu-list__item"
-          >
-            <div>
-              <strong>{{ notificationLabel(notification) }}</strong>
-              <p class="edu-subtle">{{ when(notification.createdAt) }}</p>
-            </div>
-            <button
-              v-if="!notification.readAt"
-              type="button"
-              class="edu-button"
-              :disabled="readBusy"
-              @click="readNotification(notification.id)"
-            >
-              {{ t('education.markRead') }}
-            </button>
-          </li>
-        </ul>
-      </template>
-      <template v-else-if="section === 'messages'">
+      <template v-if="section === 'messages'">
         <UniversalMessenger
           v-if="workspace.child && workspace.context"
           :key="`${workspace.child.organizationId}:${workspace.child.id}`"

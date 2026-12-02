@@ -32,7 +32,7 @@ function fixture(command) {
     return JSON.parse(
       execFileSync(
         'docker',
-        ['exec', env.CORE_TEST_CONTAINER, 'php', 'tests/e2e/education-fixture.php', command],
+        ['exec', env.CORE_TEST_CONTAINER, 'php', 'tests/e2e/education-fixture.php', command, env.E2E_ISOLATION_PROOF],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
       ),
     );

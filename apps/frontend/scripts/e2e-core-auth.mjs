@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
+import { checkCoreBrowserFixture } from './core-browser-fixture.mjs';
 import { launchBrowser, stableScreenshot, waitForMailToken } from './e2e-support.mjs';
 
 const env = process.env;
@@ -82,6 +83,7 @@ try {
     return { status: response.status(), json: () => response.json() };
   });
   assert.equal(gate.allowed, true, `Core browser mutation refused: ${gate.reasons.join('; ')}`);
+  checkCoreBrowserFixture(env, 'oidc');
   const seeded = fixture('seed');
   assert.equal(seeded.nonce, createHash('sha256').update(env.E2E_ISOLATION_PROOF).digest('hex'));
   const accounts = seeded.accounts;
@@ -175,9 +177,10 @@ try {
     await page.goto(callback.href);
     await page.getByRole('alert').waitFor();
     assert.equal(new URL(page.url()).search, '', 'Provider code/state remains in the URL');
-    await page.goto(`${APP}/admin/login`);
+    await page.goto(`${APP}/admin/security/passkeys`);
+    await page.waitForURL(url => url.pathname === '/admin/login' && url.searchParams.get('redirect') === '/admin/security/passkeys');
     await page.getByRole('button', { name: provider === 'google' ? /Google/ : /Telegram/ }).click();
-    await page.waitForURL(url => url.pathname === '/admin');
+    await page.waitForURL(url => url.pathname === '/admin/security/passkeys');
     assert.equal(Number(fixture('state', account.email).sessions), 1);
     await context.unroute(pattern, handler);
     states.push(`${provider}: passwordless MFA recovery through SMTP + PKCE fixture, replay denied, fresh SSO login`);

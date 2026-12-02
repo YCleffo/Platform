@@ -41,7 +41,11 @@ final class WebSocketServer
         private readonly int $redisDatabase = 0,
     ) {}
 
-    public function serve(string $host = '0.0.0.0', int $port = 8084, callable $onStart = null): void
+    /**
+     * @param (callable(string, int): void)|null $onStart
+     * @param (callable(): bool)|null $shouldStop
+     */
+    public function serve(string $host = '0.0.0.0', int $port = 8084, ?callable $onStart = null, ?callable $shouldStop = null): void
     {
         $server = @stream_socket_server("tcp://{$host}:{$port}", $errno, $errstr);
         if ($server === false) {
@@ -60,7 +64,7 @@ final class WebSocketServer
         $lastHeartbeatAt = microtime(true);
         $lastAuthSweepAt = microtime(true);
 
-        while (true) {
+        while ($shouldStop === null || !$shouldStop()) {
             $read = [$server];
             $write = [];
             $except = null;
@@ -154,6 +158,20 @@ final class WebSocketServer
                 $lastHeartbeatAt = $now;
                 $this->runHeartbeats($now);
             }
+        }
+
+        fclose($server);
+        foreach (array_keys($this->clients) as $cid) {
+            if ($this->clients[$cid]['handshaked']) {
+                $this->closeClientWithCode($cid, 1001, 'server_shutdown');
+            } else {
+                $this->dropClient($cid);
+            }
+        }
+        if (is_resource($this->redisSubSocket)) {
+            $redisSubscriber = $this->redisSubSocket;
+            $this->redisSubSocket = null;
+            fclose($redisSubscriber);
         }
     }
 
@@ -598,9 +616,6 @@ final class WebSocketServer
                 }
 
                 foreach (array_keys($client['channels']) as $chan) {
-                    if (!str_starts_with($chan, 'room:')) {
-                        continue;
-                    }
                     if (!$this->authorizer->canSubscribe($client['accountId'], $client['personId'], $client['org'], $chan)) {
                         unset($this->clients[$cid]['channels'][$chan]);
                         $this->sendJson($cid, ['type' => 'unsubscribed', 'channel' => $chan, 'reason' => 'access_revoked']);

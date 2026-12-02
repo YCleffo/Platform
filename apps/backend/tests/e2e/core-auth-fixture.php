@@ -5,14 +5,22 @@ declare(strict_types=1);
 // Only invoked by the disposable Core browser suite; never an HTTP route or a production seeder.
 require dirname(__DIR__) . '/bootstrap.php';
 
+use App\Core\Auth\Application\OidcClientRegistryInterface;
 use App\Core\Auth\Application\RecoveryCodeService;
 use App\Core\Auth\Application\TotpSecretCipher;
+use App\Core\Privacy\Application\ProcessingInformationRegistry;
+use App\Core\Privacy\Application\ProcessingPurposeRegistry;
+use App\Core\Privacy\Application\ProcessingRoleDefinition;
+use App\Core\Privacy\Application\ProcessingRoleRegistry;
+use App\Core\Privacy\Application\RetentionCandidateContributorRegistry;
 use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\Environment;
+use App\Tests\Support\BrowserOidcFixture;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
-$container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+$runner = new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv());
+$container = $runner->getContainer();
 $db = $container->get(ConnectionInterface::class);
 TestRuntimeGuard::assertDestructiveOperationsAllowed($db);
 $proof = getenv('E2E_ISOLATION_PROOF');
@@ -21,7 +29,40 @@ if (!is_string($proof) || strlen($proof) < 32) {
 }
 $command = $argv[1] ?? '';
 $email = $argv[2] ?? '';
-if ($command === 'seed') {
+if ($command === 'check-runtime') {
+    $feature = $argv[2] ?? '';
+    if ($feature === 'oidc') {
+        $enabled = getenv('CORE_AUTH_BROWSER_OIDC_FIXTURE') === '1';
+        $base = getenv('AUTH_PUBLIC_BASE_URL');
+        $checks = [
+            'CORE_AUTH_BROWSER_OIDC_FIXTURE=1' => $enabled,
+            'AUTH_PUBLIC_BASE_URL matches APP_URL' => is_string($base) && $base !== ''
+                && rtrim($base, '/') === ($argv[3] ?? ''),
+            'isolated OIDC registry' => $enabled
+                && $container->get(OidcClientRegistryInterface::class) instanceof BrowserOidcFixture,
+        ];
+    } elseif ($feature === 'privacy') {
+        $enabled = getenv('CORE_PRIVACY_BROWSER_FIXTURE') === '1';
+        $purposes = $container->get(ProcessingPurposeRegistry::class)->codes();
+        $rolePurposes = array_map(
+            static fn(ProcessingRoleDefinition $role): string => $role->purposeCode,
+            $container->get(ProcessingRoleRegistry::class)->all(),
+        );
+        $operator = $runner->getConfig()->get('params')['privacyOperatorIdentity'] ?? [];
+        $checks = [
+            'CORE_PRIVACY_BROWSER_FIXTURE=1' => $enabled,
+            'isolated processing information coverage' => $enabled && $purposes !== []
+                && $container->get(ProcessingInformationRegistry::class)->coversAll($purposes)
+                && $container->get(RetentionCandidateContributorRegistry::class)->coversAll($purposes),
+            'processing roles for all purposes' => array_diff($purposes, $rolePurposes) === [],
+            'synthetic operator metadata' => ($operator['name'] ?? null) === 'Synthetic browser fixture operator'
+                && is_string($operator['address'] ?? null) && trim($operator['address']) !== '',
+        ];
+    } else {
+        throw new RuntimeException('Unknown browser runtime feature.');
+    }
+    echo json_encode(['nonce' => hash('sha256', $proof), 'checks' => $checks], JSON_THROW_ON_ERROR);
+} elseif ($command === 'seed') {
     // This command already passed the actual test DB/Redis guard and nonce gate.
     // Give each browser run a clean rate-limit/state namespace in its disposable Redis.
     $container->get(\Predis\ClientInterface::class)->flushdb();

@@ -105,5 +105,5 @@ volumes:
 
 networks:
   observability_net:
-    name: platform_observability_net
+    name: ${COMPOSE_PROJECT_NAME:-platform}_observability_net
 

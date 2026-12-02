@@ -6,6 +6,7 @@ namespace App\Workspace\Domain;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleService;
+use App\Core\Organization\Application\Organization;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Realtime\Application\RealtimeService;
@@ -75,24 +76,10 @@ final readonly class WorkspaceAccess
     /** @return list<string> */
     public function permittedOrganizationIds(string $personId): array
     {
-        $rows = $this->db->createCommand(
-            "SELECT m.organization_id::text AS id
-             FROM core.organization_memberships m
-             JOIN core.organizations o ON o.id = m.organization_id
-             WHERE m.person_id = CAST(:person AS uuid)
-               AND m.status = 'active'
-               AND o.status = 'active'
-             ORDER BY m.organization_id",
-            [':person' => $personId],
-        )->queryColumn();
-
-        $out = [];
-        foreach ($rows as $row) {
-            if (is_string($row) && $row !== '') {
-                $out[] = strtolower($row);
-            }
-        }
-        return $out;
+        return array_map(
+            static fn(Organization $organization): string => strtolower($organization->id),
+            $this->organizations->listFor($personId),
+        );
     }
 
     /**
@@ -116,14 +103,14 @@ final readonly class WorkspaceAccess
             [':org' => $organizationId, ':person' => $personId],
         )->queryScalar();
 
-        $student = (bool) $this->db->createCommand(
+        $student = $this->hasPermission($identity, 'education.student.use') && (bool) $this->db->createCommand(
             'SELECT EXISTS(
-                SELECT 1 FROM education.students s
-                LEFT JOIN education.student_accounts sa
-                  ON sa.student_id = s.id AND sa.organization_id = s.organization_id AND sa.revoked_at IS NULL
-                WHERE s.organization_id = CAST(:org AS uuid)
+                SELECT 1 FROM education.student_accounts sa
+                JOIN education.students s ON s.id = sa.student_id AND s.organization_id = sa.organization_id
+                WHERE sa.organization_id = CAST(:org AS uuid)
                   AND s.person_id = CAST(:person AS uuid)
-                  AND (sa.account_id = CAST(:account AS uuid) OR sa.account_id IS NULL)
+                  AND sa.account_id = CAST(:account AS uuid)
+                  AND sa.revoked_at IS NULL
             )',
             [':org' => $organizationId, ':person' => $personId, ':account' => $identity->accountId],
         )->queryScalar();

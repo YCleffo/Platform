@@ -8,6 +8,8 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 
 final readonly class SearchQuery
 {
+    public const MAX_RESULTS = 200;
+
     /**
      * @param list<string> $permittedOrgIds
      * @param list<string> $permissions
@@ -30,6 +32,7 @@ final readonly class SearchQuery
         public bool $isOrgAdmin,
         public array $enabledModules,
         public string $locale,
+        public ?string $entityType = null,
     ) {}
 
     public function hasPermission(string $code): bool
@@ -44,6 +47,6 @@ final readonly class SearchQuery
 
     public function fetchLimit(): int
     {
-        return min(200, $this->offset + $this->limit);
+        return min(self::MAX_RESULTS, $this->offset + $this->limit);
     }
 }

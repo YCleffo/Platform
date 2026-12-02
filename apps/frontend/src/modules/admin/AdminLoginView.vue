@@ -8,7 +8,11 @@ import { useForm } from '@/shared/composables/useForm';
 import { email, required } from '@/shared/validation/rules';
 import { corePassword } from './auth/validation';
 import { coreAdminAuth, type CoreExternalProvider } from '@/shared/api/core/adminAuth';
-import { prepareRecoveryRedirect, requireRecoveryStorage } from './auth/externalRecovery';
+import {
+  prepareRecoveryRedirect,
+  requireRecoveryStorage,
+  safeCoreAdminRedirect,
+} from './auth/externalRecovery';
 import { i18n } from '@/shared/i18n';
 import { passkeyAvailability } from '@/shared/webauthn';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -36,7 +40,9 @@ const providerAction = useAsyncAction(async () => {
   requireRecoveryStorage();
   const start = await coreAdminAuth.startExternalLogin(provider, providerController.signal);
   if (!active) return;
-  const url = await prepareRecoveryRedirect(provider, start, 'login');
+  const url = await prepareRecoveryRedirect(provider, start, 'login', {
+    returnTo: route.query.redirect,
+  });
   if (active) window.location.assign(url);
 });
 const selectedProvider = ref<CoreExternalProvider | null>(null);
@@ -84,12 +90,7 @@ const { submitting, message, error, run, clearError } = useAsyncAction(async () 
     login.values.password = '';
   }
   if (active && auth.isAuthenticated) {
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '';
-    await router.replace(
-      /^\/admin(?:\/|$|\?)/.test(redirect) && !redirect.startsWith('/admin/login')
-        ? redirect
-        : '/admin',
-    );
+    await router.replace(safeCoreAdminRedirect(route.query.redirect));
   }
 });
 

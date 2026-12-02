@@ -695,6 +695,10 @@ components:
     ReviewWrite:
       type: object
       properties:
+        revision:
+          type: integer
+          minimum: 1
+          description: Current attempt revision. Returns 409 if another operation has changed the attempt.
         rawScore: { type: number }
         reviewNotes: { type: string }
         publish: { type: boolean }

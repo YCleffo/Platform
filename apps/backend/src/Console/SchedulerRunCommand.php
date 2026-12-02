@@ -11,6 +11,7 @@ use App\Core\Privacy\Application\DestructionEvidencePolicy;
 use App\Core\Privacy\Application\PrivacyCleanupPolicy;
 use App\Core\Privacy\Application\PrivacyCleanupService;
 use App\Core\Privacy\Application\RetentionBatchEvaluator;
+use App\Notifications\Application\WebPushDelivery;
 use App\PlatformRuntime\RuntimeEntitlementSynchronizer;
 use App\PlatformRuntime\Scheduler\JobSkipped;
 use App\PlatformRuntime\Scheduler\ScheduledJob;
@@ -28,6 +29,8 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 #[AsCommand(name: 'scheduler:run', description: 'Run bounded Core background jobs continuously')]
 final class SchedulerRunCommand extends Command
 {
+    use GracefulShutdown;
+
     public function __construct(
         private readonly ConnectionInterface $db,
         private readonly AuthCleanupRepository $auth,
@@ -39,6 +42,7 @@ final class SchedulerRunCommand extends Command
         private readonly DestructionEvidencePolicy $evidencePolicy,
         private readonly RuntimeEntitlementSynchronizer $entitlements,
         private readonly BackgroundJobStatusRecorder $status,
+        private readonly WebPushDelivery $webPush,
         private readonly ?WorkspaceOperationService $workspaceOperations = null,
         private readonly ?WorkspaceTrashService $workspaceTrash = null,
     ) {
@@ -63,6 +67,13 @@ final class SchedulerRunCommand extends Command
             $categories = PrivacyCleanupService::categories();
             $categoryIndex = 0;
             $jobs = [
+                new ScheduledJob(
+                    'notifications_web_push',
+                    10,
+                    $enabled && WebPushDelivery::available(),
+                    10,
+                    $this->webPush->process(...),
+                ),
                 new ScheduledJob(
                     'auth_cleanup',
                     Config::integer('CORE_AUTH_CLEANUP_INTERVAL_SECONDS', 3600, 1, 86400),
@@ -162,7 +173,7 @@ final class SchedulerRunCommand extends Command
                 $jobs,
                 static fn(string $line) => $output->writeln($line),
                 recorder: $this->status,
-            ))->run();
+            ))->run(fn(): bool => $this->stopRequested);
             return Command::SUCCESS;
         } catch (\Throwable) {
             $output->writeln('Scheduler startup failed.');

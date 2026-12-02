@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Education\Application\Scope;
+use App\Notifications\Application\NotificationsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-/** Explicit family audience in the existing Education notification center. */
+/** Resolves the Education family audience for platform notifications. */
 final readonly class ParentNotifications
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(private ConnectionInterface $db, private NotificationsService $notifications) {}
 
     public function activity(Scope $actor, string $student, string $attempt): void
     {
@@ -44,7 +45,7 @@ final readonly class ParentNotifications
         }
     }
 
-    public function family(Scope $actor, string $student, string $guardian, string $event): void
+    public function family(Scope $actor, string $student, string $guardian, string $event, string $historyId): void
     {
         if (!in_array($event, ['added', 'updated', 'confirmed', 'revoked', 'invited', 'invitation_revoked', 'relationship_changed'], true)) {
             throw new \InvalidArgumentException('Unsupported family notification event.');
@@ -57,7 +58,7 @@ final readonly class ParentNotifications
             'family_' . $event,
             $student,
             'family_' . $event,
-            'family:' . $event . ':' . bin2hex(random_bytes(12)),
+            'family:' . $event . ':' . $historyId,
             'notifications',
         );
     }
@@ -126,13 +127,13 @@ final readonly class ParentNotifications
     /** @return list<string> */
     private function audience(Scope $actor, string $student): array
     {
-        return $this->db->createCommand(
+        $rows = $this->db->createCommand(
             "SELECT DISTINCT g.guardian_person_id::text
             FROM education.student_guardians g
             JOIN education.parent_accounts pa ON pa.organization_id=g.organization_id
                 AND pa.guardian_person_id=g.guardian_person_id AND pa.revoked_at IS NULL
             JOIN core.accounts a ON a.id=pa.account_id AND a.person_id=g.guardian_person_id
-                AND a.status='active' AND a.archived_at IS NULL
+                AND a.status='active' AND a.disabled_at IS NULL AND a.archived_at IS NULL
             JOIN core.persons p ON p.id=g.guardian_person_id AND p.status='active'
             JOIN education.students s ON s.id=g.student_id AND s.organization_id=g.organization_id
             JOIN core.persons child ON child.id=s.person_id AND child.status='active'
@@ -143,6 +144,13 @@ final readonly class ParentNotifications
                 AND m.person_id=s.person_id AND m.status='active')",
             [':org' => $actor->organizationId, ':student' => $student],
         )->queryColumn();
+        $guardians = [];
+        foreach ($rows as $personId) {
+            if (is_string($personId)) {
+                $guardians[] = $personId;
+            }
+        }
+        return $guardians;
     }
 
     private function notify(
@@ -155,15 +163,24 @@ final readonly class ParentNotifications
         string $key,
         string $section,
     ): void {
-        $this->db->createCommand(
-            'INSERT INTO education.notifications
-            (organization_id,person_id,parent_student_id,kind,resource_id,resource_path,subject,body,event_key)
-            VALUES(CAST(:org AS uuid),CAST(:person AS uuid),CAST(:student AS uuid),:kind,CAST(:resource AS uuid),:path,:subject,:body,:key)
-            ON CONFLICT(organization_id,person_id,event_key) WHERE event_key IS NOT NULL DO NOTHING',
-            [':org' => $actor->organizationId, ':person' => $guardian, ':student' => $student,
-                ':kind' => 'parent_' . $event, ':resource' => $resource,
-                ':path' => '/parent/' . $section . '?child=' . rawurlencode($student) . '&organization=' . rawurlencode($actor->organizationId),
-                ':subject' => $subject, ':body' => $event, ':key' => $key],
-        )->execute();
+        [$category, $resourceType] = match ($section) {
+            'homework' => ['homework', 'homework'],
+            'diary' => ['schedule', 'lesson'],
+            'progress' => ['activity', $event === 'achievement_unlocked' ? 'achievement' : 'activity.attempt'],
+            default => ['family', 'family'],
+        };
+        $this->notifications->notify(
+            organizationId: $actor->organizationId,
+            personId: $guardian,
+            category: $category,
+            kind: 'parent_' . $event,
+            title: $subject,
+            body: $event,
+            resourceType: $resourceType,
+            resourceId: $resource,
+            resourcePath: '/parent/' . $section . '?child=' . rawurlencode($student) . '&organization=' . rawurlencode($actor->organizationId),
+            parentStudentId: $student,
+            eventKey: $key,
+        );
     }
 }

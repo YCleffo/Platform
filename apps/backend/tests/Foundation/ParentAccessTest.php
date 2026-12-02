@@ -264,7 +264,7 @@ final class ParentAccessTest extends HomeworkFixture
         $this->education->write('save_lesson_result', $this->teacher, ['status' => 'needs_support', 'comment' => 'PRIVATE_PEER_LESSON_COMMENT'], $lesson['id'], $this->peer['id']);
         $parent = $this->parent();
         $this->activate($parent);
-        $diary = json_encode($this->parents->read('diary', $this->scopeFor($parent)), JSON_THROW_ON_ERROR);
+        $diary = json_encode($this->parents->read('diary', $this->scopeFor($parent), ['from' => '2026-11-01', 'to' => '2026-11-30']), JSON_THROW_ON_ERROR);
         self::assertStringContainsString('Family lesson feedback', $diary);
         self::assertStringContainsString('present', $diary);
         self::assertStringNotContainsString('PRIVATE_TEACHER_REPORT', $diary);
@@ -391,8 +391,17 @@ final class ParentAccessTest extends HomeworkFixture
         $json = json_encode($notifications, JSON_THROW_ON_ERROR);
         self::assertStringNotContainsString('PRIVATE_ANSWER_NOT_A_NOTIFICATION', $json);
         self::assertStringNotContainsString('PRIVATE_REVIEW_BODY_NOT_A_NOTIFICATION', $json);
-        self::assertSame(0, (int) $this->db->createCommand("SELECT count(*) FROM education.notifications WHERE person_id=CAST(:person AS uuid)
+        self::assertSame(0, (int) $this->db->createCommand("SELECT count(*) FROM notifications.items WHERE person_id=CAST(:person AS uuid)
             AND kind IN ('parent_homework_published','parent_homework_reviewed','parent_schedule_changed')", [':person' => $pending['personId']])->queryScalar());
+        $review = array_values(array_filter($notifications['items'], static fn(array $item): bool => $item['kind'] === 'parent_homework_reviewed'))[0];
+        self::assertNull($review['readAt']);
+        $changed = $this->parents->readNotification($scope, $review['id']);
+        self::assertTrue($changed['read']);
+        self::assertSame($notifications['unreadCount'] - 1, $changed['unreadCount']);
+        self::assertIsString($this->db->createCommand('SELECT read_at::text FROM notifications.items WHERE id=CAST(:id AS uuid)', [':id' => $review['id']])->queryScalar());
+        $this->block($parent['personId'], 'education.homework', $assignment['id']);
+        self::assertNotContains('parent_homework_reviewed', array_column($this->parents->read('notifications', $scope)['items'], 'kind'));
+        $this->rejection(404, fn() => $this->parents->readNotification($scope, $review['id']));
         $this->family->write('revoke', $this->teacher, $this->learner['id'], $parent['personId']);
         $this->rejection([403, 404], fn() => $this->parents->read('notifications', $scope));
     }
@@ -476,13 +485,14 @@ final class ParentAccessTest extends HomeworkFixture
             ]);
         }
         $scope = $this->scopeFor($parent);
-        $unrestricted = $this->parents->read('diary', $scope);
+        $period = ['from' => '2026-11-01', 'to' => '2026-11-30'];
+        $unrestricted = $this->parents->read('diary', $scope, $period);
         $this->block($parent['personId'], 'education.lesson', $unrestricted['items'][0]['id']);
         $this->block($parent['personId'], 'education.lesson', $unrestricted['items'][1]['id']);
-        $first = $this->parents->read('diary', $scope);
+        $first = $this->parents->read('diary', $scope, $period);
         self::assertCount(48, $first['items']);
         self::assertSame(50, $first['nextOffset']);
-        $second = $this->parents->read('diary', $scope, ['offset' => (string) $first['nextOffset']]);
+        $second = $this->parents->read('diary', $scope, [...$period, 'offset' => (string) $first['nextOffset']]);
         self::assertCount(3, $second['items']);
         self::assertNull($second['nextOffset']);
         self::assertSame([], array_values(array_intersect(array_column($first['items'], 'id'), array_column($second['items'], 'id'))));

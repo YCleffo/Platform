@@ -11,8 +11,10 @@ final class IsolatedS3Runtime
 {
     public static function assertConfigured(S3Config $config): void
     {
+        $database = getenv('DB_NAME');
+        $classroomHttp = $database === 'classroom02_test' && getenv('CLASSROOM_HTTP_TEST') === '1';
         if (getenv('APP_ENV') !== 'test' || getenv('TEST_ISOLATED_RUNTIME') !== '1'
-            || getenv('DB_HOST') !== 'postgres-test' || getenv('DB_NAME') !== 'platform_test'
+            || getenv('DB_HOST') !== 'postgres-test' || ($database !== 'platform_test' && !$classroomHttp)
             || getenv('REDIS_HOST') !== 'redis-test') {
             throw new RuntimeException('Dedicated local S3 test runtime required.');
         }

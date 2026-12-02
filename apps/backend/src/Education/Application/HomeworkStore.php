@@ -17,6 +17,11 @@ interface HomeworkStore
     public function studentAssignments(Scope $scope, array $filters, int $offset, string $now): array;
     public function recipients(Scope $scope, string $assignmentId, int $offset): array;
     public function summary(Scope $scope, array $filters, string $now, ?string $assignmentId = null): array;
+    /**
+     * @param list<string> $lessonIds
+     * @return list<array<string,mixed>>
+     */
+    public function journalReviews(Scope $scope, array $lessonIds, ?string $studentId): array;
     public function createAssignment(Scope $scope, array $values, string $now): string;
     public function updateAssignment(Scope $scope, string $id, array $values): void;
     public function setStatus(Scope $scope, string $id, string $status, string $now): void;

@@ -25,13 +25,16 @@ use ControlPlane\Subscription\Application\ProcessScheduledPlanChanges;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Command\SignalableCommandInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Uid\Uuid;
 
 #[AsCommand(name: 'control:scheduler:run', description: 'Run bounded Control Plane jobs continuously')]
-final class SchedulerRunCommand extends Command
+final class SchedulerRunCommand extends Command implements SignalableCommandInterface
 {
+    use GracefulShutdown;
+
     public function __construct(private readonly Connection $db, private readonly IssueRenewalInvoice $renewals, private readonly CollectRenewalInvoice $collections,
         private readonly ProcessRenewalDunning $dunning, private readonly AdvanceSubscriptionPeriod $advance, private readonly ExpireSubscription $expire,
         private readonly ProcessScheduledPlanChanges $planChanges,
@@ -110,7 +113,8 @@ final class SchedulerRunCommand extends Command
                     }),
             ];
             (new SchedulerLoop($this->db, $jobs, static fn(string $line) => $output->writeln($line),
-                recorder: $this->status))->run();
+                recorder: $this->status))->run(fn(): bool => $this->stopRequested);
+            return Command::SUCCESS;
         } catch (\Throwable) {
             $output->writeln('Scheduler startup failed.');
             return Command::FAILURE;

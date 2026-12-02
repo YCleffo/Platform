@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { navigateClientSide } from './e2e-support.mjs';
+import { navigateClientSide, selectDropdown } from './e2e-support.mjs';
 
 const finishTraining = /^(Завершить и проверить|Submit & Evaluate)$/i;
 const typingResultTitle = /^(Результаты тренировки|Training Results)$/i;
@@ -31,7 +31,7 @@ async function confirm(page, name) {
   await page.getByRole('dialog').getByRole('button', { name }).click();
 }
 
-async function verifyHomework(teacher, student, first) {
+async function verifyHomework(teacher, student, parent, first) {
   const title = 'Практика: дроби и единицы';
   const instructions = 'Объясните решение и приложите пример.';
   const text = 'Сначала я привожу дроби к общему знаменателю.';
@@ -41,9 +41,20 @@ async function verifyHomework(teacher, student, first) {
   const groupId = first.groupId ?? first.lesson.groupId;
   const teacherPage = teacher.page;
   const studentPage = student.page;
+  const startsAt = Date.now() - 10 * 60_000;
+  const lesson = await teacher.api('/lessons', {
+    method: 'POST', status: 201,
+    body: {
+      groupId, title: 'Практика по домашним заданиям',
+      startsAt: new Date(startsAt).toISOString(), endsAt: new Date(startsAt + 30 * 60_000).toISOString(),
+    },
+  });
+  await teacher.api(`/lessons/${lesson.id}/participants/${first.id}`, {
+    method: 'PUT', body: { status: 'present' },
+  });
+  await teacher.api(`/lessons/${lesson.id}/complete`, { method: 'POST' });
 
-  // A contextual homework-create link preselects the group in the real composer.
-  await navigateClientSide(teacherPage, `/homework/new?groupId=${groupId}`);
+  await navigateClientSide(teacherPage, `/homework/new?groupId=${groupId}&lessonId=${lesson.id}`);
   await teacherPage.locator('#homework-title').fill(title);
   await teacherPage.locator('form textarea[required]').fill(instructions);
   const created = await afterMutation(
@@ -56,14 +67,31 @@ async function verifyHomework(teacher, student, first) {
   const assignment = created.assignment.id;
   await teacherPage.waitForURL((url) => url.pathname === `/homework/${assignment}`);
   assert.equal(created.assignment.groupId, groupId);
+  assert.equal(created.assignment.lessonId, lesson.id);
   assert.equal(created.assignment.status, 'DRAFT');
   await afterMutation(teacherPage, 'POST', `/api/education/homework/${assignment}/publish`, () =>
     confirm(teacherPage, /^(Опубликовать|Publish)$/),
   );
   assert.equal((await teacher.api(`/homework/${assignment}`)).assignment.status, 'PUBLISHED');
 
-  await navigateClientSide(studentPage, '/student/homework');
-  await studentPage.getByRole('link', { name: title, exact: true }).click();
+  const personalInbox = (actor) => actor.api('?category=homework', { resource: 'notifications' });
+  const personalNotice = async (actor, kind) => {
+    const matching = (await personalInbox(actor)).items.filter(
+      (notice) => notice.resourceId === assignment && notice.kind === kind,
+    );
+    assert.equal(matching.length, 1, `Expected one canonical ${kind} event.`);
+    return matching[0];
+  };
+  const published = await personalNotice(student, 'homework_published');
+  assert.equal(published.readAt, null);
+  assert.equal(published.resourcePath, `/student/homework/${assignment}`);
+  await teacher.api(`/${published.id}/read`, { resource: 'notifications', method: 'POST', status: 404 });
+  await navigateClientSide(studentPage, '/student/notifications');
+  await studentPage.getByTestId('notif-item').filter({ hasText: title }).getByTestId('notif-open-target').click();
+  await studentPage.waitForURL((url) => url.pathname === published.resourcePath);
+  assert.ok((await personalNotice(student, 'homework_published')).readAt);
+  const historicalEndpoint = await student.api('/student/notifications');
+  assert.ok(historicalEndpoint.items.find((notice) => notice.id === published.id)?.readAt);
   await studentPage.locator('textarea').fill(text);
   await afterMutation(
     studentPage,
@@ -96,6 +124,9 @@ async function verifyHomework(teacher, student, first) {
     () => confirm(studentPage, /^(Отправить работу|Submit work)$/),
   );
   assert.equal(submitted.submission.state, 'SUBMITTED');
+  const submittedNotice = await personalNotice(teacher, 'homework_submitted');
+  await teacher.api(`/${submittedNotice.id}/read`, { resource: 'notifications', method: 'POST' });
+  assert.ok((await personalNotice(teacher, 'homework_submitted')).readAt);
   const roster = await teacher.api(`/homework/${assignment}/submissions`);
   const submission = roster.items.find((row) => row.studentId === first.id)?.submissionId;
   assert.ok(submission, 'Published homework has no submission for the fixture student.');
@@ -104,6 +135,7 @@ async function verifyHomework(teacher, student, first) {
   await teacherPage.getByRole('article').getByText(text, { exact: true }).waitFor();
   await teacherPage.getByRole('button', { name: evidenceAttachment }).first().waitFor();
   await teacherPage.locator('form textarea').fill(feedback);
+  await selectDropdown(teacherPage, 'homework-review-result', 'mastered');
   await afterMutation(
     teacherPage,
     'POST',
@@ -118,12 +150,34 @@ async function verifyHomework(teacher, student, first) {
   assert.ok(reviewed.submission.currentVersion.files.some((file) => file.name === fileName));
   assert.ok(
     reviewed.submission.reviews.some(
-      (review) => review.decision === 'accepted' && review.comment === feedback,
+      (review) => review.decision === 'accepted' && review.resultStatus === 'mastered' && review.comment === feedback,
     ),
   );
-  console.log(
-    'Teacher homework publication, student draft, confirmed attachment, submission and teacher review verified through browser and API read-back.',
+  const journal = await teacher.api(`/groups/${groupId}/journal`);
+  const journalReview = journal.items.find(({ id }) => id === lesson.id)?.homeworkResults
+    .find(({ submissionId }) => submissionId === submission);
+  assert.equal(journalReview?.resultStatus, 'mastered');
+  assert.equal(journalReview?.comment, feedback);
+  await navigateClientSide(teacherPage, `/groups/${groupId}/journal`);
+  await teacherPage.locator('.edu-journal__entry').getByRole('link', { name: title, exact: true }).waitFor();
+
+  const reviewedNotice = await personalNotice(student, 'homework_reviewed');
+  await student.api(`/${reviewedNotice.id}/read`, { resource: 'notifications', method: 'POST' });
+  assert.ok((await personalNotice(student, 'homework_reviewed')).readAt);
+  const childPath = `/parent/children/${first.id}`;
+  const parentWork = (await parent.api(`${childPath}/homework`)).items.find(({ id }) => id === assignment);
+  assert.equal(parentWork?.review?.resultStatus, 'mastered');
+  assert.equal(parentWork?.review?.comment, feedback);
+  const parentInbox = await parent.api(`${childPath}/notifications`);
+  const parentReview = parentInbox.items.find(
+    (notice) => notice.resourceId === assignment && notice.kind === 'parent_homework_reviewed',
   );
+  assert.ok(parentReview);
+  assert.equal(parentReview.readAt, null);
+  assert.equal((await personalInbox(parent)).items.some(({ id }) => id === parentReview.id), false);
+  await parent.api(`${childPath}/notifications/${parentReview.id}/read`, { method: 'POST' });
+  assert.ok((await parent.api(`${childPath}/notifications`)).items.find(({ id }) => id === parentReview.id)?.readAt);
+  console.log('Teacher publication, canonical notification, student submission, journal review and guardian read state agree.');
 }
 
 async function assignLearningActivity(teacher, groupId, code) {
@@ -266,7 +320,7 @@ async function verifyActivities(teacher, student, first) {
   );
 }
 
-export async function verifyLearning({ teacher, student, first }) {
-  await verifyHomework(teacher, student, first);
+export async function verifyLearning({ teacher, student, parent, first }) {
+  await verifyHomework(teacher, student, parent, first);
   await verifyActivities(teacher, student, first);
 }

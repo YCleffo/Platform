@@ -21,6 +21,23 @@ function docker(args, input) {
     throw new Error('Isolated Docker operation failed; credentials and arguments suppressed.');
   }
 }
+
+function inspectService(service) {
+  const ids = docker(['ps', '-q', '--filter', `label=com.docker.compose.project=${env.COMPOSE_PROJECT_NAME}`,
+    '--filter', `label=com.docker.compose.service=${service}`, '--filter', 'label=com.docker.compose.oneoff=False'])
+    .split(/\r?\n/).filter(Boolean);
+  assert.equal(ids.length, 1, `Expected one running Compose service container for ${service}.`);
+  return JSON.parse(docker(['inspect', ids[0]]))[0];
+}
+
+function assertLoopbackBinding(container, internalPort, url) {
+  const { port, protocol } = new URL(url);
+  const hostPort = port || (protocol === 'https:' ? '443' : '80');
+  assert.ok(container.NetworkSettings.Ports[`${internalPort}/tcp`]?.some(
+    (binding) => binding.HostIp === '127.0.0.1' && binding.HostPort === hostPort,
+  ), `${container.Config.Labels['com.docker.compose.service']} URL does not match its isolated port binding.`);
+}
+
 export async function guard() {
   if (process.argv.includes('--check-guard')) {
     const gate = await evaluateMutationGate(env, { verifyRuntime: false });
@@ -41,12 +58,25 @@ export async function guard() {
   const gate = await evaluateMutationGate(env);
   assert.ok(gate.allowed, gate.reasons.join('; '));
   assert.ok(env.COMPOSE_PROJECT_NAME && env.COMPOSE_PROJECT_NAME !== 'platform', 'A dedicated COMPOSE_PROJECT_NAME is required');
-  for (const service of ['control-postgres-test', 'control-plane-test']) {
-    const ids = docker(['ps', '-q', '--filter', `label=com.docker.compose.project=${env.COMPOSE_PROJECT_NAME}`, '--filter', `label=com.docker.compose.service=${service}`]).split('\n');
-    assert.equal(ids.length, 1); assert.ok(ids[0]);
-    const meta = JSON.parse(docker(['inspect', ids[0]]))[0];
-    assert.equal(meta.Config.Labels['com.docker.compose.project'], env.COMPOSE_PROJECT_NAME);
-    if (env.BILLING_TEST_CLOCK_DIRECTORY) {
+  const database = inspectService('control-postgres-test');
+  const application = inspectService('control-plane-test');
+  const mailpit = inspectService('mailpit-test');
+  const network = `${env.COMPOSE_PROJECT_NAME}_control_test_net`;
+  const networkId = application.NetworkSettings.Networks[network]?.NetworkID;
+  assert.ok(networkId, 'Commercial API is not attached to the isolated network.');
+  for (const container of [database, mailpit]) {
+    assert.equal(container.NetworkSettings.Networks[network]?.NetworkID, networkId);
+  }
+  assertLoopbackBinding(application, 8000, API);
+  assertLoopbackBinding(mailpit, 8025, env.MAILPIT_URL);
+  assert.ok(database.Config.Env.includes('POSTGRES_DB=platform_commercial_test'));
+  assert.ok(application.Config.Env.includes('APP_ENV=test'));
+  assert.ok(application.Config.Env.includes('CONTROL_TEST_ISOLATED=1'));
+  assert.ok(application.Config.Env.includes('CONTROL_E2E_ISOLATION_NONCE=' + env.E2E_ISOLATION_PROOF));
+  assert.ok(application.Config.Env.includes('CONTROL_BROWSER_PAYMENT_FIXTURE=1'));
+  assert.ok(application.Config.Env.includes('CONTROL_MAILER_DSN=smtp://mailpit-test:1025'));
+  if (env.BILLING_TEST_CLOCK_DIRECTORY) {
+    for (const meta of [database, application]) {
       assert.equal(meta.Config.Labels['org.platform.testing.clock'], '1');
       assert.ok(meta.Config.Env.includes('PLATFORM_TEST_CLOCK=1'));
       assert.ok(meta.Config.Env.includes('CONTROL_E2E_ISOLATION_NONCE=' + env.E2E_ISOLATION_PROOF));
@@ -55,12 +85,13 @@ export async function guard() {
       const source = mount.Source.replaceAll('\\', '/').toLowerCase().replace(/^\/run\/desktop\/mnt\/host\/([a-z])\//, '$1:/');
       assert.equal(source, env.BILLING_TEST_CLOCK_DIRECTORY.replaceAll('\\', '/').toLowerCase());
     }
-    if (service === 'control-postgres-test') {
-      assert.ok(meta.Config.Env.includes('POSTGRES_DB=platform_commercial_test')); databaseContainer = ids[0];
-    } else {
-      assert.ok(meta.Config.Env.includes('CONTROL_TEST_ISOLATED=1'));
-      assert.ok(meta.Config.Env.includes('CONTROL_BROWSER_PAYMENT_FIXTURE=1')); appContainer = ids[0];
-    }
+  }
+  databaseContainer = database.Id;
+  appContainer = application.Id;
+  try {
+    command('control:ops:health', ['control-outbox-worker']);
+  } catch (cause) {
+    throw new Error('The isolated Commercial outbox worker heartbeat is unavailable.', { cause });
   }
 }
 export function sql(query) {
@@ -112,8 +143,17 @@ export function totp(secret) {
   return String((mac.readUInt32BE(mac.at(-1) & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
 }
 export async function actor(name) {
+  assert.match(name, /^[a-z0-9-]+$/);
   const email = `${name}-${suffix}@example.test`;
-  await registerAndVerify({ api: API, mailpit: env.MAILPIT_URL, email, password: env.E2E_PASSWORD });
+  try {
+    await registerAndVerify({ api: API, mailpit: env.MAILPIT_URL, email, password: env.E2E_PASSWORD });
+  } catch (cause) {
+    const delivery = sql(`SELECT e.status || ' (' || e.attempts || ' attempts)' FROM commercial.outbox_events e
+      JOIN commercial.control_users u ON u.id=e.aggregate_id
+      WHERE u.email_normalized='${email}' AND e.event_type='control_user.email_verification_requested'
+      ORDER BY e.created_at DESC LIMIT 1;`);
+    throw new Error(`Commercial email verification failed. Outbox event: ${delivery || 'absent'}.`, { cause });
+  }
   const login = await api('/api/control/auth/login', { method: 'POST', body: { email, password: env.E2E_PASSWORD } });
   const token = login.access_token;
   const me = await api('/api/control/me', { token });

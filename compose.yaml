@@ -109,6 +109,11 @@ services:
       S3_TRANSFER_CONCURRENCY: ${S3_TRANSFER_CONCURRENCY:-3}
       APP_DEBUG: ${BACKEND_APP_DEBUG:-true}
       XDEBUG_MODE: ${BACKEND_XDEBUG_MODE:-off}
+      WEB_PUSH_ENABLED: ${WEB_PUSH_ENABLED:-0}
+      WEB_PUSH_VAPID_SUBJECT: ${WEB_PUSH_VAPID_SUBJECT:-}
+      WEB_PUSH_VAPID_PUBLIC_KEY: ${WEB_PUSH_VAPID_PUBLIC_KEY:-}
+      WEB_PUSH_VAPID_PRIVATE_KEY: ${WEB_PUSH_VAPID_PRIVATE_KEY:-}
+      WEB_PUSH_ALLOWED_HOSTS: ${WEB_PUSH_ALLOWED_HOSTS:-}
       CORE_SCHEDULER_ENABLED: ${CORE_SCHEDULER_ENABLED:-true}
       CORE_EMAIL_WORKER_ENABLED: ${CORE_EMAIL_WORKER_ENABLED:-true}
       CORE_SCHEDULER_HEALTH_TIMEOUT_SECONDS: ${CORE_SCHEDULER_HEALTH_TIMEOUT_SECONDS:-120}
@@ -612,16 +617,16 @@ services:
 
 volumes:
   postgres_data:
-    name: platform_postgres_data
+    name: ${COMPOSE_PROJECT_NAME:-platform}_postgres_data
   redis_data:
-    name: platform_redis_data
+    name: ${COMPOSE_PROJECT_NAME:-platform}_redis_data
   control_postgres_data:
-    name: platform_control_postgres_data
+    name: ${COMPOSE_PROJECT_NAME:-platform}_control_postgres_data
 
 networks:
   backend_net:
-    name: platform_backend_net
+    name: ${COMPOSE_PROJECT_NAME:-platform}_backend_net
     internal: false
   control_net:
-    name: platform_control_net
+    name: ${COMPOSE_PROJECT_NAME:-platform}_control_net
     internal: false

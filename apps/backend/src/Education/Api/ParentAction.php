@@ -81,6 +81,9 @@ final readonly class ParentAction
                 }
                 return $responses->success($parents->readNotification($scope, Input::uuid($route->getArgument('id'))));
             }
+            if ($operation === 'mutate_notifications') {
+                return $responses->success($parents->mutateNotifications($scope, $body));
+            }
             if ($operation === 'parent_start_thread') {
                 return $responses->success($parents->startThread($scope, $body))->withStatus(201);
             }

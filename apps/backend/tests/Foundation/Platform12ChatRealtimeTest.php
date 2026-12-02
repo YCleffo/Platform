@@ -546,6 +546,21 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->assertSame('Fast message 1', $item['lastMessageBody']);
         $this->assertSame(1, $item['unreadCount']);
 
+        $this->chat->markRead($student['identity'], $orgId, $roomId, (string) $sent['id']);
+        $this->chat->markRead($student['identity'], $orgId, $roomId, (string) $sent['id']);
+        $invalidations = $this->db->createCommand(
+            "SELECT channel, payload::text, target_person_ids::text, dispatched_at::text
+             FROM realtime.outbox_events
+             WHERE organization_id=CAST(:org AS uuid) AND event_type='notifications.updated'",
+            [':org' => $orgId],
+        )->queryAll();
+        $this->assertCount(1, $invalidations);
+        $invalidation = $invalidations[0];
+        $this->assertSame('user:' . $student['personId'], $invalidation['channel']);
+        $this->assertSame([$student['personId']], json_decode($invalidation['target_person_ids'], true, flags: JSON_THROW_ON_ERROR));
+        $this->assertEquals(['action' => 'room_read', 'unreadCount' => 0], json_decode($invalidation['payload'], true, flags: JSON_THROW_ON_ERROR));
+        $this->assertIsString($invalidation['dispatched_at']);
+
         // Verify batch mget presence
         $this->realtime->setPresence($orgId, $teacher['personId'], true);
         $presences = $this->realtime->getPresences($orgId, [$teacher['personId'], $student['personId']]);

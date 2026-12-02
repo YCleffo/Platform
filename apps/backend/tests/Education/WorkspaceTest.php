@@ -24,6 +24,7 @@ use App\Education\Application\Input;
 use App\Education\Application\Mutation;
 use App\Education\Application\Scope;
 use App\Education\Infrastructure\LawfulProcessingBasisContributor;
+use App\Education\Infrastructure\EducationActivityJournalAdapter;
 use App\Education\Infrastructure\ProcessingRestrictionContributor;
 use App\Education\Infrastructure\RetentionCandidateContributor;
 use App\Education\Infrastructure\WorkspaceErasureHandler;
@@ -785,6 +786,61 @@ final class WorkspaceTest extends TestCase
         $this->assertError(404, fn() => $this->service->write('save_lesson_result', $this->scope, [
             'status' => 'mastered', 'comment' => null,
         ], $lesson['id'], $this->id()));
+    }
+
+    public function testActivityPublicationRetractionRestoresPriorManualLessonResult(): void
+    {
+        $group = $this->service->write('create_group', $this->scope, ['name' => 'Publication group']);
+        $person = $this->person('Publication student');
+        $this->member($person);
+        $student = $this->service->write('enroll_student', $this->scope, ['groupId' => $group['id'], 'personId' => $person]);
+        $lesson = $this->service->write('create_lesson', $this->scope, ['groupId' => $group['id'], 'title' => 'Publication lesson',
+            'startsAt' => '2026-03-08T13:00:00Z', 'endsAt' => '2026-03-08T14:00:00Z']);
+        $this->service->write('complete_lesson', $this->scope, [], $lesson['id']);
+        $this->service->write('save_lesson_result', $this->scope, [
+            'status' => 'developing', 'comment' => 'Independent teacher assessment',
+        ], $lesson['id'], $student['id']);
+
+        $assignment = $this->db->createCommand(
+            "WITH item AS (
+                 INSERT INTO activity.items (organization_id, plugin_code, author_person_id, title)
+                 VALUES (CAST(:org AS uuid), 'platform-assessment', CAST(:author AS uuid), 'Published activity') RETURNING id
+             ), version AS (
+                 INSERT INTO activity.versions (activity_id, version_number, title)
+                 SELECT id, 1, 'Published activity' FROM item RETURNING id, activity_id
+             )
+             INSERT INTO activity.assignments (organization_id, activity_id, version_id, assigned_by_person_id, target_type, target_id)
+             SELECT CAST(:org AS uuid), activity_id, id, CAST(:author AS uuid), 'lesson', CAST(:lesson AS uuid) FROM version
+             RETURNING id::text, activity_id::text",
+            [':org' => $this->organization, ':author' => $this->actor->personId, ':lesson' => $lesson['id']],
+        )->queryOne();
+        self::assertIsArray($assignment);
+        $adapter = new EducationActivityJournalAdapter($this->db);
+        $attemptId = $this->id();
+        $attempt = [
+            'participantPersonId' => $person,
+            'activityId' => $assignment['activity_id'],
+            'assignmentId' => $assignment['id'],
+            'activityTitle' => 'Published activity',
+            'state' => 'EVALUATED',
+            'rawScore' => 5,
+            'maxScore' => 5,
+            'percentage' => 100,
+            'passed' => true,
+            'resultsPublished' => true,
+        ];
+        $adapter->onAttemptResultsPublished($this->organization, $attemptId, $attempt, true);
+        $published = $this->service->read('lesson_results', $this->scope, [], $lesson['id'])['items'][0];
+        self::assertSame('mastered', $published['status']);
+        self::assertSame('Published activity: 5/5 (100%)', $published['comment']);
+
+        $attempt['resultsPublished'] = false;
+        $adapter->onAttemptResultsPublished($this->organization, $attemptId, $attempt, false);
+        $adapter->onAttemptResultsPublished($this->organization, $attemptId, $attempt, false);
+        $retracted = $this->service->read('lesson_results', $this->scope, [], $lesson['id'])['items'][0];
+        self::assertSame('developing', $retracted['status']);
+        self::assertSame('Independent teacher assessment', $retracted['comment']);
+        self::assertCount(3, $this->store->lessonResultRevisions($this->scope, $lesson['id'], $student['id']));
     }
 
     public function testGroupJournalListsCompletedLessonsWithFiltersAndPagination(): void

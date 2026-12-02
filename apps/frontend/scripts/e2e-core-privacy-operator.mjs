@@ -5,10 +5,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
+import { checkCoreBrowserFixture } from './core-browser-fixture.mjs';
 import { launchBrowser, navigateClientSide, selectDropdown, stableScreenshot } from './e2e-support.mjs';
 const env=process.env;
 if(process.argv.includes('--check-guard')){const result=await evaluateCoreMutationGate(env);assert.equal(result.allowed,false);console.log('Operator privacy mutations refuse without disposable runtime proof.');process.exit(0);}
 const proof=await playwrightRequest.newContext({ignoreHTTPSErrors:true});let gate;try{gate=await evaluateCoreMutationGate(env,async url=>{const r=await proof.get(url);return{status:r.status(),json:()=>r.json()};});}finally{await proof.dispose();}assert.equal(gate.allowed,true,gate.reasons.join('; '));
+checkCoreBrowserFixture(env, 'privacy');
 function fixture(command,...args){assert.ok(env.CORE_TEST_CONTAINER);try{return JSON.parse(execFileSync('docker',['exec',env.CORE_TEST_CONTAINER,'php','tests/e2e/core-auth-fixture.php',command,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));}catch{throw new Error('Disposable operator fixture failed; private output suppressed.');}}
 const actors=fixture('seed').accounts;const actor=actors.operator;const subject=actors.reset;const setup=fixture('privacy-prepare',subject.email,actor.email);const state=()=>fixture('operator-state',subject.email);const ownState=()=>fixture('operator-state',actor.email);
 const network=[];const pending=new Map();
@@ -25,7 +27,39 @@ async function execute(name){const modal=page.getByRole('dialog',{name,exact:tru
 async function intake(type){await navigateClientSide(page,'/admin/privacy');await open('Register received request');for(let i=0;i<100;i++){await page.waitForFunction(()=>!document.querySelector('[role=dialog] .app-button[aria-busy=true]'));const more=page.getByRole('button',{name:'Load more people',exact:true});if(!await more.count())break;await more.click();}await selectDropdown(page,'op-person',setup.subjectPersonId);await selectDropdown(page,'op-intake-type',type);await selectDropdown(page,'op-verification','document_checked');await page.locator('#op-evidence').fill('document://operator-browser-proof');await page.locator('#op-intake-ack').check();const creating=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/core/privacy/requests/intake'&&r.request().method()==='POST');await page.getByRole('dialog').getByRole('button',{name:'Register request',exact:true}).dblclick();const created=await creating;assert.equal(created.status(),201);const createdId=(await created.json()).data.id;await page.waitForURL(url=>url.pathname==='/admin/privacy/requests/'+createdId);await page.getByText(createdId,{exact:true}).waitFor();return createdId;}
 async function transition(status){await open('Change status');await selectDropdown(page,'op-next-status',status);await execute('Change status');}
 async function ready(id){await detail(id);await transition('in_review');await transition('in_progress');}
-async function issue(id,suffix){await open('Issue response');const receiving=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/core/privacy/requests/${id}/${suffix}`);await execute('Issue response');const reply=await receiving;assert.equal(reply.status(),200);assert.ok(reply.headers()['cache-control'].includes('no-store'));const raw=await reply.text();const modal=page.getByRole('dialog',{name:'Request response',exact:true});await modal.waitFor();const downloading=page.waitForEvent('download');await modal.getByRole('button',{name:'Save JSON file',exact:true}).click();const download=await downloading;const chunks=[];for await(const chunk of await download.createReadStream())chunks.push(chunk);const bytes=Buffer.concat(chunks);assert.equal(bytes.toString('utf8'),raw);const evidence=state().executions.find(e=>e.request_id===id&&e.status==='completed');assert.ok(evidence);assert.equal(evidence.sha256,createHash('sha256').update(bytes).digest('hex'));assert.equal(Number(evidence.size),bytes.length);assert.equal(JSON.parse(raw).subjectPersonId,setup.subjectPersonId);await stableScreenshot(page,'screenshots/core-privacy-operator-real-response.png');await modal.getByRole('button',{name:'Close',exact:true}).click();await api(`/core/privacy/requests/${id}/${suffix}`,{status:404});}
+async function issue(id, suffix) {
+  const title = 'Issue response';
+  await open(title);
+  const confirmation = page.getByRole('dialog', { name: title, exact: true });
+  await confirmation.locator('#op-action-ack').check();
+  const path = `/core/privacy/requests/${id}/${suffix}`;
+  const [reply] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === `/api${path}`),
+    confirmation.getByRole('button', { name: title, exact: true }).click(),
+  ]);
+  assert.equal(reply.status(), 200, path);
+  assert.ok(reply.headers()['cache-control']?.includes('no-store'));
+  const raw = await reply.text();
+  await confirmation.waitFor({ state: 'hidden' });
+  await page.getByText('The server confirmed the operation. Review its current state below.', { exact: true }).waitFor();
+  const modal = page.getByRole('dialog', { name: 'Request response', exact: true });
+  await modal.waitFor();
+  const downloading = page.waitForEvent('download');
+  await modal.getByRole('button', { name: 'Save JSON file', exact: true }).click();
+  const download = await downloading;
+  const chunks = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  assert.equal(bytes.toString('utf8'), raw);
+  const evidence = state().executions.find(item => item.request_id === id && item.status === 'completed');
+  assert.ok(evidence);
+  assert.equal(evidence.sha256, createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(Number(evidence.size), bytes.length);
+  assert.equal(JSON.parse(raw).subjectPersonId, setup.subjectPersonId);
+  await stableScreenshot(page, 'screenshots/core-privacy-operator-real-response.png');
+  await modal.getByRole('button', { name: 'Close', exact: true }).click();
+  await api(path, { status: 404 });
+}
 mkdirSync('screenshots',{recursive:true});
 try{
  await page.goto(env.APP_URL+'/admin/login?redirect=/admin/privacy');await page.locator('#admin-identifier').fill(actor.email);await page.locator('#admin-password').fill(actor.password);await page.locator('form button[type=submit]').click();await page.locator('#admin-totp').waitFor();await page.getByRole('button',{name:'Recovery code',exact:true}).click();await page.locator('#admin-recovery').fill(actor.recoveryCode);await page.locator('form button[type=submit]').click();await page.waitForURL(url=>url.pathname==='/admin/privacy');

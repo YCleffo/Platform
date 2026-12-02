@@ -1,7 +1,9 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { workspaceApi } from '@/shared/api/workspaceApi';
 import { ApiResponseError } from '@/shared/api/errors';
 import type { Lesson, Page, ResultStatus } from '../api';
 import type { ActivityConfig } from '../activityTypes';
+import { homeworkSummaryGuard, type HomeworkSummaryData } from '../homework/api';
 
 export interface StudentActivityDefinition { id: string; code: string; name: string; kind: 'typing' | 'web-game' | 'test' | 'programming' | 'native-app'; contractVersion: number; enabled: boolean; config: Record<string, unknown>; metrics: Record<string, unknown>[]; requiredPermission: string }
 export interface StudentAssignment { id: string; activityId: string; activityCode: string; activityName: string; groupId: string | null; groupName?: string | null; studentId: string | null; config: Record<string, unknown> | []; effectiveConfig?: ActivityConfig; opensAt: string | null; dueAt: string | null; completion: Record<string, unknown> | null; origin?: 'learning' | 'homework'; createdAt?: string }
@@ -11,6 +13,7 @@ export interface ActivityAttemptSummary { id: string; activityId: string; activi
 export interface TypingInput { typed: string; corrections?: number; inputErrors?: number }
 export interface TypingExercise { attempt: { id: string; status: string; startedAt: string; stateVersion?: number; state?: Partial<TypingInput> }; exercise: { text: string; durationSeconds: 15 | 30 | 60; language: 'ru' | 'en' } }
 export interface StudentHome { nextLesson: StudentDiaryLesson | null; groups: { id: string; name: string; archivedAt: string | null }[]; recentResults: StudentDiaryLesson[]; activities: StudentActivityDefinition[]; pendingAttempts: ActivityAttemptSummary[]; bestTyping: TypingResult | null }
+export interface StudentDashboard extends StudentHome { upcomingLessons: StudentDiaryLesson[]; assessments: StudentAssignment[]; homeworkOverview: HomeworkSummaryData | null; recentActivityResults: ActivityAttemptSummary[]; recentAchievements: { id: string; name: string; unlockedAt: string }[]; unreadNotifications: number | null }
 export interface StudentLessonDetail extends StudentDiaryLesson { materials: { id: string; name: string; mime: string; sizeBytes: number; createdAt: string }[] }
 
 type Guard<T> = (value: unknown) => value is T;
@@ -55,6 +58,7 @@ const typingStateGuard: Guard<Partial<TypingInput>> = (v): v is Partial<TypingIn
   (v.inputErrors === undefined || integer(v.inputErrors));
 const exerciseGuard: Guard<TypingExercise> = (v): v is TypingExercise => record(v) && record(v.attempt) && uuid(v.attempt.id) && text(v.attempt.status) && instant(v.attempt.startedAt) && (v.attempt.stateVersion === undefined || integer(v.attempt.stateVersion)) && (v.attempt.state === undefined || typingStateGuard(v.attempt.state)) && record(v.exercise) && text(v.exercise.text) && [15, 30, 60].some(value => record(v.exercise) && value === v.exercise.durationSeconds) && ['ru', 'en'].includes(String(v.exercise.language));
 const homeGuard: Guard<StudentHome> = (v): v is StudentHome => record(v) && (v.nextLesson === null || diaryLessonGuard(v.nextLesson)) && Array.isArray(v.groups) && Array.isArray(v.recentResults) && v.recentResults.every(diaryLessonGuard) && Array.isArray(v.activities) && v.activities.every(definitionGuard) && Array.isArray(v.pendingAttempts) && v.pendingAttempts.every(attemptSummaryGuard) && (v.bestTyping === null || typingResultGuard(v.bestTyping));
+const dashboardGuard: Guard<Omit<StudentDashboard, 'unreadNotifications'>> = (v): v is Omit<StudentDashboard, 'unreadNotifications'> => record(v) && homeGuard(v) && Array.isArray(v.upcomingLessons) && v.upcomingLessons.every(diaryLessonGuard) && Array.isArray(v.assessments) && v.assessments.every(assignmentGuard) && (v.homeworkOverview === null || homeworkSummaryGuard(v.homeworkOverview)) && Array.isArray(v.recentActivityResults) && v.recentActivityResults.every(attemptSummaryGuard) && Array.isArray(v.recentAchievements) && v.recentAchievements.every((entry: unknown) => record(entry) && uuid(entry.id) && text(entry.name) && instant(entry.unlockedAt));
 const lessonDetailGuard: Guard<StudentLessonDetail> = (v): v is StudentLessonDetail => diaryLessonGuard(v) && Array.isArray((v as unknown as Record<string, unknown>).materials) && ((v as unknown as Record<string, unknown>).materials as unknown[]).every(m => record(m) && uuid(m.id) && text(m.name) && text(m.mime) && integer(m.sizeBytes) && instant(m.createdAt));
 const configGuard: Guard<StudentActivityDefinition & { assignments: StudentAssignment[] }> = (v): v is StudentActivityDefinition & { assignments: StudentAssignment[] } => definitionGuard(v) && Array.isArray((v as unknown as Record<string, unknown>).assignments) && ((v as unknown as Record<string, unknown>).assignments as unknown[]).every(assignmentGuard);
 const typingHistoryGuard: Guard<Page<TypingResult> & { best: TypingResult | null }> = (v): v is Page<TypingResult> & { best: TypingResult | null } => pageGuard(typingResultGuard)(v) && ((v as unknown as Record<string, unknown>).best === null || typingResultGuard((v as unknown as Record<string, unknown>).best));
@@ -95,6 +99,15 @@ const pathId = (id: string): string => encodeURIComponent(id);
 
 export const studentPortalApi = {
   home: (org: string, signal?: AbortSignal) => get('/education/student/home', org, homeGuard, signal),
+  async dashboard(org: string, signal?: AbortSignal): Promise<StudentDashboard> {
+    const dashboard = await workspaceApi.getDashboard(org, { signal, view: 'student' });
+    const projection = dashboard.widgets.find((widget) => widget.id === 'education.student')?.data;
+    if (dashboard.organizationId !== org || !dashboardGuard(projection)) {
+      throw new ApiResponseError('/workspace/dashboard');
+    }
+    const unread = dashboard.widgets.find((widget) => widget.id === 'notifications.unread')?.data?.unreadCount;
+    return { ...projection, unreadNotifications: integer(unread) ? unread : null };
+  },
   diary: (org: string, offset = 0, signal?: AbortSignal) => get(`/education/student/lessons?offset=${offset}`, org, pageGuard(diaryLessonGuard), signal),
   schedule: (org: string, from: string, to: string, signal?: AbortSignal) => get(`/education/student/schedule?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, org, (v): v is { from: string; to: string; items: StudentDiaryLesson[] } => record(v) && text(v.from) && text(v.to) && Array.isArray(v.items) && v.items.every(diaryLessonGuard), signal),
   lesson: (org: string, id: string, signal?: AbortSignal) => get(`/education/student/lessons/${pathId(id)}`, org, lessonDetailGuard, signal),

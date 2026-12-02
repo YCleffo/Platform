@@ -36,9 +36,12 @@
         "ext-mbstring": "*",
         "ext-openssl": "*",
         "ext-sodium": "*",
+        "aws/aws-sdk-php": "^3.403.6",
         "geoip2/geoip2": "^3.4",
+        "guzzlehttp/guzzle": "^7.16",
         "httpsoft/http-message": "^1.1.6",
         "matomo/device-detector": "^6.5",
+        "minishlink/web-push": "^10",
         "predis/predis": "^3.2",
         "psr/container": "^2.0.2",
         "psr/http-factory": "^1.1",
@@ -76,8 +79,7 @@
         "yiisoft/yii-console": "^2.4.2",
         "yiisoft/yii-http": "^1.1.1",
         "yiisoft/yii-runner-console": "^2.2.1",
-        "yiisoft/yii-runner-http": "^3.2.1",
-        "aws/aws-sdk-php": "^3.403.6"
+        "yiisoft/yii-runner-http": "^3.2.1"
     },
     "require-dev": {
         "vlucas/phpdotenv": "^5.6",
@@ -142,7 +144,8 @@
             "codeception/c3": true,
             "composer/package-versions-deprecated": true,
             "infection/extension-installer": true,
-            "yiisoft/config": true
+            "yiisoft/config": true,
+            "php-http/discovery": false
         }
     }
 }

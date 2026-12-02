@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Education\Application\Scope;
+use App\Notifications\Application\NotificationsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Only persisted, active unlocks generate notices. No client award input. */
 final readonly class ActivityAwardNotifications
 {
-    public function __construct(private ConnectionInterface $db, private ParentNotifications $parents) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private ParentNotifications $parents,
+        private NotificationsService $notifications,
+    ) {}
 
     public function notify(Scope $scope, string $student): void
     {
@@ -21,16 +26,24 @@ final readonly class ActivityAwardNotifications
             [':org' => $scope->organizationId, ':student' => $student],
         )->queryAll();
         foreach ($rows as $row) {
-            $this->db->createCommand(
-                'INSERT INTO education.notifications
-                (organization_id,person_id,kind,resource_id,resource_path,subject,body,event_key)
-                VALUES(CAST(:org AS uuid),CAST(:person AS uuid),\'achievement_unlocked\',CAST(:id AS uuid),
-                    \'/student/achievements\',\'achievement_unlocked\',\'achievement_unlocked\',:key)
-                ON CONFLICT(organization_id,person_id,event_key) WHERE event_key IS NOT NULL DO NOTHING',
-                [':org' => $scope->organizationId, ':person' => $row['person_id'], ':id' => $row['id'],
-                    ':key' => 'education:achievement:' . $row['id']],
-            )->execute();
-            $this->parents->achievement($scope, $student, $row['id']);
+            $personId = $row['person_id'] ?? null;
+            $awardId = $row['id'] ?? null;
+            if (!is_string($personId) || !is_string($awardId)) {
+                continue;
+            }
+            $this->notifications->notify(
+                organizationId: $scope->organizationId,
+                personId: $personId,
+                category: 'activity',
+                kind: 'achievement_unlocked',
+                title: 'achievement_unlocked',
+                body: 'achievement_unlocked',
+                resourceType: 'achievement',
+                resourceId: $awardId,
+                resourcePath: '/student/achievements',
+                eventKey: 'education:achievement:' . $awardId,
+            );
+            $this->parents->achievement($scope, $student, $awardId);
         }
     }
 }

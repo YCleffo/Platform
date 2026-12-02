@@ -2,33 +2,24 @@
 // Real Chromium (Playwright), Real Vite Frontend Proxy, Real FrankenPHP Backend, Real PostgreSQL, Real SeaweedFS S3.
 // No page.route() mocks, no synthetic backend responses.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { legacyArtifacts, requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(frontendRoot, '..', '..');
 
-const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
-const FRONTEND_PORT = Number(process.env.R2_FRONTEND_PORT || 5175);
-const FRONTEND_URL = process.env.APP_FRONTEND_URL || `http://127.0.0.1:${FRONTEND_PORT}`;
+const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
+  await requireLegacyCoreRuntime('tests/e2e/platform09-r2-fixture.php');
 
 console.log('--- PLATFORM_09_R2 INDEPENDENT RUNTIME & BROWSER VERIFICATION ---');
 console.log(`Target Backend: ${BACKEND_URL}`);
 console.log(`Target Frontend: ${FRONTEND_URL}`);
-
-function runFixture(command, ...args) {
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', 'tests/e2e/platform09-r2-fixture.php', command, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
 
 /** Generate a real, Chromium-decodable 16-bit PCM WAV buffer of exact byteLength (default 2048). */
 function buildRealWavBuffer(byteLength = 2048) {
@@ -73,39 +64,6 @@ function buildMp4HeaderBuffer(byteLength = 4096) {
     buf[i] = i % 251;
   }
   return buf;
-}
-
-async function startViteProxyServer() {
-  if (process.env.APP_FRONTEND_URL) {
-    return null;
-  }
-  const viteCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const child = spawn(viteCmd, ['vite', '--host', '127.0.0.1', '--port', String(FRONTEND_PORT), '--strictPort'], {
-    cwd: frontendRoot,
-    env: {
-      ...process.env,
-      VITE_CORE_PROXY_TARGET: BACKEND_URL,
-      VITE_COMMERCIAL_PROXY_TARGET: process.env.CONTROL_URL || 'http://127.0.0.1:8090',
-      VITE_ALLOWED_HOSTS: '127.0.0.1,localhost',
-    },
-    shell: process.platform === 'win32',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-  const deadline = Date.now() + 45_000;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(`${FRONTEND_URL}/education/login`);
-      if (res.status < 500) {
-        return child;
-      }
-    } catch {
-      // Wait for Vite to bind
-    }
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  child.kill('SIGTERM');
-  throw new Error(`Vite frontend server did not respond on ${FRONTEND_URL} within 45s`);
 }
 
 async function request(pathOrUrl, options = {}) {
@@ -175,7 +133,7 @@ console.log(`Seeded Test Environment Nonce: ${nonce}`);
 console.log(`Org A: ${organizationId}, Org B: ${otherOrganizationId}`);
 
 const gitHead = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
-const screenshotDir = path.join(repoRoot, 'docs', 'audits', 'screenshots');
+const screenshotDir = path.join(legacyArtifacts, 'screenshots');
 mkdirSync(screenshotDir, { recursive: true });
 
 const evidence = {
@@ -197,13 +155,10 @@ function recordTest(id, title, status, details = {}) {
   evidence.tests.push({ id, title, status, timestamp: new Date().toISOString(), details });
   console.log(`[${status}] ${id}: ${title}`);
 }
-
-let viteProcess = null;
 let browser = null;
 const openContexts = [];
 
 try {
-  viteProcess = await startViteProxyServer();
   browser = await launchBrowser();
 
   // =========================================================================
@@ -286,7 +241,7 @@ try {
       instructions: 'Complete the attached assessment before Friday.',
       type: 'activity',
       activityCode: 'platform-assessment',
-      activityConfig: { assessmentId, versionId },
+      activityConfig: { assessmentId },
       maxAttempts: 2,
       attemptPolicy: 'best',
     }),
@@ -313,6 +268,16 @@ try {
   await studentSession.page.waitForURL((url) => url.pathname === `/student/homework/${assignmentId}`);
   await studentSession.page.getByText('Homework 01: Math Assessment').waitFor({ state: 'visible' });
 
+  const studentHomework = await request(`/api/education/student/homework/${assignmentId}`, {
+    headers: {
+      Authorization: `Bearer ${student.token}`,
+      'X-Education-Organization': organizationId,
+    },
+  });
+  assert.equal(studentHomework.status, 200);
+  const activityAssignmentId = studentHomework.json?.data?.recipient?.activityAssignmentId;
+  assert.ok(activityAssignmentId, 'Published homework must have a canonical activity assignment');
+
   // Student starts & saves via API + verifies real Chromium runner state after reload
   const startRes = await request(`/api/education/student/assessments/${assessmentId}/start`, {
     method: 'POST',
@@ -321,7 +286,7 @@ try {
       'X-Education-Organization': organizationId,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ assignmentId }),
+    body: JSON.stringify({ assignmentId: activityAssignmentId }),
   });
   assert.equal(startRes.status, 201, 'Start assigned assessment failed');
   const attemptId = startRes.json?.data?.id;
@@ -343,7 +308,7 @@ try {
   assert.equal(saveRes.json?.data?.revision, 2, 'Revision did not increment cleanly');
 
   // Open assessment runner directly in Chromium and reload page -> persisted DB answers appear
-  await navigateClientSide(studentSession.page, `/student/assessments/${assessmentId}?attemptId=${attemptId}&assignmentId=${assignmentId}`);
+  await navigateClientSide(studentSession.page, `/student/assessments/${assessmentId}?attemptId=${attemptId}&assignmentId=${activityAssignmentId}`);
   await studentSession.page.getByText('Mathematics & Logic Assessment v1').waitFor({ state: 'visible' });
   await reopenPage(studentSession.page, student);
   await studentSession.page.getByText('What is 15 + 27?').waitFor({ state: 'visible' });
@@ -428,7 +393,7 @@ try {
     attemptId,
     pgVerifiedScore: Number(dbCheck01.assessmentAttempt?.score),
     pgHomeworkLinkAttemptId: dbCheck01.homeworkAttemptLink?.attemptId,
-    screenshots: ['docs/audits/screenshots/e2e01-student-assessment.png', 'docs/audits/screenshots/e2e01-parent-progress.png'],
+    screenshots: ['screenshots/e2e01-student-assessment.png', 'screenshots/e2e01-parent-progress.png'],
   });
 
   // =========================================================================
@@ -601,7 +566,7 @@ try {
     suffix206: 'bytes 1548-2047/2048',
     open206: 'bytes 1024-2047/2048',
     range416: 'bytes */2048',
-    screenshot: 'docs/audits/screenshots/e2e02-voice-player.png',
+    screenshot: 'screenshots/e2e02-voice-player.png',
   });
 
   // =========================================================================
@@ -704,7 +669,7 @@ try {
     s3VerifiedBytes: s3VideoCheck.sizeBytes,
     s3VerifiedSha256: s3VideoCheck.sha256,
     playbackStatus: 200,
-    screenshot: 'docs/audits/screenshots/e2e03-video-player.png',
+    screenshot: 'screenshots/e2e03-video-player.png',
   });
 
   // =========================================================================
@@ -945,11 +910,12 @@ try {
     },
     body: JSON.stringify({ revision: 2, answers: { q1: 'opt2' } }),
   });
-  assert.equal(lateSubmitRes.status, 200, 'Late submit failed');
-  assert.equal(lateSubmitRes.json?.data?.score, 10, 'Submit did not finalize previously DB-saved answer');
-  assert.equal(lateSubmitRes.json?.data?.state, 'EVALUATED');
+  assert.equal(lateSubmitRes.status, 409, 'A late submit must not overwrite the expired result');
+  const expiredResult = runFixture('verify-db', JSON.stringify({ assessmentAttemptId: timedAttemptId })).assessmentAttempt;
+  assert.equal(expiredResult?.state, 'EXPIRED');
+  assert.equal(Number(expiredResult?.score), 10, 'Expiration must evaluate the previously saved answer');
 
-  // Re-submit idempotency check
+  // Repeat the late request and prove that it cannot update the expired result.
   const duplicateSubmitRes = await request(`/api/education/student/assessment-attempts/${timedAttemptId}/submit`, {
     method: 'POST',
     headers: {
@@ -959,15 +925,18 @@ try {
     },
     body: JSON.stringify({ revision: 2, answers: { q1: 'opt2' } }),
   });
-  assert.equal(duplicateSubmitRes.status, 200);
-  assert.equal(duplicateSubmitRes.json?.data?.score, 10);
+  assert.equal(duplicateSubmitRes.status, 409);
+  assert.deepEqual(
+    runFixture('verify-db', JSON.stringify({ assessmentAttemptId: timedAttemptId })).assessmentAttempt,
+    expiredResult,
+  );
 
   recordTest('E2E-05', 'Dual-Session Assessment Concurrency CAS & Server Deadline Enforcement', 'PASS', {
     casSaveConflictHttp: 409,
     casSubmitConflictHttp: 409,
     expiredAutosaveHttp: 409,
     serverAuthoritativeScore: 10,
-    screenshot: 'docs/audits/screenshots/e2e05-concurrency.png',
+    screenshot: 'screenshots/e2e05-concurrency.png',
   });
 
   console.log('\n======================================================');
@@ -980,18 +949,6 @@ try {
   if (browser) {
     await browser.close().catch(() => {});
   }
-  if (viteProcess) {
-    if (process.platform === 'win32' && viteProcess.pid) {
-      try {
-        execFileSync('taskkill', ['/F', '/T', '/PID', String(viteProcess.pid)], { stdio: 'ignore' });
-      } catch {
-        // ignore if already exited
-      }
-    } else {
-      viteProcess.kill('SIGTERM');
-    }
-  }
-
   console.log(`\nCleaning up disposable test data for nonce: ${nonce}...`);
   try {
     const cleanRes = runFixture('cleanup', nonce);
@@ -1000,11 +957,10 @@ try {
     console.error('Cleanup error:', err);
   }
 
-  mkdirSync(path.join(repoRoot, 'docs', 'audits'), { recursive: true });
   writeFileSync(
-    path.join(repoRoot, 'docs', 'audits', 'platform09-r2-evidence.json'),
+    path.join(legacyArtifacts, 'platform09-r2-evidence.json'),
     JSON.stringify(evidence, null, 2),
     'utf8',
   );
-  console.log('Written evidence to docs/audits/platform09-r2-evidence.json');
+  console.log('Written evidence to runtime/e2e-legacy/platform09-r2-evidence.json');
 }

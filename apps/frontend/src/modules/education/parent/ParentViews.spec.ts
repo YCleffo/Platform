@@ -4,13 +4,20 @@ import { defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
+import { i18n } from '@/shared/i18n';
 import { parentApi, type FamilyList, type ParentChild, type ParentHomework } from './api';
 import { parentChildKey, useParentWorkspace } from './workspace';
 import ParentSectionView from './ParentSectionView.vue';
 import StudentFamilyPanel from './StudentFamilyPanel.vue';
 
 const state = vi.hoisted(() => ({ route: undefined as unknown, teacher: undefined as unknown }));
-vi.mock('vue-router', () => ({ useRoute: () => state.route }));
+vi.mock('vue-router', () => ({
+  useRoute: () => state.route,
+  useRouter: () => ({ resolve: vi.fn(), push: vi.fn() }),
+}));
+vi.mock('@/shared/realtime/realtimeClient', () => ({
+  realtimeClient: { connect: vi.fn().mockResolvedValue(undefined), disconnect: vi.fn(), subscribe: vi.fn(() => vi.fn()) },
+}));
 vi.mock('../workspace', () => ({ useEducationWorkspace: () => state.teacher }));
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
@@ -25,6 +32,7 @@ vi.mock('./api', () => ({
     progress: vi.fn(),
     notifications: vi.fn(),
     readNotification: vi.fn(),
+    mutateNotifications: vi.fn(),
     guardians: vi.fn(),
     history: vi.fn(),
     candidates: vi.fn(),
@@ -54,7 +62,7 @@ const dropdown = defineComponent({
 function open(component: typeof ParentSectionView | typeof StudentFamilyPanel, props = {}) {
   const wrapper = mount(component, {
     props,
-    global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, AppDropdown: dropdown } },
+    global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' }, AppDropdown: dropdown } },
   });
   wrappers.push(wrapper);
   return wrapper;
@@ -144,7 +152,7 @@ describe('parent pages', () => {
     vi.mocked(parentApi.readNotification).mockReturnValue(new Promise((_resolve, fail) => { reject = fail; }));
     const wrapper = open(ParentSectionView);
     await flushPromises();
-    await wrapper.findAll('button').find((button) => button.text() === 'education.markRead')!.trigger('click');
+    await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');
     const signal = vi.mocked(parentApi.readNotification).mock.calls[0]?.[2];
     workspace.chooseChild(parentChildKey(second));
     await flushPromises();
@@ -163,10 +171,10 @@ describe('parent pages', () => {
     vi.mocked(parentApi.readNotification).mockRejectedValueOnce(new ApiError(404, 'not_found', 'Missing notice'));
     const wrapper = open(ParentSectionView);
     await flushPromises();
-    await wrapper.findAll('button').find((button) => button.text() === 'education.markRead')!.trigger('click');
+    await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');
     await flushPromises();
     expect(useParentWorkspace().child?.id).toBe(child.id);
-    expect(wrapper.text()).toContain('education.noNotifications');
+    expect(wrapper.text()).toContain(i18n.global.t('education.noNotifications'));
   });
   it('shows reviewed homework as read only and omits unexpected private draft fields', async () => {
     const assignment: ParentHomework & { draftText: string } = {

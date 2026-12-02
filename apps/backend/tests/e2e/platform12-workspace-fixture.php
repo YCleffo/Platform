@@ -12,20 +12,36 @@ use App\Core\Client\Domain\DeviceInfo;
 use App\Core\Geo\Domain\GeoLocation;
 use App\Core\Internationalization\Application\LocaleContext;
 use App\Core\Internationalization\Domain\Locale;
+use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\Core\Time\Application\ResolvedTimeZone;
 use App\Core\Time\Domain\TimeZone;
 use App\Environment;
 use App\Storage\Application\StorageFileAdapter;
+use App\Storage\Infrastructure\S3Config;
+use App\Tests\Storage02\IsolatedS3Runtime;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
+
+$proof = getenv('E2E_ISOLATION_PROOF');
+if (!is_string($proof) || strlen($proof) < 32 || !hash_equals(hash('sha256', $proof), $argv[1] ?? '')) {
+    throw new RuntimeException('Legacy E2E fixture requires the proven disposable Core container.');
+}
+array_splice($argv, 1, 1);
 
 $runner = new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv());
 $container = $runner->getContainer();
 $db = $container->get(ConnectionInterface::class);
-$issuer = $container->get(SessionIssuer::class);
-$hasher = $container->get(PasswordHasherInterface::class);
+TestRuntimeGuard::assertDestructiveOperationsAllowed($db);
+IsolatedS3Runtime::assertConfigured($container->get(S3Config::class));
 
 $command = $argv[1] ?? '';
+if ($command === 'probe') {
+    echo json_encode(['isolated' => true], JSON_THROW_ON_ERROR);
+    exit(0);
+}
+
+$issuer = $container->get(SessionIssuer::class);
+$hasher = $container->get(PasswordHasherInterface::class);
 
 function p12ClientContext(): ClientContext
 {
@@ -102,8 +118,14 @@ function p12SeedActor(
 }
 
 if ($command === 'seed') {
+    $modules = $container->get(\App\Core\Module\Application\ModuleRepository::class);
+    foreach (['education', 'device_management', 'storage'] as $module) {
+        if ($modules->setEnabled($module, true) === null) {
+            throw new RuntimeException('Required isolated workspace fixture module is missing.');
+        }
+    }
     $nonce = bin2hex(random_bytes(6));
-    $password = 'Platform12SecurePass!';
+    $password = bin2hex(random_bytes(24));
     $pwdHash = $hasher->hash($password);
     $ctx = p12ClientContext();
 
@@ -298,6 +320,61 @@ if ($command === 'seed') {
     exit(0);
 }
 
+if (in_array($command, ['legacy-message-count', 'seed-extra-child', 'confirm-parent', 'cleanup-parent'], true)) {
+    $nonce = $argv[2] ?? '';
+    $organization = $db->createCommand(
+        'SELECT id::text FROM core.organizations WHERE code = :code',
+        [':code' => 'education.p12a.' . $nonce],
+    )->queryScalar();
+    if (!is_string($organization)) {
+        throw new RuntimeException('Legacy E2E fixture organization was not found.');
+    }
+
+    if ($command === 'legacy-message-count') {
+        $result = ['count' => (int) $db->createCommand(
+            'SELECT count(*) FROM education.messages WHERE organization_id = CAST(:org AS uuid) AND body = :body',
+            [':org' => $organization, ':body' => $argv[3] ?? ''],
+        )->queryScalar()];
+    } elseif ($command === 'seed-extra-child') {
+        $result = $db->transaction(static function () use ($db, $nonce, $organization): array {
+            $personId = (string) $db->createCommand(
+                "INSERT INTO core.persons(given_name, family_name, display_name) VALUES('Мария', 'P12Test', :name) RETURNING id::text",
+                [':name' => 'Мария Вторая ' . $nonce],
+            )->queryScalar();
+            $db->createCommand(
+                'INSERT INTO core.organization_memberships(organization_id, person_id) VALUES(CAST(:org AS uuid), CAST(:person AS uuid))',
+                [':org' => $organization, ':person' => $personId],
+            )->execute();
+            return ['personId' => $personId];
+        });
+    } elseif ($command === 'confirm-parent') {
+        $updated = $db->createCommand(
+            "UPDATE education.student_guardians SET status='confirmed', confirmed_at=now(), confirmed_by_account_id=CAST(:actor AS uuid)
+             WHERE organization_id=CAST(:org AS uuid) AND student_id=CAST(:student AS uuid)
+               AND guardian_person_id=CAST(:parent AS uuid) AND status='pending'",
+            [':org' => $organization, ':student' => $argv[3] ?? '', ':parent' => $argv[4] ?? '', ':actor' => $argv[5] ?? ''],
+        )->execute();
+        if ($updated !== 1) {
+            throw new RuntimeException('Legacy E2E expected one pending guardian in its fixture organization.');
+        }
+        $result = ['confirmed' => true];
+    } else {
+        foreach (['education.lesson_results', 'education.attendance', 'education.lesson_reports', 'education.lessons',
+            'education.homework_reviews', 'education.homework_submission_versions', 'education.homework_submissions',
+            'education.homework_recipients', 'education.homework_assignments', 'activity.assignments', 'activity.items',
+            'education.student_guardians', 'education.group_students'] as $table) {
+            try {
+                $db->createCommand("DELETE FROM {$table} WHERE organization_id=CAST(:org AS uuid)", [':org' => $organization])->execute();
+            } catch (\Throwable) {
+                // Other fixture cleanup steps continue if a legacy foreign key still owns this row.
+            }
+        }
+        $result = ['cleaned' => true];
+    }
+    echo json_encode($result, JSON_THROW_ON_ERROR);
+    exit(0);
+}
+
 if ($command === 'verify-s3') {
     $storageKey = $argv[2] ?? '';
     $storage = $container->get(StorageFileAdapter::class);
@@ -433,6 +510,8 @@ if ($command === 'cleanup') {
             $db->createCommand("DELETE FROM education.group_students WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.group_teachers WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.groups WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
+            $db->createCommand("DELETE FROM education.achievement_unlocks WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
+            $db->createCommand("DELETE FROM education.achievement_events WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.student_accounts WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.students WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.teachers WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();

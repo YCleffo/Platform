@@ -399,12 +399,17 @@ final readonly class AssessmentService
     {
         $assessmentId = Input::uuid($assessmentId);
         try {
-            $this->engine->getActivity($identity, $scope->organizationId, $assessmentId);
+            $activity = $this->engine->getActivity($identity, $scope->organizationId, $assessmentId);
+            if (($activity['pluginCode'] ?? null) !== 'platform-assessment') {
+                throw new EducationError(404, 'not_found');
+            }
+            $visible = $this->engine->listActivityAttempts($identity, $scope->organizationId, $assessmentId);
         } catch (HttpError $e) {
             throw new EducationError($e->status, $e->reason);
         }
 
-        $engineRows = $this->db->createCommand(
+        $attemptIds = ActivityPayload::stringList(array_column($visible['items'], 'id'));
+        $engineRows = $attemptIds === [] ? [] : $this->db->createCommand(
             'SELECT a.id::text, a.version_id::text, v.version_number,
                     COALESCE(s.id::text, a.participant_person_id::text) AS student_id,
                     COALESCE(NULLIF(p.display_name, \'\'), NULLIF(trim(COALESCE(p.given_name, \'\') || \' \' || COALESCE(p.family_name, \'\')), \'\'), \'Student\') AS student_name,
@@ -415,18 +420,22 @@ final readonly class AssessmentService
              JOIN core.persons p ON a.participant_person_id = p.id
              LEFT JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
              WHERE a.activity_id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)
-             ORDER BY a.started_at DESC',
-            [':id' => $assessmentId, ':org' => $scope->organizationId],
+               AND a.id = ANY(CAST(:attempts AS uuid[]))
+             ORDER BY a.started_at DESC, a.id DESC',
+            [':id' => $assessmentId, ':org' => $scope->organizationId, ':attempts' => '{' . implode(',', $attemptIds) . '}'],
         )->queryAll();
 
-        $legacyRows = $this->db->createCommand(
+        $canReadLegacy = ($activity['authorPersonId'] ?? null) === $scope->personId
+            || $identity->hasRole('core.admin') || $identity->hasRole('core.superadmin')
+            || in_array('organizations.manage', $identity->permissions, true);
+        $legacyRows = !$canReadLegacy ? [] : $this->db->createCommand(
             'SELECT att.id::text, att.version_id::text, v.version_number,
                     att.student_id::text, COALESCE(NULLIF(p.display_name, \'\'), NULLIF(trim(COALESCE(p.given_name, \'\') || \' \' || COALESCE(p.family_name, \'\')), \'\'), \'Student\') AS student_name,
                     att.state, att.score, att.max_score, att.percentage, att.passed,
                     att.started_at::text, att.submitted_at::text, att.manual_review_notes
              FROM education.assessment_attempts att
              JOIN education.assessment_versions v ON att.version_id = v.id
-             JOIN education.students s ON att.student_id = s.id
+             JOIN education.students s ON att.student_id = s.id AND att.organization_id = s.organization_id
              JOIN core.persons p ON s.person_id = p.id
              WHERE v.assessment_id = CAST(:id AS uuid) AND att.organization_id = CAST(:org AS uuid)
                AND NOT EXISTS (SELECT 1 FROM activity.attempts aa WHERE aa.id = att.id)
@@ -508,14 +517,16 @@ final readonly class AssessmentService
     private function assertStudentActive(Scope $scope): void
     {
         $student = $this->db->createCommand(
-            'SELECT s.id, sa.revoked_at
+            'SELECT s.id
              FROM education.students s
-             LEFT JOIN education.student_accounts sa ON s.id = sa.student_id AND sa.organization_id = s.organization_id
-             WHERE s.id = CAST(:sId AS uuid) AND s.organization_id = CAST(:org AS uuid)',
-            [':sId' => $scope->studentId, ':org' => $scope->organizationId],
+             JOIN education.student_accounts sa ON s.id = sa.student_id AND sa.organization_id = s.organization_id
+                 AND sa.person_id = s.person_id AND sa.revoked_at IS NULL
+             WHERE s.id = CAST(:sId AS uuid) AND s.organization_id = CAST(:org AS uuid)
+               AND sa.account_id = CAST(:account AS uuid) AND s.person_id = CAST(:person AS uuid)',
+            [':sId' => $scope->studentId, ':org' => $scope->organizationId, ':account' => $scope->accountId, ':person' => $scope->personId],
         )->queryOne();
 
-        if (!is_array($student) || $student['revoked_at'] !== null) {
+        if (!is_array($student)) {
             throw new EducationError(403, 'access_denied');
         }
     }

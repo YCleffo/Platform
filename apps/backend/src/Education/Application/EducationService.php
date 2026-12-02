@@ -80,6 +80,7 @@ final readonly class EducationService
             'activity_assignments' => $this->assignments($scope, $offset),
             'group_activity_results' => $this->groupActivityResults($scope, Input::uuid($id), $query, $offset),
             'student_home' => $this->studentHome($scope),
+            'student_dashboard' => $this->studentHome($scope, dashboard: true),
             'student_schedule' => $this->studentSchedule($scope, $query),
             'student_lessons' => $this->studentLessons($scope, $offset),
             'student_lesson' => $this->studentLesson($scope, Input::uuid($id)),
@@ -325,7 +326,26 @@ final readonly class EducationService
         foreach ($this->store->journalResults($scope, $lessonIds, $studentId) as $row) {
             $results[(string) $row['lessonId']][] = $row;
         }
-        $page['items'] = array_map(function (array $row) use ($scope, $reports, $results): array {
+        $homeworkResults = [];
+        if ($this->homework !== null && $this->permissions->hasPermission($scope->actor(), 'education.homework.manage')) {
+            foreach ($this->homework->journalReviews($scope, $lessonIds, $studentId) as $entry) {
+                $personId = (string) $entry['personId'];
+                if (!$this->access->resourceAllowed($scope->personId, 'homework', (string) $entry['assignmentId'])
+                    || !$this->access->member($personId, $scope->organizationId)
+                    || !$this->access->resourceAllowed($personId, 'student', (string) $entry['studentId'])
+                    || !$this->access->resourceAllowed($personId, 'homework', (string) $entry['assignmentId'])) {
+                    continue;
+                }
+                $name = $this->access->personName($personId);
+                if ($name === null) {
+                    continue;
+                }
+                $lessonId = (string) $entry['lessonId'];
+                unset($entry['lessonId'], $entry['personId']);
+                $homeworkResults[$lessonId][] = [...$entry, 'name' => $name];
+            }
+        }
+        $page['items'] = array_map(function (array $row) use ($scope, $reports, $results, $homeworkResults): array {
             $id = (string) $row['id'];
             $entries = [];
             foreach ($results[$id] ?? [] as $entry) {
@@ -347,7 +367,7 @@ final readonly class EducationService
                     'comment' => $entry['comment'] ?? null,
                 ];
             }
-            return [...$row, 'report' => $reports[$id] ?? null, 'results' => $entries];
+            return [...$row, 'report' => $reports[$id] ?? null, 'results' => $entries, 'homeworkResults' => $homeworkResults[$id] ?? []];
         }, $items);
         return $page;
     }
@@ -729,29 +749,50 @@ final readonly class EducationService
     }
 
     /** @return array<string,mixed> */
-    private function studentHome(Scope $scope): array
+    private function studentHome(Scope $scope, bool $dashboard = false): array
     {
         $now = $this->clock->now()->setTimezone(new DateTimeZone($scope->timezone));
         $schedule = $this->store->studentSchedule(
             $scope,
             $now->format(DateTimeInterface::ATOM),
             $now->modify('+31 days')->format(DateTimeInterface::ATOM),
+            upcomingOnly: true,
         );
-        $next = array_values(array_filter($schedule, static fn(array $row): bool => $row['status'] !== 'cancelled'))[0] ?? null;
-        $lessons = $this->store->studentLessons($scope, 0);
-        $results = array_values(array_filter(array_slice($lessons, 0, 10), static fn(array $row): bool => $row['resultStatus'] !== 'pending'));
-        $attempts = array_slice($this->store->studentAttempts($scope, 0), 0, 5);
-        return [
-            'nextLesson' => $next,
+        $results = $this->store->studentLessons($scope, 0, withResultsOnly: true);
+        $canUseActivities = $this->permissionsAllowed($scope, 'education.activities.use');
+        $home = [
+            'nextLesson' => $schedule[0] ?? null,
             'groups' => $this->store->studentGroupList($scope),
             'recentResults' => array_slice($results, 0, 3),
-            'activities' => array_map(
+            'activities' => $canUseActivities ? array_map(
                 static fn(array $row): array => self::jsonFields($row, ['config', 'metrics']),
                 $this->store->activityCatalog(),
-            ),
-            'pendingAttempts' => array_values(array_filter($attempts, static fn(array $row): bool => $row['status'] === 'running')),
-            'bestTyping' => $this->store->bestTyping($scope),
-            'homework' => $this->homework?->read('student_summary', $scope),
+            ) : [],
+            'pendingAttempts' => $canUseActivities ? array_slice($this->store->studentAttempts($scope, 0, runningOnly: true), 0, 5) : [],
+            'bestTyping' => $canUseActivities ? $this->store->bestTyping($scope) : null,
+        ];
+        if (!$dashboard) {
+            return [...$home, 'homework' => $this->homework?->read('student_summary', $scope)];
+        }
+        $assignments = $canUseActivities ? array_filter(
+            $this->store->studentAssignments($scope),
+            static fn(array $row): bool => ($row['activityCode'] ?? null) === 'platform-assessment'
+                && ($row['origin'] ?? null) === 'learning'
+                && (!is_string($row['dueAt'] ?? null) || new DateTimeImmutable((string) $row['dueAt']) >= $now),
+        ) : [];
+        usort($assignments, static fn(array $a, array $b): int =>
+            strcmp((string) ($a['dueAt'] ?? '~'), (string) ($b['dueAt'] ?? '~')));
+
+        return [
+            ...$home,
+            'upcomingLessons' => array_slice($schedule, 0, 5),
+            'assessments' => array_map(self::activityAssignmentPayload(...), array_slice($assignments, 0, 5)),
+            'homeworkOverview' => $this->homework?->studentDashboard($scope),
+            'recentActivityResults' => $canUseActivities ? array_slice($this->store->studentAttempts($scope, 0, publishedOnly: true), 0, 5) : [],
+            'recentAchievements' => $canUseActivities ? ($this->achievements?->recentForStudent(
+                $scope,
+                fn(string $type, string $id): bool => $this->access->resourceAllowed($scope->personId, $type, $id),
+            ) ?? []) : [],
         ];
     }
 
@@ -1158,7 +1199,7 @@ final readonly class EducationService
             if (in_array($stateStr, ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
                 $stored = ActivityPayload::assoc($current['answers'] ?? null);
                 if ($this->sameNormalizedSubmission($pluginCode, $stored, $submissionPayload)) {
-                    return $this->activityView?->forAttempt($scope->organizationId, $attemptId) ?? ['attemptId' => $attemptId];
+                    return $this->activityView?->forAttempt($scope->organizationId, $attemptId, publishedOnly: true) ?? ['attemptId' => $attemptId];
                 }
             }
             throw new EducationError(409, 'attempt_finished');
@@ -1176,7 +1217,7 @@ final readonly class EducationService
         $this->achievements?->recordAttempt($scope, $attemptId);
         $this->activityResults?->finished($scope, $attemptId);
 
-        return $this->activityView?->forAttempt($scope->organizationId, $attemptId) ?? ['attemptId' => $attemptId];
+        return $this->activityView?->forAttempt($scope->organizationId, $attemptId, publishedOnly: true) ?? ['attemptId' => $attemptId];
     }
 
     /**
@@ -1423,7 +1464,7 @@ final readonly class EducationService
         ];
         if ($status === 'finished') {
             $id = (string) ($attempt['id'] ?? '');
-            $out['result'] = $id !== '' ? $this->activityView?->forAttempt($scope->organizationId, $id) : null;
+            $out['result'] = $id !== '' ? $this->activityView?->forAttempt($scope->organizationId, $id, publishedOnly: true) : null;
         }
 
         return $out;

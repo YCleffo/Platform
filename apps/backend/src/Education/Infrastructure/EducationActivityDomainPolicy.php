@@ -325,17 +325,36 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
         ?string $assignmentId,
         ?string $activityAuthorPersonId,
     ): bool {
+        $personId = $identity->personId;
+        return $personId !== null && $personId !== '' && (
+            $participantPersonId === $personId
+            || $this->canReviewParticipantAttempt($identity, $organizationId, $participantPersonId, $assignmentId, $activityAuthorPersonId)
+            || ($this->permissions->hasPermission($identity->accountId, 'education.parent.use')
+                && $this->isConfirmedGuardianOfPerson($identity->accountId, $personId, $organizationId, $participantPersonId))
+        );
+    }
+
+    public function canReviewParticipantAttempt(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $participantPersonId,
+        ?string $assignmentId,
+        ?string $activityAuthorPersonId,
+    ): bool {
         $personId = $identity->personId ?? '';
         if ($personId === '') {
             return false;
         }
-        if ($participantPersonId === $personId || $this->isOrgAdmin($identity->accountId)) {
+        if ($this->isOrgAdmin($identity->accountId)) {
             return true;
         }
 
         if ($this->permissions->hasPermission($identity->accountId, 'activity.review')) {
             if ($activityAuthorPersonId !== null && $activityAuthorPersonId === $personId) {
                 return true;
+            }
+            if ($participantPersonId === $personId) {
+                return false;
             }
             if ($this->teachesStudentPerson($identity->accountId, $organizationId, $participantPersonId)) {
                 return true;
@@ -356,10 +375,6 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
                     }
                 }
             }
-        }
-
-        if ($this->permissions->hasPermission($identity->accountId, 'education.parent.use')) {
-            return $this->isConfirmedGuardianOfPerson($identity->accountId, $personId, $organizationId, $participantPersonId);
         }
 
         return false;

@@ -1,28 +1,13 @@
 // Full PLATFORM_11 Universal Activity Engine, Plugins, Integrations & Load Benchmark E2E
 // Real Chromium (Playwright), Real Vite HTTP+WS Proxy, Real FrankenPHP + WS Server, Redis Pub/Sub, PostgreSQL, SeaweedFS S3.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { launchBrowser, navigateClientSide, selectDropdown, stableScreenshot } from './e2e-support.mjs';
+import { legacyArtifacts, requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const frontendRoot = path.resolve(__dirname, '..');
-const repoRoot = path.resolve(frontendRoot, '..', '..');
-
-const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
-const FRONTEND_PORT = Number(process.env.R11_FRONTEND_PORT || 5177);
-const FRONTEND_URL = process.env.APP_FRONTEND_URL || `http://127.0.0.1:${FRONTEND_PORT}`;
-
-function runFixture(command, ...args) {
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', 'tests/e2e/platform09-r2-fixture.php', command, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
+const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
+  await requireLegacyCoreRuntime('tests/e2e/platform09-r2-fixture.php');
 
 async function api(urlPath, options = {}) {
   const url = urlPath.startsWith('http') ? urlPath : `${BACKEND_URL}${urlPath}`;
@@ -37,45 +22,6 @@ async function api(urlPath, options = {}) {
     // non-json
   }
   return { status: res.status, json, text, elapsedMs };
-}
-
-async function startVite() {
-  const viteCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const child = spawn(viteCmd, ['vite', '--host', '127.0.0.1', '--port', String(FRONTEND_PORT), '--strictPort'], {
-    cwd: frontendRoot,
-    env: {
-      ...process.env,
-      VITE_CORE_PROXY_TARGET: BACKEND_URL,
-      VITE_REALTIME_PROXY_TARGET: BACKEND_URL.replace(/^http/, 'ws'),
-      VITE_ALLOWED_HOSTS: '127.0.0.1,localhost',
-    },
-    shell: process.platform === 'win32',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const deadline = Date.now() + 45_000;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(`${FRONTEND_URL}/education/login`);
-      if (res.status < 500) return child;
-    } catch {
-      // wait
-    }
-    await new Promise((r) => setTimeout(r, 350));
-  }
-  throw new Error('Vite server failed to start');
-}
-
-async function stopChild(child) {
-  if (!child?.pid) return;
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
-    } catch {
-      // ignore
-    }
-  } else {
-    child.kill('SIGTERM');
-  }
 }
 
 async function loginAdminBrowser(browser, actor, targetPath) {
@@ -108,11 +54,10 @@ console.log('--- PLATFORM_11 UNIVERSAL ACTIVITY ENGINE & FULL REGRESSION VERIFIC
 const seeded = runFixture('seed');
 const { nonce, organizationId, otherOrganizationId, teacher, student, outsider } = seeded;
 console.log(`Seeded Nonce: ${nonce}, Org: ${organizationId}`);
-
-let vite = null;
 let browser = null;
+let scenarioFailed = false;
 const contexts = [];
-const screenshotDir = path.join(repoRoot, 'docs', 'audits', 'screenshots');
+const screenshotDir = path.join(legacyArtifacts, 'screenshots');
 mkdirSync(screenshotDir, { recursive: true });
 const evidence = { version: 'PLATFORM_11', timestamp: new Date().toISOString(), nonce, tests: [], passed: 0, failed: 0, benchmarks: {} };
 
@@ -248,13 +193,18 @@ try {
   });
   assert.equal(subRes.status, 200);
   assert.equal(subRes.json.data.state, 'PENDING_REVIEW');
-  assert.equal(Number(subRes.json.data.rawScore), 3);
+  assert.equal(subRes.json.data.rawScore, null, 'The participant must not see an unpublished score');
+  const reviewView = await api(`/api/activity/attempts/${attId}`, {
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId },
+  });
+  assert.equal(reviewView.status, 200);
+  assert.equal(Number(reviewView.json.data.rawScore), 3, 'The reviewer must see the computed partial credit');
 
   // Teacher reviews manually -> EVALUATED
   const revRes = await api(`/api/activity/attempts/${attId}/review`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rawScore: 7, reviewNotes: 'Clear explanation!' }),
+    body: JSON.stringify({ rawScore: 7, reviewNotes: 'Clear explanation!', revision: reviewView.json.data.revision }),
   });
   assert.equal(revRes.status, 200);
   assert.equal(revRes.json.data.state, 'EVALUATED');
@@ -323,7 +273,6 @@ try {
   record('P11-CHAT-INTEGRATION', 'All 5 Activity Types Published, Assigned, Notified, Analytics Verified & Shared to Chat');
 
   // 4. Real Chromium UI Verification: Studio, Catalog, Typing 4.0 Runner, Math Sprint Runner, Chat Activity Card
-  vite = await startVite();
   browser = await launchBrowser();
 
   const teacherCtx = await loginAdminBrowser(browser, teacher, '/activities/studio');
@@ -332,9 +281,12 @@ try {
 
   // Teacher verifies Activity Studio UI loads plugins & saves draft cleanly
   await teacherCtx.page.getByText('Activity Studio').waitFor({ state: 'visible', timeout: 15_000 });
-  await teacherCtx.page.locator('#uact-title').fill(`Studio Browser Quiz ${nonce}`);
-  await teacherCtx.page.getByRole('button', { name: 'Publish' }).click();
-  await teacherCtx.page.getByText(`Studio Browser Quiz ${nonce} (PUBLISHED)`).waitFor({ state: 'visible', timeout: 12_000 });
+  const pluginId = await teacherCtx.page.locator('.uact-studio__plugin-bar button[aria-haspopup]').getAttribute('id');
+  assert.ok(pluginId, 'Activity Studio plugin menu must be available');
+  await selectDropdown(teacherCtx.page, pluginId, 'platform-typing');
+  await teacherCtx.page.locator('#uact-title').fill(`Studio Browser Activity ${nonce}`);
+  await teacherCtx.page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await teacherCtx.page.getByText(`Studio Browser Activity ${nonce} (PUBLISHED)`).waitFor({ state: 'visible', timeout: 12_000 });
   await stableScreenshot(teacherCtx.page, path.join(screenshotDir, 'p11-activity-studio.png'));
 
   // Student sees shared Activity Card inside Chat & clicks Open Activity -> launches Typing 4.0
@@ -342,13 +294,14 @@ try {
   await studentCtx.page.getByRole('link', { name: 'Open Activity' }).first().click();
   await studentCtx.page.waitForURL((u) => u.pathname.includes(`/activities/${typingId}/run`), { timeout: 15_000 });
 
-  const promptEl = studentCtx.page.locator('[aria-label="Typing prompt"]');
-  await promptEl.waitFor({ state: 'visible', timeout: 15_000 });
-  const promptText = (await promptEl.innerText()).trim();
+  const promptChars = studentCtx.page.locator('.uact-arena__viewport [data-idx]:not([data-idx="end"])');
+  await promptChars.first().waitFor({ state: 'visible', timeout: 15_000 });
+  const promptText = (await promptChars.allTextContents()).map((part) => part.includes('\u00a0') ? ' ' : part.trim()).join('').trim();
   assert.ok(promptText.length >= 10, 'Typing prompt must render');
-  await studentCtx.page.locator('.uact-typing__input').fill(promptText.slice(0, Math.min(promptText.length, 40)));
+  await studentCtx.page.locator('.uact-arena__stage').click();
+  await studentCtx.page.locator('.uact-arena__input').fill(promptText.slice(0, 40));
   await studentCtx.page.getByRole('button', { name: 'Submit & Evaluate' }).click();
-  await studentCtx.page.locator('.uact-result').waitFor({ state: 'visible', timeout: 12_000 });
+  await studentCtx.page.locator('.uact-arena__results').waitFor({ state: 'visible', timeout: 12_000 });
   await stableScreenshot(studentCtx.page, path.join(screenshotDir, 'p11-typing-arena.png'));
 
   // Student verifies Catalog & Math Sprint interactive submission in browser
@@ -419,7 +372,7 @@ try {
   assert.equal(offlineMsg.status, 201);
 
   // Reconnect WebSocket with sinceSeq and verify missed outbox event replays immediately
-  const wsUrl = `${BACKEND_URL.replace(/^http/, 'ws')}${ticketRes.json.data.wsPath}?ticket=${encodeURIComponent(ticketRes.json.data.ticket)}`;
+  const wsUrl = `${FRONTEND_URL.replace(/^http/, 'ws')}${ticketRes.json.data.wsPath}?ticket=${encodeURIComponent(ticketRes.json.data.ticket)}`;
   const replayed = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('WS sinceSeq replay timed out')), 10_000);
     const ws = new WebSocket(wsUrl);
@@ -446,15 +399,22 @@ try {
   assert.ok(replayed.seq > seqBefore, 'Replayed WS event must advance sequence number');
   record('P11-WS-RECONNECT', `WebSocket Reconnect & Outbox sinceSeq Replay Recovered Event #${replayed.seq}`);
 
-  writeFileSync(path.join(repoRoot, 'docs', 'audits', 'platform11-evidence.json'), JSON.stringify(evidence, null, 2));
+  writeFileSync(path.join(legacyArtifacts, 'platform11-evidence.json'), JSON.stringify(evidence, null, 2));
   console.log('\n======================================================');
   console.log(`PLATFORM_11 FULL VERIFICATION PASSED (${evidence.passed}/${evidence.passed})`);
   console.log('======================================================');
+} catch (error) {
+  scenarioFailed = true;
+  throw error;
 } finally {
   for (const ctx of contexts) {
     await ctx.close().catch(() => {});
   }
   await browser?.close().catch(() => {});
-  await stopChild(vite);
-  runFixture('cleanup', nonce);
+  try {
+    runFixture('cleanup', nonce);
+  } catch (error) {
+    if (!scenarioFailed) throw error;
+    console.error('Cleanup also failed in the disposable runtime.');
+  }
 }

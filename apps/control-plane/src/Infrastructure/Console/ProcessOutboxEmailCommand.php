@@ -8,13 +8,16 @@ use ControlPlane\Infrastructure\Outbox\ControlEmailOutboxDispatcher;
 use ControlPlane\Infrastructure\Scheduler\BackgroundJobStatusRecorder;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Command\SignalableCommandInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(name: 'control:outbox:process-email', description: 'Deliver leased Control email events')]
-final class ProcessOutboxEmailCommand extends Command
+final class ProcessOutboxEmailCommand extends Command implements SignalableCommandInterface
 {
+    use GracefulShutdown;
+
     public function __construct(private readonly ControlEmailOutboxDispatcher $processor,
         private readonly BackgroundJobStatusRecorder $status)
     {
@@ -29,6 +32,7 @@ final class ProcessOutboxEmailCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $loop = (bool) $input->getOption('loop');
         $limit = filter_var($input->getOption('limit'), FILTER_VALIDATE_INT);
         if (!is_int($limit) || $limit < 1 || $limit > 1000) {
             $output->writeln('<error>--limit must be between 1 and 1000.</error>');
@@ -39,27 +43,37 @@ final class ProcessOutboxEmailCommand extends Command
             $processed = 0;
             try {
                 $this->status->started('control_outbox_worker');
-                while ($processed < $limit && $this->processor->processOne()) {
+                while (!$this->stopRequested && $processed < $limit && $this->processor->processOne()) {
                     ++$processed;
                 }
-                $this->status->succeeded('control_outbox_worker',
-                    max(0, (int) ((microtime(true) - $started) * 1000)), $processed);
+                $this->status->succeeded(
+                    'control_outbox_worker',
+                    max(0, (int) ((microtime(true) - $started) * 1000)),
+                    $processed,
+                );
             } catch (\Throwable) {
-                try { $this->status->failed('control_outbox_worker', 'outbox_batch_failed'); }
-                catch (\Throwable) { /* Keep bounded retry behavior. */ }
+                try {
+                    $this->status->failed('control_outbox_worker', 'outbox_batch_failed');
+                } catch (\Throwable) {
+                    // The worker still follows the bounded retry path.
+                }
                 $output->writeln('Control outbox worker batch failed.');
-                if (!$input->getOption('loop')) { return Command::FAILURE; }
-                sleep(5);
+                if (!$loop) {
+                    return Command::FAILURE;
+                }
+                if (!$this->stopRequested) {
+                    sleep(5);
+                }
                 continue;
             }
             $output->writeln("Processed $processed email event(s).");
-            if (!$input->getOption('loop')) {
+            if (!$loop) {
                 break;
             }
-            if ($processed === 0) {
+            if (!$this->stopRequested && $processed === 0) {
                 sleep(5);
             }
-        } while (true);
+        } while (!$this->stopRequested);
 
         return Command::SUCCESS;
     }

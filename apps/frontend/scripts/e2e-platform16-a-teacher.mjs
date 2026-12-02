@@ -1,25 +1,14 @@
 // PLATFORM_16_A Local Acceptance: Teacher Cabinet Finalization
 // Scenario: Login -> Dashboard -> Group -> Lesson -> Attendance -> Grade & Journal -> Homework -> Assessment Assign -> Student Result -> Message Student
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { request as pwRequest } from 'playwright';
 import { launchBrowser, navigateClientSide, selectDropdown } from './e2e-support.mjs';
+import { legacyArtifacts, requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SCREENSHOT_DIR = path.resolve(__dirname, '../../../docs/audits/screenshots');
-const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
-const FRONTEND_URL = process.env.APP_FRONTEND_URL || 'http://127.0.0.1:5173';
-
-function runFixture(command, ...args) {
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', 'tests/e2e/platform12-workspace-fixture.php', command, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
+const SCREENSHOT_DIR = path.join(legacyArtifacts, 'screenshots');
+const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
+  await requireLegacyCoreRuntime('tests/e2e/platform12-workspace-fixture.php');
 
 async function apiReq(apiCtx, urlPath, { method = 'GET', token, orgId, jsonBody } = {}) {
   const hdrs = { Accept: 'application/json' };

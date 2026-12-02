@@ -18958,6 +18958,18 @@
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "source_activity_attempt_id",
+          "type": "uuid",
+          "comment": "Activity attempt that produced this revision. Retained as attribution if the attempt is erased.",
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -24294,7 +24306,9 @@
     "023_activity_journal_adapter.sql",
     "023a_question_bank_archive.sql",
     "024_homework_activity_consolidation.sql",
-    "025_workspace_and_homework_integrity.sql"
+    "025_workspace_and_homework_integrity.sql",
+    "026_reconcile_notifications.sql",
+    "027_activity_result_revision_source.sql"
   ],
   "migration_sources": [
     {
@@ -24400,6 +24414,14 @@
     {
       "path": "apps/backend/migrations/education/025_workspace_and_homework_integrity.sql",
       "sha256": "95693e8567e79e79c922ab7797600a6071dd18ee7e75c6aeab8e64bee713f75f"
+    },
+    {
+      "path": "apps/backend/migrations/education/026_reconcile_notifications.sql",
+      "sha256": "337e5c4f9ab9b8b9234b49cc084b531eb4549f85a334975476795e57db3c9a43"
+    },
+    {
+      "path": "apps/backend/migrations/education/027_activity_result_revision_source.sql",
+      "sha256": "71eacd42b2da4694996d41027e2b55c56cb11fd7ab7258d3f397b17322475f3e"
     }
   ]
 }

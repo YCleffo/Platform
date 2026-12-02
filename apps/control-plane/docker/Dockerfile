@@ -14,7 +14,10 @@ RUN install-php-extensions \
     opcache \
     intl \
     pdo_pgsql \
-    zip
+    zip \
+    pcntl
+
+RUN php -r 'exit(function_exists("pcntl_signal") ? 0 : 1);'
 
 # Apply available Debian fixes, then remove compiler headers from runtime images.
 # PHP extensions are already compiled; test/Composer operations need no C++ toolchain.

@@ -83,7 +83,7 @@ final readonly class ActivityEngineService
                 v.max_attempts AS \"maxAttempts\",
                 i.updated_at::text AS \"updatedAt\",
                 (SELECT count(*)::int FROM activity.attempts at WHERE at.activity_id = i.id AND at.participant_person_id = CAST(:person AS uuid)) AS \"myAttemptsCount\",
-                (SELECT MAX(at.percentage) FROM activity.attempts at WHERE at.activity_id = i.id AND at.participant_person_id = CAST(:person AS uuid) AND at.state IN ('EVALUATED', 'COMPLETED')) AS \"myBestPercentage\"
+                (SELECT MAX(at.percentage) FROM activity.attempts at WHERE at.activity_id = i.id AND at.participant_person_id = CAST(:person AS uuid) AND at.state IN ('EVALUATED', 'COMPLETED') AND at.results_published_at IS NOT NULL) AS \"myBestPercentage\"
              FROM activity.items i
              JOIN activity.plugins p ON p.code = i.plugin_code
              LEFT JOIN activity.versions v ON v.id = i.active_version_id
@@ -800,7 +800,8 @@ final readonly class ActivityEngineService
                 'SELECT a.state, a.revision, a.expires_at, a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson",
-                        i.plugin_code AS "pluginCode", v.passing_score_percent AS "passingScorePercent"
+                        i.plugin_code AS "pluginCode", v.passing_score_percent AS "passingScorePercent",
+                        v.auto_publish_results AS "autoPublishResults"
                  FROM activity.attempts a
                  LEFT JOIN activity.items i ON i.id = a.activity_id
                  LEFT JOIN activity.versions v ON v.id = a.version_id
@@ -984,7 +985,7 @@ final readonly class ActivityEngineService
                 organizationId: $orgId,
                 channel: 'user:' . $personId,
                 eventType: 'activity.attempt.' . strtolower($nextState),
-                payload: ['attemptId' => $attId, 'activityId' => (string) $row['activityId'], 'state' => $nextState, 'percentage' => $eval['percentage']],
+                payload: ['attemptId' => $attId, 'activityId' => (string) $row['activityId'], 'state' => $nextState],
                 actorAccountId: $identity->accountId,
                 actorPersonId: $personId,
                 targetPersonIds: [$personId],
@@ -1039,6 +1040,10 @@ final readonly class ActivityEngineService
         $explicitRawScore = $hasRawScore ? (float) $input['rawScore'] : null;
         $notes = trim((string) ($input['reviewNotes'] ?? ''));
         $publish = array_key_exists('publish', $input) ? (bool) $input['publish'] : true;
+        $expectedRevision = $input['revision'] ?? null;
+        if ($expectedRevision !== null && (!is_int($expectedRevision) || $expectedRevision < 1)) {
+            throw new HttpError(422, 'invalid_revision');
+        }
 
         /** @var array<string, array{pointsEarned?: float, comment?: string, correct?: bool}> $qReviewMap */
         $qReviewMap = [];
@@ -1068,9 +1073,9 @@ final readonly class ActivityEngineService
 
         $policy = $this->policy();
 
-        $this->db->transaction(function () use ($identity, $orgId, $attId, $reviewerId, $explicitRawScore, $qReviewMap, $notes, $publish, $policy): void {
+        $attempt = $this->db->transaction(function () use ($identity, $orgId, $attId, $reviewerId, $explicitRawScore, $qReviewMap, $notes, $publish, $policy, $expectedRevision): array {
             $row = $this->db->createCommand(
-                'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
+                'SELECT a.state, a.revision, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.raw_score AS "prevScore", a.max_score AS "maxScore", a.percentage AS "prevPct", a.passed AS "prevPassed",
                         a.evaluation::text AS "evJson",
                         i.title, i.author_person_id::text AS "authorPersonId",
@@ -1089,8 +1094,11 @@ final readonly class ActivityEngineService
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-            if (!$policy->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+            if (!$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
+            }
+            if ($expectedRevision !== null && $expectedRevision !== (int) $row['revision']) {
+                throw new HttpError(409, 'revision_conflict');
             }
 
             $prevState = (string) $row['state'];
@@ -1164,6 +1172,7 @@ final readonly class ActivityEngineService
             $this->db->createCommand(
                 "UPDATE activity.attempts SET
                     state = 'EVALUATED',
+                    revision = revision + 1,
                     raw_score = :raw,
                     max_score = :max,
                     percentage = :pct,
@@ -1205,7 +1214,7 @@ final readonly class ActivityEngineService
                 organizationId: $orgId,
                 channel: 'user:' . $participantId,
                 eventType: 'activity.attempt.evaluated',
-                payload: ['attemptId' => $attId, 'percentage' => $pct, 'passed' => $passed, 'published' => $publish],
+                payload: ['attemptId' => $attId, 'published' => $publish],
                 actorAccountId: $identity->accountId,
                 actorPersonId: $reviewerId,
                 targetPersonIds: [$participantId],
@@ -1218,21 +1227,20 @@ final readonly class ActivityEngineService
                 category: 'activity',
                 kind: 'activity_evaluated',
                 title: (string) $row['title'],
-                body: "Reviewed: {$score}/{$max} ({$pct}%)",
                 resourceType: 'activity_attempt',
                 resourceId: $attId,
                 resourcePath: '/activities/attempts/' . $attId,
             );
+            $result = $this->getAttempt($identity, $orgId, $attId);
+            if ($publish) {
+                $this->resultListener?->onAttemptResultsPublished($orgId, $attId, $result, true);
+            } else {
+                $this->resultListener?->onAttemptEvaluated($orgId, $attId, $result);
+            }
+            return $result;
         });
 
         $this->realtime->relayPending(50);
-        $attempt = $this->getAttempt($identity, $orgId, $attId);
-        if ($this->resultListener !== null) {
-            $this->resultListener->onAttemptEvaluated($orgId, $attId, $attempt);
-            if ($publish) {
-                $this->resultListener->onAttemptResultsPublished($orgId, $attId, $attempt, true);
-            }
-        }
         return $attempt;
     }
 
@@ -1275,7 +1283,7 @@ final readonly class ActivityEngineService
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-            if (!$policy->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+            if (!$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
             }
 
@@ -1386,10 +1394,11 @@ final readonly class ActivityEngineService
         $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
         $policy = $this->policy();
 
-        $this->db->transaction(function () use ($identity, $orgId, $attId, $actorId, $publish, $policy): void {
+        $attempt = $this->db->transaction(function () use ($identity, $orgId, $attId, $actorId, $publish, $policy): array {
             $row = $this->db->createCommand(
                 'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.raw_score AS "rawScore", a.percentage, a.passed,
+                        a.results_published_at IS NOT NULL AS published,
                         i.author_person_id::text AS "authorPersonId", i.title
                  FROM activity.attempts a
                  JOIN activity.items i ON i.id = a.activity_id
@@ -1405,16 +1414,20 @@ final readonly class ActivityEngineService
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-            if (!$policy->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+            if (!$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
             }
             $state = (string) $row['state'];
             if (!in_array($state, ['EVALUATED', 'COMPLETED'], true)) {
                 throw new HttpError(409, 'attempt_not_evaluated');
             }
+            if ((bool) $row['published'] === $publish) {
+                return $this->getAttempt($identity, $orgId, $attId);
+            }
 
             $this->db->createCommand(
                 'UPDATE activity.attempts SET
+                    revision = revision + 1,
                     results_published_at = CASE WHEN :publish THEN now() ELSE NULL END,
                     results_published_by_person_id = CASE WHEN :publish THEN CAST(:actor AS uuid) ELSE NULL END,
                     updated_at = now()
@@ -1436,7 +1449,7 @@ final readonly class ActivityEngineService
                     organizationId: $orgId,
                     channel: 'user:' . $participantId,
                     eventType: 'activity.attempt.results_published',
-                    payload: ['attemptId' => $attId, 'percentage' => $row['percentage'], 'passed' => $row['passed']],
+                    payload: ['attemptId' => $attId],
                     actorAccountId: $identity->accountId,
                     actorPersonId: $actorId,
                     targetPersonIds: [$participantId],
@@ -1444,13 +1457,12 @@ final readonly class ActivityEngineService
                     aggregateId: $attId,
                 );
             }
+            $result = $this->getAttempt($identity, $orgId, $attId);
+            $this->resultListener?->onAttemptResultsPublished($orgId, $attId, $result, $publish);
+            return $result;
         });
 
         $this->realtime->relayPending(50);
-        $attempt = $this->getAttempt($identity, $orgId, $attId);
-        if ($this->resultListener !== null) {
-            $this->resultListener->onAttemptResultsPublished($orgId, $attId, $attempt, $publish);
-        }
         return $attempt;
     }
 
@@ -1483,7 +1495,7 @@ final readonly class ActivityEngineService
             $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
             $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-            if (!$policy->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+            if (!$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
             }
 
@@ -1571,7 +1583,7 @@ final readonly class ActivityEngineService
         foreach ($rows as $r) {
             $participantId = (string) $r['participantPersonId'];
             $assignmentId = is_string($r['assignmentId']) && $r['assignmentId'] !== '' ? $r['assignmentId'] : null;
-            if (!$isAuthorOrAdmin && !$policy->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorId)) {
+            if (!$isAuthorOrAdmin && !$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorId)) {
                 continue;
             }
             $r['rawScore'] = $r['rawScore'] !== null ? (float) $r['rawScore'] : null;
@@ -1733,7 +1745,7 @@ final readonly class ActivityEngineService
                 v.passing_score_percent AS \"passingScorePercent\",
                 (SELECT count(*)::int FROM activity.attempts att WHERE att.assignment_id = a.id AND att.participant_person_id = CAST(:person AS uuid) AND att.state NOT IN ('CANCELLED', 'INVALIDATED')) AS \"myAttemptsCount\",
                 (SELECT att.id::text FROM activity.attempts att WHERE att.assignment_id = a.id AND att.participant_person_id = CAST(:person AS uuid) AND att.state = 'IN_PROGRESS' AND (att.expires_at IS NULL OR att.expires_at >= now()) ORDER BY att.created_at DESC LIMIT 1) AS \"activeAttemptId\",
-                (SELECT MAX(att.percentage) FROM activity.attempts att WHERE att.assignment_id = a.id AND att.participant_person_id = CAST(:person AS uuid) AND att.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')) AS \"myBestPercentage\"
+                (SELECT MAX(att.percentage) FROM activity.attempts att WHERE att.assignment_id = a.id AND att.participant_person_id = CAST(:person AS uuid) AND att.state IN ('EVALUATED', 'COMPLETED') AND att.results_published_at IS NOT NULL) AS \"myBestPercentage\"
              FROM activity.assignments a
              JOIN activity.items i ON i.id = a.activity_id
              JOIN activity.versions v ON v.id = a.version_id
@@ -1801,7 +1813,8 @@ final readonly class ActivityEngineService
         $assignmentId = is_string($row['assignmentId']) && $row['assignmentId'] !== '' ? $row['assignmentId'] : null;
         $authorPersonId = is_string($row['authorPersonId']) && $row['authorPersonId'] !== '' ? $row['authorPersonId'] : null;
 
-        if (!$this->policy()->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
+        $policy = $this->policy();
+        if (!$policy->canAccessParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
             throw new HttpError(403, 'attempt_forbidden');
         }
 
@@ -1817,9 +1830,8 @@ final readonly class ActivityEngineService
             }
         }
 
-        $isAuthorOrReviewer = ($authorPersonId === $personId)
-            || $this->isOrgAdmin($identity->accountId)
-            || ($participantId !== $personId && $this->permissions->hasPermission($identity->accountId, 'activity.review'));
+        $isAuthorOrReviewer = $authorPersonId === $personId
+            || $policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId);
 
         $versionCfg = ActivityPayload::decodeObject((string) ($row['versionConfigJson'] ?? '{}'));
         $revealPolicy = $this->normalizeRevealPolicy($row['versionRevealPolicy'] ?? $versionCfg['revealAnswersPolicy'] ?? 'after_grading');
@@ -1833,7 +1845,7 @@ final readonly class ActivityEngineService
         $exercise = ActivityPayload::decodeObject((string) ($row['exJson'] ?? '{}'));
         $evaluation = ActivityPayload::decodeObject((string) ($row['evJson'] ?? '{}'));
 
-        if (!$isAuthorOrReviewer && $resultsPublishedAt === null && in_array($state, ['EVALUATED', 'COMPLETED'], true)) {
+        if (!$isAuthorOrReviewer && $resultsPublishedAt === null && in_array($state, ['PENDING_REVIEW', 'EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
             $row['rawScore'] = null;
             $row['maxScore'] = null;
             $row['percentage'] = null;
@@ -1841,7 +1853,7 @@ final readonly class ActivityEngineService
             $row['reviewNotes'] = null;
             $evaluation = [
                 'resultsPublished' => false,
-                'requiresManualReview' => false,
+                'requiresManualReview' => $state === 'PENDING_REVIEW',
                 'feedback' => 'Results are pending publication by your teacher.',
             ];
         }
@@ -1884,7 +1896,9 @@ final readonly class ActivityEngineService
             $meta = ActivityPayload::decodeObject((string) ($hr['metaJson'] ?? '{}'));
             unset($meta['submissionFingerprint']);
             if (!$isAuthorOrReviewer && $resultsPublishedAt === null) {
-                unset($meta['newScore'], $meta['previousScore'], $meta['newPercentage'], $meta['previousPercentage'], $meta['questionOverrides']);
+                $meta = [];
+            } elseif (!$canRevealAnswers) {
+                unset($meta['questionOverrides']);
             }
             $history[] = [
                 'id' => (string) $hr['id'],
@@ -2085,9 +2099,9 @@ final readonly class ActivityEngineService
             "SELECT
                 count(*)::int AS \"totalAttempts\",
                 count(*) FILTER (WHERE state IN ('EVALUATED', 'COMPLETED'))::int AS \"completedAttempts\",
-                count(*) FILTER (WHERE passed = true)::int AS \"passedAttempts\",
-                ROUND(AVG(percentage) FILTER (WHERE state IN ('EVALUATED', 'COMPLETED')), 2) AS \"averagePercentage\",
-                MAX(percentage) FILTER (WHERE state IN ('EVALUATED', 'COMPLETED')) AS \"bestPercentage\"
+                count(*) FILTER (WHERE passed = true AND results_published_at IS NOT NULL)::int AS \"passedAttempts\",
+                ROUND(AVG(percentage) FILTER (WHERE state IN ('EVALUATED', 'COMPLETED') AND results_published_at IS NOT NULL), 2) AS \"averagePercentage\",
+                MAX(percentage) FILTER (WHERE state IN ('EVALUATED', 'COMPLETED') AND results_published_at IS NOT NULL) AS \"bestPercentage\"
              FROM activity.attempts
              WHERE {$where}",
             $params,
@@ -2096,8 +2110,12 @@ final readonly class ActivityEngineService
         $recent = $this->db->createCommand(
             "SELECT
                 a.id::text, a.activity_id::text AS \"activityId\", i.plugin_code AS \"pluginCode\",
-                i.title, a.state, a.raw_score AS \"rawScore\", a.max_score AS \"maxScore\",
-                a.percentage, a.passed, a.evaluation::text AS \"evJson\",
+                i.title, a.state,
+                CASE WHEN a.results_published_at IS NOT NULL THEN a.raw_score END AS \"rawScore\",
+                CASE WHEN a.results_published_at IS NOT NULL THEN a.max_score END AS \"maxScore\",
+                CASE WHEN a.results_published_at IS NOT NULL THEN a.percentage END AS percentage,
+                CASE WHEN a.results_published_at IS NOT NULL THEN a.passed END AS passed,
+                CASE WHEN a.results_published_at IS NOT NULL THEN a.evaluation::text END AS \"evJson\",
                 COALESCE(a.evaluated_at, a.submitted_at, a.created_at)::text AS \"completedAt\"
              FROM activity.attempts a
              JOIN activity.items i ON i.id = a.activity_id
@@ -2169,7 +2187,8 @@ final readonly class ActivityEngineService
                 "SELECT a.state, a.expires_at, a.participant_person_id::text AS \"participantPersonId\",
                         a.runtime_config::text AS \"cfgJson\", a.draft_state::text AS \"exJson\",
                         a.answers::text AS \"ansJson\", a.telemetry::text AS \"telJson\",
-                        i.plugin_code AS \"pluginCode\", v.passing_score_percent AS \"passingScorePercent\"
+                        i.plugin_code AS \"pluginCode\", v.passing_score_percent AS \"passingScorePercent\",
+                        v.auto_publish_results AS \"autoPublishResults\"
                  FROM activity.attempts a
                  LEFT JOIN activity.items i ON i.id = a.activity_id
                  LEFT JOIN activity.versions v ON v.id = a.version_id
@@ -2193,7 +2212,8 @@ final readonly class ActivityEngineService
                 "SELECT a.id::text AS id,
                         a.runtime_config::text AS \"cfgJson\", a.draft_state::text AS \"exJson\",
                         a.answers::text AS \"ansJson\", a.telemetry::text AS \"telJson\",
-                        i.plugin_code AS \"pluginCode\", v.passing_score_percent AS \"passingScorePercent\"
+                        i.plugin_code AS \"pluginCode\", v.passing_score_percent AS \"passingScorePercent\",
+                        v.auto_publish_results AS \"autoPublishResults\"
                  FROM activity.attempts a
                  LEFT JOIN activity.items i ON i.id = a.activity_id
                  LEFT JOIN activity.versions v ON v.id = a.version_id
@@ -2256,6 +2276,7 @@ final readonly class ActivityEngineService
                     passed = :passed,
                     submitted_at = COALESCE(submitted_at, now()),
                     evaluated_at = CASE WHEN :isEvaluated THEN now() ELSE NULL END,
+                    results_published_at = CASE WHEN :autoPublish THEN now() ELSE results_published_at END,
                     updated_at = now()
                  WHERE id = CAST(:id AS uuid)",
                 [
@@ -2265,6 +2286,7 @@ final readonly class ActivityEngineService
                     ':pct' => $eval['percentage'],
                     ':passed' => $eval['passed'],
                     ':isEvaluated' => !$eval['requiresManualReview'],
+                    ':autoPublish' => !$eval['requiresManualReview'] && (bool) ($row['autoPublishResults'] ?? false),
                     ':id' => $attemptId,
                 ],
             )->execute();
@@ -2492,10 +2514,8 @@ final readonly class ActivityEngineService
         return match ($revealPolicy) {
             'never' => false,
             'immediate' => in_array($state, ['SUBMITTED', 'PENDING_REVIEW', 'EVALUATED', 'COMPLETED', 'EXPIRED'], true),
-            'after_grading' => in_array($state, ['EXPIRED'], true)
-                || (in_array($state, ['EVALUATED', 'COMPLETED'], true) && $resultsPublishedAt !== null),
-            'deadline' => (in_array($state, ['EXPIRED'], true)
-                || (in_array($state, ['EVALUATED', 'COMPLETED'], true) && $resultsPublishedAt !== null))
+            'after_grading' => in_array($state, ['EVALUATED', 'COMPLETED', 'EXPIRED'], true) && $resultsPublishedAt !== null,
+            'deadline' => in_array($state, ['EVALUATED', 'COMPLETED', 'EXPIRED'], true) && $resultsPublishedAt !== null
                 && ($assignmentDueAt === null || strtotime($assignmentDueAt) <= time()),
             default => false,
         };

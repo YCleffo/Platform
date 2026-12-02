@@ -92,6 +92,7 @@ public sealed class FakeAgentServer
     private readonly List<FakeCommand> _commands = new();
     private readonly Dictionary<string, FakeTicket> _tickets = new();
     private readonly Dictionary<string, int> _failures = new();
+    private readonly Dictionary<string, CancellationTokenSource> _cancellations = new();
     private FakeSession? _session;
     private long _manifestSequence;
     private bool _rebaseAuthorized;
@@ -109,6 +110,8 @@ public sealed class FakeAgentServer
     };
 
     public void FailNext(string operation, int count = 1) => _failures[operation] = count;
+
+    public void CancelNext(string operation, CancellationTokenSource cancellation) => _cancellations[operation] = cancellation;
 
     public void PutStudentFile(string studentId, string path, string content)
     {
@@ -214,6 +217,11 @@ public sealed class FakeAgentServer
         {
             await Task.Yield();
             var operation = Operation(request);
+            if (server._cancellations.Remove(operation, out var canceled))
+            {
+                canceled.Cancel();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
             if (server._failures.TryGetValue(operation, out var remaining) && remaining > 0)
             {
                 server._failures[operation] = remaining - 1;

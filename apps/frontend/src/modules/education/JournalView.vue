@@ -447,6 +447,19 @@ function exportGradebookCsv(): void {
                 >
                   —
                 </span>
+                <template
+                  v-for="homework in entry.homeworkResults"
+                  :key="homework.submissionId"
+                >
+                  <div v-if="homework.studentId === student.id">
+                    <RouterLink
+                      :to="`/homework/submissions/${homework.submissionId}`"
+                      class="edu-link"
+                    >
+                      {{ homework.title }}
+                    </RouterLink>
+                  </div>
+                </template>
               </td>
               <td>
                 <span
@@ -581,6 +594,42 @@ function exportGradebookCsv(): void {
                 </span>
               </li>
             </ul>
+            <div v-if="entry.homeworkResults?.length">
+              <h3>{{ t('education.homeworkJournalResults') }}</h3>
+              <ul class="edu-journal__results">
+                <li
+                  v-for="homework in entry.homeworkResults"
+                  :key="homework.submissionId"
+                >
+                  <span>{{ homework.name }}</span>
+                  <RouterLink
+                    :to="`/homework/submissions/${homework.submissionId}`"
+                    class="edu-link"
+                  >
+                    {{ homework.title }}
+                  </RouterLink>
+                  <span
+                    class="edu-status"
+                    :class="
+                      homework.resultStatus &&
+                      `edu-status--${resultStatusTone(homework.resultStatus)}`
+                    "
+                  >
+                    {{
+                      homework.resultStatus
+                        ? statusLabel(homework.resultStatus)
+                        : t('education.homeworkAccepted')
+                    }}
+                  </span>
+                  <span
+                    v-if="homework.comment"
+                    class="edu-subtle"
+                  >
+                    {{ homework.comment }}
+                  </span>
+                </li>
+              </ul>
+            </div>
           </div>
           <RouterLink
             :to="`/lessons/${entry.id}/results`"

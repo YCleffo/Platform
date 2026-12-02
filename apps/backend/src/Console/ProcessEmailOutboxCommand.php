@@ -18,6 +18,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 final class ProcessEmailOutboxCommand extends Command
 {
+    use GracefulShutdown;
+
     public function __construct(
         private readonly EmailOutboxProcessor $processor,
         private readonly BackgroundJobStatusRecorder $status,
@@ -35,6 +37,7 @@ final class ProcessEmailOutboxCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $loop = (bool) $input->getOption('loop');
         $limit = filter_var($input->getOption('limit'), FILTER_VALIDATE_INT);
         if (!is_int($limit) || $limit < 1 || $limit > 100) {
             $output->writeln('<error>--limit must be an integer between 1 and 100.</error>');
@@ -64,27 +67,28 @@ final class ProcessEmailOutboxCommand extends Command
                     $report->dead,
                     $report->stateConflicts,
                 ));
+                if (!$loop) {
+                    return $report->stateConflicts === 0 ? Command::SUCCESS : Command::FAILURE;
+                }
+                if (!$this->stopRequested && $report->claimed === 0) {
+                    sleep(5);
+                }
             } catch (\Throwable) {
                 try {
                     $this->status->failed('backend_email_worker', 'email_batch_failed');
-                } catch (\Throwable) { /* The worker still follows its existing bounded retry path. */
+                } catch (\Throwable) {
+                    // The worker still follows the bounded retry path.
                 }
                 $output->writeln('Core email worker batch failed.');
-                if (!$input->getOption('loop')) {
+                if (!$loop) {
                     return Command::FAILURE;
                 }
-                sleep(5);
-                continue;
+                if (!$this->stopRequested) {
+                    sleep(5);
+                }
             }
-            if (!isset($report)) {
-                continue;
-            }
-            if (!$input->getOption('loop')) {
-                return $report->stateConflicts === 0 ? Command::SUCCESS : Command::FAILURE;
-            }
-            if ($report->claimed === 0) {
-                sleep(5);
-            }
-        } while (true);
+        } while (!$this->stopRequested);
+
+        return Command::SUCCESS;
     }
 }

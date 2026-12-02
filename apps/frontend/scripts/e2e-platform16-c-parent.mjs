@@ -1,42 +1,14 @@
 // PLATFORM_16_C Local Acceptance: Education Parent Cabinet Finalization
 // Scenario: Multi-child context -> Child switching -> Dashboard (WorkspaceDashboard) -> Schedule/Diary/Homework/Progress -> UniversalMessenger -> Notifications -> ACL Spoof & Revoke -> Mobile/Dark theme
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { request as pwRequest } from 'playwright';
 import { launchBrowser, navigateClientSide, selectDropdown } from './e2e-support.mjs';
+import { legacyArtifacts, requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SCREENSHOT_DIR = path.resolve(__dirname, '../../../docs/audits/screenshots');
-const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
-const FRONTEND_URL = process.env.APP_FRONTEND_URL || 'http://127.0.0.1:5173';
-
-function runFixture(command, ...args) {
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', 'tests/e2e/platform12-workspace-fixture.php', command, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
-
-function createExtraPerson(orgId, nonce) {
-  const php = `
-    require 'tests/bootstrap.php';
-    $runner = new \\Yiisoft\\Yii\\Runner\\Http\\HttpApplicationRunner(rootPath: getcwd(), environment: \\App\\Environment::appEnv());
-    $db = $runner->getContainer()->get(\\Yiisoft\\Db\\Connection\\ConnectionInterface::class);
-    $pid = (string) $db->createCommand("INSERT INTO core.persons(given_name, family_name, display_name) VALUES('Мария', 'P12Test', :d) RETURNING id::text", [':d' => 'Мария Вторая ' . $argv[1]])->queryScalar();
-    $db->createCommand("INSERT INTO core.organization_memberships(organization_id, person_id) VALUES(CAST(:o AS uuid), CAST(:p AS uuid))", [':o' => $argv[2], ':p' => $pid])->execute();
-    echo json_encode(['personId' => $pid]);
-  `;
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', '-r', php, nonce, orgId],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
+const SCREENSHOT_DIR = path.join(legacyArtifacts, 'screenshots');
+const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
+  await requireLegacyCoreRuntime('tests/e2e/platform12-workspace-fixture.php');
 
 async function apiReq(apiCtx, urlPath, { method = 'GET', token, orgId, jsonBody } = {}) {
   const hdrs = { Accept: 'application/json' };
@@ -67,7 +39,7 @@ async function main() {
   let browser;
   try {
     // 1. Create a second child (student3) in orgA, enroll in groupA, and link to parent1 as confirmed guardian
-    const p3 = createExtraPerson(orgA, nonce);
+    const p3 = runFixture('seed-extra-child', nonce);
     const enrollS3 = await apiReq(apiCtx, '/api/education/students', {
       method: 'POST',
       token: teacher.token,
@@ -86,20 +58,7 @@ async function main() {
     });
     assert.equal(addG3.status, 201, `Add guardian3 failed: ${addG3.text}`);
     // Confirm guardianship in DB (teachers require separate education.family.confirm permission)
-    execFileSync(
-      'docker',
-      [
-        'exec',
-        'platform-backend',
-        'php',
-        '-r',
-        `require 'tests/bootstrap.php'; $r = new \\Yiisoft\\Yii\\Runner\\Http\\HttpApplicationRunner(rootPath: getcwd(), environment: \\App\\Environment::appEnv()); $db = $r->getContainer()->get(\\Yiisoft\\Db\\Connection\\ConnectionInterface::class); $db->createCommand("UPDATE education.student_guardians SET status='confirmed', confirmed_at=now(), confirmed_by_account_id=CAST(:c AS uuid) WHERE student_id=CAST(:s AS uuid) AND guardian_person_id=CAST(:p AS uuid)", [':s'=>$argv[1],':p'=>$argv[2],':c'=>$argv[3]])->execute();`,
-        student3Id,
-        parent1.personId,
-        teacher.accountId,
-      ],
-      { stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+    runFixture('confirm-parent', nonce, student3Id, parent1.personId, teacher.accountId);
 
     // 2. Create a completed lesson with grade & comment for student1 (distinct from student3)
     const now = new Date();
@@ -377,23 +336,9 @@ async function main() {
   } finally {
     if (browser) await browser.close();
     try {
-      execFileSync(
-        'docker',
-        [
-          'exec',
-          'platform-backend',
-          'php',
-          '-r',
-          `require 'tests/bootstrap.php'; $r = new \\Yiisoft\\Yii\\Runner\\Http\\HttpApplicationRunner(rootPath: getcwd(), environment: \\App\\Environment::appEnv()); $db = $r->getContainer()->get(\\Yiisoft\\Db\\Connection\\ConnectionInterface::class); $o = $argv[1];
-           foreach (['education.lesson_results', 'education.attendance', 'education.lesson_reports', 'education.lessons', 'education.homework_reviews', 'education.homework_submission_versions', 'education.homework_submissions', 'education.homework_recipients', 'education.homework_assignments', 'activity.assignments', 'activity.items', 'education.student_guardians', 'education.group_students'] as $t) {
-             try { $db->createCommand("DELETE FROM {$t} WHERE organization_id=CAST(:o AS uuid)", [':o' => $o])->execute(); } catch (\\Throwable) {}
-           }`,
-          orgA,
-        ],
-        { stdio: ['ignore', 'pipe', 'pipe'] },
-      );
-    } catch {
-      // ignore
+      runFixture('cleanup-parent', nonce);
+    } catch (error) {
+      console.error(error.message);
     }
     try {
       runFixture('cleanup', nonce);

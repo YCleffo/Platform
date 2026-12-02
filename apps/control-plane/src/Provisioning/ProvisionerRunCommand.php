@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace ControlPlane\Provisioning;
 
+use ControlPlane\Infrastructure\Console\GracefulShutdown;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Command\SignalableCommandInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(name: 'provisioner:run', description: 'Process bounded deployment lifecycle operations')]
-final class ProvisionerRunCommand extends Command
+final class ProvisionerRunCommand extends Command implements SignalableCommandInterface
 {
+    use GracefulShutdown;
+
     public function __construct(private readonly ProvisionDeploymentExecutor $executor,
         private readonly DeprovisionDeploymentExecutor $deprovision,
         private readonly UpdateDeploymentExecutor $updates) { parent::__construct(); }
@@ -30,7 +34,7 @@ final class ProvisionerRunCommand extends Command
         if ($batch === false || $batch < 1 || $batch > 20 || $poll === false || $poll < 5 || $poll > 3600) {
             return Command::FAILURE;
         }
-        do {
+        while (!$this->stopRequested) {
             $status = $this->readStatus();
             $status['heartbeatAt'] = gmdate('Y-m-d\TH:i:s\Z');
             if ($enabled) {
@@ -51,9 +55,9 @@ final class ProvisionerRunCommand extends Command
                 }
             }
             $this->writeStatus($status);
-            if ($input->getOption('once')) { break; }
+            if ($input->getOption('once') || $this->stopRequested) { break; }
             sleep($poll);
-        } while (true);
+        }
         return Command::SUCCESS;
     }
 

@@ -49,6 +49,8 @@ const scope = ref<WorkspaceSearchScope>(route.query.scope === 'all' ? 'all' : 'c
 const loading = ref(false);
 const error = ref('');
 const total = ref(0);
+const offset = ref(0);
+const hasMore = ref(false);
 const items = ref<WorkspaceSearchItem[]>([]);
 const facets = ref<Record<string, number>>({});
 const activeResultIndex = ref(0);
@@ -56,6 +58,7 @@ const hasSearched = ref(false);
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let controller: AbortController | null = null;
+const pageSize = 40;
 
 interface HighlightSegment {
   text: string;
@@ -115,7 +118,7 @@ const groupedResults = computed<SearchResultGroup[]>(() => {
   });
 });
 
-async function runSearch(): Promise<void> {
+async function runSearch(nextOffset = 0): Promise<void> {
   controller?.abort();
   controller = new AbortController();
   const signal = controller.signal;
@@ -123,14 +126,17 @@ async function runSearch(): Promise<void> {
   loading.value = true;
   error.value = '';
   hasSearched.value = true;
+  offset.value = nextOffset;
   try {
     await operations.ensureOrganization();
+    if (signal.aborted) return;
     const res = await workspaceApi.search(
       {
         q: query.value.trim(),
         category: category.value,
         scope: scope.value,
-        limit: 40,
+        limit: pageSize,
+        offset: nextOffset,
         organizationId: operations.organizationId,
       },
       signal,
@@ -138,6 +144,7 @@ async function runSearch(): Promise<void> {
     if (signal.aborted) return;
     items.value = res.items ?? [];
     total.value = res.total ?? items.value.length;
+    hasMore.value = res.hasMore === true;
     facets.value = res.facets ?? {};
     activeResultIndex.value = 0;
   } catch (caught) {
@@ -218,8 +225,16 @@ watch(
 
 watch(
   () => operations.organizationId,
-  () => {
-    if (hasSearched.value && (query.value.trim() || category.value !== 'all')) {
+  (organizationId) => {
+    controller?.abort();
+    items.value = [];
+    facets.value = {};
+    total.value = 0;
+    offset.value = 0;
+    hasMore.value = false;
+    loading.value = false;
+    error.value = '';
+    if (organizationId && hasSearched.value && (query.value.trim() || category.value !== 'all')) {
       void runSearch();
     }
   },
@@ -344,7 +359,7 @@ onBeforeUnmount(() => {
     >
       <AppButton
         variant="secondary"
-        @click="runSearch"
+        @click="runSearch(offset)"
       >
         {{ $t('common.retry') }}
       </AppButton>
@@ -448,11 +463,37 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </div>
+      <nav
+        v-if="offset > 0 || hasMore"
+        class="ws-search__pagination"
+        :aria-label="$t('workspace.searchPagination')"
+      >
+        <AppButton
+          variant="secondary"
+          :disabled="offset === 0"
+          @click="runSearch(offset - pageSize)"
+        >
+          {{ $t('workspace.searchPrevious') }}
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          :disabled="!hasMore"
+          @click="runSearch(offset + pageSize)"
+        >
+          {{ $t('workspace.searchNext') }}
+        </AppButton>
+      </nav>
     </div>
   </section>
 </template>
 
 <style scoped>
+.ws-search__pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
 .ws-search {
   display: flex;
   flex-direction: column;

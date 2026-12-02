@@ -53,6 +53,8 @@ export class PlatformRealtimeClient {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private backoffMs = 500;
   private manualClose = false;
+  private scopeVersion = 0;
+  private pendingConnection: Promise<void> | null = null;
 
   private readonly channelSubscribers = new Map<string, Set<EventHandler>>();
   private readonly globalSubscribers = new Set<EventHandler>();
@@ -138,6 +140,8 @@ export class PlatformRealtimeClient {
 
   disconnect(resetSession = true): void {
     this.manualClose = true;
+    this.scopeVersion += 1;
+    this.pendingConnection = null;
     this.organizationId = '';
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -147,13 +151,14 @@ export class PlatformRealtimeClient {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
-    if (this.ws) {
+    const socket = this.ws;
+    this.ws = null;
+    if (socket) {
       try {
-        this.ws.close(1000, 'client_disconnect');
+        socket.close(1000, 'client_disconnect');
       } catch {
         // Ignore close errors
       }
-      this.ws = null;
     }
 
     this.lastSeqByChannel.clear();
@@ -212,11 +217,13 @@ export class PlatformRealtimeClient {
 
   async replayChannel(channel: string): Promise<void> {
     if (!this.organizationId) return;
+    const scope = this.scopeVersion;
     const sinceSeq = this.lastSeqByChannel.get(channel) ?? 0;
     const res = await coreAdminHttp.request<{ items: RealtimeEventEnvelope[] }>(
       `/realtime/events?channel=${encodeURIComponent(channel)}&sinceSeq=${sinceSeq}`,
       { method: 'GET', headers: { 'X-Education-Organization': this.organizationId } },
     );
+    if (scope !== this.scopeVersion) return;
     for (const ev of res.items ?? []) {
       this.dispatchEvent(ev, false);
     }
@@ -269,9 +276,27 @@ export class PlatformRealtimeClient {
     };
   }
 
-  private async openSocket(): Promise<void> {
+  private openSocket(): Promise<void> {
+    if (this.pendingConnection) return this.pendingConnection;
     const orgId = this.organizationId;
-    if (!orgId || this.manualClose) return;
+    if (!orgId || this.manualClose || this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING) {
+      return Promise.resolve();
+    }
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    const scope = this.scopeVersion;
+    const pending = Promise.resolve().then(() => this.establishSocket(orgId, scope));
+    this.pendingConnection = pending;
+    return pending.finally(() => {
+      if (this.pendingConnection === pending) this.pendingConnection = null;
+    });
+  }
+
+  private async establishSocket(orgId: string, scope: number): Promise<void> {
+    const current = () => scope === this.scopeVersion && !this.manualClose;
+    if (!current()) return;
 
     this.setStatus('connecting');
     try {
@@ -280,7 +305,7 @@ export class PlatformRealtimeClient {
         headers: { 'X-Education-Organization': orgId },
         body: { organizationId: orgId },
       });
-      if (this.organizationId !== orgId || this.manualClose) return;
+      if (!current()) return;
 
       if (ticketRes.accountId && ticketRes.sessionId) {
         const switching =
@@ -305,6 +330,7 @@ export class PlatformRealtimeClient {
       this.ws = ws;
 
       ws.onopen = () => {
+        if (this.ws !== ws || !current()) return;
         this.backoffMs = 500;
         this.setStatus('connected');
         for (const chan of this.channelSubscribers.keys()) {
@@ -312,13 +338,14 @@ export class PlatformRealtimeClient {
         }
         if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
         this.heartbeatTimer = setInterval(() => {
-          if (this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send(JSON.stringify({ type: 'ping' }));
+          if (this.ws === ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' }));
           }
         }, ticketRes.heartbeatMs || 20000);
       };
 
       ws.onmessage = (msg) => {
+        if (this.ws !== ws || !current()) return;
         try {
           const parsed = JSON.parse(String(msg.data)) as {
             type?: string;
@@ -341,6 +368,7 @@ export class PlatformRealtimeClient {
       };
 
       ws.onclose = (ev) => {
+        if (this.ws !== ws || !current()) return;
         if (this.heartbeatTimer) {
           clearInterval(this.heartbeatTimer);
           this.heartbeatTimer = null;
@@ -350,7 +378,7 @@ export class PlatformRealtimeClient {
           this.manualClose = true;
         }
         this.setStatus('disconnected');
-        if (!this.manualClose && this.organizationId === orgId) {
+        if (current()) {
           this.scheduleReconnect();
         }
       };
@@ -359,10 +387,9 @@ export class PlatformRealtimeClient {
         // Error triggers onclose which handles backoff
       };
     } catch {
+      if (!current()) return;
       this.setStatus('disconnected');
-      if (!this.manualClose && this.organizationId === orgId) {
-        this.scheduleReconnect();
-      }
+      this.scheduleReconnect();
     }
   }
 

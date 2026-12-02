@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from 'vue';
+import { watch } from 'vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { coreAdminSession } from '@/core/admin/session';
+import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useOperationsCenter } from './useOperationsCenter';
 import CommandPalette from './CommandPalette.vue';
@@ -11,14 +11,18 @@ import UndoToastHost from './UndoToastHost.vue';
 const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
 
-let unsubRealtime: (() => void) | null = null;
-
 watch(
-  () => adminAuth.isAuthenticated,
-  async (authed) => {
+  [() => adminAuth.isAuthenticated, coreAdminSessionEpoch],
+  async ([authed], _previous, onCleanup) => {
     if (authed) {
-      unsubRealtime = operations.initRealtime();
+      const unsubscribe = operations.initRealtime();
+      let active = true;
+      onCleanup(() => {
+        active = false;
+        unsubscribe();
+      });
       const orgId = await operations.ensureOrganization();
+      if (!active) return;
       if (orgId && coreAdminSession.accessToken()) {
         void realtimeClient.connect(orgId).catch(() => undefined);
       }
@@ -29,16 +33,6 @@ watch(
   },
   { immediate: true },
 );
-
-onMounted(() => {
-  if (adminAuth.isAuthenticated) {
-    unsubRealtime = operations.initRealtime();
-  }
-});
-
-onBeforeUnmount(() => {
-  unsubRealtime?.();
-});
 </script>
 
 <template>

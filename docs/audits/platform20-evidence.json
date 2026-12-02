@@ -1,0 +1,1469 @@
+{
+  "schemaVersion": 1,
+  "verdict": "PLATFORM_20_PARTIAL",
+  "checkedAt": "2026-12-01T05:25:34+05:00",
+  "git": {
+    "branch": "main",
+    "baseSha": "d042e0fecdb91f6168f204268205c18c1c4c9fef",
+    "originMainSha": "d042e0fecdb91f6168f204268205c18c1c4c9fef",
+    "dirty": true,
+    "status": [
+      " M apps/agent/Platform.Agent.HttpScenario/Program.cs",
+      " M apps/agent/Platform.CredentialProvider/exports.def",
+      " M apps/agent/README.md",
+      " M apps/backend/config/common/di/workspace.php",
+      " M apps/backend/config/common/parent-routes.php",
+      " M apps/backend/docker/Dockerfile",
+      " M apps/backend/psalm-baseline.xml",
+      " M apps/backend/src/Activity/Application/ActivityDomainPolicyInterface.php",
+      " M apps/backend/src/Activity/Application/ActivityEngineService.php",
+      " M apps/backend/src/Activity/Infrastructure/DefaultActivityDomainPolicy.php",
+      " M apps/backend/src/Chat/Application/ChatService.php",
+      " M apps/backend/src/Console/ProcessEmailOutboxCommand.php",
+      " M apps/backend/src/Console/SchedulerRunCommand.php",
+      " M apps/backend/src/Education/Api/ParentAction.php",
+      " M apps/backend/src/Education/Application/AchievementService.php",
+      " M apps/backend/src/Education/Application/ActivityResultView.php",
+      " M apps/backend/src/Education/Application/AssessmentService.php",
+      " M apps/backend/src/Education/Application/EducationService.php",
+      " M apps/backend/src/Education/Application/EducationStore.php",
+      " M apps/backend/src/Education/Application/HomeworkService.php",
+      " M apps/backend/src/Education/Application/HomeworkStore.php",
+      " M apps/backend/src/Education/Application/ParentFamily.php",
+      " M apps/backend/src/Education/Application/ParentReadService.php",
+      " M apps/backend/src/Education/Infrastructure/ActivityAwardNotifications.php",
+      " M apps/backend/src/Education/Infrastructure/EducationActivityDomainPolicy.php",
+      " M apps/backend/src/Education/Infrastructure/EducationActivityJournalAdapter.php",
+      " M apps/backend/src/Education/Infrastructure/FamilyPrivacy.php",
+      " M apps/backend/src/Education/Infrastructure/HomeworkPrivacy.php",
+      " M apps/backend/src/Education/Infrastructure/ParentNotifications.php",
+      " M apps/backend/src/Education/Infrastructure/PersonalDataContributor.php",
+      " M apps/backend/src/Education/Infrastructure/PostgresEducationStore.php",
+      " M apps/backend/src/Education/Infrastructure/PostgresHomeworkExtensions.php",
+      " M apps/backend/src/Education/Infrastructure/PostgresHomeworkStore.php",
+      " M apps/backend/src/Education/Infrastructure/RetentionCandidateContributor.php",
+      " M apps/backend/src/Education/Infrastructure/WorkspaceErasureHandler.php",
+      " M apps/backend/src/Notifications/Application/NotificationsService.php",
+      " M apps/backend/src/PlatformRuntime/Scheduler/SchedulerLoop.php",
+      " M apps/backend/src/Realtime/Console/ServeCommand.php",
+      " M apps/backend/src/Realtime/Infrastructure/WebSocketServer.php",
+      " M apps/backend/src/Workspace/Api/WorkspaceAction.php",
+      " M apps/backend/src/Workspace/Application/DashboardContext.php",
+      " M apps/backend/src/Workspace/Application/SearchQuery.php",
+      " M apps/backend/src/Workspace/Application/WorkspaceDashboardService.php",
+      " M apps/backend/src/Workspace/Application/WorkspaceOperationService.php",
+      " M apps/backend/src/Workspace/Application/WorkspaceSearchService.php",
+      " M apps/backend/src/Workspace/Domain/WorkspaceAccess.php",
+      " M apps/backend/src/Workspace/Infrastructure/Dashboard/EducationDashboardProvider.php",
+      " M apps/backend/src/Workspace/Infrastructure/Dashboard/NotificationsDashboardProvider.php",
+      " M apps/backend/src/Workspace/Infrastructure/Search/ActivitySearchProvider.php",
+      " M apps/backend/src/Workspace/Infrastructure/Search/DocumentsSearchProvider.php",
+      " M apps/backend/src/Workspace/Infrastructure/Search/EducationSearchProvider.php",
+      " M apps/backend/src/Workspace/Infrastructure/Search/SectionSearchProvider.php",
+      " M apps/backend/src/Workspace/Infrastructure/WorkspaceErasureHandler.php",
+      " M apps/backend/src/Workspace/Infrastructure/WorkspacePrivacyContributor.php",
+      " M apps/backend/tests/Classroom/http-bootstrap.php",
+      " M apps/backend/tests/Classroom/http-fixture.php",
+      " M apps/backend/tests/Classroom/http-launch.py",
+      " M apps/backend/tests/Classroom/http-router.php",
+      " M apps/backend/tests/Foundation/HomeworkWorkflowTest.php",
+      " M apps/backend/tests/Foundation/ParentAccessTest.php",
+      " M apps/backend/tests/Foundation/ParentContractTest.php",
+      " M apps/backend/tests/Foundation/Platform10And11DomainTest.php",
+      " M apps/backend/tests/Foundation/Platform12ChatRealtimeTest.php",
+      " M apps/backend/tests/Foundation/Platform12WorkspaceTest.php",
+      " M apps/backend/tests/Storage02/IsolatedS3Runtime.php",
+      " M apps/backend/tests/e2e/education-fixture.php",
+      " M apps/backend/tests/e2e/platform09-r2-fixture.php",
+      " M apps/backend/tests/e2e/platform12-workspace-fixture.php",
+      " M apps/control-plane/docker/Dockerfile",
+      " M apps/control-plane/src/Infrastructure/Console/ProcessOutboxEmailCommand.php",
+      " M apps/control-plane/src/Infrastructure/Console/SchedulerRunCommand.php",
+      " M apps/control-plane/src/Infrastructure/Scheduler/SchedulerLoop.php",
+      " M apps/control-plane/src/Provisioning/ProvisionerRunCommand.php",
+      " M apps/frontend/scripts/e2e-education-learning.mjs",
+      " M apps/frontend/scripts/e2e-education-roles.mjs",
+      " M apps/frontend/scripts/e2e-education.mjs",
+      " M apps/frontend/scripts/e2e-platform09-r2.mjs",
+      " M apps/frontend/scripts/e2e-platform10-realtime.mjs",
+      " M apps/frontend/scripts/e2e-platform11-full.mjs",
+      " M apps/frontend/scripts/e2e-platform12-workspace.mjs",
+      " M apps/frontend/scripts/e2e-platform13-b-runner.mjs",
+      " M apps/frontend/scripts/e2e-platform15-b-messenger.mjs",
+      " M apps/frontend/scripts/e2e-platform16-a-teacher.mjs",
+      " M apps/frontend/scripts/e2e-platform16-c-parent.mjs",
+      " M apps/frontend/src/modules/activity/ActivityRunnerView.vue",
+      " M apps/frontend/src/modules/chat/chatI18n.ts",
+      " M apps/frontend/src/modules/education/JournalView.vue",
+      " M apps/frontend/src/modules/education/NotificationsView.vue",
+      " M apps/frontend/src/modules/education/api.ts",
+      " M apps/frontend/src/modules/education/homework/HomeworkReviewView.vue",
+      " M apps/frontend/src/modules/education/homework/HomeworkSummary.vue",
+      " M apps/frontend/src/modules/education/homework/api.ts",
+      " D apps/frontend/src/modules/education/homework/notifications.ts",
+      " M apps/frontend/src/modules/education/i18n.ts",
+      " M apps/frontend/src/modules/education/parent/ParentSectionView.vue",
+      " M apps/frontend/src/modules/education/parent/ParentViews.spec.ts",
+      " M apps/frontend/src/modules/education/parent/api.ts",
+      " M apps/frontend/src/modules/education/student/StudentHomeView.vue",
+      " M apps/frontend/src/modules/education/student/api.ts",
+      " M apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
+      " M apps/frontend/src/modules/workspace/GlobalSearchView.vue",
+      " M apps/frontend/src/modules/workspace/WorkspaceShellOverlays.vue",
+      " M apps/frontend/src/modules/workspace/useOperationsCenter.spec.ts",
+      " M apps/frontend/src/modules/workspace/useOperationsCenter.ts",
+      " M apps/frontend/src/shared/api/notificationsApi.ts",
+      " M apps/frontend/src/shared/api/workspaceApi.ts",
+      " M apps/frontend/src/shared/i18n/messages/en.ts",
+      " M apps/frontend/src/shared/i18n/messages/ru.ts",
+      " M compose.observability.yaml",
+      " M compose.yaml",
+      " M contracts/openapi/education-parent.yaml",
+      " M contracts/openapi/education.yaml",
+      " M contracts/openapi/workspace.yaml",
+      " M docs/AUDIT.md",
+      " M docs/architecture/EDUCATION_BACKEND.md",
+      " M docs/architecture/NOTIFICATIONS.md",
+      " M docs/core-database-coverage.md",
+      " M docs/database/education/schema.catalog.json",
+      " M docs/education-database-coverage.md",
+      " M docs/operations/READINESS.md",
+      " M docs/roadmap/PLATFORM_ROADMAP.md",
+      " M docs/roadmap/SCALING_PLAN.md",
+      " M infra/postgres/Dockerfile",
+      " M scripts/dev/education/README.md",
+      " M scripts/dev/education/verify-upgrade.php",
+      "?? apps/backend/migrations/education/026_reconcile_notifications.sql",
+      "?? apps/backend/src/Console/GracefulShutdown.php",
+      "?? apps/backend/tests/e2e/notifications-core-only.php",
+      "?? apps/control-plane/src/Infrastructure/Console/GracefulShutdown.php",
+      "?? apps/frontend/scripts/legacy-core-e2e-runtime.mjs",
+      "?? apps/frontend/src/modules/education/parent/parentNotifications.ts",
+      "?? contracts/openapi/notifications.yaml",
+      "?? docs/audits/PLATFORM_19_B_ACCEPTANCE.md",
+      "?? docs/audits/PLATFORM_19_C_ACCEPTANCE.md",
+      "?? docs/audits/PLATFORM_19_D_ACCEPTANCE.md",
+      "?? docs/audits/PLATFORM_20_ACCEPTANCE.md",
+      "?? docs/audits/PLATFORM_20_E2E_MATRIX.md",
+      "?? docs/audits/PLATFORM_20_FEATURE_MATRIX.md",
+      "?? docs/audits/PLATFORM_20_LEGACY_INVENTORY.md",
+      "?? docs/audits/PLATFORM_20_SECURITY_AND_ACL.md",
+      "?? scripts/dev/education/reconcile-history.sql",
+      "?? docs/audits/platform20-evidence.json"
+    ],
+    "candidateDigestSha256": "a1246872122c51a1e25373096a6ab6431b1b6e03abd41481bffcc991457e0db9",
+    "digestExcludes": "This self-describing evidence file"
+  },
+  "runtimes": {
+    "docker": "29.9.3",
+    "compose": "5.7.1",
+    "isolatedPostgreSQL": "18.7",
+    "isolatedPHP": "8.3.36",
+    "node": "26.13.1",
+    "npm": "11.20.0",
+    "dotnet": "11.0.100"
+  },
+  "ci": {
+    "status": "NOT_RUN",
+    "candidateSha": null,
+    "runId": null,
+    "requiredJobs": 19,
+    "jobs": [
+      {
+        "name": "Core fast feedback",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Windows Agent",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Redis image security",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Windows tools",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "CI configuration",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Frontend quality",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Core quality and tests",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Core account browser E2E",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Commercial fast feedback",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Education FRONTEND_07",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Core ↔ Commercial E2E",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Commercial quality and tests",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Database and documentation",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Commercial workspace and access E2E",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Education roles and storage E2E",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Commercial billing and operators E2E",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Billing renewal and recovery",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "Mailpit image security",
+        "status": "NOT_RUN"
+      },
+      {
+        "name": "PostgreSQL image security",
+        "status": "NOT_RUN"
+      }
+    ],
+    "historical": {
+      "sha": "452fa4fa1c6356e252799b728c94c6423d0a264a",
+      "runId": 46359736258,
+      "jobsPassed": 19
+    }
+  },
+  "checks": [
+    {
+      "id": "activity-foundation-final",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Foundation/Platform10And11DomainTest.php",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/activity-foundation-final.log",
+      "tests": 12,
+      "assertions": 142
+    },
+    {
+      "id": "agent-http-final",
+      "command": "dotnet run --project apps/agent/Platform.Agent.HttpScenario -- <private fixturePath>",
+      "exitCode": -532462766,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/agent-http-final.log"
+    },
+    {
+      "id": "agent-http-s3",
+      "command": "dotnet run --project apps/agent/Platform.Agent.HttpScenario -- <private fixturePath>",
+      "exitCode": -532462766,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/agent-http-s3.log",
+      "observation": "Three Windows Agent HTTP sessions passed against isolated S3 before the overall timeout."
+    },
+    {
+      "id": "agent-http",
+      "command": "dotnet run --project apps/agent/Platform.Agent.HttpScenario -- <private fixturePath>",
+      "exitCode": -532462766,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/agent-http.log"
+    },
+    {
+      "id": "build-coverage-final",
+      "command": "python scripts/documentation/build-coverage.py --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/build-coverage-final.log"
+    },
+    {
+      "id": "build-coverage",
+      "command": "python scripts/documentation/build-coverage.py --check",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/build-coverage.log"
+    },
+    {
+      "id": "build-education-coverage",
+      "command": "python scripts/documentation/build-education-coverage.py --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/build-education-coverage.log"
+    },
+    {
+      "id": "build-reference",
+      "command": "python scripts/documentation/build-reference.py --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/build-reference.log"
+    },
+    {
+      "id": "check-links-final",
+      "command": "python scripts/documentation/check-links.py",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/check-links-final.log"
+    },
+    {
+      "id": "check-links",
+      "command": "python scripts/documentation/check-links.py",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/check-links.log"
+    },
+    {
+      "id": "classroom",
+      "command": "docker compose exec -T -e CLASSROOM_TEST_DATABASE=classroom02_test backend-test vendor/bin/phpunit tests/Classroom/ClassroomPostgresRegressionTest.php tests/Unit/DeviceManagement/ClassroomLifecycleRegressionTest.php",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/classroom.log",
+      "tests": 29,
+      "assertions": 800,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "id": "codeception-build",
+      "command": "docker compose exec -T backend-test vendor/bin/codecept build",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/codeception-build.log"
+    },
+    {
+      "id": "core-api-canonical",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Api --seed 2120741368 --xml=platform20-core-api-canonical.xml",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-api-canonical.log",
+      "tests": 75,
+      "assertions": 776,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "id": "core-api-clean",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Api --seed 2120741368 --xml=platform20-core-api-clean.xml",
+      "exitCode": 125,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-api-clean.log",
+      "observation": "TestRuntimeGuard rejected the noncanonical name. The disposable database was renamed to platform_test for the final retry."
+    },
+    {
+      "id": "core-api-final",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Api --seed 2120741368 --xml=platform20-core-api-final.xml",
+      "exitCode": 125,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-api-final.log",
+      "observation": "A Core test reset refused Education foreign keys. The suite was retried on a Core-only database."
+    },
+    {
+      "id": "core-api",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Api --seed 2120741368 --xml=platform20-core-api.xml",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-api.log",
+      "tests": 75,
+      "assertions": 732,
+      "errors": 0,
+      "failures": 7,
+      "skipped": 0,
+      "reviewLogForWarnings": true
+    },
+    {
+      "id": "core-canonical-runtime",
+      "command": "EDUCATION_ENABLED=0 POSTGRES_TEST_DB=platform_test AUTH_WEBAUTHN_ORIGINS=http://localhost:5173,http://localhost:8080,http://localhost:4175 docker compose -p platform20-local-test up -d --no-deps --no-build backend-test",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-canonical-runtime.log",
+      "observation": "The container was live. Readiness returned 503 with workers stopped for the database rename. Core test suites used the verified isolated Core-only container."
+    },
+    {
+      "id": "core-console",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Console --seed 2120741368 --xml=platform20-core-console.xml",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-console.log",
+      "tests": 2,
+      "assertions": 9,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "id": "core-cs-fixer-final",
+      "command": "docker compose exec -T backend-test php vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-cs-fixer-final.log"
+    },
+    {
+      "id": "core-cs-fixer",
+      "command": "docker compose exec -T backend-test php vendor/bin/php-cs-fixer fix --dry-run --diff --using-cache=no",
+      "exitCode": 8,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-cs-fixer.log"
+    },
+    {
+      "id": "core-docker-composer-audit",
+      "command": "docker compose exec -T backend-test composer audit",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-docker-composer-audit.log"
+    },
+    {
+      "id": "core-docker-composer-check-platform-reqs",
+      "command": "docker compose exec -T backend-test composer check-platform-reqs",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-docker-composer-check-platform-reqs.log"
+    },
+    {
+      "id": "core-docker-composer-install",
+      "command": "docker compose exec -T backend-test composer install",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-docker-composer-install.log"
+    },
+    {
+      "id": "core-docker-composer-validate",
+      "command": "docker compose exec -T backend-test composer validate",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-docker-composer-validate.log"
+    },
+    {
+      "id": "core-functional-canonical",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Functional --seed 2120741368 --xml=platform20-core-functional-canonical.xml",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-functional-canonical.log",
+      "tests": 94,
+      "assertions": 933,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "id": "core-functional-clean",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Functional --seed 2120741368 --xml=platform20-core-functional-clean.xml",
+      "exitCode": 125,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-functional-clean.log",
+      "observation": "TestRuntimeGuard rejected the noncanonical name. The disposable database was renamed to platform_test for the final retry."
+    },
+    {
+      "id": "core-functional-final",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Functional --seed 2120741368 --xml=platform20-core-functional-final.xml",
+      "exitCode": 125,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-functional-final.log",
+      "observation": "A Core test reset refused Education foreign keys. The suite was retried on a Core-only database."
+    },
+    {
+      "id": "core-functional",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Functional --seed 2120741368 --xml=platform20-core-functional.xml",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-functional.log",
+      "tests": 94,
+      "assertions": 787,
+      "errors": 17,
+      "failures": 0,
+      "skipped": 0,
+      "observation": "Fixed fixture expects http://localhost:5173, run used the browser-only origin.",
+      "reviewLogForWarnings": true
+    },
+    {
+      "id": "core-only-runtime",
+      "command": "EDUCATION_ENABLED=0 POSTGRES_TEST_DB=platform20_notifications_core_test docker compose -p platform20-local-test up -d --no-deps --no-build backend-test",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-only-runtime.log"
+    },
+    {
+      "id": "core-origin-runtime",
+      "command": "AUTH_WEBAUTHN_ORIGINS=http://localhost:5173,http://localhost:8080,http://localhost:4175 docker compose -p platform20-local-test up -d --no-deps --no-build backend-test",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-origin-runtime.log"
+    },
+    {
+      "id": "core-psalm-final",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/psalm --no-cache --threads=1 --scan-threads=1",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-psalm-final.log"
+    },
+    {
+      "id": "core-psalm-retry",
+      "command": "docker compose exec -T backend-test vendor/bin/psalm --no-cache --threads=1 --scan-threads=1",
+      "exitCode": 2,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-psalm-retry.log"
+    },
+    {
+      "id": "core-psalm",
+      "command": "docker compose exec -T backend-test vendor/bin/psalm --no-cache",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/core-psalm.log"
+    },
+    {
+      "id": "core-runtime-psalm-targeted",
+      "command": "core-runtime-psalm-targeted",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-runtime-psalm-targeted.log"
+    },
+    {
+      "id": "core-unit",
+      "command": "docker exec platform20-local-test-backend-test vendor/bin/codecept run Unit --seed 2120741368 --xml=platform20-core-unit.xml",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/core-unit.log",
+      "tests": 392,
+      "assertions": 12814,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "id": "cross-plane",
+      "command": "docker compose -p platform20-crossplane-test run --rm --no-deps -e CROSS_PLANE_REQUIRED=1 cross-plane-test vendor/bin/phpunit --configuration phpunit.cross-plane.xml --testdox",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/cross-plane.log",
+      "tests": 8,
+      "assertions": 331
+    },
+    {
+      "id": "docs-audit",
+      "command": "npm scripts/documentation audit",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/docs-audit.log"
+    },
+    {
+      "id": "docs-check-dbml",
+      "command": "npm scripts/documentation check-dbml",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/docs-check-dbml.log"
+    },
+    {
+      "id": "docs-check-python",
+      "command": "npm scripts/documentation check-python",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/docs-check-python.log"
+    },
+    {
+      "id": "docs-ci",
+      "command": "npm scripts/documentation ci",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/docs-ci.log"
+    },
+    {
+      "id": "e2e-platform10-realtime",
+      "command": "node apps/frontend/scripts/e2e-platform10-realtime.mjs",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/e2e-platform10-realtime.log"
+    },
+    {
+      "id": "e2e-platform12-workspace-final",
+      "command": "node apps/frontend/scripts/e2e-platform12-workspace.mjs",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/e2e-platform12-workspace-final.log",
+      "observation": "SC-01 through SC-11 passed. SC-12 waited for question 2 without advancing the runner."
+    },
+    {
+      "id": "e2e-platform12-workspace",
+      "command": "node apps/frontend/scripts/e2e-platform12-workspace.mjs",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/e2e-platform12-workspace.log",
+      "observation": "Playwright timeout. See scoped log for step."
+    },
+    {
+      "id": "e2e-platform13-b-runner-final",
+      "command": "node apps/frontend/scripts/e2e-platform13-b-runner.mjs",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/e2e-platform13-b-runner-final.log"
+    },
+    {
+      "id": "e2e-platform13-b-runner-retry",
+      "command": "node apps/frontend/scripts/e2e-platform13-b-runner.mjs",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/e2e-platform13-b-runner-retry.log"
+    },
+    {
+      "id": "e2e-platform13-b-runner",
+      "command": "node apps/frontend/scripts/e2e-platform13-b-runner.mjs",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/e2e-platform13-b-runner.log"
+    },
+    {
+      "id": "e2e-platform15-b-messenger",
+      "command": "node apps/frontend/scripts/e2e-platform15-b-messenger.mjs",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/e2e-platform15-b-messenger.log"
+    },
+    {
+      "id": "education-fresh",
+      "command": "docker compose exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Education",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/education-fresh.log",
+      "tests": 16,
+      "assertions": 269,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "id": "education",
+      "command": "docker compose exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Education",
+      "exitCode": 2,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/education.log",
+      "tests": 16,
+      "assertions": 0,
+      "errors": 16,
+      "failures": 0,
+      "skipped": 0,
+      "observation": "Earlier Codeception reset removed the module catalog. Education reran on a newly migrated database.",
+      "reviewLogForWarnings": true
+    },
+    {
+      "id": "foundation-fresh",
+      "command": "docker compose exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Foundation",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/foundation-fresh.log",
+      "tests": 154,
+      "assertions": 3276,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "id": "foundation",
+      "command": "docker compose exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Foundation",
+      "exitCode": 2,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/foundation.log",
+      "tests": 154,
+      "assertions": 508,
+      "errors": 103,
+      "failures": 5,
+      "skipped": 1,
+      "observation": "Earlier Codeception reset removed the module catalog. Education reran on a newly migrated database.",
+      "reviewLogForWarnings": true
+    },
+    {
+      "id": "fresh-edu-migrations",
+      "command": "docker compose -p platform20-local-test run --rm --no-deps db-migrate-test",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/fresh-edu-migrations.log"
+    },
+    {
+      "id": "frontend-audit",
+      "command": "npm audit --audit-level=high",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-audit.log"
+    },
+    {
+      "id": "frontend-build-final",
+      "command": "VITE_EDUCATION_ENABLED=1 npm run build (final rebuild)",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-build-final.log"
+    },
+    {
+      "id": "frontend-build",
+      "command": "npm run build",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-build.log"
+    },
+    {
+      "id": "frontend-check-i18n",
+      "command": "npm run check:i18n",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-check-i18n.log"
+    },
+    {
+      "id": "frontend-check-icons",
+      "command": "npm run check:icons",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-check-icons.log"
+    },
+    {
+      "id": "frontend-check-styles",
+      "command": "npm run check:styles",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-check-styles.log"
+    },
+    {
+      "id": "frontend-check-tokens",
+      "command": "npm run check:tokens",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-check-tokens.log"
+    },
+    {
+      "id": "frontend-format-check",
+      "command": "npm run format:check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-format-check.log"
+    },
+    {
+      "id": "frontend-lint",
+      "command": "npm run lint",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-lint.log"
+    },
+    {
+      "id": "frontend-test-core-auth-guard",
+      "command": "npm run test:core-auth-guard",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-test-core-auth-guard.log"
+    },
+    {
+      "id": "frontend-test-final",
+      "command": "npm run test:final",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-test-final.log",
+      "testFiles": 134,
+      "tests": 642,
+      "warnings": []
+    },
+    {
+      "id": "frontend-test-security-dependencies",
+      "command": "npm run test:security-dependencies",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-test-security-dependencies.log"
+    },
+    {
+      "id": "frontend-test-workbench-contracts",
+      "command": "npm run test:workbench-contracts",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-test-workbench-contracts.log"
+    },
+    {
+      "id": "frontend-test",
+      "command": "npm run test",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-test.log",
+      "testFiles": 134,
+      "tests": 642,
+      "warnings": [
+        "Happy DOM reported a fetch abort during window teardown"
+      ]
+    },
+    {
+      "id": "frontend-typecheck",
+      "command": "npm run typecheck",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-typecheck.log"
+    },
+    {
+      "id": "frontend-verify-accessibility-retry",
+      "command": "npm run verify:accessibility",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-verify-accessibility-retry.log"
+    },
+    {
+      "id": "frontend-verify-accessibility",
+      "command": "npm run verify:accessibility",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/frontend-verify-accessibility.log",
+      "observation": "Playwright timeout. See scoped log for step."
+    },
+    {
+      "id": "frontend-verify-controls",
+      "command": "npm run verify:controls",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-verify-controls.log"
+    },
+    {
+      "id": "frontend-verify-typography",
+      "command": "npm run verify:typography",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-verify-typography.log"
+    },
+    {
+      "id": "frontend-verify-ux",
+      "command": "npm run verify:ux",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/frontend-verify-ux.log"
+    },
+    {
+      "id": "openapi-final",
+      "command": "php scripts/ci/control-config-lint.php",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/openapi-final.log"
+    },
+    {
+      "id": "schema-activity",
+      "command": "python scripts/database/export_schema.py --plane activity --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-activity.log"
+    },
+    {
+      "id": "schema-chat",
+      "command": "python scripts/database/export_schema.py --plane chat --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-chat.log"
+    },
+    {
+      "id": "schema-commercial",
+      "command": "python scripts/database/export_schema.py --plane commercial --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-commercial.log"
+    },
+    {
+      "id": "schema-core",
+      "command": "python scripts/database/export_schema.py --plane core --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-core.log"
+    },
+    {
+      "id": "schema-device_management",
+      "command": "python scripts/database/export_schema.py --plane device_management --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-device_management.log"
+    },
+    {
+      "id": "schema-education",
+      "command": "python scripts/database/export_schema.py --plane education --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-education.log"
+    },
+    {
+      "id": "schema-notifications",
+      "command": "python scripts/database/export_schema.py --plane notifications --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-notifications.log"
+    },
+    {
+      "id": "schema-realtime",
+      "command": "python scripts/database/export_schema.py --plane realtime --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-realtime.log"
+    },
+    {
+      "id": "schema-storage",
+      "command": "python scripts/database/export_schema.py --plane storage --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-storage.log"
+    },
+    {
+      "id": "schema-workspace",
+      "command": "python scripts/database/export_schema.py --plane workspace --from-snapshot --check",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/schema-workspace.log"
+    },
+    {
+      "id": "storage02-fresh",
+      "command": "docker compose exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Storage02",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/storage02-fresh.log",
+      "tests": 17,
+      "assertions": 380,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    {
+      "id": "storage02",
+      "command": "docker compose exec -T backend-test vendor/bin/phpunit --bootstrap tests/bootstrap.php tests/Storage02",
+      "exitCode": 2,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/storage02.log",
+      "tests": 17,
+      "assertions": 229,
+      "errors": 10,
+      "failures": 0,
+      "skipped": 0,
+      "observation": "Earlier Codeception reset removed the module catalog. Education reran on a newly migrated database.",
+      "reviewLogForWarnings": true
+    },
+    {
+      "id": "test-e2e-billing",
+      "command": "npm run test:e2e:billing",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-billing.log"
+    },
+    {
+      "id": "test-e2e-core-auth",
+      "command": "npm run test:e2e:core-auth",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-core-auth.log",
+      "observation": "Playwright timeout. See scoped log for step."
+    },
+    {
+      "id": "test-e2e-core-configuration",
+      "command": "npm run test:e2e:core-configuration",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-core-configuration.log"
+    },
+    {
+      "id": "test-e2e-core-credentials",
+      "command": "npm run test:e2e:core-credentials",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-core-credentials.log",
+      "observation": "Playwright timeout. See scoped log for step."
+    },
+    {
+      "id": "test-e2e-core-privacy-operator",
+      "command": "npm run test:e2e:core-privacy-operator",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-core-privacy-operator.log",
+      "observation": "Playwright timeout. See scoped log for step."
+    },
+    {
+      "id": "test-e2e-core-privacy",
+      "command": "npm run test:e2e:core-privacy",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-core-privacy.log"
+    },
+    {
+      "id": "test-e2e-core-profile",
+      "command": "npm run test:e2e:core-profile",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-core-profile.log"
+    },
+    {
+      "id": "test-e2e-core-security",
+      "command": "npm run test:e2e:core-security",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-core-security.log"
+    },
+    {
+      "id": "test-e2e-education-device-fresh",
+      "command": "npm run test:e2e:education:device",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-education-device-fresh.log"
+    },
+    {
+      "id": "test-e2e-education-final",
+      "command": "node apps/frontend/scripts/e2e-education.mjs",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-education-final.log"
+    },
+    {
+      "id": "test-e2e-education-fresh",
+      "command": "npm run test:e2e:education",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-education-fresh.log"
+    },
+    {
+      "id": "test-e2e-education-parent-fresh",
+      "command": "npm run test:e2e:education:parent",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-education-parent-fresh.log"
+    },
+    {
+      "id": "test-e2e-education-student-fresh",
+      "command": "npm run test:e2e:education:student",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-education-student-fresh.log"
+    },
+    {
+      "id": "test-e2e-education-student",
+      "command": "npm run test:e2e:education:student",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-education-student.log",
+      "observation": "Playwright timeout. See scoped log for step."
+    },
+    {
+      "id": "test-e2e-education-teacher-fresh",
+      "command": "npm run test:e2e:education:teacher",
+      "exitCode": 0,
+      "status": "PASS",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-education-teacher-fresh.log"
+    },
+    {
+      "id": "test-e2e-operators-retry",
+      "command": "npm run test:e2e:operators",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-operators-retry.log"
+    },
+    {
+      "id": "test-e2e-operators",
+      "command": "npm run test:e2e:operators",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-operators.log"
+    },
+    {
+      "id": "test-e2e-paid-billing-retry",
+      "command": "npm run test:e2e:paid-billing",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-paid-billing-retry.log"
+    },
+    {
+      "id": "test-e2e-paid-billing",
+      "command": "npm run test:e2e:paid-billing",
+      "exitCode": 1,
+      "status": "FAIL",
+      "log": "runtime/platform20-local-test/evidence/test-e2e-paid-billing.log"
+    }
+  ],
+  "directChecks": [
+    {
+      "command": "npm --prefix apps/frontend ci",
+      "exitCode": 0,
+      "dependencies": 238,
+      "auditFindings": 0,
+      "warnings": [
+        "ESLint package deprecated",
+        "esbuild postinstall allowScripts advisory on host npm"
+      ]
+    },
+    {
+      "command": "docker exec platform20-local-test-control-plane-test vendor/bin/phpunit",
+      "exitCode": 0,
+      "tests": 470,
+      "assertions": 5045,
+      "skipped": 0,
+      "warnings": 0
+    },
+    {
+      "command": "Windows Agent protocol, regression and Storage test projects",
+      "exitCode": 0,
+      "tests": 66
+    },
+    {
+      "command": "Windows .NET Release solution build and native named-pipe smoke",
+      "exitCode": 0
+    },
+    {
+      "command": "Credential Provider MSBuild with installed PlatformToolset=v145 override",
+      "exitCode": 0,
+      "warnings": 0,
+      "unverified": "CI v143 toolset and native VM Logon"
+    },
+    {
+      "command": "docker exec platform-education-local-backend-1 php /education-tools/verify-upgrade.php",
+      "exitCode": 0,
+      "checks": 12,
+      "projectionRows": 11
+    },
+    {
+      "command": "PostgreSQL Foundation Workspace global search target",
+      "exitCode": 0,
+      "tests": 1,
+      "assertions": 22
+    },
+    {
+      "command": "PostgreSQL Activity target",
+      "exitCode": 0,
+      "tests": 12,
+      "assertions": 138
+    },
+    {
+      "command": "PostgreSQL student Workspace dashboard target",
+      "exitCode": 0,
+      "tests": 1,
+      "assertions": 19
+    },
+    {
+      "command": "docker exec -e DB_NAME=platform20_notifications_core_test -e EDUCATION_ENABLED=0 platform20-local-test-backend-test php tests/e2e/notifications-core-only.php",
+      "exitCode": 0
+    },
+    {
+      "command": "bash scripts/ci/database-restore-drill.sh core and control",
+      "exitCodes": [
+        0,
+        0
+      ]
+    },
+    {
+      "command": "bash scripts/ci/db-role-gate.sh core and commercial",
+      "exitCodes": [
+        0,
+        0
+      ],
+      "deniedSqlstate": "42501"
+    },
+    {
+      "command": "Legacy E2E --check-guard and node --check, both PHP runtime nonce probes",
+      "exitCode": 0,
+      "legacyScripts": 8,
+      "browserExecution": false
+    },
+    {
+      "command": "php scripts/ci/control-config-lint.php",
+      "exitCode": 0
+    }
+  ],
+  "migration": {
+    "notificationDryRun": {
+      "source": 2,
+      "initiallyMissing": 1,
+      "inserted": 1,
+      "readMerged": 1,
+      "final": 2,
+      "conflicts": 0,
+      "invalidReferences": 0
+    },
+    "repeat": {
+      "inserted": 0,
+      "readMerged": 0
+    },
+    "rejectedSyntheticConflict": {
+      "psqlExitCode": 3,
+      "rolledBack": true
+    },
+    "historyUpgrade": {
+      "checks": 12,
+      "datasets": 11,
+      "repeated": true,
+      "partialImportDetected": true,
+      "semanticDifferenceDetected": true
+    },
+    "restoredDatabaseDrill": [
+      "Core",
+      "Commercial"
+    ],
+    "isolatedCoreWithoutEducation": true,
+    "workingHistoricalData": "NOT_RUN",
+    "consistentPostgresAndS3Restore": "NOT_RUN"
+  },
+  "browser": {
+    "e2e-platform10-realtime": "PASS",
+    "e2e-platform12-workspace-final": "FAIL",
+    "e2e-platform12-workspace": "FAIL",
+    "e2e-platform13-b-runner-final": "PASS",
+    "e2e-platform13-b-runner-retry": "FAIL",
+    "e2e-platform13-b-runner": "FAIL",
+    "e2e-platform15-b-messenger": "PASS",
+    "test-e2e-billing": "PASS",
+    "test-e2e-core-auth": "FAIL",
+    "test-e2e-core-configuration": "PASS",
+    "test-e2e-core-credentials": "FAIL",
+    "test-e2e-core-privacy-operator": "FAIL",
+    "test-e2e-core-privacy": "FAIL",
+    "test-e2e-core-profile": "PASS",
+    "test-e2e-core-security": "PASS",
+    "test-e2e-education-device-fresh": "PASS",
+    "test-e2e-education-final": "PASS",
+    "test-e2e-education-fresh": "FAIL",
+    "test-e2e-education-parent-fresh": "PASS",
+    "test-e2e-education-student-fresh": "PASS",
+    "test-e2e-education-student": "FAIL",
+    "test-e2e-education-teacher-fresh": "PASS",
+    "test-e2e-operators-retry": "FAIL",
+    "test-e2e-operators": "FAIL",
+    "test-e2e-paid-billing-retry": "FAIL",
+    "test-e2e-paid-billing": "FAIL",
+    "platform09-r2": "NOT_RUN",
+    "platform10-realtime": "PASS",
+    "platform11-full": "NOT_RUN",
+    "platform12-workspace": "FAIL",
+    "platform13-b-runner": "PASS",
+    "platform15-b-messenger": "PASS",
+    "platform16-a-teacher": "NOT_RUN",
+    "platform16-c-parent": "NOT_RUN",
+    "commercial-account": "NOT_RUN",
+    "commercial-billing": "NOT_RUN",
+    "commercial-operators": "NOT_RUN",
+    "billing-periodic": "NOT_RUN",
+    "native-windows-vm-logon": "NOT_RUN"
+  },
+  "screenshots": [
+    "apps/frontend/screenshots/education-real/device-history.png",
+    "apps/frontend/screenshots/education-real/en-dark-group-1440.png",
+    "apps/frontend/screenshots/education-real/en-dark-group-393.png",
+    "apps/frontend/screenshots/education-real/en-dark-lesson-1440.png",
+    "apps/frontend/screenshots/education-real/en-dark-lesson-393.png",
+    "apps/frontend/screenshots/education-real/en-US-dark-1440.png",
+    "apps/frontend/screenshots/education-real/en-US-dark-393.png",
+    "apps/frontend/screenshots/education-real/en-US-light-1440.png",
+    "apps/frontend/screenshots/education-real/en-US-light-393.png",
+    "apps/frontend/screenshots/education-real/failure-0.png",
+    "apps/frontend/screenshots/education-real/failure-1.png",
+    "apps/frontend/screenshots/education-real/failure-2.png",
+    "apps/frontend/screenshots/education-real/failure-3.png",
+    "apps/frontend/screenshots/education-real/failure-4.png",
+    "apps/frontend/screenshots/education-real/failure-5.png",
+    "apps/frontend/screenshots/education-real/group-roster-ru-light.png",
+    "apps/frontend/screenshots/education-real/lesson-edit-ru-light.png",
+    "apps/frontend/screenshots/education-real/lesson-history-ru-light.png",
+    "apps/frontend/screenshots/education-real/ru-RU-dark-1440.png",
+    "apps/frontend/screenshots/education-real/ru-RU-dark-393.png",
+    "apps/frontend/screenshots/education-real/ru-RU-light-1440.png",
+    "apps/frontend/screenshots/education-real/ru-RU-light-393.png",
+    "apps/frontend/screenshots/education-real/student-documents.png"
+  ],
+  "limitations": [
+    "Production and working Compose data were outside the mutation scope.",
+    "CI was not triggered because the candidate was not published.",
+    "Industrial PITR, offsite backups, SLO verification, external alerts/SMTP/payments and Windows VM Logon are outside the captured acceptance.",
+    "No live Web Push delivery is available.",
+    "An acceptance job remains open where a final pass was not observed."
+  ],
+  "dockerCleanup": {
+    "scope": [
+      "platform20-local-test",
+      "platform20-crossplane-test",
+      "platform-education-local"
+    ],
+    "containers": [
+      "platform20-local-test-backend-test",
+      "platform20-classroom-http-s3",
+      "platform20-classroom-http-final-retry",
+      "platform20-local-test-control-plane-test",
+      "platform20-classroom-http-final",
+      "platform20-crossplane-test-control-postgres-test",
+      "platform20-crossplane-test-redis-test",
+      "platform20-crossplane-test-postgres-test",
+      "platform20-classroom-http-verified",
+      "platform20-classroom-http-retry",
+      "platform20-classroom-http",
+      "platform-classroom02-http",
+      "platform20-local-test-realtime-signal-probe",
+      "platform20-local-test-commercial-email",
+      "platform20-local-test-commercial-scheduler",
+      "platform20-local-test-core-scheduler",
+      "platform-education-local-backend-1",
+      "platform-education-local-s3-init-test-1",
+      "platform-education-local-seaweedfs-test-1",
+      "platform-education-local-postgres-test-1",
+      "platform20-local-test-core-email-v2",
+      "platform20-local-test-realtime-v2",
+      "platform-education-local-redis-test-1",
+      "platform20-local-test-s3-init-test-1",
+      "platform20-local-test-control-postgres-test",
+      "platform20-local-test-postgres-test",
+      "platform20-local-test-core-email",
+      "platform20-local-test-realtime",
+      "platform20-local-test-seaweedfs-test-1",
+      "platform20-local-test-mailpit-core-test",
+      "platform20-local-test-redis-test",
+      "platform20-local-test-mailpit-test"
+    ],
+    "volumes": [
+      "platform20-crossplane-test_control_postgres_test_data",
+      "platform20-crossplane-test_postgres_test_data",
+      "platform20-crossplane-test_redis_test_data",
+      "platform20-local-test_ci_s3_data",
+      "platform20-local-test_control_postgres_test_data",
+      "platform20-local-test_postgres_test_data",
+      "platform20-local-test_redis_test_data",
+      "platform-education-local_education_local_postgres",
+      "platform-education-local_education_local_s3"
+    ],
+    "networks": [
+      "platform20-crossplane-test_control_test_net",
+      "platform20-crossplane-test_test_net",
+      "platform20-local-test_control_test_net",
+      "platform20-local-test_test_net",
+      "platform-education-local_education_browser",
+      "platform-education-local_education_local"
+    ],
+    "images": [
+      "platform20-crossplane-test-cross-plane-test:latest",
+      "platform20-postgres-build-check:local",
+      "platform-backup-drill:platform20-local-test",
+      "platform20-local-test-backend-test:latest",
+      "platform20-crossplane-test-control-plane-test:latest",
+      "platform20-local-test-control-plane-test:latest",
+      "platform20-crossplane-test-db-migrate-runtime:local",
+      "platform20-local-test-db-migrate-runtime:local",
+      "postgres:18"
+    ],
+    "buildHistoryRecords": [
+      "9ixvztid5txja26btxiyhpazp",
+      "i1vwamel361kjteoagzge5xm1",
+      "wtio75lpnpxch31fpvy2rzxda",
+      "uz1k9coyyk5mw68bcwtm621r1",
+      "x4pabzhay9zmgo9b1u08l65bi",
+      "vehr17os0q0j1ykrdx7bv6g8q",
+      "r88q62qwzfu3uhb2boj5dbbc7",
+      "q75ehbfxygezvzpv17pfs5pvm",
+      "nq9htqcx3u3n696etwxruvfv6",
+      "wcrbu735mhswg5dhufdxp0d7b",
+      "f6so9n14kkgxeakdtipzpm2za",
+      "2magor9813jnu9s02adg1tiut",
+      "zjjfzqcx4v0micrr0qwua630r",
+      "k8ghh4sqx6md5zct5q9xck43h"
+    ],
+    "workingContainers": [
+      "svidanie-frontend-1",
+      "svidanie-backend-1",
+      "svidanie-bot-1",
+      "svidanie-nginx-1",
+      "svidanie-postgres-1",
+      "platform-backend-realtime",
+      "platform-postgres",
+      "platform-backend",
+      "platform-backend-fast",
+      "platform-backend-email-worker",
+      "platform-backend-scheduler",
+      "platform-seaweedfs-1",
+      "platform-control-plane",
+      "platform-control-scheduler",
+      "platform-control-outbox-worker",
+      "platform-redis",
+      "platform-control-postgres",
+      "platform-mailpit"
+    ],
+    "cacheRecordsRemoved": [
+      "c1t2b3cuk16vd4kq7d3mhq6gi",
+      "jmaj8hy277ck2esmwx11w1cgq",
+      "lxq99qqfi5bchy9nhspv4i97p",
+      "peuyzi0z1apqupxefsg88vtvv",
+      "mlq855mdciwt1lyzt62qc4gs5",
+      "rzdqd0r98g2zhe4k5mz6prryu",
+      "ldittaqzxrmm624or3nlry427",
+      "nz794xic6nhlsdrmcixr7c4cm",
+      "yzh5bm0xk3dhr4f41ucp6fkx1",
+      "o1c0x80w2z3w1xxshi2g1a1fl",
+      "76wycy0qjtb3szqhc0z2tyrgd",
+      "g8svnxk6g55kga1g17bk7a13o",
+      "ywchy8y4wr5gbgzq3ekqq7rxq"
+    ],
+    "cacheDetails": [
+      {
+        "id": "c1t2b3cuk16vd4kq7d3mhq6gi",
+        "size": "32.94kB",
+        "description": "mount / from exec /bin/sh -c mkdir -p /backend/runtime /backend/tests/_output     && chown -R www-data:www-data /backend/runtime /backend/tests/_output"
+      },
+      {
+        "id": "jmaj8hy277ck2esmwx11w1cgq",
+        "size": "2.171MB",
+        "description": "mount / from exec /bin/sh -c curl --fail --location --retry 3         https://codeload.github.com/tianon/gosu/tar.gz/6456aaa0f3c854d199d0f037f068eb97515b7513         --output /tmp/gosu.tar.gz     && echo '33d7537d588ea49458b9509bcf4554bdf5ceacc66da71e5caa1058ea3b689c3b  /tmp/gosu.tar.gz' | sha256sum --check -     && tar --extract --gzip --file /tmp/gosu.tar.gz --strip-components=1     && go mod download     && go mod verify     && if [ \"$TARGETARCH\" = arm ]; then export GOARM=\"${TARGETVARIANT#v}\"; fi     && CGO_ENABLED=0 GOOS=\"$TARGETOS\" GOARCH=\"$TARGETARCH\" GOTOOLCHAIN=local         go build -mod=readonly -trimpath -buildvcs=false -ldflags '-d -w' -o /out/gosu ."
+      },
+      {
+        "id": "lxq99qqfi5bchy9nhspv4i97p",
+        "size": "12.24MB",
+        "description": "cached mount /go/pkg/mod from exec /bin/sh -c curl --fail --location --retry 3         https://codeload.github.com/tianon/gosu/tar.gz/6456aaa0f3c854d199d0f037f068eb97515b7513         --output /tmp/gosu.tar.gz     && echo '33d7537d588ea49458b9509bcf4554bdf5ceacc66da71e5caa1058ea3b689c3b  /tmp/gosu.tar.gz' | sha256sum --check -     && tar --extract --gzip --file /tmp/gosu.tar.gz --strip-components=1     && go mod download     && go mod verify     && if [ \"$TARGETARCH\" = arm ]; then export GOARM=\"${TARGETVARIANT#v}\"; fi     && CGO_ENABLED=0 GOOS=\"$TARGETOS\" GOARCH=\"$TARGETARCH\" GOTOOLCHAIN=local         go build -mod=readonly -trimpath -buildvcs=false -ldflags '-d -w' -o /out/gosu . with id \"//go/pkg/mod\""
+      },
+      {
+        "id": "peuyzi0z1apqupxefsg88vtvv",
+        "size": "43.1MB",
+        "description": "cached mount /root/.cache/go-build from exec /bin/sh -c curl --fail --location --retry 3         https://codeload.github.com/tianon/gosu/tar.gz/6456aaa0f3c854d199d0f037f068eb97515b7513         --output /tmp/gosu.tar.gz     && echo '33d7537d588ea49458b9509bcf4554bdf5ceacc66da71e5caa1058ea3b689c3b  /tmp/gosu.tar.gz' | sha256sum --check -     && tar --extract --gzip --file /tmp/gosu.tar.gz --strip-components=1     && go mod download     && go mod verify     && if [ \"$TARGETARCH\" = arm ]; then export GOARM=\"${TARGETVARIANT#v}\"; fi     && CGO_ENABLED=0 GOOS=\"$TARGETOS\" GOARCH=\"$TARGETARCH\" GOTOOLCHAIN=local         go build -mod=readonly -trimpath -buildvcs=false -ldflags '-d -w' -o /out/gosu . with id \"//root/.cache/go-build\""
+      },
+      {
+        "id": "mlq855mdciwt1lyzt62qc4gs5",
+        "size": "281.9MB",
+        "description": "mount / from exec /bin/sh -c COMPOSER_CACHE_DIR=/tmp/cache COMPOSER_MAX_PARALLEL_HTTP=1 composer install --no-interaction --prefer-dist --no-progress --no-scripts     && composer yii-config-rebuild     && test -s /backend/config/.merge-plan.php"
+      },
+      {
+        "id": "rzdqd0r98g2zhe4k5mz6prryu",
+        "size": "25.34kB",
+        "description": "[test 4/5] COPY --from=core-deps /backend/config/.merge-plan.php /backend/config/.merge-plan.php"
+      },
+      {
+        "id": "ldittaqzxrmm624or3nlry427",
+        "size": "11.22MB",
+        "description": "[test 3/5] COPY apps/backend /backend"
+      },
+      {
+        "id": "nz794xic6nhlsdrmcixr7c4cm",
+        "size": "314.2MB",
+        "description": "[test 2/5] COPY --from=core-deps /backend/vendor /backend/vendor"
+      },
+      {
+        "id": "yzh5bm0xk3dhr4f41ucp6fkx1",
+        "size": "5.898MB",
+        "description": "[core-deps 5/6] COPY apps/backend/src ./src"
+      },
+      {
+        "id": "o1c0x80w2z3w1xxshi2g1a1fl",
+        "size": "356.4kB",
+        "description": "[core-deps 4/6] COPY apps/backend/config ./config"
+      },
+      {
+        "id": "76wycy0qjtb3szqhc0z2tyrgd",
+        "size": "602.1kB",
+        "description": "[core-deps 3/6] COPY apps/backend/composer.json apps/backend/composer.lock ./"
+      },
+      {
+        "id": "g8svnxk6g55kga1g17bk7a13o",
+        "size": "8.192kB",
+        "description": "[core-deps 2/6] WORKDIR /backend"
+      },
+      {
+        "id": "ywchy8y4wr5gbgzq3ekqq7rxq",
+        "size": "12.29kB",
+        "description": "[gosu-builder 2/3] WORKDIR /src/gosu"
+      }
+    ],
+    "sharedCachePreserved": true,
+    "workingContainersVerified": 18
+  }
+}

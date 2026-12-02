@@ -44,6 +44,7 @@ final readonly class ParentFamily
         private ModuleRepository $modules,
         private \App\Core\Security\Application\RateLimiterInterface $rateLimiter,
         private \App\Core\Security\Application\IdentifierDigestService $digests,
+        private ParentNotifications $notifications,
         private ?RealtimeService $realtime = null,
     ) {}
 
@@ -203,8 +204,8 @@ final readonly class ParentFamily
                         :hash,CAST(:expires AS timestamptz),CAST(:actor AS uuid),CAST(:now AS timestamptz)) RETURNING id::text',
                         [...$params,':hash' => hash('sha256', $code),':expires' => $expires,':actor' => $scope->actor(),':now' => $now],
                     )->queryOne();
-                    $this->record($params, $scope->actor(), 'invited');
-                    $this->notify($scope, $studentId, $personId, 'invited');
+                    $historyId = $this->record($params, $scope->actor(), 'invited');
+                    $this->notifications->family($scope, $studentId, $personId, 'invited', $historyId);
                     return ['id' => $invite['id'],'code' => $code,'expiresAt' => $expires,'studentId' => $studentId,'personId' => $personId];
                 } elseif ($operation === 'revoke_invite') {
                     $this->revokeInvites($params, $now);
@@ -215,8 +216,8 @@ final readonly class ParentFamily
             $event = match ($operation) {
                 'add' => 'added','update' => 'relationship_changed','confirm' => 'confirmed','revoke' => 'revoked','revoke_invite' => 'invitation_revoked',
             };
-            $this->record($params, $scope->actor(), $event);
-            $this->notify($scope, $studentId, $personId, $event);
+            $historyId = $this->record($params, $scope->actor(), $event);
+            $this->notifications->family($scope, $studentId, $personId, $event, $historyId);
             return $this->list($scope, $studentId);
         };
         return $this->mutations->run($scope, 'family_' . $operation, $mutation);
@@ -401,25 +402,26 @@ final readonly class ParentFamily
         $this->access->assertResource($scope, 'student', $student);
     }
 
-    private function record(array $params, string $actor, string $event): void
+    private function record(array $params, string $actor, string $event): string
     {
-        $this->db->createCommand(
+        $id = $this->db->createCommand(
             'INSERT INTO education.family_history(organization_id,student_id,guardian_person_id,actor_account_id,
             action,relationship,status,created_at) SELECT organization_id,student_id,guardian_person_id,CAST(:actor AS uuid),:event,relationship,status,
             CAST(:now AS timestamptz) FROM education.student_guardians WHERE organization_id=CAST(:org AS uuid)
-            AND student_id=CAST(:student AS uuid) AND guardian_person_id=CAST(:person AS uuid)',
+            AND student_id=CAST(:student AS uuid) AND guardian_person_id=CAST(:person AS uuid)
+            RETURNING id::text',
             [...$params,':actor' => $actor,':event' => $event,':now' => $this->clock->now()->format(DATE_ATOM)],
-        )->execute();
+        )->queryScalar();
+        if (!is_string($id)) {
+            throw new EducationError(500, 'database_error');
+        }
+        return $id;
     }
     private function revokeInvites(array $params, string $now): void
     {
         $this->db->createCommand('UPDATE education.parent_invites SET revoked_at=CAST(:now AS timestamptz)
             WHERE organization_id=CAST(:org AS uuid) AND student_id=CAST(:student AS uuid) AND guardian_person_id=CAST(:person AS uuid)
             AND used_at IS NULL AND revoked_at IS NULL', [...$params,':now' => $now])->execute();
-    }
-    private function notify(Scope $scope, string $student, string $person, string $event): void
-    {
-        (new ParentNotifications($this->db))->family($scope, $student, $person, $event);
     }
     private static function relationship(mixed $value): string
     {

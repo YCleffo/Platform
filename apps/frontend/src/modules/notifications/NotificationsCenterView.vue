@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { formatZonedTime } from '@/shared/formatting/calendar';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import {
   notificationsApi,
@@ -9,8 +10,10 @@ import {
   type NotificationItem,
   type NotificationPreference,
   type PushStatusInfo,
+  type ScopedNotificationsApi,
 } from '@/shared/api/notificationsApi';
 import { useToast } from '@/shared/composables/useToast';
+import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { Archive, Bell, Check } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -20,10 +23,28 @@ import { chatT } from '@/modules/chat/chatI18n';
 const props = defineProps<{
   organizationId: string;
   personId: string;
+  education?: boolean;
+  student?: boolean;
+  timezone?: string;
+  source?: ScopedNotificationsApi;
 }>();
+const emit = defineEmits<{ accessDenied: [] }>();
+
+const categories = [
+  ['', 'catAll'],
+  ['message', 'catMessage'],
+  ['homework', 'catHomework'],
+  ['assessment', 'catAssessment'],
+  ['activity', 'catActivity'],
+  ['schedule', 'catSchedule'],
+  ['family', 'catFamily'],
+  ['security', 'catSecurity'],
+  ['system', 'catSystem'],
+  ['general', 'catGeneral'],
+] as const;
 
 const router = useRouter();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const toast = useToast();
 
 const items = ref<NotificationItem[]>([]);
@@ -32,16 +53,52 @@ const unreadCount = ref(0);
 const categoryFilter = ref<string>('');
 const groupedView = ref(false);
 const unreadOnly = ref(false);
+const offset = ref(0);
+const pageSize = 50;
+const hasMore = ref(false);
+const loading = ref(false);
+const loadError = ref('');
 const selectedIds = ref<string[]>([]);
 const bulkBusy = ref(false);
 const preferences = ref<NotificationPreference[]>([]);
 const showPreferences = ref(false);
+const savingPreferences = ref(false);
 const serverPushStatus = ref<PushStatusInfo | null>(null);
-const browserPermission = ref<NotificationPermission | 'unsupported'>(
-  typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+const browserPermission = ref<NotificationPermission>(
+  typeof Notification === 'undefined' ? 'default' : Notification.permission,
 );
+const pushSubscriptionId = ref<string | null>(null);
+const changingPush = ref(false);
 let unsubRealtime: (() => void) | null = null;
 let notifBroadcast: BroadcastChannel | null = null;
+let scopeRevision = 0;
+let latestRequest = 0;
+let listController: AbortController | null = null;
+let scopeController = new AbortController();
+const scopedApi = computed<ScopedNotificationsApi>(
+  () =>
+    props.source ?? {
+      list: (options, signal) => notificationsApi.list(props.organizationId, options, signal),
+      markRead: (id) => notificationsApi.markRead(props.organizationId, id),
+      markAllRead: (category) => notificationsApi.markAllRead(props.organizationId, category),
+      bulkRead: (payload) => notificationsApi.bulkRead(props.organizationId, payload),
+      bulkArchive: (payload) => notificationsApi.bulkArchive(props.organizationId, payload),
+    },
+);
+
+function mutationFailed(error: unknown): void {
+  if (props.source && error instanceof ApiError) {
+    if (error.status === 403) {
+      emit('accessDenied');
+      return;
+    }
+    if (error.status === 404) {
+      void refresh();
+      return;
+    }
+  }
+  toast.error(resolveErrorMessage(error));
+}
 
 function notifyOtherTabs(): void {
   try {
@@ -52,20 +109,36 @@ function notifyOtherTabs(): void {
 }
 
 const effectivePushState = computed<{
-  status: 'active' | 'permission_denied' | 'not_configured' | 'unsupported' | 'unsubscribed';
+  status:
+    | 'active'
+    | 'permission_denied'
+    | 'not_configured'
+    | 'delivery_unavailable'
+    | 'unsupported'
+    | 'unsubscribed';
   badgeVariant: 'success' | 'danger' | 'warning' | 'neutral';
   label: string;
   detail?: string;
 }>(() => {
-  if (serverPushStatus.value && !serverPushStatus.value.configured) {
+  if (serverPushStatus.value?.status === 'delivery_unavailable') {
+    return {
+      status: 'delivery_unavailable',
+      badgeVariant: 'warning',
+      label: t('workspace.notificationsPushUnavailable'),
+    };
+  }
+  if (!serverPushStatus.value?.configured) {
     return {
       status: 'not_configured',
       badgeVariant: 'warning',
       label: t('workspace.notificationsPushNotConfigured'),
-      detail: serverPushStatus.value.reason,
     };
   }
-  if (typeof Notification === 'undefined') {
+  if (
+    typeof Notification === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    typeof PushManager === 'undefined'
+  ) {
     return {
       status: 'unsupported',
       badgeVariant: 'neutral',
@@ -81,7 +154,8 @@ const effectivePushState = computed<{
   }
   if (
     browserPermission.value === 'granted' &&
-    (!serverPushStatus.value || serverPushStatus.value.status === 'active')
+    serverPushStatus.value.active &&
+    pushSubscriptionId.value
   ) {
     return {
       status: 'active',
@@ -95,6 +169,73 @@ const effectivePushState = computed<{
     label: t('workspace.notificationsPushUnsubscribed'),
   };
 });
+
+function pushStorageKey(org: string, person: string): string {
+  return `platform.webPush:${org}:${person}`;
+}
+
+async function enablePush(): Promise<void> {
+  const publicKey = serverPushStatus.value?.vapidPublicKey;
+  if (changingPush.value || !publicKey || props.source) return;
+  const scope = scopeRevision;
+  const org = props.organizationId;
+  const storageKey = pushStorageKey(org, props.personId);
+  changingPush.value = true;
+  try {
+    browserPermission.value = await Notification.requestPermission();
+    if (browserPermission.value !== 'granted' || scope !== scopeRevision) return;
+    const registration = await navigator.serviceWorker.register('/platform-web-push.js');
+    const ready = registration.active ? registration : await navigator.serviceWorker.ready;
+    const existing = await ready.pushManager.getSubscription();
+    const applicationServerKey = Uint8Array.from(
+      atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')),
+      (character) => character.charCodeAt(0),
+    );
+    const subscription =
+      existing ??
+      (await ready.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }));
+    if (scope !== scopeRevision) return;
+    const { endpoint, keys } = subscription.toJSON();
+    if (!endpoint || !keys?.p256dh || !keys.auth)
+      throw new Error('Browser push subscription is incomplete');
+    const result = await notificationsApi.registerPushSubscription(org, {
+      endpoint,
+      p256dh: keys.p256dh,
+      authSecret: keys.auth,
+    });
+    localStorage.setItem(storageKey, result.id);
+    if (scope === scopeRevision) {
+      pushSubscriptionId.value = result.id;
+      await refresh();
+    }
+  } catch (error) {
+    if (scope === scopeRevision) toast.error(resolveErrorMessage(error));
+  } finally {
+    if (scope === scopeRevision) changingPush.value = false;
+  }
+}
+
+async function disablePush(): Promise<void> {
+  const id = pushSubscriptionId.value;
+  if (changingPush.value || !id || props.source) return;
+  const scope = scopeRevision;
+  const org = props.organizationId;
+  const storageKey = pushStorageKey(org, props.personId);
+  changingPush.value = true;
+  try {
+    await notificationsApi.revokePushSubscription(org, id);
+    if (scope !== scopeRevision) return;
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    await (await registration?.pushManager.getSubscription())?.unsubscribe();
+    localStorage.removeItem(storageKey);
+    pushSubscriptionId.value = null;
+    await refresh();
+  } catch (error) {
+    if (scope === scopeRevision) toast.error(resolveErrorMessage(error));
+  } finally {
+    if (scope === scopeRevision) changingPush.value = false;
+  }
+}
 
 const displayedGroups = computed<NotificationGroup[]>(() => {
   if (!groupedView.value) {
@@ -145,52 +286,87 @@ function toggleSelectAll(): void {
 }
 
 async function refresh(): Promise<void> {
-  if (!props.organizationId) return;
+  if (!props.organizationId || !props.personId) return;
+  listController?.abort();
+  const controller = new AbortController();
+  listController = controller;
+  const request = ++latestRequest;
+  loading.value = true;
+  loadError.value = '';
   try {
-    const res = await notificationsApi.list(props.organizationId, {
-      category: categoryFilter.value || undefined,
-      unreadOnly: unreadOnly.value || undefined,
-      grouped: groupedView.value || undefined,
-    });
+    const res = await scopedApi.value.list(
+      {
+        offset: offset.value,
+        limit: pageSize,
+        category: categoryFilter.value || undefined,
+        unreadOnly: unreadOnly.value || undefined,
+        grouped: groupedView.value || undefined,
+      },
+      controller.signal,
+    );
+    if (request !== latestRequest) return;
     items.value = res.items ?? [];
     serverGroups.value = res.groups ?? null;
     unreadCount.value = res.unreadCount ?? 0;
     serverPushStatus.value = res.pushStatus ?? null;
+    hasMore.value = res.hasMore;
     selectedIds.value = selectedIds.value.filter((id) =>
       items.value.some((item) => item.id === id),
     );
   } catch (caught) {
-    toast.error(resolveErrorMessage(caught));
+    if (request === latestRequest) {
+      if (props.source && caught instanceof ApiError && [403, 404].includes(caught.status)) {
+        items.value = [];
+        serverGroups.value = null;
+        emit('accessDenied');
+      }
+      loadError.value = resolveErrorMessage(caught);
+    }
+  } finally {
+    if (request === latestRequest) loading.value = false;
   }
 }
 
 async function markRead(item: NotificationItem): Promise<void> {
-  const res = await notificationsApi.markRead(props.organizationId, item.id);
-  item.readAt = new Date().toISOString();
-  unreadCount.value = res.unreadCount;
-  notifyOtherTabs();
+  const scope = scopeRevision;
+  try {
+    const res = await scopedApi.value.markRead(item.id, scopeController.signal);
+    if (scope !== scopeRevision) return;
+    item.readAt = new Date().toISOString();
+    unreadCount.value = res.unreadCount;
+    notifyOtherTabs();
+    if (unreadOnly.value) void refresh();
+  } catch (caught) {
+    if (scope === scopeRevision) mutationFailed(caught);
+  }
 }
 
 async function markAllRead(): Promise<void> {
-  const res = await notificationsApi.markAllRead(
-    props.organizationId,
-    categoryFilter.value || undefined,
-  );
-  for (const it of items.value) {
-    if (!it.readAt) it.readAt = new Date().toISOString();
+  const scope = scopeRevision;
+  try {
+    const res = await scopedApi.value.markAllRead(categoryFilter.value || undefined);
+    if (scope !== scopeRevision) return;
+    for (const it of items.value) {
+      if (!it.readAt) it.readAt = new Date().toISOString();
+    }
+    unreadCount.value = res.unreadCount;
+    notifyOtherTabs();
+    if (unreadOnly.value) void refresh();
+  } catch (caught) {
+    if (scope === scopeRevision) mutationFailed(caught);
   }
-  unreadCount.value = res.unreadCount;
-  notifyOtherTabs();
 }
 
 async function handleBulkRead(): Promise<void> {
   if (selectedIds.value.length === 0) return;
+  const scope = scopeRevision;
   bulkBusy.value = true;
   try {
-    const res = await notificationsApi.bulkRead(props.organizationId, {
+    const res = await scopedApi.value.bulkRead({
       ids: selectedIds.value,
       category: categoryFilter.value || undefined,
     });
+    if (scope !== scopeRevision) return;
     const now = new Date().toISOString();
     for (const item of items.value) {
       if (selectedIds.value.includes(item.id) && !item.readAt) {
@@ -201,23 +377,25 @@ async function handleBulkRead(): Promise<void> {
     selectedIds.value = [];
     notifyOtherTabs();
     toast.success(t('workspace.notificationsBulkReadDone'));
+    if (unreadOnly.value) void refresh();
   } catch (caught) {
-    toast.error(resolveErrorMessage(caught));
+    if (scope === scopeRevision) mutationFailed(caught);
   } finally {
-    bulkBusy.value = false;
+    if (scope === scopeRevision) bulkBusy.value = false;
   }
 }
 
 async function handleBulkArchive(readOnly = false): Promise<void> {
   if (!readOnly && selectedIds.value.length === 0) return;
+  const scope = scopeRevision;
   bulkBusy.value = true;
   try {
-    const res = await notificationsApi.bulkArchive(
-      props.organizationId,
+    const res = await scopedApi.value.bulkArchive(
       readOnly
         ? { readOnly: true, category: categoryFilter.value || undefined }
         : { ids: selectedIds.value, category: categoryFilter.value || undefined },
     );
+    if (scope !== scopeRevision) return;
     unreadCount.value = res.unreadCount;
     if (readOnly) {
       items.value = items.value.filter((it) => !it.readAt);
@@ -231,82 +409,112 @@ async function handleBulkArchive(readOnly = false): Promise<void> {
       void refresh();
     }
   } catch (caught) {
-    toast.error(resolveErrorMessage(caught));
+    if (scope === scopeRevision) mutationFailed(caught);
   } finally {
-    bulkBusy.value = false;
+    if (scope === scopeRevision) bulkBusy.value = false;
   }
 }
 
+function resourceTarget(item: NotificationItem): string | null {
+  let path = item.resourcePath;
+  if (item.roomId) {
+    const roomsPath = props.student ? '/student/messages' : props.education ? '/messages' : '/chat';
+    path = `${roomsPath}/${encodeURIComponent(item.roomId)}`;
+  }
+  if (!path || !/^\/(?!\/)[^\\\s]*$/.test(path) || router.resolve(path).name === 'not-found')
+    return null;
+  return path;
+}
+
 async function openResource(item: NotificationItem): Promise<void> {
-  if (item.resourceAvailable === false || !item.resourcePath) return;
-  await router.push(item.resourcePath);
+  const path = resourceTarget(item);
+  if (item.resourceAvailable === false || !path) return;
+  const scope = scopeRevision;
+  if (!item.readAt) await markRead(item);
+  if (scope === scopeRevision) await router.push(path);
 }
 
 async function togglePrefs(): Promise<void> {
   showPreferences.value = !showPreferences.value;
   if (showPreferences.value && preferences.value.length === 0) {
-    const res = await notificationsApi.getPreferences(props.organizationId);
-    preferences.value = res.items;
+    const scope = scopeRevision;
+    try {
+      const res = await notificationsApi.getPreferences(props.organizationId);
+      if (scope === scopeRevision) preferences.value = res.items;
+    } catch (caught) {
+      if (scope === scopeRevision) toast.error(resolveErrorMessage(caught));
+    }
   }
 }
 
-async function savePref(pref: NotificationPreference): Promise<void> {
-  const res = await notificationsApi.updatePreference(props.organizationId, pref);
-  preferences.value = res.items;
-}
-
-async function enableBrowserPush(): Promise<void> {
-  if (typeof Notification === 'undefined') return;
-  if (serverPushStatus.value && !serverPushStatus.value.configured) {
-    toast.info(t('workspace.notificationsPushNotConfigured'));
-    return;
-  }
-  const perm = await Notification.requestPermission();
-  browserPermission.value = perm;
-  if (perm === 'granted') {
-    await notificationsApi.registerPushSubscription(props.organizationId, {
-      endpoint: `browser://${props.personId}/${navigator.userAgent.slice(0, 40)}`,
-      deviceLabel: 'Web Browser',
+async function savePref(
+  pref: NotificationPreference,
+  channel: Exclude<keyof NotificationPreference, 'category'>,
+): Promise<void> {
+  if (savingPreferences.value) return;
+  const scope = scopeRevision;
+  savingPreferences.value = true;
+  try {
+    const res = await notificationsApi.updatePreference(props.organizationId, {
+      category: pref.category,
+      [channel]: pref[channel],
     });
-    void refresh();
+    if (scope === scopeRevision) preferences.value = res.items;
+  } catch (caught) {
+    if (scope === scopeRevision) {
+      preferences.value = [];
+      showPreferences.value = false;
+      toast.error(resolveErrorMessage(caught));
+    }
+  } finally {
+    if (scope === scopeRevision) savingPreferences.value = false;
   }
 }
 
 watch([categoryFilter, groupedView, unreadOnly], () => {
+  if (offset.value) offset.value = 0;
+  else void refresh();
+});
+watch(offset, () => {
   void refresh();
 });
 
 watch(
-  () => props.organizationId,
-  (org) => {
-    if (!org) return;
-    void realtimeClient.connect(org);
+  () => [props.organizationId, props.personId, props.source] as const,
+  ([org, person]) => {
+    scopeRevision += 1;
+    latestRequest += 1;
+    listController?.abort();
+    scopeController.abort();
+    scopeController = new AbortController();
+    items.value = [];
+    serverGroups.value = null;
+    serverPushStatus.value = null;
+    pushSubscriptionId.value =
+      org && person && !props.source ? localStorage.getItem(pushStorageKey(org, person)) : null;
+    changingPush.value = false;
+    unreadCount.value = 0;
+    selectedIds.value = [];
+    bulkBusy.value = false;
+    savingPreferences.value = false;
+    showPreferences.value = false;
+    preferences.value = [];
     unsubRealtime?.();
-    if (props.personId) {
-      unsubRealtime = realtimeClient.subscribe(`user:${props.personId}`, (ev) => {
-        if (ev.eventType === 'notification.created') {
-          const item = ev.payload as unknown as NotificationItem;
-          if (!items.value.some((x) => x.id === item.id)) {
-            items.value.unshift(item);
-            unreadCount.value += 1;
-          }
-          if (effectivePushState.value.status === 'active' && typeof Notification !== 'undefined') {
-            try {
-              new Notification(item.title || 'Platform', { body: item.body });
-            } catch {
-              // Ignore restricted notification contexts
-            }
-          }
-        } else if (
-          ev.eventType === 'notification.read' ||
-          ev.eventType === 'notification.read_all' ||
-          ev.eventType === 'notification.archived'
-        ) {
-          void refresh();
-        }
-      });
-    }
-    void refresh();
+    unsubRealtime = null;
+    loading.value = false;
+    loadError.value = '';
+    if (!org || !person) return;
+    void realtimeClient.connect(org).catch(() => undefined);
+    unsubRealtime = realtimeClient.subscribe(`user:${person}`, (event) => {
+      if (
+        event.organizationId === org &&
+        (event.eventType.startsWith('notification.') || event.eventType === 'notifications.updated')
+      ) {
+        void refresh();
+      }
+    });
+    if (offset.value) offset.value = 0;
+    else void refresh();
   },
   { immediate: true },
 );
@@ -320,10 +528,13 @@ onMounted(() => {
       }
     };
   }
-  if (props.organizationId) void refresh();
 });
 
 onBeforeUnmount(() => {
+  scopeRevision += 1;
+  latestRequest += 1;
+  listController?.abort();
+  scopeController.abort();
   unsubRealtime?.();
   notifBroadcast?.close();
   notifBroadcast = null;
@@ -350,6 +561,7 @@ onBeforeUnmount(() => {
           {{ chatT('notifMarkAllRead') }}
         </AppButton>
         <AppButton
+          v-if="!source"
           size="s"
           variant="ghost"
           @click="togglePrefs"
@@ -361,6 +573,7 @@ onBeforeUnmount(() => {
 
     <!-- Honest Web Push Status Panel -->
     <div
+      v-if="!source"
       class="unotif__push-panel"
       data-testid="push-status-panel"
     >
@@ -373,6 +586,24 @@ onBeforeUnmount(() => {
         <AppBadge :variant="effectivePushState.badgeVariant">
           {{ effectivePushState.label }}
         </AppBadge>
+        <AppButton
+          v-if="!source && effectivePushState.status === 'unsubscribed'"
+          size="s"
+          variant="secondary"
+          :loading="changingPush"
+          @click="enablePush"
+        >
+          {{ $t('workspace.notificationsPushEnable') }}
+        </AppButton>
+        <AppButton
+          v-if="!source && pushSubscriptionId"
+          size="s"
+          variant="ghost"
+          :loading="changingPush"
+          @click="disablePush"
+        >
+          {{ $t('workspace.notificationsPushDisable') }}
+        </AppButton>
         <span
           v-if="effectivePushState.detail"
           class="unotif__push-detail"
@@ -380,15 +611,6 @@ onBeforeUnmount(() => {
           {{ effectivePushState.detail }}
         </span>
       </div>
-      <AppButton
-        v-if="effectivePushState.status === 'unsubscribed'"
-        size="s"
-        variant="secondary"
-        data-testid="notif-enable-push"
-        @click="enableBrowserPush"
-      >
-        {{ chatT('notifEnablePush') }}
-      </AppButton>
     </div>
 
     <!-- Category tabs -->
@@ -397,7 +619,7 @@ onBeforeUnmount(() => {
       role="tablist"
     >
       <button
-        v-for="cat in ['', 'message', 'homework', 'assessment', 'activity', 'family', 'security']"
+        v-for="[cat, label] in categories"
         :key="cat || 'all'"
         type="button"
         role="tab"
@@ -406,21 +628,7 @@ onBeforeUnmount(() => {
         :aria-selected="categoryFilter === cat"
         @click="categoryFilter = cat"
       >
-        {{
-          cat === ''
-            ? chatT('catAll')
-            : cat === 'message'
-              ? chatT('catMessage')
-              : cat === 'homework'
-                ? chatT('catHomework')
-                : cat === 'assessment'
-                  ? chatT('catAssessment')
-                  : cat === 'activity'
-                    ? chatT('catActivity')
-                    : cat === 'family'
-                      ? chatT('catFamily')
-                      : chatT('catSecurity')
-        }}
+        {{ chatT(label) }}
       </button>
     </div>
 
@@ -518,7 +726,8 @@ onBeforeUnmount(() => {
           <input
             v-model="pref.inApp"
             type="checkbox"
-            @change="savePref(pref)"
+            :disabled="savingPreferences"
+            @change="savePref(pref, 'inApp')"
           />
           {{ chatT('prefInApp') }}
         </label>
@@ -526,7 +735,8 @@ onBeforeUnmount(() => {
           <input
             v-model="pref.realtime"
             type="checkbox"
-            @change="savePref(pref)"
+            :disabled="savingPreferences"
+            @change="savePref(pref, 'realtime')"
           />
           {{ chatT('prefRealtime') }}
         </label>
@@ -534,7 +744,8 @@ onBeforeUnmount(() => {
           <input
             v-model="pref.webPush"
             type="checkbox"
-            @change="savePref(pref)"
+            :disabled="savingPreferences"
+            @change="savePref(pref, 'webPush')"
           />
           {{ chatT('prefWebPush') }}
         </label>
@@ -542,7 +753,8 @@ onBeforeUnmount(() => {
           <input
             v-model="pref.email"
             type="checkbox"
-            @change="savePref(pref)"
+            :disabled="savingPreferences || pref.category === 'security'"
+            @change="savePref(pref, 'email')"
           />
           {{ chatT('prefEmail') }}
         </label>
@@ -550,7 +762,8 @@ onBeforeUnmount(() => {
           <input
             v-model="pref.sound"
             type="checkbox"
-            @change="savePref(pref)"
+            :disabled="savingPreferences"
+            @change="savePref(pref, 'sound')"
           />
           {{ chatT('prefSound') }}
         </label>
@@ -558,14 +771,33 @@ onBeforeUnmount(() => {
     </div>
 
     <p
-      v-if="items.length === 0"
+      v-if="loading && items.length === 0"
+      role="status"
+    >
+      {{ t('common.loading') }}
+    </p>
+    <div
+      v-if="loadError"
+      role="alert"
+    >
+      <p>{{ loadError }}</p>
+      <AppButton
+        size="s"
+        variant="secondary"
+        @click="refresh"
+      >
+        {{ t('common.retry') }}
+      </AppButton>
+    </div>
+    <p
+      v-if="!loading && !loadError && items.length === 0"
       class="unotif__empty"
     >
-      {{ chatT('notifEmpty') }}
+      {{ source ? t('education.noNotifications') : chatT('notifEmpty') }}
     </p>
 
     <div
-      v-else
+      v-if="items.length"
       class="unotif__groups"
     >
       <section
@@ -603,7 +835,13 @@ onBeforeUnmount(() => {
               />
               <div class="unotif__item-body">
                 <div class="unotif__item-title-row">
-                  <strong>{{ item.title }}</strong>
+                  <strong>
+                    {{
+                      item.kind === 'achievement_unlocked'
+                        ? t('education.achievements')
+                        : item.title
+                    }}
+                  </strong>
                   <AppBadge
                     v-if="item.resourceAvailable === false"
                     variant="warning"
@@ -612,19 +850,26 @@ onBeforeUnmount(() => {
                     {{ $t('workspace.notificationsUnavailable') }}
                   </AppBadge>
                 </div>
-                <p v-if="item.body">{{ item.body }}</p>
+                <p v-if="item.body">
+                  {{
+                    item.kind === 'achievement_unlocked'
+                      ? t('education.activityAwardNotice')
+                      : item.body
+                  }}
+                </p>
                 <small class="unotif__item-meta">
-                  {{ item.category }} · {{ new Date(item.createdAt).toLocaleString() }}
+                  {{ item.category }} ·
+                  {{ formatZonedTime(item.createdAt, locale, timezone ?? 'UTC') }}
                 </small>
               </div>
             </div>
 
             <div class="unotif__item-actions">
               <AppButton
-                v-if="item.resourcePath"
+                v-if="item.resourcePath || item.roomId"
                 size="s"
                 variant="secondary"
-                :disabled="item.resourceAvailable === false"
+                :disabled="item.resourceAvailable === false || !resourceTarget(item)"
                 data-testid="notif-open-target"
                 @click="openResource(item)"
               >
@@ -634,15 +879,39 @@ onBeforeUnmount(() => {
                 v-if="!item.readAt"
                 size="s"
                 variant="ghost"
-                :aria-label="chatT('notifMarkAllRead')"
+                :aria-label="t('education.markRead')"
+                :data-testid="'notif-mark-read'"
                 @click="markRead(item)"
               >
-                ✓
+                {{ t('education.markRead') }}
               </AppButton>
             </div>
           </li>
         </ul>
       </section>
+    </div>
+    <div
+      v-if="offset || hasMore"
+      class="unotif__actions"
+    >
+      <AppButton
+        v-if="offset"
+        size="s"
+        variant="secondary"
+        :disabled="loading"
+        @click="offset -= pageSize"
+      >
+        {{ t('common.previous') }}
+      </AppButton>
+      <AppButton
+        v-if="hasMore"
+        size="s"
+        variant="secondary"
+        :disabled="loading"
+        @click="offset += pageSize"
+      >
+        {{ t('common.next') }}
+      </AppButton>
     </div>
   </section>
 </template>

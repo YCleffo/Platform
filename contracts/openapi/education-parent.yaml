@@ -1222,6 +1222,24 @@
               "type": "integer",
               "minimum": 0
             }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "$ref": "#/components/schemas/NotificationCategory"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unreadOnly",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "true"
+              ]
+            }
           }
         ],
         "responses": {
@@ -1323,6 +1341,155 @@
           }
         },
         "description": "Requires education.parent.use and an active confirmed relation, matching active Core account and organization membership of both parent and child, on every request. Never grants student editing, Storage Documents, draft answers, private messages, staff notes or other children."
+      },
+      "post": {
+        "operationId": "education_parent_mutate_notifications",
+        "summary": "Update read state or archive notifications for one child",
+        "description": "Updates only notifications visible to the signed-in parent for the requested child.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "in": "path",
+            "name": "studentId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "read_all",
+                      "archive",
+                      "archive_read"
+                    ]
+                  },
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Required for read and archive."
+                  },
+                  "category": {
+                    "$ref": "#/components/schemas/NotificationCategory"
+                  }
+                },
+                "required": [
+                  "action"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Private result, current Core identity and persisted authorization checked.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "unreadCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "unreadCount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Core authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No current permission or processing restricted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No accessible resource or invalid/expired/revoked/used invitation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/parent/children/{studentId}/notifications/{id}/read": {
@@ -1377,7 +1544,24 @@
                       ]
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Read"
+                      "type": "object",
+                      "properties": {
+                        "read": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "unreadCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "read",
+                        "unreadCount"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -4507,6 +4691,20 @@
         ],
         "additionalProperties": false
       },
+      "NotificationCategory": {
+        "type": "string",
+        "enum": [
+          "message",
+          "homework",
+          "assessment",
+          "activity",
+          "schedule",
+          "family",
+          "security",
+          "system",
+          "general"
+        ]
+      },
       "Notification": {
         "type": "object",
         "properties": {
@@ -4543,6 +4741,9 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
           }
         },
         "required": [
@@ -4554,7 +4755,8 @@
           "subject",
           "body",
           "createdAt",
-          "readAt"
+          "readAt",
+          "category"
         ],
         "additionalProperties": false
       },

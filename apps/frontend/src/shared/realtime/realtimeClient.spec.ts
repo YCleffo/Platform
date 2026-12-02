@@ -3,6 +3,7 @@ import {
   PlatformRealtimeClient,
   REALTIME_BROADCAST_CHANNEL,
   type RealtimeEventEnvelope,
+  type RealtimeTicketResponse,
 } from './realtimeClient';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 
@@ -112,6 +113,46 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     vi.restoreAllMocks();
     vi.stubGlobal('BroadcastChannel', originalBc);
     vi.stubGlobal('WebSocket', originalWs);
+  });
+
+  it('shares one ticket request among concurrent consumers in the same organization', async () => {
+    const client = new PlatformRealtimeClient();
+    await Promise.all([client.connect('org-1'), client.connect('org-1'), client.connect('org-1')]);
+
+    expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    client.disconnect();
+  });
+
+  it('ignores an old ticket and socket callbacks after leaving and returning to an organization', async () => {
+    const client = new PlatformRealtimeClient();
+    const received: RealtimeEventEnvelope[] = [];
+    client.onAnyEvent((event) => received.push(event));
+    let resolveOldTicket!: (result: RealtimeTicketResponse) => void;
+    vi.mocked(coreAdminHttp.request).mockImplementationOnce(
+      () => new Promise<RealtimeTicketResponse>((resolve) => (resolveOldTicket = resolve)),
+    );
+
+    const oldConnect = client.connect('org-1');
+    await Promise.resolve();
+    await client.connect('org-2');
+    const oldSocket = FakeWebSocket.instances[0]!;
+    await client.connect('org-1');
+    const activeSocket = FakeWebSocket.instances[1]!;
+    activeSocket.triggerOpen();
+    resolveOldTicket({
+      ticket: 'stale-ticket', wsPath: '/ws', expiresAt: '', latestSeq: 0, heartbeatMs: 20000,
+      accountId: 'old-account', sessionId: 'old-session',
+    });
+    await oldConnect;
+
+    oldSocket.onclose?.({ code: 4001 });
+    oldSocket.triggerMessage({ type: 'event', event: makeEvent() });
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(client.getConnectionStatus()).toBe('connected');
+    expect(client.getScopeKey()).toBe('acc-1:sess-1:org-1');
+    expect(received).toEqual([]);
+    client.disconnect();
   });
 
   it('scopes BroadcastChannel messages by accountId:sessionId:organizationId and rejects mismatched scopes', async () => {

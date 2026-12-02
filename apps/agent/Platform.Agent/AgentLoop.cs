@@ -47,14 +47,15 @@ public sealed class AgentLoop
                 try
                 {
                     await _api.ReportEventAsync(_state.Credential!, "agent_error",
-                        new { message = SafeMessage(failure) }, CancellationToken.None);
+                        new { message = SafeMessage(failure) }, cancellation);
                 }
                 catch
                 {
                     // Offline: keep the journal, retry on the next tick.
                 }
             }
-            await _wait(cancellation);
+            try { await _wait(cancellation); }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { break; }
         }
     }
 
@@ -111,7 +112,7 @@ public sealed class AgentLoop
                     _ => true,
                 };
             }
-            catch (Exception failure)
+            catch (Exception failure) when (failure is not OperationCanceledException and not JournalCorruptedException)
             {
                 acknowledge = false;
                 _state.Record($"command.{command.Kind}", "retry", SafeMessage(failure), _state.SessionId);
@@ -289,7 +290,7 @@ public sealed class AgentLoop
                             return;
                         }
                     }
-                    catch (Exception failure)
+                    catch (Exception failure) when (failure is not OperationCanceledException and not JournalCorruptedException)
                     {
                         await FailAsync(session, failure, cancellation);
                         return;
@@ -324,7 +325,7 @@ public sealed class AgentLoop
                     {
                         await SyncOutAsync(cancellation);
                     }
-                    catch (Exception failure)
+                    catch (Exception failure) when (failure is not OperationCanceledException and not JournalCorruptedException)
                     {
                         await FailAsync(session, failure, cancellation);
                         return;

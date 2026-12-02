@@ -26,6 +26,7 @@ final readonly class WorkspaceSearchService
      *     total: int,
      *     limit: int,
      *     offset: int,
+     *     hasMore: bool,
      *     facets: array<string, int>
      * }
      */
@@ -52,6 +53,15 @@ final readonly class WorkspaceSearchService
             'homework' => 'education',
         ];
         $providerCategory = $rawCategory !== null ? ($categoryMap[$rawCategory] ?? $rawCategory) : null;
+        $entityFilter = match ($rawCategory) {
+            'students' => 'education.student',
+            'teachers' => 'education.teacher',
+            'groups' => 'education.group',
+            'lessons' => 'education.lesson',
+            'homework' => 'education.homework',
+            'files' => 'storage.file',
+            default => null,
+        };
         $rawScope = $queryParams['scope'] ?? 'organization';
         $scope = in_array($rawScope, ['global', 'all'], true) ? 'global' : 'organization';
         $limit = max(1, min(50, isset($queryParams['limit']) && is_numeric($queryParams['limit']) ? (int) $queryParams['limit'] : 20));
@@ -66,6 +76,7 @@ final readonly class WorkspaceSearchService
                 'total' => 0,
                 'limit' => $limit,
                 'offset' => $offset,
+                'hasMore' => false,
                 'facets' => [],
             ];
         }
@@ -95,20 +106,11 @@ final readonly class WorkspaceSearchService
             isOrgAdmin: $this->access->isOrgAdmin($identity),
             enabledModules: $this->access->enabledModulesMap(),
             locale: $identity->locale ?? 'ru-RU',
+            entityType: $entityFilter,
         );
 
         $allItems = [];
         $facets = [];
-        $entityFilter = match ($rawCategory) {
-            'students' => 'education.student',
-            'teachers' => 'education.teacher',
-            'groups' => 'education.group',
-            'lessons' => 'education.lesson',
-            'homework' => 'education.homework',
-            'files' => 'storage.file',
-            default => null,
-        };
-
         foreach ($this->registry->all() as $provider) {
             $moduleCode = $provider->moduleCode();
             if ($moduleCode !== null && !$searchQuery->isModuleEnabled($moduleCode)) {
@@ -139,14 +141,11 @@ final readonly class WorkspaceSearchService
             if ($scoreCmp !== 0) {
                 return $scoreCmp;
             }
-            return strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? ''));
+            return strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? ''))
+                ?: strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? ''));
         });
 
-        $total = $entityFilter !== null
-            ? count($allItems)
-            : ($providerCategory !== null
-                ? (int) ($facets[$providerCategory] ?? 0)
-                : array_sum($facets));
+        $total = $providerCategory !== null ? (int) ($facets[$providerCategory] ?? 0) : array_sum($facets);
 
         $pagedItems = array_slice($allItems, $offset, $limit);
         ksort($facets);
@@ -159,6 +158,7 @@ final readonly class WorkspaceSearchService
             'total' => $total,
             'limit' => $limit,
             'offset' => $offset,
+            'hasMore' => count($pagedItems) === $limit && $offset + $limit < min(SearchQuery::MAX_RESULTS, $total),
             'facets' => $facets,
         ];
     }

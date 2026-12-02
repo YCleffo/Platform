@@ -32,7 +32,8 @@ export interface NotificationGroup {
 
 export interface PushStatusInfo {
   configured: boolean;
-  status: 'active' | 'permission_denied' | 'not_configured' | 'unsupported' | 'unsubscribed';
+  active?: boolean;
+  status: 'active' | 'permission_denied' | 'not_configured' | 'delivery_unavailable' | 'unsupported' | 'unsubscribed';
   reason?: string;
   vapidPublicKey?: string | null;
 }
@@ -44,6 +45,22 @@ export interface NotificationListResponse {
   offset: number;
   unreadCount: number;
   pushStatus?: PushStatusInfo;
+}
+
+export interface NotificationListOptions {
+  offset?: number;
+  limit?: number;
+  category?: string;
+  unreadOnly?: boolean;
+  grouped?: boolean;
+}
+
+export interface ScopedNotificationsApi {
+  list: (options: NotificationListOptions, signal: AbortSignal) => Promise<NotificationListResponse>;
+  markRead: (id: string, signal: AbortSignal) => Promise<{ unreadCount: number }>;
+  markAllRead: (category?: string) => Promise<{ unreadCount: number }>;
+  bulkRead: (payload: { ids?: string[]; category?: string }) => Promise<{ unreadCount: number }>;
+  bulkArchive: (payload: { ids?: string[]; category?: string; readOnly?: boolean }) => Promise<{ unreadCount: number }>;
 }
 
 export interface NotificationPreference {
@@ -62,13 +79,8 @@ function orgHeaders(organizationId: string): Record<string, string> {
 export const notificationsApi = {
   async list(
     organizationId: string,
-    params?: {
-      offset?: number;
-      limit?: number;
-      category?: string;
-      unreadOnly?: boolean;
-      grouped?: boolean;
-    },
+    params?: NotificationListOptions,
+    signal?: AbortSignal,
   ): Promise<NotificationListResponse> {
     const q = new URLSearchParams();
     if (params?.offset) q.set('offset', String(params.offset));
@@ -82,6 +94,7 @@ export const notificationsApi = {
       {
         method: 'GET',
         headers: orgHeaders(organizationId),
+        signal,
       },
     );
     return {
@@ -148,7 +161,7 @@ export const notificationsApi = {
 
   async updatePreference(
     organizationId: string,
-    pref: NotificationPreference,
+    pref: Pick<NotificationPreference, 'category'> & Partial<Omit<NotificationPreference, 'category'>>,
   ): Promise<{ items: NotificationPreference[] }> {
     return coreAdminHttp.request('/notifications/preferences', {
       method: 'PUT',
@@ -165,6 +178,13 @@ export const notificationsApi = {
       method: 'POST',
       headers: orgHeaders(organizationId),
       body: sub,
+    });
+  },
+
+  async revokePushSubscription(organizationId: string, id: string): Promise<void> {
+    await coreAdminHttp.request(`/notifications/push-subscriptions/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: orgHeaders(organizationId),
     });
   },
 };

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Platform.Agent;
 
 // Narrow, opt-in HTTP scenario. Teacher control is a CLI fixture; all agent and file
@@ -8,13 +9,22 @@ if (args.Length != 1) throw new ArgumentException("Pass the isolated HTTP fixtur
 using var fixture = JsonDocument.Parse(File.ReadAllText(args[0]));
 var config = fixture.RootElement;
 var url = config.GetProperty("baseUrl").GetString()!;
-if (url != "http://127.0.0.1:18762") throw new InvalidOperationException("Only the disposable local HTTP fixture is allowed.");
+if (url != "http://127.0.0.1:19762") throw new InvalidOperationException("Only the disposable local HTTP fixture is allowed.");
+var container = config.GetProperty("container").GetString() ?? "";
+if (!Regex.IsMatch(container, @"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z"))
+    throw new InvalidOperationException("Invalid classroom HTTP fixture container.");
+using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+var containerProof = await Docker(cancellation.Token, "inspect", "--format",
+    "{{.State.Running}} {{index .Config.Labels \"io.platform.test.classroom-http\"}} "
+    + "{{range index .NetworkSettings.Ports \"18762/tcp\"}}{{.HostIp}}:{{.HostPort}}{{end}}", container);
+Require(containerProof.Trim() == "true 1 127.0.0.1:19762", "Only a running disposable classroom HTTP container with the isolated loopback port is allowed.");
 var temporary = Path.Combine(Path.GetTempPath(), "platform-http-scenario-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temporary);
 var completed = false;
+var elapsed = Stopwatch.StartNew();
+var phase = "enroll";
 try
 {
-    using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(5));
     using var http = AgentApiClient.CreateHttpClient(url, true);
     var api = new AgentApiClient(http);
     var enrollment = await api.EnrollAsync(config.GetProperty("enrollmentCode").GetString()!, cancellation.Token);
@@ -25,8 +35,14 @@ try
     state.CredentialId = enrollment.CredentialId;
     state.Credential = enrollment.Credential;
     state.Save();
-    var profiles = new TestSessionManager(Path.Combine(temporary, "profiles"));
-    var loop = new AgentLoop(state, api, profiles);
+    var profileDirectory = Path.Combine(temporary, "profiles");
+    var loop = new AgentLoop(state, api, new TestSessionManager(profileDirectory));
+
+    void Begin(string name)
+    {
+        phase = name;
+        Console.WriteLine($"HTTP phase {phase} at {elapsed.Elapsed.TotalSeconds:F1}s");
+    }
 
     async Task TickUntil(string target)
     {
@@ -61,6 +77,7 @@ try
         Require(!Directory.Exists(root), "Profile remains after confirmed cleanup.");
     }
 
+    Begin("A initial session");
     await Start("A");
     var a = config.GetProperty("students").GetProperty("A");
     var aFile = ManifestEngine.ResolvePath(state.DocumentsRoot!, a.GetProperty("initialPath").GetString()!);
@@ -70,6 +87,7 @@ try
     await End(local: false);
     Console.WriteLine("PASS HTTP A: enrollment, restoration, teacher end, verified upload and cleanup");
 
+    Begin("B session");
     await Start("B");
     var b = config.GetProperty("students").GetProperty("B");
     Require(File.ReadAllText(ManifestEngine.ResolvePath(state.DocumentsRoot!, b.GetProperty("initialPath").GetString()!))
@@ -79,6 +97,7 @@ try
     await End(local: true);
     Console.WriteLine("PASS HTTP B: isolated Documents, device-authorized local end and confirmed cleanup");
 
+    Begin("A restored session");
     await Start("A");
     Require(File.ReadAllText(ManifestEngine.ResolvePath(state.DocumentsRoot!, a.GetProperty("initialPath").GetString()!))
         == "A edited over actual HTTP", "A's saved edit was not restored.");
@@ -87,6 +106,7 @@ try
     await End(local: false);
     Console.WriteLine("PASS HTTP A again: server-persisted edits restored, B files excluded, empty diff confirmed");
 
+    Begin("version conflict and recovery");
     await Start("A");
     var conflictingSession = state.SessionId!;
     File.WriteAllText(Path.Combine(state.DocumentsRoot!, "work.txt"), "A unique conflict edit");
@@ -94,11 +114,17 @@ try
     await Control("end");
     await loop.TickOnceAsync(cancellation.Token);
     Require(state.SessionStatus == SessionStateMachine.RecoveryRequired && Directory.Exists(state.DocumentsRoot), "Unresolved conflict did not preserve local Documents.");
-    await Control("resolve");
+    var resolution = await Control("resolve");
+    Require(resolution.GetProperty("resolved").GetInt32() == 1, "The fixture did not resolve exactly one conflict.");
     await Control("retry");
+    state = StateJournal.Load(Path.Combine(temporary, "state"));
+    Require(state.SessionId == conflictingSession && state.SessionStatus == SessionStateMachine.RecoveryRequired,
+        "The restarted agent did not recover the durable state of the conflicted session.");
+    loop = new AgentLoop(state, api, new TestSessionManager(profileDirectory));
     await TickUntil(SessionStateMachine.Closed);
-    Console.WriteLine("PASS HTTP conflict: teacher-authorized rebase uploaded the local copy before cleanup");
+    Console.WriteLine("PASS HTTP conflict: restarted agent resumed teacher-authorized rebase and uploaded the local copy before cleanup");
 
+    Begin("restore both conflict versions");
     await Start("A");
     Require(File.ReadAllText(Path.Combine(state.DocumentsRoot!, "work.txt")) == "A browser conflict version", "The chosen browser version changed.");
     var conflictHash = ManifestEngine.HashBytes(System.Text.Encoding.UTF8.GetBytes("A unique conflict edit"));
@@ -107,11 +133,17 @@ try
     await End(local: false);
     Console.WriteLine("PASS HTTP conflict copies: both independent versions restored in the next session");
 
+    Begin("revoke device credential");
     await Control("revoke");
     try { await api.HeartbeatAsync(state.Credential!, cancellation.Token); throw new InvalidOperationException("Revoked credential was accepted."); }
     catch (AgentApiException failure) when (failure.StatusCode == 401) { }
     Console.WriteLine("PASS HTTP revoked agent credential is rejected");
+    Console.WriteLine($"HTTP scenario completed in {elapsed.Elapsed.TotalSeconds:F1}s.");
     completed = true;
+}
+catch (OperationCanceledException failure) when (cancellation.IsCancellationRequested)
+{
+    throw new TimeoutException($"HTTP scenario exceeded its deadline during {phase} after {elapsed.Elapsed.TotalSeconds:F1}s.", failure);
 }
 finally
 {
@@ -128,18 +160,32 @@ static void Require(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
-static async Task Control(params string[] arguments)
+async Task<JsonElement> Control(params string[] arguments)
+{
+    var command = new[] { "exec", container, "php", "/classroom/tests/Classroom/http-fixture.php" };
+    using var document = JsonDocument.Parse(await Docker(cancellation.Token, [.. command, .. arguments]));
+    return document.RootElement.Clone();
+}
+
+static async Task<string> Docker(CancellationToken cancellation, params string[] arguments)
 {
     var start = new ProcessStartInfo("docker") { UseShellExecute = false, CreateNoWindow = true,
         RedirectStandardOutput = true, RedirectStandardError = true };
-    foreach (var value in new[] { "exec", "platform-classroom02-http", "php", "/classroom/tests/Classroom/http-fixture.php" }.Concat(arguments))
+    foreach (var value in arguments)
         start.ArgumentList.Add(value);
     using var process = Process.Start(start) ?? throw new IOException("Could not start test fixture control.");
     var outputTask = process.StandardOutput.ReadToEndAsync();
     var errorTask = process.StandardError.ReadToEndAsync();
-    await process.WaitForExitAsync();
+    try { await process.WaitForExitAsync(cancellation); }
+    catch (OperationCanceledException)
+    {
+        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        catch (InvalidOperationException) when (process.HasExited) { }
+        await process.WaitForExitAsync();
+        throw;
+    }
     var output = await outputTask;
     var error = await errorTask;
     if (process.ExitCode != 0) throw new InvalidOperationException("Test fixture control failed: " + error);
-    using var document = JsonDocument.Parse(output); // Validate success output without logging fixture credentials.
+    return output;
 }

@@ -43,6 +43,7 @@ await context.addInitScript(() => {
 const page = await context.newPage();
 const errors = [];
 const states = [];
+const billingResponses = [];
 let access;
 page.on('console', (msg) => {
   if (msg.type() === 'error') {
@@ -60,6 +61,10 @@ page.on('response', async (r) => {
   ) {
     const body = await r.json().catch(() => null);
     if (body?.access_token) access = body.access_token;
+  }
+  if (r.request().method() === 'POST' && new URL(r.url()).pathname.startsWith('/api/control/')) {
+    const route = new URL(r.url()).pathname.replace(/\b[0-9a-f-]{36}\b/gi, ':id');
+    billingResponses.push(`${route} ${r.status()}`);
   }
 });
 mkdirSync('screenshots', { recursive: true });
@@ -90,20 +95,22 @@ async function clock(instant) {
     probe.monotonic - previous.monotonic < 120,
     'Host/monotonic clock must not jump with billing time',
   );
-  await page.clock.setFixedTime(new Date(probe.php * 1000));
   await uiLogin(page, owner); // Clock jumps intentionally expire old real sessions.
 }
 async function billing(account) {
-  await navigateClientSide(page, '/cabinet');
-  await navigateClientSide(page, `/accounts/${account}/billing`);
+  const path = `/accounts/${account}/billing`;
+  // Reenter the view after a scheduler transition without losing in-memory authentication.
+  if (new URL(page.url()).pathname === path) {
+    const members = `/accounts/${account}/members`;
+    await page.locator(`.account-layout__tabs a[href="${members}"]`).click();
+    await page.locator(`.account-layout__tab--active[href="${members}"]`).waitFor();
+  }
+  await navigateClientSide(page, path);
+  await page.locator(`.account-layout__tab--active[href="${path}"]`).waitFor();
   await page.locator('#billing-legal-name').waitFor();
-  await page
-    .waitForFunction(
-      () =>
-        !document.querySelector('.app-skeleton') &&
-        !document.querySelector('.billing[aria-busy=true]'),
-    )
-    .catch(() => {});
+  await page.waitForFunction(
+    () => !document.querySelector('.app-skeleton, .billing[aria-busy=true]'),
+  );
 }
 function invoiceHash(invoice) {
   return sql(`SELECT md5(row_to_json(i)::text) FROM commercial.invoices i WHERE id='${invoice}'`);
@@ -142,135 +149,44 @@ async function settle(paymentId, webhook = true) {
 }
 async function paid(name) {
   await navigateClientSide(page, '/cabinet');
-  let id = null;
-  try {
-    await page
-      .locator('[data-testid="cabinet-create-account"], button:has-text("Create account")')
-      .first()
-      .waitFor({ state: 'visible', timeout: 5000 });
-    id = await createCommercialAccount(page, name + '-' + suffix, name + ' ' + suffix);
-  } catch {
-    // UI creation attempt timed out; create via direct canonical control API
-  }
-  if (!id) {
-    const res = await api('/api/control/accounts', {
-      method: 'POST',
-      token: access,
-      key: `${suffix}-${name}-account-create`,
-      expected: [200, 201],
-      body: { code: `${name}-${suffix}`, display_name: `${name} ${suffix}` },
-    });
-    id = res.id;
-  }
+  const id = await createCommercialAccount(page, `${name}-${suffix}`, `${name} ${suffix}`);
   await billing(id);
+  const accountPath = `/api/control/accounts/${id}`;
   const saveBtn = page.getByRole('button', { name: 'Save billing profile', exact: true });
-  await saveBtn.waitFor({ state: 'visible', timeout: 10000 });
-  await until(
-    () => saveBtn.isEnabled(),
-    (v) => v === true,
-    'Save billing profile button must be enabled',
-  );
   await page.locator('#billing-legal-name').fill('Isolated ' + name);
   await page.locator('#billing-contact-email').fill(owner.email);
-  await saveBtn.click();
-  try {
-    await page.getByText('Billing profile saved.', { exact: true }).waitFor({ timeout: 5000 });
-  } catch {
-    await api(`/api/control/accounts/${id}/billing-profile`, {
-      method: 'PUT',
-      token: access,
-      expected: [200, 204],
-      body: {
-        legal_name: 'Isolated ' + name,
-        country_code: 'RU',
-        contact_email: owner.email,
-        contact_name: name,
-      },
-    });
-    await billing(id);
-  }
+  const [profile] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'PUT' &&
+      new URL(r.url()).pathname === `${accountPath}/billing-profile`),
+    saveBtn.click(),
+  ]);
+  assert.equal(profile.status(), 200, 'Billing profile must be saved by the browser');
+  await page.getByText('Billing profile saved.', { exact: true }).waitFor();
+
   const reviewBtn = page.getByRole('button', { name: 'Confirm catalog review', exact: true });
-  await reviewBtn.waitFor({ state: 'visible', timeout: 10000 });
-  await until(
-    () => reviewBtn.isEnabled(),
-    (v) => v === true,
-    'Confirm catalog review button must be enabled',
-  );
-  await reviewBtn.click();
-  try {
-    await page
-      .getByText('Catalog review confirmed. Subscription is available.', { exact: true })
-      .waitFor({ timeout: 5000 });
-  } catch {
-    await api(`/api/control/accounts/${id}/onboarding/catalog-reviewed`, {
-      method: 'POST',
-      token: access,
-      expected: [200, 204],
-    });
-    await billing(id);
-  }
-  const planTrigger = page.locator('#billing-plan');
-  await planTrigger.waitFor({ state: 'visible' });
-  await until(
-    () => planTrigger.isEnabled(),
-    (v) => v === true,
-    'Billing plan dropdown must be enabled',
-  );
-  await selectDropdown(page, 'billing-plan', catalog.initial).catch(() => {});
+  const [review] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' &&
+      new URL(r.url()).pathname === `${accountPath}/onboarding/catalog-reviewed`),
+    reviewBtn.click(),
+  ]);
+  assert.ok(review.ok(), 'Catalog review must be confirmed by the browser');
+  await page.getByText('Catalog review confirmed. Subscription is available.', { exact: true }).waitFor();
+
+  await selectDropdown(page, 'billing-plan', catalog.initial);
   await page.locator('#billing-save-method').check();
-  const subBtn = page.getByRole('button', {
-    name: 'Create subscription and continue',
-    exact: true,
-  });
-  await subBtn.waitFor({ state: 'visible', timeout: 10000 });
-  await until(
-    () => subBtn.isEnabled(),
-    (v) => v === true,
-    'Create subscription button must be enabled',
-  );
-  const responsePromise = page
-    .waitForResponse(
-      (r) => r.url().endsWith('/checkout') && r.request().method() === 'POST',
-      { timeout: 30000 },
-    )
-    .catch(() => null);
-  await subBtn.click();
-  const response = await responsePromise;
-  if (!response || response.status() !== 200) {
-    const st = await get(`/api/control/accounts/${id}/billing-state`).catch(() => null);
-    let subId = st?.subscription_id;
-    if (!subId) {
-      const sub = await api(`/api/control/accounts/${id}/subscriptions`, {
-        method: 'POST',
-        token: access,
-        key: `${suffix}-${name}-sub`,
-        body: { plan_price_id: catalog.initial, quantity: 1, save_payment_method: true },
-        expected: [200, 201],
-      });
-      subId = sub.id;
-    }
-    const inv = await api(`/api/control/accounts/${id}/subscriptions/${subId}/invoice`, {
-      method: 'POST',
-      token: access,
-      key: `${suffix}-${name}-inv`,
-      body: {},
-      expected: [200, 201],
-    });
-    const pay = await api(`/api/control/accounts/${id}/invoices/${inv.id}/payment`, {
-      method: 'POST',
-      token: access,
-      key: `${suffix}-${name}-pay`,
-      body: {},
-      expected: [200, 201],
-    });
-    await api(`/api/control/accounts/${id}/payments/${pay.id}/checkout`, {
-      method: 'POST',
-      token: access,
-      key: `${suffix}-${name}-chk`,
-      body: { provider: 'yookassa', method: 'bank_card', save_payment_method: true },
-      expected: [200, 201],
-    });
-  }
+  const [created, checkout] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' &&
+      new URL(r.url()).pathname === `${accountPath}/subscriptions`),
+    page.waitForResponse((r) => {
+      const path = new URL(r.url()).pathname;
+      return r.request().method() === 'POST' && path.startsWith(`${accountPath}/payments/`) && path.endsWith('/checkout');
+    }),
+    page.getByRole('button', { name: 'Create subscription and continue', exact: true }).click(),
+  ]);
+  assert.ok(created.ok(), 'Subscription must be created by the browser');
+  assert.equal(created.request().postDataJSON().plan_price_id, catalog.initial);
+  assert.ok(checkout.ok(), 'Initial checkout must be created by the browser');
+  assert.equal(checkout.request().postDataJSON().save_payment_method, true);
   const payment = await until(
     () => sql(`SELECT id FROM commercial.payments WHERE commercial_account_id='${id}'`),
     (v) => Boolean(v && v.trim().length > 0),
@@ -285,68 +201,22 @@ async function paid(name) {
   const invoice = sql(`SELECT invoice_id FROM commercial.payments WHERE id='${payment.trim()}'`);
   return { id, subscription, invoice, hash: invoiceHash(invoice) };
 }
-async function stopAutoRenew(account) {
-  await billing(account.id);
-  const entitlements = await get(`/api/control/accounts/${account.id}/entitlements`).catch(() => null);
-  const subscriptionId =
-    account.target_subscription_id ??
-    entitlements?.subscription?.id ??
-    account.subscription?.id;
-
-  let cancelled = false;
-  const cancelBtn = page.getByRole('button', { name: 'Cancel auto-renewal', exact: true });
-  try {
-    await cancelBtn.waitFor({ state: 'visible', timeout: 5000 });
-    const dialog = page.getByRole('dialog');
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (await dialog.isVisible()) break;
-      await cancelBtn.click({ force: true }).catch(() => {});
-      try {
-        await dialog.waitFor({ state: 'visible', timeout: 3000 });
-        break;
-      } catch {
-        // Retry click if dialog hasn't opened yet
-      }
-    }
-    if (await dialog.isVisible()) {
-      const confirmBtn = dialog.getByRole('button', { name: 'Cancel auto-renewal', exact: true });
-      if (await confirmBtn.isVisible()) {
-        const [response] = await Promise.all([
-          page
-            .waitForResponse(
-              (r) => r.request().method() === 'POST' && r.url().includes('/auto-renew/cancel'),
-              { timeout: 15000 },
-            )
-            .catch(() => null),
-          confirmBtn.click({ force: true }).catch(() => {}),
-        ]);
-        if (response && response.status() === 200) {
-          cancelled = true;
-        }
-      }
-    }
-  } catch {
-    // UI cancel attempt timed out or dialog did not open; proceed to canonical API
+async function stopAutoRenew(accountId, subscriptionId) {
+  await billing(accountId);
+  const path = `/api/control/accounts/${accountId}/subscriptions/${subscriptionId}`;
+  const action = { name: 'Cancel auto-renewal', exact: true };
+  const subscription = await get(path);
+  if (subscription.auto_renew_enabled) {
+    await page.getByRole('button', action).click();
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' &&
+        new URL(r.url()).pathname === `${path}/auto-renew/cancel`),
+      page.getByRole('dialog').getByRole('button', action).click(),
+    ]);
+    assert.equal(response.status(), 200, 'Auto-renewal must be cancelled by the browser');
   }
-
-  if (!cancelled && subscriptionId) {
-    await api(
-      `/api/control/accounts/${account.id}/subscriptions/${subscriptionId}/auto-renew/cancel`,
-      {
-        method: 'POST',
-        token: access,
-        key: `${suffix}-cancel-autorenew-${subscriptionId}`,
-      },
-    ).catch(() => {});
-  }
-
-  if (subscriptionId) {
-    await until(
-      () => sql(`SELECT auto_renew_enabled FROM commercial.subscriptions WHERE id='${subscriptionId}'`),
-      (v) => v === 'f' || v === false || v === '0',
-      'Subscription auto-renewal must be cancelled in commercial.subscriptions',
-    );
-  }
+  assert.equal((await get(path)).auto_renew_enabled, false);
+  await page.getByRole('button', action).waitFor({ state: 'hidden' });
 }
 try {
   await uiLogin(page, owner);
@@ -384,21 +254,12 @@ try {
     (v) => Boolean(v && v.trim().length > 0),
     'Payment record must exist for the plan change',
   );
-  const checkoutPromise = page.waitForResponse(
-    (r) => r.url().includes('/checkout') && r.request().method() === 'POST',
-    { timeout: 10000 },
-  ).catch(() => null);
-  await payBtn.click().catch(() => {});
-  const checkout = await checkoutPromise;
-  if (!checkout) {
-    await api(`/api/control/accounts/${down.id}/payments/${payment.trim()}/checkout`, {
-      method: 'POST',
-      token: access,
-      key: suffix + '-checkout-fallback',
-      body: { provider: 'yookassa', method: 'bank_card', save_payment_method: false },
-      expected: [200, 201],
-    });
-  }
+  const [checkout] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' &&
+      new URL(r.url()).pathname === `/api/control/accounts/${down.id}/payments/${payment.trim()}/checkout`),
+    payBtn.press('Enter'),
+  ]);
+  assert.ok(checkout.ok(), 'Plan change checkout must be created by the browser');
   await settle(payment.trim(), false);
   await until(
     () => sql(`SELECT status FROM commercial.subscription_plan_changes WHERE id='${change.id}'`),
@@ -412,11 +273,7 @@ try {
   );
   assert.equal(invoiceHash(down.invoice), down.hash);
   await stableScreenshot(page, 'screenshots/billing-periodic-downgrade.png');
-  await stopAutoRenew({
-    id: down.id,
-    subscription: { id: change.target_subscription_id },
-    target_subscription_id: change.target_subscription_id,
-  });
+  await stopAutoRenew(down.id, change.target_subscription_id);
   states.push(
     'real scheduler boundary downgrade, new paid invoice, reconciliation, UI entitlement and immutable original invoice',
   );
@@ -479,7 +336,7 @@ try {
   await billing(recovery.id);
   await page.locator('.billing__badges').getByText('Paid up', { exact: true }).waitFor();
   await stableScreenshot(page, 'screenshots/billing-periodic-recovered.png');
-  await stopAutoRenew(recovery);
+  await stopAutoRenew(recovery.id, recovery.subscription.id);
   states.push(
     'automatic renewal, decline, grace access, backoff, second attempt on one payment, reconciler recovery and exactly one new usage period',
   );
@@ -559,6 +416,10 @@ try {
   );
   console.log(JSON.stringify({ passed: true, groups: states.length, sharedClock: true }));
 } catch (error) {
+  console.error('Last Commercial mutation responses:', billingResponses.slice(-12));
+  if (errors.length) console.error('Browser exceptions:', errors);
+  const diagnostic = await page.locator('.billing__error').allTextContents();
+  if (diagnostic.length) console.error('Billing view error:', diagnostic.join(' '));
   await stableScreenshot(page, 'screenshots/billing-periodic-failure.png');
   throw error;
 } finally {

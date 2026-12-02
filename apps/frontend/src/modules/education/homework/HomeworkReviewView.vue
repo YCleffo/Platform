@@ -149,6 +149,7 @@ async function reconcile(): Promise<void> {
           />
         </label>
         <AppDropdown
+          id="homework-review-result"
           v-model="resultStatus"
           :label="t('education.results')"
           clearable

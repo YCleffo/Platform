@@ -5,11 +5,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { request as playwrightRequest } from 'playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
+import { checkCoreBrowserFixture } from './core-browser-fixture.mjs';
 import { launchBrowser, navigateClientSide, selectDropdown, stableScreenshot } from './e2e-support.mjs';
 const env=process.env;
 if(process.argv.includes('--check-guard')){const result=await evaluateCoreMutationGate(env);assert.equal(result.allowed,false);console.log('Core privacy mutations refuse without disposable runtime proof.');process.exit(0);}
 const proof=await playwrightRequest.newContext({ignoreHTTPSErrors:true});let gate;
 try{gate=await evaluateCoreMutationGate(env,async url=>{const response=await proof.get(url);return{status:response.status(),json:()=>response.json()};});}finally{await proof.dispose();}assert.equal(gate.allowed,true,gate.reasons.join('; '));
+checkCoreBrowserFixture(env, 'privacy');
 function fixture(command,...args){assert.ok(env.CORE_TEST_CONTAINER);try{return JSON.parse(execFileSync('docker',['exec',env.CORE_TEST_CONTAINER,'php','tests/e2e/core-auth-fixture.php',command,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));}catch{throw new Error('Disposable privacy fixture failed; private output suppressed.');}}
 const actors=fixture('seed').accounts;const actor=actors.reset;const setup=fixture('privacy-prepare',actor.email,actors.operator.email);
 const browser=await launchBrowser();const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1100}});

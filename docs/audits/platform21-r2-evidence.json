@@ -1,0 +1,3337 @@
+{
+  "stage": "PLATFORM_21_R2",
+  "date": "2026-12-02",
+  "verdict": "PARTIAL",
+  "baselineCommit": "d042e0fecdb91f6168f204268205c18c1c4c9fef",
+  "candidateCommit": null,
+  "workingTreeFileManifestSha256": "22b3de0998aa3424e9abe35fcbfd81004b1e7a4d09d5c0b06add4c7fcadcdb9c",
+  "workingTreeFiles": [
+    {
+      "path": ".env.example",
+      "sha256": "11cc3ad9b7ba675782f3bc665d11a46b17a639bf19f0399269795972c4d4eb46",
+      "bytes": 11306
+    },
+    {
+      "path": "README.md",
+      "sha256": "396e7b06f88fd036d0f5bd6ad6a8fd1c2b101d8eb44758aa4797eefae71c0323",
+      "bytes": 9788
+    },
+    {
+      "path": "apps/agent/Platform.Agent.HttpScenario/Program.cs",
+      "sha256": "db71c8212d583af3b7c259d59b893bfbfba406f3d8cc5bad89773e4d1b5afecd",
+      "bytes": 11088
+    },
+    {
+      "path": "apps/agent/Platform.Agent.Tests/FakeAgentServer.cs",
+      "sha256": "b6c443cbd046bc7dec7afb341530aa5a817361070c492268851bbc390efca414",
+      "bytes": 38019
+    },
+    {
+      "path": "apps/agent/Platform.Agent.Tests/Program.cs",
+      "sha256": "1b4709268996944e37b095157268c838cf3d9b50aafde6b9d9c5c83333eaad94",
+      "bytes": 47311
+    },
+    {
+      "path": "apps/agent/Platform.Agent/AgentLoop.cs",
+      "sha256": "a9b41abb7b223489535ddf62b411fd3f9b0820fd9a1b5932161dc819e5153804",
+      "bytes": 38440
+    },
+    {
+      "path": "apps/agent/Platform.CredentialProvider/exports.def",
+      "sha256": "df7b27b5234d71d1864624d86964dcddf0ef1914baae5913abbe85d0405868f5",
+      "bytes": 69
+    },
+    {
+      "path": "apps/agent/README.md",
+      "sha256": "a949f0144d6d2e7c5e7c91e2776f988aad484c19175b0e51a5f3208769fb4584",
+      "bytes": 8809
+    },
+    {
+      "path": "apps/backend/composer.json",
+      "sha256": "7998cc9f164d08a64aaa7061ccd62de371c3964b10bec17c704348b14a1e8a9b",
+      "bytes": 5037
+    },
+    {
+      "path": "apps/backend/composer.lock",
+      "sha256": "c336faf8bf4901696b8746bfa0d3c8d2b660e7253c475ac2d4b742bba926032f",
+      "bytes": 595374
+    },
+    {
+      "path": "apps/backend/config/common/di/workspace.php",
+      "sha256": "e6b9738cc9fd7580ba5ee2844fec803d1b37adc5ab8cf03fcfe2d8096873d3f4",
+      "bytes": 5866
+    },
+    {
+      "path": "apps/backend/config/common/parent-routes.php",
+      "sha256": "9e5f0d379d39fdf65890d129eee23d53d44164ae2e90a770df4d07861fa78f30",
+      "bytes": 2851
+    },
+    {
+      "path": "apps/backend/docker/Dockerfile",
+      "sha256": "8752f94780ed2b2aff63afebe195ec8ff6423fbaa5e6097d0933c190e96d23da",
+      "bytes": 3853
+    },
+    {
+      "path": "apps/backend/migrations/education/026_reconcile_notifications.sql",
+      "sha256": "337e5c4f9ab9b8b9234b49cc084b531eb4549f85a334975476795e57db3c9a43",
+      "bytes": 5578
+    },
+    {
+      "path": "apps/backend/migrations/education/027_activity_result_revision_source.sql",
+      "sha256": "71eacd42b2da4694996d41027e2b55c56cb11fd7ab7258d3f397b17322475f3e",
+      "bytes": 266
+    },
+    {
+      "path": "apps/backend/migrations/notifications/002_web_push_delivery.sql",
+      "sha256": "0959f64a2c890d56e94247f477930e2d59b7db9327331b8a39daf3a3afd58757",
+      "bytes": 1980
+    },
+    {
+      "path": "apps/backend/psalm-baseline.xml",
+      "sha256": "529458b7b36b897e6c310e4e39089ce536cf24a7581bc4304a4b330e9da7afe6",
+      "bytes": 33709
+    },
+    {
+      "path": "apps/backend/src/Activity/Application/ActivityDomainPolicyInterface.php",
+      "sha256": "d5d1ee58659724d460cfafeda1e5d6702822c137668d9e76deadbad87d940381",
+      "bytes": 2613
+    },
+    {
+      "path": "apps/backend/src/Activity/Application/ActivityEngineService.php",
+      "sha256": "5f71e7ec3549456bfb3e86815036d1040d0d994321fd3f874d5f7afe23c445e4",
+      "bytes": 129895
+    },
+    {
+      "path": "apps/backend/src/Activity/Infrastructure/DefaultActivityDomainPolicy.php",
+      "sha256": "f950b6fbc286560c4c0f3f340c07b08797bb3af323042c9182413a72888a9f83",
+      "bytes": 11134
+    },
+    {
+      "path": "apps/backend/src/Chat/Application/ChatService.php",
+      "sha256": "0479100f64ed86e27a61c33c171102cc6dd5b9f6cf8a98c2211e4fb3520b59b5",
+      "bytes": 79750
+    },
+    {
+      "path": "apps/backend/src/Console/GracefulShutdown.php",
+      "sha256": "5ddb5cd7df9503916e339e964f369e4f499bfcf98efb07d620d5d9cc97d8e44d",
+      "bytes": 533
+    },
+    {
+      "path": "apps/backend/src/Console/ProcessEmailOutboxCommand.php",
+      "sha256": "61c43da36f4db290110e2063a357a348356db13f6d1d49114a546728d054f3cc",
+      "bytes": 3597
+    },
+    {
+      "path": "apps/backend/src/Console/SchedulerRunCommand.php",
+      "sha256": "624d49becad010b166aff7e797e9db9639483417e151edf803ee4d9c0cd24644",
+      "bytes": 9211
+    },
+    {
+      "path": "apps/backend/src/DeviceManagement/Infrastructure/PostgresDeviceStore.php",
+      "sha256": "4d9b849d650d07224477ec83d6aff7f52f4520c2a6642008b6593b8bcd842b36",
+      "bytes": 48201
+    },
+    {
+      "path": "apps/backend/src/Education/Api/ParentAction.php",
+      "sha256": "206e8a2a890faf8e36673132e98628caec16ad89169e3c33b4974776a92b3c93",
+      "bytes": 6143
+    },
+    {
+      "path": "apps/backend/src/Education/Application/AchievementService.php",
+      "sha256": "cc132ca8d9d102e4c87a3bf07c9314ecf1e1dc8213977811ac89b6078ab900ae",
+      "bytes": 28442
+    },
+    {
+      "path": "apps/backend/src/Education/Application/ActivityResultView.php",
+      "sha256": "4cd30d77ba58b4de71c2d5793e0ac9030de72d6a5c44e327dba657076181f1c8",
+      "bytes": 4972
+    },
+    {
+      "path": "apps/backend/src/Education/Application/AssessmentService.php",
+      "sha256": "368aaeb72d0b69ca84d609724bdb2c5aae420344db25810c4feb7416ca7b47c7",
+      "bytes": 35462
+    },
+    {
+      "path": "apps/backend/src/Education/Application/EducationService.php",
+      "sha256": "ce6fe7ce91ee83881e83520f1f59d844b34771b615b503614695249dae3c1461",
+      "bytes": 87553
+    },
+    {
+      "path": "apps/backend/src/Education/Application/EducationStore.php",
+      "sha256": "6571413d86d8c3093cb19756972e85038e5b9fa2ffa47e8510626d5849e8b0a9",
+      "bytes": 10400
+    },
+    {
+      "path": "apps/backend/src/Education/Application/HomeworkService.php",
+      "sha256": "3711921766c25749aa389a5809eb5b5a772870a9f8ef8751ead49c80d955c52d",
+      "bytes": 25743
+    },
+    {
+      "path": "apps/backend/src/Education/Application/HomeworkStore.php",
+      "sha256": "7b615e8c34290cf2074e9c4a02a5f5869d50577586f71126bd4e03fb5cc4d17a",
+      "bytes": 2655
+    },
+    {
+      "path": "apps/backend/src/Education/Application/ParentFamily.php",
+      "sha256": "dbfea8bb186d37e04949527ae742f16d97c9c0546ca87841e299a41a6f64e743",
+      "bytes": 26461
+    },
+    {
+      "path": "apps/backend/src/Education/Application/ParentReadService.php",
+      "sha256": "1e19da4e913be44f09af0a50dd987d9ad2d4e574c7cb205d9860d31fd00ba5a9",
+      "bytes": 63485
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/ActivityAwardNotifications.php",
+      "sha256": "3745d8230d68159ab2927f57758702e5a874a7107d08cb4c18a9a922d9c818b9",
+      "bytes": 1891
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/EducationActivityDomainPolicy.php",
+      "sha256": "eeeeb9c738240c20dcf961f1052d1598fc49adcb7976c595a043419808334c0f",
+      "bytes": 28085
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/EducationActivityJournalAdapter.php",
+      "sha256": "b164132640a6e459396c0d88ca8dc65c6536635f767fe54754125db5fac25016",
+      "bytes": 17754
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/FamilyPrivacy.php",
+      "sha256": "321dccd41d55cc911b4537a29204de6e5056620f16dfce558fa3a96db9aff08e",
+      "bytes": 2442
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/HomeworkPrivacy.php",
+      "sha256": "6f4dc01c99839fa3418b621244585ed3c8fa4c22dbdae3fa0b7c4baf3735b0f3",
+      "bytes": 6067
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/ParentNotifications.php",
+      "sha256": "ebf20d615d21688d4a411b02690d858523f26c5df098bed51de250a966608fec",
+      "bytes": 7757
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/PersonalDataContributor.php",
+      "sha256": "3649bdeb574caf1d164e18f81de4530d30c0117417745b3e57d7e277cafc959e",
+      "bytes": 12550
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/PostgresEducationStore.php",
+      "sha256": "a3e8e8940d3a1fc4eee24dae05628a1ebbdca20efa400b6568bb7e49a5783eaa",
+      "bytes": 123112
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/PostgresHomeworkExtensions.php",
+      "sha256": "5c9a77008e9b241ee11765e4fcc9aaa0bf803e439372609010077c4c5c387ed2",
+      "bytes": 21372
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/PostgresHomeworkStore.php",
+      "sha256": "d80088097829d01106648bef1e2d10f84c4fe02b847067bc0d85b3bba915b731",
+      "bytes": 31144
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/RetentionCandidateContributor.php",
+      "sha256": "d2906c54a330ff662647e1a3875b84f3c4b29eac8f57ad592993976adde9d3ec",
+      "bytes": 9012
+    },
+    {
+      "path": "apps/backend/src/Education/Infrastructure/WorkspaceErasureHandler.php",
+      "sha256": "10a68b51aa9d7b0efa950a521d6b5c1d56ac80f0c292da3050e480d1ed24a8df",
+      "bytes": 16149
+    },
+    {
+      "path": "apps/backend/src/Notifications/Application/NotificationsService.php",
+      "sha256": "c8b41a53c64f8356bbe36fd2385e848dda3ab38f2bfe732c640dbb176896e5fc",
+      "bytes": 42448
+    },
+    {
+      "path": "apps/backend/src/Notifications/Application/WebPushDelivery.php",
+      "sha256": "ebc2a25b931de2963da81c7ae9192a0af51e89c7e4d585843b03c2e97e7ae1d0",
+      "bytes": 10258
+    },
+    {
+      "path": "apps/backend/src/PlatformRuntime/Scheduler/SchedulerLoop.php",
+      "sha256": "33aa088755c956c5d11fd4409ed1667d7efeb0600680429cddf6baef167367c5",
+      "bytes": 4257
+    },
+    {
+      "path": "apps/backend/src/Realtime/Console/ServeCommand.php",
+      "sha256": "b34f2cea9e700ae701af0cd0192a6101aa0b98b7ad2e1a074a9014b30e45cec2",
+      "bytes": 1413
+    },
+    {
+      "path": "apps/backend/src/Realtime/Infrastructure/WebSocketServer.php",
+      "sha256": "119966526e611487a82e29dc9e0a92805a32d26dce5334357baa3b2b53d0e922",
+      "bytes": 31407
+    },
+    {
+      "path": "apps/backend/src/Workspace/Api/WorkspaceAction.php",
+      "sha256": "835dc87bd9fac32a45b15e2e43e5a54f39a5fd11391c30097a3ce7eccb00263c",
+      "bytes": 4258
+    },
+    {
+      "path": "apps/backend/src/Workspace/Application/DashboardContext.php",
+      "sha256": "03906e25bd429fd4497879319713bb40d045509ca86d6ec03a149c26b57db1be",
+      "bytes": 1138
+    },
+    {
+      "path": "apps/backend/src/Workspace/Application/SearchQuery.php",
+      "sha256": "83f8f729ca1c3e4caef9e76e49a1b172b448760c43afb765348d2388670ae12f",
+      "bytes": 1386
+    },
+    {
+      "path": "apps/backend/src/Workspace/Application/WorkspaceDashboardService.php",
+      "sha256": "7461d44de3ce8566a13bb4504c15f80e1729710e1a626200f746946cd5bf6e74",
+      "bytes": 5093
+    },
+    {
+      "path": "apps/backend/src/Workspace/Application/WorkspaceOperationService.php",
+      "sha256": "efb4833948a5c569ac9132ed2adb2fb9b2b854ce5c2bc1c59b26afc7c282d1f7",
+      "bytes": 53379
+    },
+    {
+      "path": "apps/backend/src/Workspace/Application/WorkspaceSearchService.php",
+      "sha256": "eee4eb7afad6f0ed8561ad51e6dd2837f105af688396461dfa85fdbc608100cd",
+      "bytes": 6283
+    },
+    {
+      "path": "apps/backend/src/Workspace/Domain/WorkspaceAccess.php",
+      "sha256": "b7f40724b0c4e5054f00e0716783f763fa0993304dbc0b1fb5a6dc1befad54b4",
+      "bytes": 6029
+    },
+    {
+      "path": "apps/backend/src/Workspace/Infrastructure/Dashboard/EducationDashboardProvider.php",
+      "sha256": "536fb562f17c17547e883dcf02ef111fa6ee16257c972254c5e2d797dc0db4f9",
+      "bytes": 20552
+    },
+    {
+      "path": "apps/backend/src/Workspace/Infrastructure/Dashboard/NotificationsDashboardProvider.php",
+      "sha256": "01ecce56d795fd86e60614599092d3fe765397121ff815a9e62acb01106a4935",
+      "bytes": 2987
+    },
+    {
+      "path": "apps/backend/src/Workspace/Infrastructure/Search/ActivitySearchProvider.php",
+      "sha256": "70c228ba4bcb659d97c20fb3128536a66f407d3644e5710fe41d1e1ee3b5b087",
+      "bytes": 3645
+    },
+    {
+      "path": "apps/backend/src/Workspace/Infrastructure/Search/DocumentsSearchProvider.php",
+      "sha256": "463692415197064f37e3801a16785e7e58716b9931ae8c3dced0d270e551bfe6",
+      "bytes": 6491
+    },
+    {
+      "path": "apps/backend/src/Workspace/Infrastructure/Search/EducationSearchProvider.php",
+      "sha256": "4f23f12f84aebf29b378c8f9d49d6d6ed5b938517847674e48c292077ad52bb5",
+      "bytes": 20385
+    },
+    {
+      "path": "apps/backend/src/Workspace/Infrastructure/Search/SectionSearchProvider.php",
+      "sha256": "60be151d5a2a9cab949c9fbbc9dd47cdca5d1a5df8434cc9d2118dd2967b8947",
+      "bytes": 7900
+    },
+    {
+      "path": "apps/backend/src/Workspace/Infrastructure/WorkspaceErasureHandler.php",
+      "sha256": "a35865e8fa41d571dcdfaec7331795ab774924371d17049c0ef21539bc9b7f81",
+      "bytes": 4342
+    },
+    {
+      "path": "apps/backend/src/Workspace/Infrastructure/WorkspacePrivacyContributor.php",
+      "sha256": "964a2a300d48886b120a6dcf5e35deba1ae6d11463e0d9c661b0c26ec2621745",
+      "bytes": 5869
+    },
+    {
+      "path": "apps/backend/tests/Classroom/http-bootstrap.php",
+      "sha256": "541394088e0000503796f2713e86558e80d2bb4c59591b2fc58afb69450122d1",
+      "bytes": 3620
+    },
+    {
+      "path": "apps/backend/tests/Classroom/http-fixture.php",
+      "sha256": "75fe88ecfd045851021eda73d48f06f3e079da89db309b6eb6d54f9a883303d7",
+      "bytes": 9036
+    },
+    {
+      "path": "apps/backend/tests/Classroom/http-launch.py",
+      "sha256": "3ffe882797ddd0d508a1675fd33a37bf0fc04133118821dba58b523ef5817000",
+      "bytes": 9111
+    },
+    {
+      "path": "apps/backend/tests/Classroom/http-router.php",
+      "sha256": "bd92b32638dc05ff8911d88727827a15a3e8c31b0dd09a49fc513e47c6091f70",
+      "bytes": 5379
+    },
+    {
+      "path": "apps/backend/tests/Education/WorkspaceTest.php",
+      "sha256": "21a6613237f09e0cb13c44858bb3d1af11334cb40803a50fd3a02cf78f0004a1",
+      "bytes": 68912
+    },
+    {
+      "path": "apps/backend/tests/Foundation/HomeworkWorkflowTest.php",
+      "sha256": "95beca795413df684dda9a799b2922bbf34cbeefd21cc85d3a3b34eedbe708cf",
+      "bytes": 13726
+    },
+    {
+      "path": "apps/backend/tests/Foundation/ParentAccessTest.php",
+      "sha256": "b326be6801b1e3b7088c02d290c7b6489f835cbb729b7827da6590637c428ffa",
+      "bytes": 42085
+    },
+    {
+      "path": "apps/backend/tests/Foundation/ParentContractTest.php",
+      "sha256": "5e3aa6249b55f313370570f93b472226da6c0e91886e91be862aaeae3260b9c5",
+      "bytes": 5431
+    },
+    {
+      "path": "apps/backend/tests/Foundation/Platform10And11DomainTest.php",
+      "sha256": "947b5fd7410590a88e29c848be01551e53a2473eeeb3b7e622bf4ba30b2096b2",
+      "bytes": 50734
+    },
+    {
+      "path": "apps/backend/tests/Foundation/Platform12ChatRealtimeTest.php",
+      "sha256": "6c54e5b758416ef183793f359f0d69304b89d50d91304d112ca0ce2842dd03a3",
+      "bytes": 37093
+    },
+    {
+      "path": "apps/backend/tests/Foundation/Platform12WorkspaceTest.php",
+      "sha256": "3aa3757e0d653c34b5a38fd34f2eab0975a78924a87a1b695d2a52a70984afab",
+      "bytes": 53303
+    },
+    {
+      "path": "apps/backend/tests/Storage02/IsolatedS3Runtime.php",
+      "sha256": "5a700ca35430d45681f991dffe534d1ae6a4848a740b4288e3d6ddff491bfb6b",
+      "bytes": 1955
+    },
+    {
+      "path": "apps/backend/tests/Unit/DeviceManagement/ClassroomLifecycleRegressionTest.php",
+      "sha256": "9d78fac3aff8a4311a4d4fbc3e1db6a8e49d03f803c378e308be04d0e1e54337",
+      "bytes": 8497
+    },
+    {
+      "path": "apps/backend/tests/e2e/core-auth-fixture.php",
+      "sha256": "5462bdac8bba1d7ddcf6c00467b2786ec6c3f04476971f8cae1509dbb1116d5d",
+      "bytes": 19907
+    },
+    {
+      "path": "apps/backend/tests/e2e/education-fixture.php",
+      "sha256": "344643a2b61742d0588f0e63d155ed2730b005cbe19f2026ef6c6d77ec4b6bb8",
+      "bytes": 10696
+    },
+    {
+      "path": "apps/backend/tests/e2e/notifications-core-only.php",
+      "sha256": "634e768b297874f232167906b9695bc2fd9ec20f911de8c379f979d9cfe21fb1",
+      "bytes": 3440
+    },
+    {
+      "path": "apps/backend/tests/e2e/platform09-r2-fixture.php",
+      "sha256": "1349c74c89091c510491ebf4c0bb955f46709b31f6661d51fa11c84e1ff7fff7",
+      "bytes": 23325
+    },
+    {
+      "path": "apps/backend/tests/e2e/platform12-workspace-fixture.php",
+      "sha256": "1426fc37b2d6e517dac5a06257a579037d3151e9cbf302e5fa47d5ada9ccc9a8",
+      "bytes": 26913
+    },
+    {
+      "path": "apps/control-plane/docker/Dockerfile",
+      "sha256": "fbb6f88a43a798ed999eb9ecf0973b08631e439b601bdb7e2086e43d8b52d4a4",
+      "bytes": 4514
+    },
+    {
+      "path": "apps/control-plane/src/Infrastructure/Console/GracefulShutdown.php",
+      "sha256": "13cb71732038a82e63145d0f34bff9d574ca4d5351217f67896c6d804c79baf3",
+      "bytes": 557
+    },
+    {
+      "path": "apps/control-plane/src/Infrastructure/Console/ProcessOutboxEmailCommand.php",
+      "sha256": "2a9ab17558cbcd1304506040008f253cab8a7e6ff3c27f9ade3179dadf158cd0",
+      "bytes": 3071
+    },
+    {
+      "path": "apps/control-plane/src/Infrastructure/Console/SchedulerRunCommand.php",
+      "sha256": "3f634b04cc07d06c1d89935ee91862f90ddae53a524d54015da6f62138928d3d",
+      "bytes": 9273
+    },
+    {
+      "path": "apps/control-plane/src/Infrastructure/Scheduler/SchedulerLoop.php",
+      "sha256": "33fb8597a3944799b06cf470bdfdfc637193aee9c15b5805d7d5e8dc39dccde4",
+      "bytes": 3958
+    },
+    {
+      "path": "apps/control-plane/src/Provisioning/ProvisionerRunCommand.php",
+      "sha256": "586c6510f077d451648f9406a769a446e8edf7952f5497d998ca4f8315c7e3d7",
+      "bytes": 4278
+    },
+    {
+      "path": "apps/frontend/package-lock.json",
+      "sha256": "deb5484e493f19198a30a2b8af5b448447d416a019342ced72f9e79877f4211f",
+      "bytes": 141538
+    },
+    {
+      "path": "apps/frontend/package.json",
+      "sha256": "35f09c2ffee6341ef388df7fd18d5643183a568d616e1dca738e771110810bc9",
+      "bytes": 4050
+    },
+    {
+      "path": "apps/frontend/public/platform-web-push.js",
+      "sha256": "3e8230f4e85f32467a3b92fdefa9af87d94932647f0f628e0ef55a331e872283",
+      "bytes": 731
+    },
+    {
+      "path": "apps/frontend/scripts/acceptance-support.mjs",
+      "sha256": "bdac2c367a73a30ff66a5a7a4084c59fc7326c80757f414e93d2855de3733b4b",
+      "bytes": 11330
+    },
+    {
+      "path": "apps/frontend/scripts/core-browser-fixture.mjs",
+      "sha256": "f0453a4227406bb8065d7a0a130c3d150328bddd06fe9d016c3401c05e351813",
+      "bytes": 1126
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-core-auth.mjs",
+      "sha256": "2853d88b59bc93978789fca8da9577ca8d6bc66ed3b8ce6424dff57fdccba82f",
+      "bytes": 16315
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-core-credentials.mjs",
+      "sha256": "0073f1464af46d6e2692ab267dd8f173bf8b068fe7db04e80352f0cd70c88c51",
+      "bytes": 13061
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-core-privacy-operator.mjs",
+      "sha256": "f2fc685cca01843bd6676f5554971a0c9897967f4fb9db08cf8b99bdbb9ece2a",
+      "bytes": 17828
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-core-privacy.mjs",
+      "sha256": "876e90daca04270543fa47922aa33a881079947f94325fae872fe62c46671761",
+      "bytes": 12855
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-education-learning.mjs",
+      "sha256": "7819d5709a0b082f79f0a4b052a0da94f2c4eeff93e5a12107ba0158ca3ca7c5",
+      "bytes": 15691
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-education-roles.mjs",
+      "sha256": "0f314a2b74988db042879f6ba668b5a797ec695fcc571a5582a60434239e7807",
+      "bytes": 31921
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-education.mjs",
+      "sha256": "eb272cb18223613203b399c33e94942019d3a75d22d23067058c1625e364d091",
+      "bytes": 35382
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-mailpit.test.mjs",
+      "sha256": "f06d3105e85eca1597d2eca1e93027ba3725931f4aa290a2e8e7e88439b5e84b",
+      "bytes": 1690
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-periodic-billing.mjs",
+      "sha256": "fc7f90187af516107bc4d770265202c743cb99fc8e07da8fefe1e5173cd40245",
+      "bytes": 17438
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-platform09-r2.mjs",
+      "sha256": "9a05efbc2a86a065231919e1239ffa1fe68d414441cfe4b3b8ba1773973178f0",
+      "bytes": 41564
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-platform10-realtime.mjs",
+      "sha256": "67c3e25d7b4f4412798e0b9012f1ddd3fb9a269884f06b0b46407840dcf91317",
+      "bytes": 13330
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-platform11-full.mjs",
+      "sha256": "54606a7c89e014dd9762274cc12427636420e6808e49d4ec22ea59667ff9d463",
+      "bytes": 22309
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-platform12-workspace.mjs",
+      "sha256": "5f46daa3f093152036eca37998dbcca6a8b6819e4961c52ec1252a15882c02e4",
+      "bytes": 72501
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-platform13-b-runner.mjs",
+      "sha256": "5767884cbbbb00735d460b61a4220a2c5e1388a0a842ee0f971224df99dede95",
+      "bytes": 14278
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-platform15-b-messenger.mjs",
+      "sha256": "65cd0befc9b884484f58f964cc145aed9f0435c93ef3957e0bd462b21eba1264",
+      "bytes": 10677
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-platform16-a-teacher.mjs",
+      "sha256": "07b8392a39b575cf4f902aec4cc4ed61f3b6b9ce65e2ffa80dc96e5637ea91b7",
+      "bytes": 12996
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-platform16-c-parent.mjs",
+      "sha256": "b9e51536f17f7441bc0d31abcfab424af302bc8de01adfcb6d36f83dc1b74eea",
+      "bytes": 16125
+    },
+    {
+      "path": "apps/frontend/scripts/e2e-support.mjs",
+      "sha256": "6b0b78c9bf669e079ea940d76604bf17d7ab9749a1289c8acddbb945f0997103",
+      "bytes": 8677
+    },
+    {
+      "path": "apps/frontend/scripts/legacy-core-e2e-runtime.mjs",
+      "sha256": "b2ce6a9294a34541e1ece926de0cfff615f762d42c6c8457d9db0214ba4b8f62",
+      "bytes": 2646
+    },
+    {
+      "path": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
+      "sha256": "3b3e26d123334f434d731bb5e9bc373e526164f544448f0dff2d0d38390bd415",
+      "bytes": 26697
+    },
+    {
+      "path": "apps/frontend/src/modules/activity/activityApi.ts",
+      "sha256": "606006afbe232c135546db8817e19e9c79b7ebc9494d4bc3793fda0e527ef416",
+      "bytes": 13108
+    },
+    {
+      "path": "apps/frontend/src/modules/activity/components/UnifiedAttemptResultPanel.vue",
+      "sha256": "bd14bed2421a5688b37926e1c9f0d613ce14952d6088b3163b84b213290299d2",
+      "bytes": 17438
+    },
+    {
+      "path": "apps/frontend/src/modules/admin/AdminLoginView.vue",
+      "sha256": "97f908fd3bb4b4fced00b241aaf62234016fa5beda36fbfdf9ac174125aac7bd",
+      "bytes": 12681
+    },
+    {
+      "path": "apps/frontend/src/modules/admin/auth/CoreRecoveryCallbackView.vue",
+      "sha256": "1b269b26512f6e136a185ec75f2898e64b4a1ab6f4a322571b0a5762d605bce0",
+      "bytes": 3592
+    },
+    {
+      "path": "apps/frontend/src/modules/admin/auth/externalLink.ts",
+      "sha256": "80f07ca22c7ebfada9fbda8baea1dc84df17502d111bbe24411a475a4bc4e604",
+      "bytes": 4082
+    },
+    {
+      "path": "apps/frontend/src/modules/admin/auth/externalRecovery.spec.ts",
+      "sha256": "fcdb5cd2350c8a1e9eb01f424bf4b2e4b1d3466e64a16e8572bbe7abccbb5d01",
+      "bytes": 6552
+    },
+    {
+      "path": "apps/frontend/src/modules/admin/auth/externalRecovery.ts",
+      "sha256": "9d80397189dec0533a2219dada67d8447a60857539641a4db36ad0950845b729",
+      "bytes": 4568
+    },
+    {
+      "path": "apps/frontend/src/modules/chat/chatI18n.ts",
+      "sha256": "14ca407bd45a49487105fbc626a363a7e449ef8392e447743678e9aed63966e2",
+      "bytes": 6998
+    },
+    {
+      "path": "apps/frontend/src/modules/education/JournalView.vue",
+      "sha256": "902e9628bd25176dad9fbaf9f723c24ec03671beea7940b7534cee01666c84f7",
+      "bytes": 21930
+    },
+    {
+      "path": "apps/frontend/src/modules/education/NotificationsView.vue",
+      "sha256": "3150b90201a8bd08c58dce5403bf6e2f3c3141c1261e3f05a915d0d31ee5ccdf",
+      "bytes": 2375
+    },
+    {
+      "path": "apps/frontend/src/modules/education/api.ts",
+      "sha256": "365d982ff1035687313efa14e236f2f4a89b2cf7a144d866bad16bf44e29ea40",
+      "bytes": 39933
+    },
+    {
+      "path": "apps/frontend/src/modules/education/homework/HomeworkReviewView.vue",
+      "sha256": "b188f428d3834a746aaae0adc6660ebc705aeb87bfd69a9ea6ecef5d9a9fef7a",
+      "bytes": 6901
+    },
+    {
+      "path": "apps/frontend/src/modules/education/homework/HomeworkSummary.vue",
+      "sha256": "245a7779e823492675c5d17b08d5f5808edc0531767e7188460411de972d134d",
+      "bytes": 5281
+    },
+    {
+      "path": "apps/frontend/src/modules/education/homework/api.ts",
+      "sha256": "2f10ac6addd2ffd90795d8459658d1901c9b03b817f752c1a2c086c41a45ae46",
+      "bytes": 13520
+    },
+    {
+      "path": "apps/frontend/src/modules/education/homework/notifications.ts",
+      "status": "deleted"
+    },
+    {
+      "path": "apps/frontend/src/modules/education/i18n.ts",
+      "sha256": "6cd6785c068543becd24996980a5c578b799876e05b015f83eaaad817df36490",
+      "bytes": 89868
+    },
+    {
+      "path": "apps/frontend/src/modules/education/parent/ParentSectionView.vue",
+      "sha256": "322edd0c80458aee077934134bc3e99e1e2da172726daacfe8b179579d888505",
+      "bytes": 18998
+    },
+    {
+      "path": "apps/frontend/src/modules/education/parent/ParentViews.spec.ts",
+      "sha256": "f4042697932545f4d3f3c4082c1546c4d19c1486c67591fc58b30a5bf96332dc",
+      "bytes": 12517
+    },
+    {
+      "path": "apps/frontend/src/modules/education/parent/api.ts",
+      "sha256": "ee6fc2938234df91356af285147679b080b5e3adcdca8e146b6682fc1d4c7103",
+      "bytes": 20703
+    },
+    {
+      "path": "apps/frontend/src/modules/education/parent/parentNotifications.ts",
+      "sha256": "f9b0b2e096cd6b14f266651aebe4102d6c2b59214fb329ace334270de9979f3b",
+      "bytes": 1699
+    },
+    {
+      "path": "apps/frontend/src/modules/education/student/StudentHomeView.vue",
+      "sha256": "39cba1073d697c004feaf624b427e78457c02f4f553b79d2fa77c4ebd54ab32c",
+      "bytes": 9682
+    },
+    {
+      "path": "apps/frontend/src/modules/education/student/api.ts",
+      "sha256": "c1fffc7e5c8d6540253e364119acf20070738cfa52ddc05f36568d9c3da2599e",
+      "bytes": 14881
+    },
+    {
+      "path": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
+      "sha256": "9425deeb8fe77e5511b7fcec2a15f0cb19830d55f02d82c4f8a1a1ecb56fad71",
+      "bytes": 32625
+    },
+    {
+      "path": "apps/frontend/src/modules/workspace/GlobalSearchView.vue",
+      "sha256": "81c3408838d0d348d6b78e537733290bbedc9ed3d5fd8d371eac0e0ca0d1f22f",
+      "bytes": 18843
+    },
+    {
+      "path": "apps/frontend/src/modules/workspace/WorkspaceDashboardView.vue",
+      "sha256": "ec323f168fbd6a08de73f46501f3a6be15e7dd804eb91ab6210cda010fdfe4b4",
+      "bytes": 21164
+    },
+    {
+      "path": "apps/frontend/src/modules/workspace/WorkspaceShellOverlays.vue",
+      "sha256": "795d3ed561812c83bb718364e1a0b118bf30107381520c059424c27d166a6722",
+      "bytes": 1324
+    },
+    {
+      "path": "apps/frontend/src/modules/workspace/useOperationsCenter.spec.ts",
+      "sha256": "80e8c14a6180c4410ba619e0a4747ea71f35543033dac8cb7c0c6a504432db0d",
+      "bytes": 4478
+    },
+    {
+      "path": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
+      "sha256": "4504543f5c0f632da45f0a28d743dc8bcdc34210cadfc76a843f1fb2a0387ada",
+      "bytes": 19000
+    },
+    {
+      "path": "apps/frontend/src/shared/api/notificationsApi.ts",
+      "sha256": "6b385ace61f5611d37fc387cd82b1a77a9a2dc5b5c36df6d9b19289e408d017f",
+      "bytes": 6051
+    },
+    {
+      "path": "apps/frontend/src/shared/api/workspaceApi.ts",
+      "sha256": "3ffa3f5fa7b4c5d0ff49001e8631072dc85b85d50e8c7c091e8514f77f109ebe",
+      "bytes": 23234
+    },
+    {
+      "path": "apps/frontend/src/shared/i18n/messages/en.ts",
+      "sha256": "f19d73c7717063deb26256991a92da5a58b1f50633acf93604dc4ef349045b96",
+      "bytes": 79596
+    },
+    {
+      "path": "apps/frontend/src/shared/i18n/messages/ru.ts",
+      "sha256": "f08040dd7d38aec32d0294b12d79cc71739a4563a50b4f37e3b91db7465af530",
+      "bytes": 124247
+    },
+    {
+      "path": "apps/frontend/src/shared/realtime/realtimeClient.spec.ts",
+      "sha256": "60167f4c20be58e35a66271cb89883519bf5a2176e08ac0277931af9366f06c5",
+      "bytes": 9505
+    },
+    {
+      "path": "apps/frontend/src/shared/realtime/realtimeClient.ts",
+      "sha256": "8c390d6910709276851e7e8cd391084dbe29f827563b1e36d5237e38d46ed748",
+      "bytes": 14412
+    },
+    {
+      "path": "compose.observability.yaml",
+      "sha256": "4fb138ebf56c24c36715f3d9ed117611937f7c6237b3f896d863cd5f853d353d",
+      "bytes": 4114
+    },
+    {
+      "path": "compose.yaml",
+      "sha256": "af3d39c3babe8282e00c23b096fe97d0b9ddd99bdd1fcaf066ca5029a099f962",
+      "bytes": 28896
+    },
+    {
+      "path": "contracts/openapi/activity.yaml",
+      "sha256": "febf64f17283773b97883e7f36b3eabaa0e96c3c29ba816c1a93e88a632d4604",
+      "bytes": 24610
+    },
+    {
+      "path": "contracts/openapi/education-parent.yaml",
+      "sha256": "536d462bccb83f50d336c66110be36b564460220596477767f2e7d769953d976",
+      "bytes": 155162
+    },
+    {
+      "path": "contracts/openapi/education.yaml",
+      "sha256": "890f4aeb8698fb6ca1ca254d43b4a9d811da574af698e636017bb29aa657339d",
+      "bytes": 344912
+    },
+    {
+      "path": "contracts/openapi/notifications.yaml",
+      "sha256": "e3567c57074baefc8da900e4a504a83fc8e600c38128f9ff98aae123c51e1a03",
+      "bytes": 9626
+    },
+    {
+      "path": "contracts/openapi/workspace.yaml",
+      "sha256": "ceebf474cefeafa5113ed52d09c2ed081b8c3bae4016f6cc0ba0cec9be81060c",
+      "bytes": 9666
+    },
+    {
+      "path": "docs/AUDIT.md",
+      "sha256": "c68d2442c7136f7b13f3ac696d65575147ec103e8e03c84fb635f19f84da9056",
+      "bytes": 27346
+    },
+    {
+      "path": "docs/architecture/EDUCATION_BACKEND.md",
+      "sha256": "c2e68b88ccd866153521c32d757f19155718eb364933fd14b8a80a261b1216a8",
+      "bytes": 22920
+    },
+    {
+      "path": "docs/architecture/NOTIFICATIONS.md",
+      "sha256": "77d1053163a0282a7a7a8a4717e0b9590a0f95b7631e8d4400e7857743c6cfe7",
+      "bytes": 4419
+    },
+    {
+      "path": "docs/audits/PLATFORM_19_B_ACCEPTANCE.md",
+      "sha256": "f35e71420f0409368091520c6ed76450c61295f9c42ff3b4e2cbd50aa4ce0def",
+      "bytes": 9969
+    },
+    {
+      "path": "docs/audits/PLATFORM_19_C_ACCEPTANCE.md",
+      "sha256": "c1f89dc66df660ea866efd6c3192bea70f6bfbe0da07c3922f060f213fbbdd74",
+      "bytes": 2265
+    },
+    {
+      "path": "docs/audits/PLATFORM_19_D_ACCEPTANCE.md",
+      "sha256": "3d0d8b2f0c5199d3b6f8cbbbdf76088e0636370f9602827d733f5700a38eab95",
+      "bytes": 1714
+    },
+    {
+      "path": "docs/audits/PLATFORM_20_ACCEPTANCE.md",
+      "sha256": "60518c629cb0e6779b4ecbb682c94094babe4bb3b0f82ac69da3df7988c64799",
+      "bytes": 17064
+    },
+    {
+      "path": "docs/audits/PLATFORM_20_E2E_MATRIX.md",
+      "sha256": "bb396fac52daedaee82c23456ad9d7402ee76f339b900732fbf9e7890ca1994b",
+      "bytes": 4069
+    },
+    {
+      "path": "docs/audits/PLATFORM_20_FEATURE_MATRIX.md",
+      "sha256": "fb8b5e30b7b30d933e8381bc6e68f135c281d8b0aa72bf1e9933876cdde39894",
+      "bytes": 14341
+    },
+    {
+      "path": "docs/audits/PLATFORM_20_LEGACY_INVENTORY.md",
+      "sha256": "1ae3dfbb3b973cb6cc5de317e2b6db3012343b9738b53253488f8da6ab835360",
+      "bytes": 12866
+    },
+    {
+      "path": "docs/audits/PLATFORM_20_SECURITY_AND_ACL.md",
+      "sha256": "859107436b9c2f9f4db184dd38024760ab020ca537be2525f297df0ba0824fa0",
+      "bytes": 3408
+    },
+    {
+      "path": "docs/audits/PLATFORM_21_R2_ACCEPTANCE.md",
+      "sha256": "d5705461bc62e53972329b21856bcb508d1307bcf52e23dd4a1ee87b44c4393e",
+      "bytes": 7724
+    },
+    {
+      "path": "docs/audits/PLATFORM_21_R2_BUG_REGISTER.md",
+      "sha256": "fe06ad909a55c4dadcc07afb32e35d727075a998e9fc9bf86db580a06867336d",
+      "bytes": 9550
+    },
+    {
+      "path": "docs/audits/PLATFORM_21_R2_E2E_MATRIX.md",
+      "sha256": "fb537b7575be91280c4219abedc99ad0043e594d97de2e02445cfa91a8be7ff2",
+      "bytes": 7806
+    },
+    {
+      "path": "docs/audits/PLATFORM_21_R2_FEATURE_MATRIX.md",
+      "sha256": "50e85975037b439ec68627e6ea4877fbc0f98e4cb59c19d905871c768096f58b",
+      "bytes": 11819
+    },
+    {
+      "path": "docs/audits/PLATFORM_21_R2_LEGACY_INVENTORY.md",
+      "sha256": "7948b04b9c42b6d2d850046a9865b277a9a647fa031f2452e8331d6bebcd69b1",
+      "bytes": 3914
+    },
+    {
+      "path": "docs/audits/PLATFORM_21_R2_SECURITY_AND_ACL.md",
+      "sha256": "a8f8ad01824d602b0f8afcc3d14aa0cc1599b689011b20a12af729c7e93e0eb6",
+      "bytes": 5636
+    },
+    {
+      "path": "docs/audits/platform20-evidence.json",
+      "sha256": "d0e6640a280834c26f6dd6e36e45a2d1295cd310772adfa9b3fc38e936001ca5",
+      "bytes": 58337
+    },
+    {
+      "path": "docs/core-database-coverage.md",
+      "sha256": "8421597dea8681555adadba9ae173c521e7a39017465035af46da404f81ba328",
+      "bytes": 27953
+    },
+    {
+      "path": "docs/database/SCHEMA_REFERENCE.md",
+      "sha256": "857e60aa73484015f47b094672c2c9b3914e2c0823e6e6a62e37df5458165f74",
+      "bytes": 296454
+    },
+    {
+      "path": "docs/database/education/Education_v1.dbml",
+      "sha256": "f1e8efbb807488aad5b9d2f3dabbf49289369a81aec09dacc695b2e2140ce29d",
+      "bytes": 122666
+    },
+    {
+      "path": "docs/database/education/schema.catalog.json",
+      "sha256": "c50a0ad7bc28f7574323f929561479d22ffe40f369ed87892a9ae0e75a535036",
+      "bytes": 717132
+    },
+    {
+      "path": "docs/database/notifications/Notifications_v1.dbml",
+      "sha256": "607cefbfac6f6da24173d756c52796550ab5ab64f0a15cec07d363d9e9fa0ef1",
+      "bytes": 8348
+    },
+    {
+      "path": "docs/database/notifications/schema.catalog.json",
+      "sha256": "8f2e3673144eaf02e8a52e38ed15944027f0f86eb03fdfc4dd034c92c6d6abb5",
+      "bytes": 48886
+    },
+    {
+      "path": "docs/education-database-coverage.md",
+      "sha256": "5bd5be0546f47f26fc986ad74a445d0b901051bbc08c02345b6830b5e2f37736",
+      "bytes": 25135
+    },
+    {
+      "path": "docs/operations/READINESS.md",
+      "sha256": "32318d1797bde4c3e00d65163e9e269c7e23580b8932d3ba8c42f47e6d1177e0",
+      "bytes": 4423
+    },
+    {
+      "path": "docs/roadmap/PLATFORM_ROADMAP.md",
+      "sha256": "24eeadf88ea855a8ddbce209b00cc4232d8c2fc5363a650d874674b39f776043",
+      "bytes": 20354
+    },
+    {
+      "path": "docs/roadmap/SCALING_PLAN.md",
+      "sha256": "20523b891c1abfb9b9077eea15e073243b9e0d3120cb952047ae684aeb9141eb",
+      "bytes": 14783
+    },
+    {
+      "path": "infra/postgres/Dockerfile",
+      "sha256": "c2635272a7df2f6f5d07af9500dc30ad8e072ef926dbbc454f96adb5c806f2ca",
+      "bytes": 1917
+    },
+    {
+      "path": "scripts/dev/education/README.md",
+      "sha256": "7e880a030e8c6ada7ffccd7512e41d5ecfb000df8ff285b771e45e30d26afbdb",
+      "bytes": 7477
+    },
+    {
+      "path": "scripts/dev/education/reconcile-history.sql",
+      "sha256": "feb64f3063bf97225ae721d385acd8cc8875c883bafb7f78c9989fb466b40861",
+      "bytes": 6341
+    },
+    {
+      "path": "scripts/dev/education/verify-upgrade.php",
+      "sha256": "9bf8665e3e81f4b2c740c5e0c007b97e7e9778167ef3a7fb4f63267908dd1250",
+      "bytes": 12270
+    }
+  ],
+  "scope": "Local isolated evidence. Working tree includes changes inherited from PLATFORM_20.",
+  "isolatedEnvironment": [
+    "platform21-r2-core-test",
+    "platform21-r2-coreonly-test",
+    "platform21-r2-commercial-test",
+    "platform21-r2-commercial-regression-test",
+    "platform21-r2-storage-restore-test",
+    "platform21-r2-cross-test",
+    "platform21-r2-readiness-test"
+  ],
+  "runs": {
+    "commercial/compose-build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/compose-build.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/compose-build.log",
+        "sha256": "3bc9e3e84f3bd60f669ee3d42bb830ba01c33f53dadd1c5ceac448d53b7724f3",
+        "bytes": 9562
+      }
+    },
+    "commercial/compose-http": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/compose-http.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/compose-http.log",
+        "sha256": "6f2b51052b17711d93de45f19bf74485c012d4ed8ee77764a24426879b58663c",
+        "bytes": 2634
+      }
+    },
+    "commercial/control-readiness": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/control-readiness.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/control-readiness.log",
+        "sha256": "74fc0767104c37effb396264fae9d8557c5035b3c3e3981ccd64e768e9a2e5d7",
+        "bytes": 26744
+      }
+    },
+    "commercial/frontend-targeted": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/frontend-targeted.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/frontend-targeted.log",
+        "sha256": "2157fc085d33485c912a9964c9af048a0d2085d453b880f9706769b1c25aa4c4",
+        "bytes": 446
+      }
+    },
+    "commercial/mailpit-binding-negative": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/mailpit-binding-negative.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/mailpit-binding-negative.log",
+        "sha256": "d154a3ef9e34a5367b4fe500f9a359c2e0d6935e3bcc758e411459be07f31f8b",
+        "bytes": 160
+      }
+    },
+    "commercial/mailpit-unit": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/mailpit-unit.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/mailpit-unit.log",
+        "sha256": "a62066931855eb4d41789429d694aa58b778bc698c2d5b05772f9b148a47d65a",
+        "bytes": 560
+      }
+    },
+    "commercial/migrate": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/migrate.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/migrate.log",
+        "sha256": "01f0816d7d22caa5189a548aa0369c181b649227f5166d5a4b0dd102cfea3696",
+        "bytes": 1920
+      }
+    },
+    "commercial/operators-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/operators-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/operators-final.log",
+        "sha256": "4d6a6690088ee12d65f8da4193135168011b054565a3f2b0372315b6a7117de7",
+        "bytes": 94
+      },
+      "browserSections": 5
+    },
+    "commercial/outbox-health": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/outbox-health.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/outbox-health.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    "commercial/paid-baseline": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/paid-baseline.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/paid-baseline.log",
+        "sha256": "e604dae884f70159484cc36fb0a552c1f5bf6252ddfe7a933965d25b821f94e6",
+        "bytes": 160
+      }
+    },
+    "commercial/paid-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/paid-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/paid-final.log",
+        "sha256": "e604dae884f70159484cc36fb0a552c1f5bf6252ddfe7a933965d25b821f94e6",
+        "bytes": 160
+      },
+      "browserSections": 6
+    },
+    "commercial/periodic-browser": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-browser.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-browser.log",
+        "sha256": "639ef011d898edfffb0361a0f8b16516237bddd812dec77c5ec3c5b017021516",
+        "bytes": 2870
+      }
+    },
+    "commercial/periodic-compose-build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-compose-build.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-compose-build.log",
+        "sha256": "d4dc4d684f6644c1f339273d4dfdb30ca6a9efc34a984e7bf1631f387313b57a",
+        "bytes": 23040
+      }
+    },
+    "commercial/periodic-deeplink": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-deeplink.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-deeplink.log",
+        "sha256": "c7cf074813cc6127f51f2134f4ea59bb8a22fcf4b0c11347ababed27e8689d18",
+        "bytes": 2276
+      }
+    },
+    "commercial/periodic-final": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-final.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-final.log",
+        "sha256": "d022508014276f439ec8626d5c45fe6e581535b4ef641eda25c701b3049efaf9",
+        "bytes": 2488
+      }
+    },
+    "commercial/periodic-keyboard": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-keyboard.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-keyboard.log",
+        "sha256": "70d6dba6cec7a419281de08befb1dc9bab2e86637575c31c76da0d5f1e197d65",
+        "bytes": 3260
+      }
+    },
+    "commercial/periodic-navigation": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-navigation.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-navigation.log",
+        "sha256": "e51cf28ab16eb5e227b64c8db11c18e76879685d009b00727bc1579d61942c19",
+        "bytes": 3002
+      }
+    },
+    "commercial/periodic-outbox-health": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-outbox-health.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-outbox-health.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    "commercial/periodic-real-browser-time": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-real-browser-time.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-real-browser-time.log",
+        "sha256": "8342f15519eba7ee0cb61b76a3feac260ed66b243c71bd4acd73758ec537b1c2",
+        "bytes": 3224
+      },
+      "browserGroups": 3,
+      "sharedServerClock": true
+    },
+    "commercial/periodic-reentry": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-reentry.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-reentry.log",
+        "sha256": "b2d1da85deed5b1c711dd837da2c6fb09a0ac227a5da0c01468cf39958766703",
+        "bytes": 2870
+      }
+    },
+    "commercial/periodic-retry": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-retry.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-retry.log",
+        "sha256": "a448d7d916d9bd83277bcad5b10148b9933077b9f54ae5c6d8ffb77dc8dc2ba0",
+        "bytes": 1966
+      }
+    },
+    "commercial/periodic-tab": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-tab.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-tab.log",
+        "sha256": "a171cb25161696b8291ef7e0a959b9493ea75929cba828e03e364c434f18bbe7",
+        "bytes": 4120
+      }
+    },
+    "commercial/periodic-trace": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/periodic-trace.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/periodic-trace.log",
+        "sha256": "f3b2ac9fbd7b6f5829d968a393767b0f5195bd88dab7bdb45361c51d0d318d7a",
+        "bytes": 4120
+      }
+    },
+    "commercial/phpstan-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/phpstan-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/phpstan-final.log",
+        "sha256": "ffff9f941865e8258efb6dc6984db258c95f7038cdf7bfc07c519d2f663d3cc6",
+        "bytes": 1354
+      }
+    },
+    "commercial/phpstan-retry": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/phpstan-retry.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/phpstan-retry.log",
+        "sha256": "f46e086a9b715ccef3f4199a97a313488f0ca10161559dcac5db35718e719c59",
+        "bytes": 2022
+      }
+    },
+    "commercial/phpstan": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/phpstan.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/phpstan.log",
+        "sha256": "ad29a39f1b67da334d1519c1b09f6a2a9febe41c5bb79dc2d319902138848500",
+        "bytes": 2818
+      }
+    },
+    "commercial/phpunit-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/phpunit-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/phpunit-final.log",
+        "sha256": "079f96ec71b55b7ffb6b41767422f3e9f9c54b0dd07cacf9afba10e2c844260c",
+        "bytes": 2788
+      },
+      "tests": 470,
+      "assertions": 5045
+    },
+    "commercial/phpunit": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/commercial/phpunit.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/commercial/phpunit.log",
+        "sha256": "779585f3cfd7885f1d4a8aa7686ac1adfc3f95aeefe7b9759db01692420fe784",
+        "bytes": 2788
+      },
+      "tests": 470,
+      "assertions": 5045
+    },
+    "core/backend-linux": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/backend-linux.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/backend-linux.log",
+        "sha256": "8b2324237aed533e74288a9320afc814848e26b2583c965db26fbcc160dfa0dd",
+        "bytes": 1390
+      }
+    },
+    "core/backup-build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/backup-build.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/backup-build.log",
+        "sha256": "5d1ebedaa9d3426177dfc3d34b5d9bc8115124cc0ddd75e6506fff91415512e1",
+        "bytes": 12136
+      }
+    },
+    "core/backup-restore-drill": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/backup-restore-drill.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/backup-restore-drill.log",
+        "sha256": "3071d584272c66b5cce705af89a33ee42fbb71e59b86326cef1eb60ca2154135",
+        "bytes": 310
+      }
+    },
+    "core/composer-audit": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/composer-audit.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/composer-audit.log",
+        "sha256": "5c0c2ba7b767736317e8d0b951523893eb06ce8e4aba496afc6216a74e708dd0",
+        "bytes": 92
+      }
+    },
+    "core/composer-validate": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/composer-validate.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/composer-validate.log",
+        "sha256": "8061cf5cbac006e8a1ce6fffe342b8e184fe5edab80022d8a5a9c73efc2036a8",
+        "bytes": 54
+      }
+    },
+    "core/e2e-activity-runner": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-activity-runner.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-activity-runner.log",
+        "sha256": "6f98d937b65ba15c4a789a6f07b9f6a2c7a7f77e1dc7cdbb117344162cf7fbb1",
+        "bytes": 1728
+      },
+      "browserScenarios": 11
+    },
+    "core/e2e-core-auth": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-core-auth.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-core-auth.log",
+        "sha256": "f48bb1576029f77d8ab5b71e1e7add94d69581da0878c91eb4c8e775b14b3ce9",
+        "bytes": 2042
+      },
+      "browserScenarios": 13,
+      "publicBrowserStates": 20
+    },
+    "core/e2e-core-credentials-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-core-credentials-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-core-credentials-final.log",
+        "sha256": "1424dca41403923a8be9f811c23f808179bec1bf96b79b693ae1a9a121660d70",
+        "bytes": 1642
+      },
+      "requests": 100,
+      "concurrency": 20,
+      "p95Ms": 335,
+      "errors": 0
+    },
+    "core/e2e-core-credentials": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-core-credentials.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-core-credentials.log",
+        "sha256": "4b604ad5a9184b566d8eb95bb52ddffd1a1afce89475fdc09098d80ccbf567c8",
+        "bytes": 1402
+      }
+    },
+    "core/e2e-core-privacy-operator": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-core-privacy-operator.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-core-privacy-operator.log",
+        "sha256": "9a06933a31da71be2adca199423d3619174fe795f62703d7e81d2e5ee4eefb3f",
+        "bytes": 1940
+      }
+    },
+    "core/e2e-core-privacy": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-core-privacy.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-core-privacy.log",
+        "sha256": "7520ff94077e28f9350fec4260478a52a411577ceb297d6d86ee9932a95483cb",
+        "bytes": 1652
+      }
+    },
+    "core/e2e-education-classroom": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-education-classroom.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-education-classroom.log",
+        "sha256": "17ee0fb5c76416da43ec466871a451d7be0585b6dafe38f6939907e3b63d437e",
+        "bytes": 290
+      }
+    },
+    "core/e2e-education-device": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-education-device.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-education-device.log",
+        "sha256": "94f3645846501d3d52c60e2e3ca026f6f667b80c93c291ad9c637af4ea975392",
+        "bytes": 262
+      }
+    },
+    "core/e2e-education-full": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-education-full.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-education-full.log",
+        "sha256": "6c990ea971d36cdeb365e66757d4ae432b7336a284bfdd5e7bf5c0a7d5c79ea3",
+        "bytes": 5880
+      }
+    },
+    "core/e2e-education-parent": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-education-parent.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-education-parent.log",
+        "sha256": "55dfa7e7deb131adf0dbd027ffa75200f8edcd341251a180e65f935386623b7b",
+        "bytes": 396
+      }
+    },
+    "core/e2e-education-storage": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-education-storage.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-education-storage.log",
+        "sha256": "f434a4ade1db0d13cd07f0b563b39332cad02c037d148ef8cdd25e275a5efd87",
+        "bytes": 726
+      }
+    },
+    "core/e2e-education-student": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-education-student.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-education-student.log",
+        "sha256": "72d342ee2bbc829d5b0dfac5cb955356cd17252f24f0bfedce0fef71246cf340",
+        "bytes": 970
+      }
+    },
+    "core/e2e-education-teacher": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-education-teacher.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-education-teacher.log",
+        "sha256": "898304983befb1c9cb00969580cdf0f40d40901501ec6a8ba7541c1c73111944",
+        "bytes": 162
+      }
+    },
+    "core/e2e-live-messenger": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-live-messenger.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-live-messenger.log",
+        "sha256": "03f5cbac53d7ee4f450b1d40bcd233931f4872bdfbbdf26b4751c3518ebe8160",
+        "bytes": 50
+      }
+    },
+    "core/e2e-live-realtime": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-live-realtime.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-live-realtime.log",
+        "sha256": "3b42d368bdd930ad6719ceea6cccd9e499a1ff83a69084905fee2254741b3c92",
+        "bytes": 1268
+      },
+      "browserScenarios": 3
+    },
+    "core/e2e-platform09-r2-canonical": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-canonical.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-canonical.log",
+        "sha256": "404dba60e04223c919f63000d1ef4f5f8f44c58f94bf84989ecaa734fc11e3f9",
+        "bytes": 1936
+      }
+    },
+    "core/e2e-platform09-r2-confirm": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-confirm.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-confirm.log",
+        "sha256": "71bf567e21b27630d22b9fbc85c29dfc620dcb6ffac1a42f6b47f7a428082e5f",
+        "bytes": 1529
+      },
+      "browserScenarios": 5
+    },
+    "core/e2e-platform09-r2-final": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-final.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-final.log",
+        "sha256": "ad96c3dabd3e5da0902fde4b663dace8251d13e8bd274ceb1793db90ff5f7376",
+        "bytes": 1216
+      }
+    },
+    "core/e2e-platform09-r2-integrated": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-integrated.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-integrated.log",
+        "sha256": "ae8e227035c08dcf59bc5e8fdc0a1ae426a56e23024b8c0ac1011ed2cdd0409e",
+        "bytes": 1185
+      }
+    },
+    "core/e2e-platform09-r2-retry": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-retry.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2-retry.log",
+        "sha256": "7fee8667970ea496efaf25c7058c9a69ae9b9625af3bbff39de11bfa7c3d07cc",
+        "bytes": 1208
+      }
+    },
+    "core/e2e-platform09-r2": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform09-r2.log",
+        "sha256": "81d7d94ddf2933a78a6ff60f468964b0db20f4a945884b25bab7255b58f316b2",
+        "bytes": 595
+      }
+    },
+    "core/e2e-platform11-full-canonical": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-canonical.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-canonical.log",
+        "sha256": "7cfaacf7772ace031ce3d3f50a7616552ad90f2839109e2d65e76c010f5b109b",
+        "bytes": 1037
+      }
+    },
+    "core/e2e-platform11-full-confirm": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-confirm.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-confirm.log",
+        "sha256": "faaa358f434ff5123304fbcc3885a374950aa16a4f032e5d37c48d792bc71bab",
+        "bytes": 991
+      },
+      "scenarioGroups": 6,
+      "chatWrites": 40,
+      "chatP95Ms": 759.08,
+      "chatErrors": 0
+    },
+    "core/e2e-platform11-full-final": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-final.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-final.log",
+        "sha256": "45de08f5de1bc5c8c3e15e87cef09413bf7d9aecfb57e28d891edbde7c987208",
+        "bytes": 1110
+      }
+    },
+    "core/e2e-platform11-full-integrated": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-integrated.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-integrated.log",
+        "sha256": "6203f398ba0c0ce8ad2c5b247b70256ec8d82df3f72954a02d600e07fdf16d50",
+        "bytes": 964
+      }
+    },
+    "core/e2e-platform11-full-retry": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-retry.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full-retry.log",
+        "sha256": "ea67d10b57ecca7adcd05332a7e2121dd2ea29d950453d5e929354af86208a52",
+        "bytes": 899
+      }
+    },
+    "core/e2e-platform11-full": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform11-full.log",
+        "sha256": "7124d455f0b76969bf3e84df400e90c2cd317979c7f2b37703f2b82c98f2ec18",
+        "bytes": 597
+      }
+    },
+    "core/e2e-platform16-a-teacher-retry": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform16-a-teacher-retry.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform16-a-teacher-retry.log",
+        "sha256": "5cb13c36cc08705e15eb281f4dc31cce9f023f8c018455bb08ccb3242f05e500",
+        "bytes": 560
+      }
+    },
+    "core/e2e-platform16-a-teacher": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform16-a-teacher.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform16-a-teacher.log",
+        "sha256": "a950d82b41944e9c2d870b37f4895edcde8816cc51c2bf9d0d107e5f7f2b2d32",
+        "bytes": 602
+      }
+    },
+    "core/e2e-platform16-c-parent-retry": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform16-c-parent-retry.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform16-c-parent-retry.log",
+        "sha256": "45f4abfd7d5e5b986cd3d2e8de9887c68748e4cb1eb6bf5a5250bc7c36ff5a96",
+        "bytes": 231
+      }
+    },
+    "core/e2e-platform16-c-parent": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/e2e-platform16-c-parent.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/e2e-platform16-c-parent.log",
+        "sha256": "b7027148b15bf85e3a3870d485fff816483385930690993b350715b53e31adbc",
+        "bytes": 601
+      }
+    },
+    "core/frontend-build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/frontend-build.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/frontend-build.log",
+        "sha256": "4c21d37e5998c03a761f3f5e719479535641beea35bc1d34e7414b21ffc34442",
+        "bytes": 69458
+      }
+    },
+    "core/legacy11-owned-cleanup": {
+      "status": "FAIL",
+      "exitCode": 255,
+      "marker": {
+        "path": "runtime/platform21-r2/core/legacy11-owned-cleanup.exit",
+        "sha256": "a730e9f4fecef62a7023b1b3b6b11312e9689ef5a5c2109737bc7e12db929948",
+        "bytes": 5
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/legacy11-owned-cleanup.log",
+        "sha256": "4e4a8bfdf935a5402354d0b78c9149e9f3d7923d16a773062d8104c6f3239723",
+        "bytes": 12414
+      }
+    },
+    "core/migrate-journal": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/migrate-journal.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/migrate-journal.log",
+        "sha256": "b71ed9241ceff15e8004a4ac1745d045911037dd86c47fd7f867e3559d597d25",
+        "bytes": 7168
+      }
+    },
+    "core/migrate-web-push": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/migrate-web-push.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/migrate-web-push.log",
+        "sha256": "277e2e3ee65c3dc0e561e134c2ae130d9fffec9f87be99d92575a8715f8e2288",
+        "bytes": 7248
+      }
+    },
+    "core/php-cs-fixer-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/php-cs-fixer-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/php-cs-fixer-final.log",
+        "sha256": "216e7d4838d80b0c7e580b20c1b587bd3d8afae086bc12a0e559d8cd2423c726",
+        "bytes": 2344
+      }
+    },
+    "core/php-cs-fixer-post-e2e": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/php-cs-fixer-post-e2e.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/php-cs-fixer-post-e2e.log",
+        "sha256": "a63da868d25da5708578abfebef34b1fedefafdf88d306534d415614c6a2c453",
+        "bytes": 2344
+      }
+    },
+    "core/php-cs-fixer": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/php-cs-fixer.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/php-cs-fixer.log",
+        "sha256": "589593825a465070aee883b8c47fc1a7987faa49c405ea47cc4cafcb9a3660ad",
+        "bytes": 2536
+      }
+    },
+    "core/phpunit-education": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/phpunit-education.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/phpunit-education.log",
+        "sha256": "d654507bd5ca220ebdeb434617c3635b9f58fbc4ba4c9ec46326bb871b3a9dc6",
+        "bytes": 482
+      },
+      "tests": 17,
+      "assertions": 276
+    },
+    "core/phpunit-foundation-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/phpunit-foundation-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/phpunit-foundation-final.log",
+        "sha256": "61f64ef8347d986913b6720675c5a8352e403579d10b3ed68846a47cc87ac307",
+        "bytes": 814
+      },
+      "tests": 156,
+      "assertions": 3293
+    },
+    "core/phpunit-foundation": {
+      "status": "FAIL",
+      "exitCode": 2,
+      "marker": {
+        "path": "runtime/platform21-r2/core/phpunit-foundation.exit",
+        "sha256": "df4e26a04a444901b95afef44e4a96cfae34690fff2ad2c66389c70079cdff2b",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/phpunit-foundation.log",
+        "sha256": "1372a57b9170a13217e0f969e950979c377a0cf993b6db73d4b52f50c9f907a0",
+        "bytes": 6176
+      }
+    },
+    "core/phpunit-storage02": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/phpunit-storage02.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/phpunit-storage02.log",
+        "sha256": "5cabd8e566b6ce55f7258ca650c498e042c5743f41b16e4cbe3d2d1bd0d2c3c9",
+        "bytes": 482
+      },
+      "tests": 17,
+      "assertions": 380
+    },
+    "core/psalm-final-retry": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/psalm-final-retry.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/psalm-final-retry.log",
+        "sha256": "60024b3ff51a2d8a308aa9ba4d9cd31addec6c78789cfc1eff8da9f6fdac7c27",
+        "bytes": 12418
+      }
+    },
+    "core/psalm-final": {
+      "status": "FAIL",
+      "exitCode": 2,
+      "marker": {
+        "path": "runtime/platform21-r2/core/psalm-final.exit",
+        "sha256": "df4e26a04a444901b95afef44e4a96cfae34690fff2ad2c66389c70079cdff2b",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/psalm-final.log",
+        "sha256": "d1a170d9aaecf6c7fc13ff39d7741fb91bc891e22fa4c755eddea399a6722320",
+        "bytes": 13100
+      }
+    },
+    "core/psalm": {
+      "status": "FAIL",
+      "exitCode": 2,
+      "marker": {
+        "path": "runtime/platform21-r2/core/psalm.exit",
+        "sha256": "df4e26a04a444901b95afef44e4a96cfae34690fff2ad2c66389c70079cdff2b",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/psalm.log",
+        "sha256": "b8f5255c5e7cb343ca2bebe42a3d578831368eeba5de83a8ca048c01840dee90",
+        "bytes": 14108
+      }
+    },
+    "core/s3-backup": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/s3-backup.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/s3-backup.log",
+        "sha256": "f67ba0b5c336ccdb7e5ac35927ee62546a49c72132dcaa9e8d17370036894596",
+        "bytes": 160
+      },
+      "objects": 11
+    },
+    "core/s3-restore-retry": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/s3-restore-retry.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/s3-restore-retry.log",
+        "sha256": "1f24f0d6df8ee6d3cc0e42c1f36517659643842f0b7e8ed2da48dbde0ad1fed1",
+        "bytes": 152
+      },
+      "objects": 11
+    },
+    "core/s3-restore": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/s3-restore.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/s3-restore.log",
+        "sha256": "d698f75f8e8a4a063daa161bac2e5f607075db2f6f5b6a8a7e59d08cae661bfe",
+        "bytes": 1770
+      }
+    },
+    "core/s3-restored-acl-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/s3-restored-acl-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/s3-restored-acl-final.log",
+        "sha256": "cf0219b05f95c8ce1f2cc722c0d3c2c49156d9f2c8ae586bc22950245bfb4f1f",
+        "bytes": 236
+      },
+      "independentStudentScopes": 2,
+      "danglingCurrentVersions": 0
+    },
+    "core/s3-restored-acl-retry": {
+      "status": "FAIL",
+      "exitCode": 255,
+      "marker": {
+        "path": "runtime/platform21-r2/core/s3-restored-acl-retry.exit",
+        "sha256": "a730e9f4fecef62a7023b1b3b6b11312e9689ef5a5c2109737bc7e12db929948",
+        "bytes": 5
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/s3-restored-acl-retry.log",
+        "sha256": "c0f217977f35e0b3319231efa54d2ed562733e7a157dcc7f3dbf85db5df83d21",
+        "bytes": 6216
+      }
+    },
+    "core/s3-restored-acl": {
+      "status": "FAIL",
+      "exitCode": 255,
+      "marker": {
+        "path": "runtime/platform21-r2/core/s3-restored-acl.exit",
+        "sha256": "a730e9f4fecef62a7023b1b3b6b11312e9689ef5a5c2109737bc7e12db929948",
+        "bytes": 5
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/s3-restored-acl.log",
+        "sha256": "43d82a186ae3d6b782c35dab2acd14dd04882ddf1cd454f49017b09fcc335529",
+        "bytes": 12224
+      }
+    },
+    "core/schema-education": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/schema-education.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/schema-education.log",
+        "sha256": "845636fcbfee7c31b15e2901f69c3e0ed8fdcc7cfbfba5d32c440807ab8932c1",
+        "bytes": 320
+      },
+      "tables": 59
+    },
+    "core/schema-notifications": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/schema-notifications.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/schema-notifications.log",
+        "sha256": "a95ae3c4761bdc2377c0f9e0371c22c35a19501d42b10c79d1ef6cfed7377ec2",
+        "bytes": 350
+      },
+      "tables": 5
+    },
+    "core/targeted-regressions": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/targeted-regressions.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/targeted-regressions.log",
+        "sha256": "5f5c9c283fa0fedf24c49e303bf82ad7a4c35c264c7af023635851be206f76a5",
+        "bytes": 478
+      },
+      "tests": 3,
+      "assertions": 21
+    },
+    "core/workspace-cleanup": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/workspace-cleanup.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/workspace-cleanup.log",
+        "sha256": "680d022cebace555a03cd9e8aa33a8987f2c05ef251482edc064ff25090e42ec",
+        "bytes": 41
+      }
+    },
+    "core/workspace-e2e-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/workspace-e2e-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/workspace-e2e-final.log",
+        "sha256": "99e13985470fc25c82f6e5e4758dad7c9be321cd428de59a5475a747953fa9d9",
+        "bytes": 21174
+      },
+      "browserScenarios": 22
+    },
+    "core/workspace-e2e-retry": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core/workspace-e2e-retry.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/workspace-e2e-retry.log",
+        "sha256": "eec11d10f7582cb76de6d120f04aca09023086b4d909dc0985e5b93d774370a9",
+        "bytes": 22594
+      }
+    },
+    "core/workspace-e2e": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/core/workspace-e2e.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core/workspace-e2e.log",
+        "sha256": "dd6b9b3ee14840f06762590e7045e4feb40c262cd5877fc0eedab752adc44167",
+        "bytes": 5646
+      }
+    },
+    "core-only/backend": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/backend.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/backend.log",
+        "sha256": "d59a499b1d5b304435a14a6d89aaedee54f817868419d57103b2e3662c5c8d5a",
+        "bytes": 1434
+      }
+    },
+    "core-only/codeception-api": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/codeception-api.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/codeception-api.log",
+        "sha256": "7492118aad9e36e2f76dd1524dfa8bffeb4e93eb5d37062da30bf93dda4db16e",
+        "bytes": 18902
+      },
+      "tests": 75,
+      "assertions": 776
+    },
+    "core-only/codeception-console": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/codeception-console.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/codeception-console.log",
+        "sha256": "7658c0511bdf5a99084bd9b6ff1aab005df5787db99ae2d06e1f6c97af4f4648",
+        "bytes": 1204
+      },
+      "tests": 2,
+      "assertions": 9
+    },
+    "core-only/codeception-functional": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/codeception-functional.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/codeception-functional.log",
+        "sha256": "074a32f35f6650983cd26d65fa17639143aa14d3971049bd490319f5166f4a77",
+        "bytes": 24348
+      },
+      "tests": 94,
+      "assertions": 933
+    },
+    "core-only/codeception-unit": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/codeception-unit.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/codeception-unit.log",
+        "sha256": "83439a2f162e6c1c2eddda3f8f4823492e1b69f38f4e48e10279f877c4eccec8",
+        "bytes": 91642
+      },
+      "tests": 393,
+      "assertions": 12821
+    },
+    "core-only/dependencies": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/dependencies.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/dependencies.log",
+        "sha256": "59ad35402348ad1c48963876ee5575cea2d9ee26eaadc591fa76545f1282fb89",
+        "bytes": 3716
+      }
+    },
+    "core-only/migrate": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/migrate.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/migrate.log",
+        "sha256": "ea0bd99e0ecf2907c51dee027263bcbebb282b517d8a5f0ebc81e9942c4d2326",
+        "bytes": 6560
+      }
+    },
+    "core-only/notifications-core-only-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/notifications-core-only-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/notifications-core-only-final.log",
+        "sha256": "5a09f1184b9a33754bd2050b99f0f62b5e63428e3634be40a9816662684127f2",
+        "bytes": 168
+      }
+    },
+    "core-only/notifications-core-only": {
+      "status": "FAIL",
+      "exitCode": 255,
+      "marker": {
+        "path": "runtime/platform21-r2/core-only/notifications-core-only.exit",
+        "sha256": "a730e9f4fecef62a7023b1b3b6b11312e9689ef5a5c2109737bc7e12db929948",
+        "bytes": 5
+      },
+      "log": {
+        "path": "runtime/platform21-r2/core-only/notifications-core-only.log",
+        "sha256": "85860b94731d03aa130dfaedbdc05ad044c39277873527d73898454e5e0050bd",
+        "bytes": 1676
+      }
+    },
+    "cross-plane/cross-plane-retry": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/cross-plane/cross-plane-retry.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/cross-plane/cross-plane-retry.log",
+        "sha256": "e9c50db0847b959e7ddbf850fdd5ed09d08e70fb5bc44c53714d3a8375e26377",
+        "bytes": 89110
+      },
+      "tests": 8,
+      "assertions": 331
+    },
+    "cross-plane/cross-plane": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/cross-plane/cross-plane.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/cross-plane/cross-plane.log",
+        "sha256": "fcff055402f1d7caebedc49611d5066e6a7e6b5d0e4c485e48f90fd80aebb7b8",
+        "bytes": 1196
+      }
+    },
+    "cross-plane/image-commercial-build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/cross-plane/image-commercial-build.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/cross-plane/image-commercial-build.log",
+        "sha256": "60157bc3b9d208ff94bd7bc4f67845986159900d5a5c259bed71f0a0020871b0",
+        "bytes": 21752
+      }
+    },
+    "cross-plane/image-commercial-smoke": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/cross-plane/image-commercial-smoke.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/cross-plane/image-commercial-smoke.log",
+        "sha256": "cc68a949c1444f68bc7da7101efff1217359cdea0741761db91b7a0058c55b0c",
+        "bytes": 1412
+      }
+    },
+    "cross-plane/image-core-build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/cross-plane/image-core-build.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/cross-plane/image-core-build.log",
+        "sha256": "935564aa8aa11722c9aa20f7909e2102774b75f7e9c816b77f26430e969a57a5",
+        "bytes": 30384
+      }
+    },
+    "cross-plane/image-core-smoke": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/cross-plane/image-core-smoke.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/cross-plane/image-core-smoke.log",
+        "sha256": "65d6305ea3f91b8fd96f425737e09f451391619ccb60ec147c719bd4bac6b2fb",
+        "bytes": 1408
+      }
+    },
+    "documentation/build-coverage-check": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/build-coverage-check.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/build-coverage-check.log",
+        "sha256": "f12a3d3f687e5eee18c022a53b1ff563b09b4dd4aca98be4bfe5a3e2c57ae8a9",
+        "bytes": 52
+      }
+    },
+    "documentation/build-coverage": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/build-coverage.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/build-coverage.log",
+        "sha256": "a10ee873cc34db5c960ceca1622dd0f0ebdb377d81ffae2999497b56e115a809",
+        "bytes": 70
+      }
+    },
+    "documentation/build-education-coverage-check": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/build-education-coverage-check.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/build-education-coverage-check.log",
+        "sha256": "9eed118ee563db46a2dd039b48a76840d5d690d4ee2168ba8984368b6f6dbe61",
+        "bytes": 72
+      }
+    },
+    "documentation/build-education-coverage": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/build-education-coverage.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/build-education-coverage.log",
+        "sha256": "8a6c487ac63e6e66211e8c7e36d782ddb900fda4abe799e0c31fc8074182ff49",
+        "bytes": 90
+      }
+    },
+    "documentation/build-reference-check": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/build-reference-check.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/build-reference-check.log",
+        "sha256": "0302d705d170bc518a5b418899dc3bea1965126ac6450a9c80b1ec3433f9b233",
+        "bytes": 48
+      }
+    },
+    "documentation/build-reference": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/build-reference.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/build-reference.log",
+        "sha256": "6eba1a6703f6b1168f9c799c1d92b021910857a2bee9fc30ca6dcc8ce8257646",
+        "bytes": 92
+      }
+    },
+    "documentation/candidate-paths-check": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/candidate-paths-check.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/candidate-paths-check.log",
+        "sha256": "dc8c58ba2a5c88509366209055ac418ed5d933307aa11cda24a0725d99dc9b72",
+        "bytes": 164
+      }
+    },
+    "documentation/check-links-check": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/check-links-check.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/check-links-check.log",
+        "sha256": "abbe771ad0aca213acc5f6ed6ded1e030a4f7d058a469f0f79cc373cc654bbdf",
+        "bytes": 102
+      }
+    },
+    "documentation/git-diff-check": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/git-diff-check.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/git-diff-check.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    "documentation/openapi-control-lint": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/openapi-control-lint.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/openapi-control-lint.log",
+        "sha256": "e9b40798fb530dc17a298a11098fe619287f6c61c363dc62ee90a9830f63ebcd",
+        "bytes": 3010
+      }
+    },
+    "documentation/periodic-syntax-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/documentation/periodic-syntax-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/documentation/periodic-syntax-final.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    "frontend/audit-patched": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/audit-patched.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/audit-patched.log",
+        "sha256": "6bf1428f41151b18d1fe822a2d1402d6477b743301d6e154ed2920c59819024a",
+        "bytes": 52
+      }
+    },
+    "frontend/audit": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/audit.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/audit.log",
+        "sha256": "b31af74894cea490b2fd34d9bb4adcb9b4377010f8f8128c73d66130dffc1145",
+        "bytes": 1936
+      }
+    },
+    "frontend/build-patched": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/build-patched.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/build-patched.log",
+        "sha256": "eb7d38f9d13751b37862234af29c26811d1af687493beccfcb4fbd9a87bfa5fc",
+        "bytes": 69456
+      }
+    },
+    "frontend/build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/build.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/build.log",
+        "sha256": "9ee1c262e174e50b15c95cefe7fe52dc592ad855a0197989db94b9e2d0bca5c6",
+        "bytes": 69456
+      }
+    },
+    "frontend/check-i18n": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/check-i18n.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/check-i18n.log",
+        "sha256": "6313bf81fd2dccf64b120b8e3aa4ba618e4a53c8ab1d31e691b845c38fedef25",
+        "bytes": 754
+      }
+    },
+    "frontend/check-icons": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/check-icons.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/check-icons.log",
+        "sha256": "a79c0482b4ab1d4628179a66a8143e4c3e91f018eaaa72c3343424e07c189197",
+        "bytes": 244
+      }
+    },
+    "frontend/check-styles": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/check-styles.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/check-styles.log",
+        "sha256": "4cdf4a75479b465535cca0384727565da9a72338986535303dad1b5433d3c3ee",
+        "bytes": 410
+      }
+    },
+    "frontend/check-tokens": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/check-tokens.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/check-tokens.log",
+        "sha256": "8e17a0d841e3e78bc59d6d6702d8cef6572ec985a07db4775b8369cee0ffe674",
+        "bytes": 290
+      }
+    },
+    "frontend/dependency-lock-update": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/dependency-lock-update.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/dependency-lock-update.log",
+        "sha256": "9106b6fff457885b4f81528be3302f797a9eb0cdccac8cdaf736f26f04c1601e",
+        "bytes": 180
+      }
+    },
+    "frontend/e2e-syntax": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/e2e-syntax.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/e2e-syntax.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    "frontend/format-check": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/format-check.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/format-check.log",
+        "sha256": "63566241b135e5234283d821200af86c05b83f889defa72e036ea7ede96893c4",
+        "bytes": 296
+      }
+    },
+    "frontend/format-targeted": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/format-targeted.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/format-targeted.log",
+        "sha256": "83dbf8707ab59859f018b777b361445f1e2ee93a9d3214d609db5fb21a5f6131",
+        "bytes": 420
+      }
+    },
+    "frontend/lint-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/lint-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/lint-final.log",
+        "sha256": "7fa51c8695b36ee9c42dc5df3f2e9138701b99e81b1df3a01cb5fd722c410a87",
+        "bytes": 98
+      }
+    },
+    "frontend/lint-patched": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/lint-patched.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/lint-patched.log",
+        "sha256": "7fa51c8695b36ee9c42dc5df3f2e9138701b99e81b1df3a01cb5fd722c410a87",
+        "bytes": 98
+      }
+    },
+    "frontend/lint": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/lint.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/lint.log",
+        "sha256": "7fa51c8695b36ee9c42dc5df3f2e9138701b99e81b1df3a01cb5fd722c410a87",
+        "bytes": 98
+      }
+    },
+    "frontend/npm-ci-patched": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/npm-ci-patched.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/npm-ci-patched.log",
+        "sha256": "01b3748ba8255e32bd4c380e55addc7ae775a4d3c4dd8924b70b1575a9c7e0aa",
+        "bytes": 1870
+      }
+    },
+    "frontend/npm-ci-retry": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/npm-ci-retry.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/npm-ci-retry.log",
+        "sha256": "8dc22616e93e89a34bad285d170a97fe760a6adf264b74c0f824c578fdc78f2f",
+        "bytes": 2288
+      }
+    },
+    "frontend/npm-ci": {
+      "status": "FAIL",
+      "exitCode": -4048,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/npm-ci.exit",
+        "sha256": "633dd3f6e4ea39fb820525d0fc47db88734e9afc93a6a2a64b77b37c4aa1b13b",
+        "bytes": 7
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/npm-ci.log",
+        "sha256": "a70a0fbe1ce9c8d39562a2b55bb13a3ccb931db6ca3e863e339eaf2c905c6f3a",
+        "bytes": 2754
+      }
+    },
+    "frontend/test-core-auth-guard": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/test-core-auth-guard.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/test-core-auth-guard.log",
+        "sha256": "4fb3adeb9a496a42853ae72e28338267605d9d7c0678ae4e6e1db345d7983ce1",
+        "bytes": 1990
+      }
+    },
+    "frontend/test-patched": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/test-patched.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/test-patched.log",
+        "sha256": "f87fbbe235577805e0bd14b7759508f1c44af6684662c7a16073caaf4fe9dd99",
+        "bytes": 39768
+      },
+      "tests": 646,
+      "testFiles": 134
+    },
+    "frontend/test-security-dependencies-patched": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/test-security-dependencies-patched.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/test-security-dependencies-patched.log",
+        "sha256": "7a6777ce7c181e5b46d7f317732698139b248de955b2c471afcf356f22ea8f46",
+        "bytes": 862
+      }
+    },
+    "frontend/test-security-dependencies": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/test-security-dependencies.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/test-security-dependencies.log",
+        "sha256": "e89b64007793bc592c87404b2ffe4f46ff83020d3fae1269cb7060042bc142c2",
+        "bytes": 862
+      }
+    },
+    "frontend/test-workbench-contracts": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/test-workbench-contracts.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/test-workbench-contracts.log",
+        "sha256": "da5079ec99995f905456569c3d890d730aa123afe48531369a6bd6e16c7e8f85",
+        "bytes": 802
+      }
+    },
+    "frontend/test": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/test.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/test.log",
+        "sha256": "7bd6b6b055e689bbe4f343d18f778d97603fd88990b753b03885ae6e5bd01c68",
+        "bytes": 42356
+      }
+    },
+    "frontend/typecheck": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/frontend/typecheck.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/frontend/typecheck.log",
+        "sha256": "9a7a95511d9665a359324b836c76019752d86d0a68d3cf02ddcc23ef26f98ca1",
+        "bytes": 242
+      }
+    },
+    "push-deps/install-retry": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/push-deps/install-retry.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/push-deps/install-retry.log",
+        "sha256": "4ec421e6f76ccca56683b0e62b83a130c441c55e27af4517f382b3d6935fa332",
+        "bytes": 1278
+      }
+    },
+    "push-deps/install": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/push-deps/install.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/push-deps/install.log",
+        "sha256": "4a33a5147c9d53ac628756779330c1ccf4c96085617f2a5f9bf997c17470a379",
+        "bytes": 52912
+      }
+    },
+    "push-deps/resolve-final": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/push-deps/resolve-final.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/push-deps/resolve-final.log",
+        "sha256": "94243dad236c57460dadf9b6837d11964d641a4bf71680cb7a1abe0493830775",
+        "bytes": 1330
+      }
+    },
+    "push-deps/resolve": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/push-deps/resolve.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/push-deps/resolve.log",
+        "sha256": "e0a265a5d7b0e68920cbbef2bc53a527297a90439eed1b2ca99bb1fa753c00ba",
+        "bytes": 1852
+      }
+    },
+    "windows/agent-http-launch-v2": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/agent-http-launch-v2.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/agent-http-launch-v2.log",
+        "sha256": "dc8ca448e9fb6664352ff7dcc2522e38b883be2b0c1e26f4ff92aa750c4ea6cd",
+        "bytes": 4866
+      }
+    },
+    "windows/agent-http-launch-v3": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/agent-http-launch-v3.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/agent-http-launch-v3.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    "windows/agent-http-launch": {
+      "status": "FAIL",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/agent-http-launch.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/agent-http-launch.log",
+        "sha256": "d9dd109c267df61d0ee49e8f52b205a643c0bbb53b26d2f490e7761e58c20b7b",
+        "bytes": 2678
+      }
+    },
+    "windows/agent-http": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/agent-http.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/agent-http.log",
+        "sha256": "baddc0506978895ee9b3d1f72bf9e5cb189d77b6d6378feb2c08df437f857d9e",
+        "bytes": 1590
+      },
+      "phases": 6,
+      "durationSeconds": 70.7
+    },
+    "windows/agent-ipc": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/agent-ipc.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/agent-ipc.log",
+        "sha256": "f5627b5f5fa4582a422a465cca0906cb45fe4730b271cf55e16a6335fa696cda",
+        "bytes": 208
+      }
+    },
+    "windows/agent-service-ipc-build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/agent-service-ipc-build.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/agent-service-ipc-build.log",
+        "sha256": "95612e340f11a68bbec72a8279a829c13deedd2bbb8dc7908dbfce774761a4e1",
+        "bytes": 810
+      }
+    },
+    "windows/classroom-phpunit": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/classroom-phpunit.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/classroom-phpunit.log",
+        "sha256": "2b4b3c19762082dce4a15c3900a7c9041d529f2e13a72be86f1221dd324aee14",
+        "bytes": 482
+      },
+      "tests": 30,
+      "assertions": 807
+    },
+    "windows/credential-provider-v143": {
+      "status": "BLOCKED_ENVIRONMENT",
+      "exitCode": 1,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/credential-provider-v143.exit",
+        "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/credential-provider-v143.log",
+        "sha256": "ea265b8704eb03236833b605724d360012aa6fae4fd3b84b94b69f50ad4ed9e0",
+        "bytes": 3814
+      },
+      "reason": "MSB8020, v143 toolset unavailable"
+    },
+    "windows/credential-provider-v145": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/credential-provider-v145.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/credential-provider-v145.log",
+        "sha256": "68e7d3212f6ca4338c0b32d5899f1f7b2a55e8419e4f203349dfc61416c77c84",
+        "bytes": 4554
+      }
+    },
+    "windows/managed-RegressionTests": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/managed-RegressionTests.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/managed-RegressionTests.log",
+        "sha256": "864c15f040eabcc66db7c08c8d40189af2c3f0360542a7ccae294eab641fcd4e",
+        "bytes": 2268
+      }
+    },
+    "windows/managed-release": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/managed-release.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/managed-release.log",
+        "sha256": "6b800c6dd4c222a7cda62035f71cf30845bc604c130dc1b9e736ccbed6ce3633",
+        "bytes": 2120
+      }
+    },
+    "windows/managed-StorageTests": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/managed-StorageTests.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/managed-StorageTests.log",
+        "sha256": "80f2ff546b07e66fbcfa380dcafecd1ded7d761f4d36d0e993bd2859649cff8e",
+        "bytes": 1854
+      }
+    },
+    "windows/managed-Tests": {
+      "status": "PASS",
+      "exitCode": 0,
+      "marker": {
+        "path": "runtime/platform21-r2/windows/managed-Tests.exit",
+        "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+        "bytes": 3
+      },
+      "log": {
+        "path": "runtime/platform21-r2/windows/managed-Tests.log",
+        "sha256": "ff4193235ef2ca6f0c09d30c5b3f3166f278f75ad5c14b470b08664e1e7e3e7a",
+        "bytes": 4278
+      }
+    }
+  },
+  "supportingArtifacts": [
+    {
+      "path": "apps/frontend/screenshots/core-credentials-real-results.json",
+      "sha256": "d7056a675860b15446f3a7a077b1e36274884b754f1e28140f133bd21a403736",
+      "bytes": 903
+    },
+    {
+      "path": "apps/frontend/screenshots/billing-periodic-results.json",
+      "sha256": "6067b7719200f4e17aac2a0f1e23496dd47a48b5bbcf816b1a51da4ae61f250c",
+      "bytes": 577
+    },
+    {
+      "path": "runtime/e2e-legacy/platform09-r2-evidence.json",
+      "sha256": "a7a8633993415eed9166438642ec82600d28af8d354206ba97511bb0c8155e38",
+      "bytes": 3350
+    },
+    {
+      "path": "runtime/e2e-legacy/platform10-evidence.json",
+      "sha256": "41d9c81a367284560ca248fbe35f5d222bf03bc9cd80d6511277ba87a123a776",
+      "bytes": 920
+    },
+    {
+      "path": "runtime/e2e-legacy/platform11-evidence.json",
+      "sha256": "3e284622653f630443fdfecb5353810d359c3ea9f826c1779e5f4e9a6a76a72e",
+      "bytes": 1608
+    },
+    {
+      "path": "runtime/e2e-legacy/platform12-evidence.json",
+      "sha256": "80ae15b4da3aedcbe7334466c36e1e839064f1d52c2e697cea3523994480a410",
+      "bytes": 7928
+    },
+    {
+      "path": "runtime/e2e-legacy/screenshots/e2e01-student-assessment.png",
+      "sha256": "51688c868813d4a5a254c79bb798a9de292bb68924ba13b46b2efb6bc7af3c72",
+      "bytes": 59188
+    },
+    {
+      "path": "runtime/e2e-legacy/screenshots/p16a-teacher-journal.png",
+      "sha256": "5bb2154e3d01aea3b0c81dd7b642bd145feae851f78f46aa5c4a30b6c4816cd2",
+      "bytes": 104251
+    },
+    {
+      "path": "runtime/e2e-legacy/screenshots/p16c-parent-mobile-dark.png",
+      "sha256": "2b99f72194ae315ab3c376d71a5a037eaeb9fed0ac90f11f4126901b743e9584",
+      "bytes": 154722
+    },
+    {
+      "path": "runtime/e2e-legacy/screenshots/p11-typing-arena.png",
+      "sha256": "2400ebcd3e28f3e40e70546f3bf7c74d3fda9fba3902c1413dbd87abfff53a28",
+      "bytes": 50046
+    }
+  ],
+  "environmentGates": {
+    "windowsVmLogon": {
+      "status": "BLOCKED_ENVIRONMENT",
+      "reason": "Hyper-V inventory access denied"
+    },
+    "externalYooKassa": {
+      "status": "BLOCKED_ENVIRONMENT",
+      "reason": "Only isolated provider fixture used"
+    },
+    "externalWebPush": {
+      "status": "NOT_RUN",
+      "reason": "Only local PostgreSQL delivery queue exercised"
+    },
+    "exactCandidateCi": {
+      "status": "NOT_RUN",
+      "reason": "No candidate commit or push authorized"
+    },
+    "productionUpgrade": {
+      "status": "NOT_RUN",
+      "reason": "No representative authorized production copy"
+    },
+    "fullSecurityReview": {
+      "status": "PARTIAL",
+      "reason": "Targeted ACL checks and draft working-tree diff scan"
+    },
+    "productionLoad": {
+      "status": "NOT_RUN"
+    }
+  },
+  "historicalCi": {
+    "runId": 46359736258,
+    "commit": "452fa4fa1c6356e252799b728c94c6423d0a264a",
+    "successfulJobs": 19
+  },
+  "securityReview": {
+    "status": "PARTIAL",
+    "scanId": "692b475e-5a00-45cb-889c-603de4b4fafc",
+    "snapshot": "codex-security-snapshot/v1:sha256:575b07c9384939fa929802940a41d36dc5999acdc4f9f4cdb87cb4f2b8cbcad8",
+    "snapshotIncludesEveryFinalFix": false
+  }
+}

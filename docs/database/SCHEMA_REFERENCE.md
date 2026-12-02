@@ -12,14 +12,14 @@ DBML служит представлением для диаграммы, а н�
 | `core` | 50 | 561 | 86 | 195 | 165 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
 | `commercial` | 62 | 619 | 98 | 273 | 177 | 53 |
-| `education` | 59 | 538 | 88 | 126 | 166 | 11 |
+| `education` | 59 | 539 | 88 | 126 | 166 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 3 | 37 | 5 | 5 | 13 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 34 | 0 |
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
 | `chat` | 8 | 76 | 7 | 7 | 30 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
-| `notifications` | 4 | 45 | 0 | 3 | 13 | 0 |
+| `notifications` | 5 | 53 | 2 | 5 | 15 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
 
 Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
@@ -3994,6 +3994,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `comment` | `text` | да | — | — |
 | `revised_at` | `timestamp with time zone` | нет | now() | — |
 | `revised_by_account_id` | `uuid` | нет | — | — |
+| `source_activity_attempt_id` | `uuid` | да | — | Activity attempt that produced this revision. Retained as attribution if the attempt is erased. |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -5265,7 +5266,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
-Проверок CHECK: 3; индексов: 9; пользовательских триггеров: 0.
+Проверок CHECK: 3; индексов: 9; пользовательских триггеров: 1.
 
 ## notifications.module_migrations
 
@@ -5300,6 +5301,28 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 Внешние ключи SQL из этой таблицы отсутствуют.
 
 Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+
+## notifications.push_deliveries
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `notification_id` | `uuid` | нет | — | — |
+| `subscription_id` | `uuid` | нет | — | — |
+| `attempts` | `integer` | нет | 0 | — |
+| `available_at` | `timestamp with time zone` | нет | now() | — |
+| `lease_token` | `uuid` | да | — | — |
+| `lease_until` | `timestamp with time zone` | да | — | — |
+| `closed_at` | `timestamp with time zone` | да | — | — |
+| `outcome` | `text` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (notification_id, subscription_id)`.
+
+**Реальные внешние ключи:**
+
+- `push_deliveries_notification_id_fkey`: `FOREIGN KEY (notification_id) REFERENCES notifications.items(id) ON DELETE CASCADE`.
+- `push_deliveries_subscription_id_fkey`: `FOREIGN KEY (subscription_id) REFERENCES notifications.push_subscriptions(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
 
 ## notifications.push_subscriptions
 

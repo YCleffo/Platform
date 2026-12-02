@@ -79,6 +79,14 @@ interface ActivityDomainPolicyInterface
         ?string $activityAuthorPersonId,
     ): bool;
 
+    public function canReviewParticipantAttempt(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $participantPersonId,
+        ?string $assignmentId,
+        ?string $activityAuthorPersonId,
+    ): bool;
+
     public function canViewParticipantAnalytics(
         AuthenticatedIdentity $identity,
         string $organizationId,

@@ -167,6 +167,11 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
             'DELETE FROM education.notifications WHERE person_id = CAST(:subject AS uuid)',
             [':subject' => $subject],
         )->execute();
+        $this->db->createCommand(
+            "DELETE FROM notifications.items WHERE person_id = CAST(:subject AS uuid)
+             AND category IN ('homework', 'assessment', 'activity', 'schedule', 'family')",
+            [':subject' => $subject],
+        )->execute();
         $this->db->createCommand(<<<'SQL'
             UPDATE education.thread_members SET last_read_message_id = NULL
             WHERE last_read_message_id IN (

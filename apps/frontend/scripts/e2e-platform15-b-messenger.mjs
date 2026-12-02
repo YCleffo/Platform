@@ -1,22 +1,13 @@
 // PLATFORM_15_B Local Acceptance: Two-User Realtime Chat, Group Chat, Member Add/Remove,
 // Attachments, Voice Message, Edit, Delete, Reconnect & Retry without Duplicates, Historical Migration Check.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { request as pwRequest } from 'playwright';
 import { launchBrowser, navigateClientSide } from './e2e-support.mjs';
+import { requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
-const BACKEND_URL = process.env.APP_URL || 'http://127.0.0.1:8083';
-const FRONTEND_URL = process.env.APP_FRONTEND_URL || 'http://127.0.0.1:5173';
-
-function runFixture(command, ...args) {
-  const output = execFileSync(
-    'docker',
-    ['exec', 'platform-backend', 'php', 'tests/e2e/platform12-workspace-fixture.php', command, ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-  );
-  return JSON.parse(output.trim());
-}
+const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
+  await requireLegacyCoreRuntime('tests/e2e/platform12-workspace-fixture.php');
 
 async function apiReq(apiCtx, urlPath, { method = 'GET', token, orgId, jsonBody, rawBody, headers = {} } = {}) {
   const hdrs = { Accept: 'application/json', ...headers };
@@ -256,24 +247,8 @@ async function main() {
     );
 
     // 8. Verify no new writes went to legacy education.messages
-    const legacyCount = execFileSync(
-      'docker',
-      [
-        'exec',
-        'platform-postgres',
-        'psql',
-        '-U',
-        'platform_core_runtime',
-        '-d',
-        'platform',
-        '-t',
-        '-A',
-        '-c',
-        `SELECT count(*) FROM education.messages WHERE body = '${liveMsgText}';`,
-      ],
-      { encoding: 'utf8' },
-    ).trim();
-    assert.equal(legacyCount, '0', 'New message was written to legacy education.messages!');
+    const legacy = runFixture('legacy-message-count', nonce, liveMsgText);
+    assert.equal(legacy.count, 0, 'New message was written to legacy education.messages');
 
     console.log('PLATFORM_15_B_E2E_PASS');
   } finally {

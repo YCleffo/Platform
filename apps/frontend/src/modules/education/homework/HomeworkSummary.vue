@@ -4,22 +4,29 @@ import { useEducationWorkspace } from '../workspace';
 import { studentSession } from '../student/session';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
-import { homeworkApi, studentAssignment, studentState } from './api';
+import { homeworkApi, studentAssignment, studentState, type HomeworkSummaryData } from './api';
 import { useHomeworkResource } from './resources';
 const props = defineProps<{
   student?: boolean;
   studentId?: string;
   groupId?: string;
   compact?: boolean;
+  dashboard?: { homework: HomeworkSummaryData | null };
 }>();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const org = () => (props.student ? studentSession.organizationId : workspace.organizationId);
+const org = () =>
+  props.dashboard ? '' : props.student ? studentSession.organizationId : workspace.organizationId;
 const filters = computed(() => ({
   ...(props.studentId ? { studentId: props.studentId } : {}),
   ...(props.groupId ? { groupId: props.groupId } : {}),
 }));
-const { data, loading, error, refresh } = useHomeworkResource(
+const {
+  data: loaded,
+  loading,
+  error,
+  refresh,
+} = useHomeworkResource(
   org,
   async (organization, signal) => {
     const [progress, tasks, recent] = await Promise.all([
@@ -39,6 +46,7 @@ const { data, loading, error, refresh } = useHomeworkResource(
   },
   [filters, () => props.student],
 );
+const data = computed(() => (props.dashboard ? props.dashboard.homework : loaded.value));
 const link = computed(() => ({
   path: props.student ? '/student/homework' : '/homework',
   query: props.student ? {} : filters.value,
@@ -46,7 +54,7 @@ const link = computed(() => ({
 function date(value: string): string {
   return new Intl.DateTimeFormat(locale.value, {
     dateStyle: 'medium',
-    timeZone: workspace.header?.timezone ?? 'UTC',
+    timeZone: props.student ? studentSession.timezone : (workspace.header?.timezone ?? 'UTC'),
   }).format(new Date(value));
 }
 </script>

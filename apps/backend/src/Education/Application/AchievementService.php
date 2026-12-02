@@ -38,7 +38,7 @@ final readonly class AchievementService
                 if (!in_array((string) $row['state'], ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
                     throw new EducationError(409, 'attempt_not_finished');
                 }
-                $result = $this->results->forAttempt($scope->organizationId, $id);
+                $result = $this->results->forAttempt($scope->organizationId, $id, publishedOnly: true);
                 if ($result !== null) {
                     $this->event(
                         $scope->organizationId,
@@ -161,7 +161,7 @@ final readonly class AchievementService
                 EXISTS(SELECT 1 FROM activity.attempts a
                     JOIN education.students s ON s.person_id=a.participant_person_id AND s.organization_id=a.organization_id
                     WHERE a.id=e.source_id AND a.organization_id=e.organization_id AND s.id=e.student_id
-                      AND a.state IN (\'EVALUATED\',\'COMPLETED\',\'EXPIRED\'))
+                      AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL)
                 OR EXISTS(SELECT 1 FROM education.activity_attempts a WHERE a.id=e.source_id
                     AND a.organization_id=e.organization_id AND a.student_id=e.student_id AND a.status=\'finished\' AND a.revoked_at IS NULL
                     AND NOT EXISTS(SELECT 1 FROM activity.attempts current_attempt
@@ -207,6 +207,42 @@ final readonly class AchievementService
         )->queryAll();
 
         return array_map(static fn(array $r): array => [...$r, 'payload' => Input::json($r['payload'])], $rows);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function recentForStudent(Scope $scope, callable $allowed): array
+    {
+        $rows = $this->db->createCommand(
+            "SELECT d.id::text, d.name, u.unlocked_at::text AS \"unlockedAt\",
+                    e.source_type AS \"sourceType\", e.source_id::text AS \"sourceId\"
+             FROM education.achievement_unlocks u
+             JOIN education.achievement_definitions d ON d.id = u.definition_id AND d.enabled
+             JOIN education.achievement_events e ON e.id = u.source_event_id AND e.organization_id = u.organization_id
+                 AND e.student_id = u.student_id AND e.revoked_at IS NULL
+             WHERE u.organization_id = CAST(:org AS uuid) AND u.student_id = CAST(:student AS uuid)
+               AND u.revoked_at IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM activity.attempts a
+                   WHERE e.source_type = 'attempt' AND a.id = e.source_id AND a.organization_id = e.organization_id
+                     AND (a.results_published_at IS NULL OR a.state NOT IN ('EVALUATED', 'COMPLETED'))
+               )
+             ORDER BY u.unlocked_at DESC, u.definition_id DESC
+             LIMIT 5",
+            [':org' => $scope->organizationId, ':student' => $scope->studentId],
+        )->queryAll();
+
+        $recent = [];
+        foreach ($rows as $row) {
+            $type = $row['sourceType'] === 'homework' ? 'homework' : 'attempt';
+            if ($allowed($type, (string) $row['sourceId'])) {
+                $recent[] = [
+                    'id' => (string) $row['id'],
+                    'name' => (string) $row['name'],
+                    'unlockedAt' => (new \DateTimeImmutable((string) $row['unlockedAt']))->format(DATE_ATOM),
+                ];
+            }
+        }
+        return $recent;
     }
 
     private function definitions(): array
@@ -347,7 +383,8 @@ final readonly class AchievementService
     public function progressForStudent(string $organizationId, string $studentId, ?string $from = null, ?string $to = null, ?string $activity = null, ?callable $allowed = null): array
     {
         $params = [':org' => $organizationId, ':student' => $studentId];
-        $whereEngine = 'a.organization_id=CAST(:org AS uuid) AND s.id=CAST(:student AS uuid) AND a.state IN (\'EVALUATED\',\'COMPLETED\',\'EXPIRED\')';
+        $whereEngine = 'a.organization_id=CAST(:org AS uuid) AND s.id=CAST(:student AS uuid)
+            AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL';
         $whereLegacy = 'a.organization_id=CAST(:org AS uuid) AND a.student_id=CAST(:student AS uuid) AND a.status=\'finished\' AND a.revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM activity.attempts aa WHERE aa.id=a.id)';
         if ($from !== null) {
             $whereEngine .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)>=CAST(:from AS timestamptz)';

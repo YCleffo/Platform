@@ -10290,6 +10290,12 @@
             "items": {
               "$ref": "#/components/schemas/JournalStudentResult"
             }
+          },
+          "homeworkResults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalHomeworkResult"
+            }
           }
         },
         "required": [
@@ -10303,8 +10309,24 @@
           "status",
           "studentCount",
           "report",
-          "results"
+          "results",
+          "homeworkResults"
         ]
+      },
+      "JournalHomeworkResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["assignmentId", "submissionId", "studentId", "title", "name", "resultStatus", "comment", "reviewedAt"],
+        "properties": {
+          "assignmentId": {"type": "string", "format": "uuid"},
+          "submissionId": {"type": "string", "format": "uuid"},
+          "studentId": {"type": "string", "format": "uuid"},
+          "title": {"type": "string"},
+          "name": {"type": "string"},
+          "resultStatus": {"type": "string", "nullable": true, "enum": ["mastered", "developing", "needs_support", null]},
+          "comment": {"type": "string", "nullable": true},
+          "reviewedAt": {"type": "string", "format": "date-time"}
+        }
       },
       "JournalPage": {
         "type": "object",

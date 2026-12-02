@@ -281,6 +281,12 @@ async function verifyStudent(teacher, first) {
   const student = await activateStudent(teacher, first);
   const { page, api } = student;
   await page.getByText(first.title, { exact: true }).waitFor();
+  const dashboard = await api('/dashboard?view=student', { resource: 'workspace' });
+  const education = dashboard.widgets.find((widget) => widget.id === 'education.student');
+  assert.equal(education.data.nextLesson.id, first.lesson.id);
+  assert.ok(education.data.groups.some((group) => group.id === first.groupId));
+  assert.equal(typeof education.data.homeworkOverview.progress.assigned, 'number');
+  assert.ok(dashboard.widgets.every((widget) => ['education.student', 'notifications.unread'].includes(widget.id)));
   const checkPath = (expected) => page.waitForURL((url) => url.pathname === expected && !url.search);
   await page.locator('.edu-homework-summary header a[href="/student/homework"]').click();
   await checkPath('/student/homework');
@@ -335,7 +341,10 @@ async function verifyStudent(teacher, first) {
   console.log(
     'Student invitation, login, lesson details and private S3 upload/download verified after reload.',
   );
-  await verifyLearning({ teacher, student, first });
+  const invitation = await inviteParent(teacher.page, first, fixture.accounts.parent);
+  const parent = await login(fixture.accounts.parent, '/parent/activate');
+  await activateParent(parent.page, invitation.code, true);
+  await verifyLearning({ teacher, student, parent, first });
 }
 
 async function verifyParent(teacher, first) {

@@ -13,7 +13,7 @@ final readonly class ActivityResultView
     public function __construct(private ConnectionInterface $db) {}
 
     /** @return array<string, mixed>|null */
-    public function forAttempt(string $organizationId, string $attemptId): ?array
+    public function forAttempt(string $organizationId, string $attemptId, bool $publishedOnly = false): ?array
     {
         $engine = $this->db->createCommand(
             'SELECT a.id::text AS "attemptId", i.plugin_code AS "pluginCode",
@@ -27,6 +27,9 @@ final readonly class ActivityResultView
             [':id' => $attemptId, ':org' => $organizationId],
         )->queryOne();
         if (is_array($engine)) {
+            if ($publishedOnly && $engine['resultsPublishedAt'] === null) {
+                return null;
+            }
             $eval = Input::json($engine['evJson'] ?? []);
             $metrics = ActivityPayload::assoc($eval['metrics'] ?? null);
             $score = (float) ($engine['rawScore'] ?? ($metrics['score'] ?? 0));

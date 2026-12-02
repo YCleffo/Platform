@@ -1,0 +1,240 @@
+openapi: 3.0.3
+info:
+  title: Platform Notifications API
+  version: 1.0.0
+  description: The personal inbox requires an active organization membership and the notifications.use permission. Education guardian notifications use the child-scoped endpoints in education-parent.yaml.
+security:
+  - bearerAuth: []
+paths:
+  /api/notifications:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: notificationsList
+      parameters:
+        - { in: query, name: category, description: Comma-separated categories, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: unreadOnly, schema: { type: boolean } }
+        - { in: query, name: grouped, schema: { type: boolean } }
+        - { in: query, name: includeArchived, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200':
+          description: The latest page and the total personal unread count across categories.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data: { $ref: '#/components/schemas/Inbox' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/notifications/{id}/read:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: notificationMarkRead
+      responses:
+        '200': { description: The inbox item is read and data contains read and unreadCount. }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/notifications/read-all:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: notificationsMarkAllRead
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category: { $ref: '#/components/schemas/Category' }
+      responses:
+        '200': { description: Matching items are read and data contains readAll and unreadCount. }
+  /api/notifications/bulk-read:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: notificationsBulkRead
+      requestBody:
+        $ref: '#/components/requestBodies/BulkSelection'
+      responses:
+        '200': { description: 'Data contains updated (the number changed), ids and unreadCount.' }
+  /api/notifications/bulk-archive:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: notificationsBulkArchive
+      requestBody:
+        $ref: '#/components/requestBodies/BulkSelection'
+      responses:
+        '200': { description: 'Data contains archived (the number changed), ids and unreadCount.' }
+  /api/notifications/preferences:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: notificationsListPreferences
+      responses:
+        '200': { $ref: '#/components/responses/Preferences' }
+    put:
+      operationId: notificationsUpdatePreference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Preference' }
+      responses:
+        '200': { $ref: '#/components/responses/Preferences' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/notifications/push-status:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: notificationsPushStatus
+      responses:
+        '200':
+          description: Browser subscription and delivery capability.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data: { $ref: '#/components/schemas/PushStatus' }
+  /api/notifications/push-subscriptions:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: notificationsRegisterPushSubscription
+      description: Registers this browser for the current account and organization when delivery is configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, p256dh]
+              anyOf:
+                - required: [auth]
+                - required: [authSecret]
+              properties:
+                endpoint: { type: string, format: uri, maxLength: 2048 }
+                p256dh: { type: string, pattern: '^[A-Za-z0-9_-]{87}$' }
+                auth: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
+                authSecret: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
+                deviceLabel: { type: string, maxLength: 120 }
+      responses:
+        '200': { description: Data contains the registered subscription id and registered flag. }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/notifications/push-subscriptions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    delete:
+      operationId: notificationsRevokePushSubscription
+      responses:
+        '200': { description: Data contains the idempotent revoked flag. }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  parameters:
+    Organization:
+      in: header
+      name: X-Education-Organization
+      required: false
+      description: Supply an organization UUID here or in X-Platform-Organization. The body or query organizationId remains supported for compatibility.
+      schema: { type: string, format: uuid }
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+  requestBodies:
+    BulkSelection:
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              ids: { type: array, items: { type: string, format: uuid } }
+              category: { $ref: '#/components/schemas/Category' }
+              all: { type: boolean }
+              readOnly: { type: boolean, description: Restricts an archive operation to read items. }
+  responses:
+    Error:
+      description: Authentication, organization, resource or input error.
+    Preferences:
+      description: The complete set of per-category preferences for the requested organization.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - properties:
+                  data:
+                    type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/Preference' } }
+  schemas:
+    Success:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, enum: [success] }
+    Category:
+      type: string
+      enum: [message, homework, assessment, activity, schedule, family, security, system, general]
+    Inbox:
+      type: object
+      required: [items, hasMore, offset, unreadCount, pushStatus]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+        groups: { type: array, items: { type: object }, description: Grouping applies to the current page. }
+        hasMore: { type: boolean }
+        offset: { type: integer }
+        unreadCount: { type: integer, minimum: 0 }
+        pushStatus: { $ref: '#/components/schemas/PushStatus' }
+    Item:
+      type: object
+      required: [id, category, kind, title, body, resourceAvailable, createdAt, readAt, archivedAt]
+      properties:
+        id: { type: string, format: uuid }
+        category: { $ref: '#/components/schemas/Category' }
+        kind: { type: string }
+        title: { type: string }
+        body: { type: string }
+        roomId: { type: string, format: uuid, nullable: true }
+        messageId: { type: string, format: uuid, nullable: true }
+        resourceType: { type: string, nullable: true }
+        resourceId: { type: string, format: uuid, nullable: true }
+        resourcePath: { type: string, nullable: true }
+        resourceAvailable: { type: boolean }
+        groupKey: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: string, format: date-time, nullable: true }
+        archivedAt: { type: string, format: date-time, nullable: true }
+    Preference:
+      type: object
+      required: [category]
+      properties:
+        category: { $ref: '#/components/schemas/Category' }
+        inApp: { type: boolean }
+        realtime: { type: boolean }
+        webPush: { type: boolean }
+        email: { type: boolean }
+        sound: { type: boolean }
+    PushStatus:
+      type: object
+      required: [configured, active, status, vapidPublicKey, subscriptionCount, reason]
+      properties:
+        configured: { type: boolean }
+        active: { type: boolean }
+        status: { type: string, enum: [not_configured, delivery_unavailable, active] }
+        vapidPublicKey: { type: string, nullable: true }
+        subscriptionCount: { type: integer, minimum: 0 }
+        reason: { type: string, nullable: true }

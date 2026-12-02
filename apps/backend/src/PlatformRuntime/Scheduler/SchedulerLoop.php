@@ -24,7 +24,7 @@ final class SchedulerLoop
         private ?BackgroundJobStatusRecorder $recorder = null,
     ) {}
 
-    public function tick(?float $now = null): void
+    public function tick(?float $now = null, ?callable $shouldStop = null): void
     {
         $now ??= microtime(true);
         if ($this->recorder !== null && $now >= $this->nextHeartbeat) {
@@ -32,6 +32,9 @@ final class SchedulerLoop
             $this->nextHeartbeat = $now + 10;
         }
         foreach ($this->jobs as $job) {
+            if ($shouldStop !== null && $shouldStop()) {
+                return;
+            }
             if (!$job->enabled) {
                 if ($this->recorder !== null && !isset($this->disabledRecorded[$job->code])) {
                     $this->recorder->skipped($job->code, 'disabled');
@@ -82,11 +85,14 @@ final class SchedulerLoop
         }
     }
 
-    public function run(): void
+    /** @param callable(): bool $shouldStop */
+    public function run(callable $shouldStop): void
     {
-        while (true) {
-            $this->tick();
-            sleep(1);
+        while (!$shouldStop()) {
+            $this->tick(shouldStop: $shouldStop);
+            if (!$shouldStop()) {
+                sleep(1);
+            }
         }
     }
 

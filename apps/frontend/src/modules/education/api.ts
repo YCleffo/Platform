@@ -18,7 +18,17 @@ export interface LessonReport { id: string; lessonId: string; topic: string; sum
 export interface LessonResultEntry { id: string; personId: string; name: string; status: ResultStatus; comment: string | null; updatedAt?: string | null }
 export interface LessonResults { report: LessonReport | null; items: LessonResultEntry[] }
 export interface JournalStudentResult { studentId: string; name: string; status: ResultStatus; comment: string | null }
-export interface JournalEntry extends Lesson { report: LessonReport | null; results: JournalStudentResult[] }
+export interface JournalHomeworkResult {
+  assignmentId: string;
+  submissionId: string;
+  studentId: string;
+  title: string;
+  name: string;
+  resultStatus: Extract<ResultStatus, 'mastered' | 'developing' | 'needs_support'> | null;
+  comment: string | null;
+  reviewedAt: string;
+}
+export interface JournalEntry extends Lesson { report: LessonReport | null; results: JournalStudentResult[]; homeworkResults?: JournalHomeworkResult[] }
 export interface StudentGroup { id: string; name: string; archivedAt: string | null }
 export interface StudentGuardian { personId: string; name: string; relationship: 'mother' | 'father' | 'guardian'; contacts: { type: string; value: string; label: string | null }[] }
 export interface StudentCard { id: string; personId: string; name: string; createdAt: string; groups: StudentGroup[]; account?: StudentAccount | null; guardians?: StudentGuardian[] }

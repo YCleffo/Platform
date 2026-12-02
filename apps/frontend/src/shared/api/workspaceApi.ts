@@ -30,6 +30,7 @@ export interface WorkspaceDashboardWidget {
   route?: string;
   emptyText?: string;
   items?: WorkspaceWidgetItem[];
+  data?: Record<string, unknown>;
 }
 
 export interface WorkspaceQuickAction {
@@ -59,6 +60,7 @@ export interface WorkspaceDashboardResponse {
   accountId: string;
   roleContext: string;
   availableModules: string[];
+  unavailableProviders?: string[];
   summary: Record<string, number | string> | WorkspaceSummaryItem[];
   widgets: WorkspaceDashboardWidget[];
   quickActions: WorkspaceQuickAction[];
@@ -106,6 +108,7 @@ export interface WorkspaceSearchResponse {
   total: number;
   items: WorkspaceSearchItem[];
   facets: Record<string, number>;
+  hasMore?: boolean;
 }
 
 export type WorkspaceOperationStatus =
@@ -383,6 +386,9 @@ function normalizeDashboard(rawInput: unknown): WorkspaceDashboardResponse {
     accountId: String(raw.accountId ?? ''),
     roleContext,
     availableModules: Array.isArray(raw.availableModules) ? (raw.availableModules as string[]) : [],
+    unavailableProviders: Array.isArray(raw.unavailableProviders)
+      ? raw.unavailableProviders.filter((code): code is string => typeof code === 'string')
+      : [],
     summary: (raw.summary as WorkspaceDashboardResponse['summary']) ?? {},
     widgets,
     quickActions,
@@ -401,8 +407,14 @@ function normalizeSearchResponse(rawInput: unknown): WorkspaceSearchResponse {
     query: String(raw.query ?? ''),
     category: String(raw.category ?? 'all'),
     total: typeof raw.total === 'number' ? raw.total : 0,
-    items: Array.isArray(raw.items) ? (raw.items as WorkspaceSearchItem[]) : [],
+    items: Array.isArray(raw.items)
+      ? (raw.items as WorkspaceSearchItem[]).map((item) => ({
+          ...item,
+          route: normalizeWorkspaceRoute(item.route) ?? '',
+        }))
+      : [],
     facets,
+    hasMore: raw.hasMore === true,
   };
 }
 
@@ -435,17 +447,18 @@ export function isUndoWindowExpiredError(error: unknown): boolean {
 export const workspaceApi = {
   async getDashboard(
     organizationId?: string | null,
-    signalOrOptions?: AbortSignal | { signal?: AbortSignal; studentId?: string },
+    signalOrOptions?: AbortSignal | { signal?: AbortSignal; studentId?: string; view?: 'student' },
   ): Promise<WorkspaceDashboardResponse> {
     const isSignal = typeof AbortSignal !== 'undefined' && signalOrOptions instanceof AbortSignal;
     const opts = isSignal
       ? undefined
-      : (signalOrOptions as { signal?: AbortSignal; studentId?: string } | undefined);
+      : (signalOrOptions as { signal?: AbortSignal; studentId?: string; view?: 'student' } | undefined);
     const signal = isSignal ? (signalOrOptions as AbortSignal) : opts?.signal;
     const studentId = opts?.studentId;
+    const view = opts?.view;
     const raw = await coreAdminHttp.request<WorkspaceDashboardResponse>('/workspace/dashboard', {
       method: 'GET',
-      query: studentId ? { studentId } : undefined,
+      query: studentId || view ? { studentId, view } : undefined,
       headers: orgHeaders(organizationId),
       signal,
     });

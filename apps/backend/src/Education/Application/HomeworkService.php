@@ -24,6 +24,15 @@ final readonly class HomeworkService
         private ActivityPluginRegistry $activityPlugins,
     ) {}
 
+    /**
+     * @param list<string> $lessonIds
+     * @return list<array<string,mixed>>
+     */
+    public function journalReviews(Scope $scope, array $lessonIds, ?string $studentId): array
+    {
+        return $this->store->journalReviews($scope, $lessonIds, $studentId);
+    }
+
     public function read(string $operation, Scope $scope, array $query = [], ?string $id = null): array
     {
         $this->authorize($scope, str_starts_with($operation, 'student_'), false);
@@ -42,6 +51,21 @@ final readonly class HomeworkService
             'student_summary' => [...$this->store->summary($scope, [], $now), 'now' => $now],
             default => throw new EducationError(404, 'not_found'),
         };
+    }
+
+    /** @return array<string, mixed> */
+    public function studentDashboard(Scope $scope): array
+    {
+        $this->authorize($scope, true, false);
+        $now = $this->now();
+        $tasks = $this->store->studentAssignments($scope, ['status' => 'PUBLISHED', 'sort' => 'dueAt'], 0, $now);
+        $recent = $this->store->studentAssignments($scope, ['state' => 'REVIEWED', 'sort' => 'reviewedAt'], 0, $now);
+
+        return [
+            'progress' => $this->store->summary($scope, [], $now),
+            'tasks' => ['items' => array_slice($tasks, 0, 5)],
+            'recent' => ['items' => array_slice($recent, 0, 3)],
+        ];
     }
 
     public function write(string $operation, Scope $scope, array $input = [], ?string $id = null): array

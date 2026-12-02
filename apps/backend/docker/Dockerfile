@@ -28,7 +28,10 @@ RUN install-php-extensions \
     xmlwriter \
     simplexml \
     pdo \
-    pdo_pgsql
+    pdo_pgsql \
+    pcntl
+
+RUN php -r 'exit(function_exists("pcntl_signal") ? 0 : 1);'
 
 # Apply Debian security fixes after compiling PHP extensions.
 RUN apt-get update \

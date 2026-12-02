@@ -8,6 +8,7 @@ use App\DeviceManagement\Infrastructure\RequireDeviceAuthentication;
 use App\Education\Api\PrivateResponse;
 use App\Storage\Api\StorageAction;
 use App\Storage\Application\StorageAccess;
+use App\Storage\Infrastructure\StorageTransferService;
 use HttpSoft\Message\ServerRequestFactory;
 use HttpSoft\Message\Stream;
 use Psr\Http\Message\ResponseInterface;
@@ -24,7 +25,7 @@ try {
     $runtime = classroomHttpRuntime();
     $request = (new ServerRequestFactory())->createServerRequest(
         $_SERVER['REQUEST_METHOD'],
-        'http://127.0.0.1:18762' . $_SERVER['REQUEST_URI'],
+        'http://127.0.0.1:19762' . $_SERVER['REQUEST_URI'],
         $_SERVER,
     )->withQueryParams($_GET);
     foreach (getallheaders() as $name => $value) {
@@ -75,6 +76,7 @@ try {
                     $current,
                     $runtime['container']->get(StorageAccess::class),
                     $runtime['storageService'],
+                    $runtime['container']->get(StorageTransferService::class),
                     $runtime['responses']
                 ),
                 PrivateResponse::class => static fn(ServerRequestInterface $request): ResponseInterface => (new PrivateResponse())->process($request, $next),

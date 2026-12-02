@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { ApiError } from '@/shared/api/errors';
 import { mediaApi } from '@/shared/api/mediaApi';
-import { workspaceApi } from '@/shared/api/workspaceApi';
+import { workspaceApi, type WorkspaceOperationsResponse } from '@/shared/api/workspaceApi';
 import { useOperationsCenter } from './useOperationsCenter';
 
 vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
@@ -29,6 +29,7 @@ describe('useOperationsCenter', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    vi.mocked(workspaceApi.listOperations).mockReset();
   });
 
   it('registers upload progress and cancels both AbortController and mediaApi.cancelUpload', async () => {
@@ -88,5 +89,36 @@ describe('useOperationsCenter', () => {
     expect(result.expired).toBe(true);
     expect(store.undoQueue[0]?.expired).toBe(true);
     expect(store.undoQueue[0]?.error).toBeTruthy();
+  });
+
+  it('clears old organization operations and ignores an in-flight response after a switch', async () => {
+    const store = useOperationsCenter();
+    store.setOrganizationId('org-1');
+    const oldOperation: WorkspaceOperationsResponse['items'][number] = {
+      id: 'old-operation',
+      actionCode: 'file.trash',
+      title: 'Private document',
+      status: 'undoable',
+      undoDeadline: new Date(Date.now() + 10_000).toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    store.upsertOperation(oldOperation);
+    let resolveOldRequest!: (result: WorkspaceOperationsResponse) => void;
+    vi.mocked(workspaceApi.listOperations)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOldRequest = resolve; }))
+      .mockResolvedValueOnce({ items: [], activeCount: 0, total: 0 });
+
+    const oldRequest = store.syncOperations();
+    store.setOrganizationId('org-2');
+    expect(store.operations).toHaveLength(0);
+    expect(store.undoQueue).toHaveLength(0);
+    await store.syncOperations();
+    resolveOldRequest({ items: [oldOperation], activeCount: 1, total: 1 });
+    await oldRequest;
+
+    expect(store.operations).toHaveLength(0);
+    expect(store.undoQueue).toHaveLength(0);
+    expect(store.organizationId).toBe('org-2');
   });
 });

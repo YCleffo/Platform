@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure\Dashboard;
 
+use App\Notifications\Application\NotificationsService;
 use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\DashboardProviderInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class NotificationsDashboardProvider implements DashboardProviderInterface
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(private ConnectionInterface $db, private NotificationsService $notifications) {}
 
     public function code(): string
     {
@@ -29,14 +30,8 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
 
     public function provide(DashboardContext $context): array
     {
-        $unreadCount = (int) ($this->db->createCommand(
-            'SELECT count(*) FROM notifications.items
-             WHERE organization_id = CAST(:org AS uuid)
-               AND person_id = CAST(:person AS uuid)
-               AND read_at IS NULL
-               AND archived_at IS NULL',
-            [':org' => $context->organizationId, ':person' => $context->personId],
-        )->queryScalar() ?: 0);
+        $unreadCount = $this->notifications->unreadCount($context->organizationId, $context->personId);
+        $center = $context->studentView ? '/student/notifications' : '/notifications-center';
 
         $latest = $this->db->createCommand(
             'SELECT id::text, category, kind, title, body, priority,
@@ -46,7 +41,7 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
              FROM notifications.items
              WHERE organization_id = CAST(:org AS uuid)
                AND person_id = CAST(:person AS uuid)
-               AND archived_at IS NULL
+               AND archived_at IS NULL AND ' . NotificationsService::PERSONAL_VISIBILITY . '
              ORDER BY (read_at IS NOT NULL), created_at DESC, id DESC
              LIMIT 5',
             [':org' => $context->organizationId, ':person' => $context->personId],
@@ -61,7 +56,7 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
                 'title' => (string) $n['title'],
                 'module' => 'notifications',
                 'occurredAt' => (string) $n['createdAt'],
-                'route' => is_string($n['resourcePath'] ?? null) && $n['resourcePath'] !== '' ? $n['resourcePath'] : '/notifications',
+                'route' => $center,
             ];
         }
 
@@ -79,7 +74,7 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
             'quickActions' => [[
                 'key' => 'notifications.center',
                 'label' => 'Notifications Center',
-                'route' => '/notifications',
+                'route' => $center,
                 'module' => 'notifications',
             ]],
             'recentActivity' => $recentActivity,

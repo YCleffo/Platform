@@ -220,7 +220,7 @@ final class Platform10And11DomainTest extends TestCase
         $perms = $this->makePermissionService([
             self::TEACHER_ACCOUNT_ID => ['activity.use', 'activity.create', 'activity.assign', 'activity.review'],
             self::STUDENT_ACCOUNT_ID => ['activity.use'],
-            self::PARENT_ACCOUNT_ID => ['activity.use', 'education.parent.use'],
+            self::PARENT_ACCOUNT_ID => ['activity.use', 'education.parent.use', 'activity.review'],
         ]);
 
         $db = $this->makeRoutingDb(
@@ -292,6 +292,8 @@ final class Platform10And11DomainTest extends TestCase
         // Parent confirmed guardian can view child's attempt & analytics, cannot view unrelated person
         $this->assertTrue($policy->canAccessParticipantAttempt($parent, self::ORG_ID, self::STUDENT_PERSON_ID, null, self::TEACHER_PERSON_ID));
         $this->assertFalse($policy->canAccessParticipantAttempt($parent, self::ORG_ID, self::OTHER_TEACHER_PERSON_ID, null, self::TEACHER_PERSON_ID));
+        $this->assertFalse($policy->canReviewParticipantAttempt($parent, self::ORG_ID, self::STUDENT_PERSON_ID, null, self::TEACHER_PERSON_ID));
+        $this->assertTrue($policy->canReviewParticipantAttempt($teacher, self::ORG_ID, self::STUDENT_PERSON_ID, null, self::TEACHER_PERSON_ID));
         $this->assertTrue($policy->canViewParticipantAnalytics($parent, self::ORG_ID, self::STUDENT_PERSON_ID));
         $this->assertFalse($policy->canViewParticipantAnalytics($parent, self::ORG_ID, self::OTHER_TEACHER_PERSON_ID));
     }
@@ -543,6 +545,12 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertArrayNotHasKey('_answerKey', ActivityPayload::assoc($resUnpublished['exercise'] ?? null));
         $resGraded = $makeEngineForAttempt('EVALUATED', 'after_grading', null, true)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
         $this->assertArrayHasKey('_answerKey', ActivityPayload::assoc($resGraded['exercise'] ?? null));
+        $resExpiredUnpublished = $makeEngineForAttempt('EXPIRED', 'after_grading', null)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
+        $this->assertNull($resExpiredUnpublished['rawScore']);
+        $this->assertArrayNotHasKey('_answerKey', ActivityPayload::assoc($resExpiredUnpublished['exercise'] ?? null));
+        $resExpiredPublished = $makeEngineForAttempt('EXPIRED', 'after_grading', null, true)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
+        $this->assertSame(1, $resExpiredPublished['rawScore']);
+        $this->assertArrayHasKey('_answerKey', ActivityPayload::assoc($resExpiredPublished['exercise'] ?? null));
 
         // 4. 'immediate' reveals once SUBMITTED
         $resImmediate = $makeEngineForAttempt('SUBMITTED', 'immediate', null)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
@@ -563,6 +571,7 @@ final class Platform10And11DomainTest extends TestCase
         $teacher = $this->identity(self::TEACHER_ACCOUNT_ID, self::TEACHER_PERSON_ID);
         $policy = $this->createMock(ActivityDomainPolicyInterface::class);
         $policy->method('canAccessParticipantAttempt')->willReturn(true);
+        $policy->method('canReviewParticipantAttempt')->willReturn(true);
 
         $executedSql = [];
         $db = $this->makeRoutingDb(
@@ -579,6 +588,7 @@ final class Platform10And11DomainTest extends TestCase
                         'revision' => 2,
                         'seed' => 1,
                         'prevScore' => 5.0,
+                        'prevPct' => 50.0,
                         'maxScore' => 10.0,
                         'prevPassed' => false,
                         'rawScore' => 7.0,
@@ -647,6 +657,7 @@ final class Platform10And11DomainTest extends TestCase
         $meta = ActivityPayload::assoc(json_decode((string) $eventCall['params'][':meta'], true));
         $this->assertEquals(5.0, $meta['previousScore']);
         $this->assertEquals(7.0, $meta['newScore']);
+        $this->assertEquals(50.0, $meta['previousPercentage']);
         $this->assertFalse($meta['previousPassed']);
         $this->assertFalse($meta['newPassed']);
         $this->assertSame('Needs more detail', $meta['notes']);

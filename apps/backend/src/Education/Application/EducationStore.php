@@ -155,9 +155,9 @@ interface EducationStore
     public function activateStudentAccount(string $inviteId, string $studentId, string $organizationId, string $accountId, string $personId): array;
     public function revokeStudentAccount(Scope $scope, string $studentId): void;
     /** @return list<array<string,mixed>> */
-    public function studentSchedule(Scope $scope, string $from, string $to): array;
+    public function studentSchedule(Scope $scope, string $from, string $to, bool $upcomingOnly = false): array;
     /** @return list<array<string,mixed>> */
-    public function studentLessons(Scope $scope, int $offset): array;
+    public function studentLessons(Scope $scope, int $offset, bool $withResultsOnly = false): array;
     /** @return array<string,mixed>|null */
     public function studentLesson(Scope $scope, string $lessonId): ?array;
     /** @return list<array<string,mixed>> */
@@ -169,7 +169,7 @@ interface EducationStore
     /** @return list<array<string,mixed>> */
     public function studentAssignments(Scope $scope): array;
     /** @return list<array<string,mixed>> */
-    public function studentAttempts(Scope $scope, int $offset): array;
+    public function studentAttempts(Scope $scope, int $offset, bool $runningOnly = false, bool $publishedOnly = false): array;
     /** @return list<array<string,mixed>> */
     public function studentTypingResults(Scope $scope, int $offset): array;
     /** @return array<string,mixed>|null */

@@ -250,6 +250,13 @@ onMounted(() => {
     </AppErrorState>
 
     <template v-else-if="dashboard">
+      <p
+        v-if="dashboard.unavailableProviders?.length"
+        class="ws-dashboard__muted"
+        role="status"
+      >
+        {{ $t('workspace.someWidgetsUnavailable') }}
+      </p>
       <div class="ws-dashboard__context-bar">
         <div
           v-if="operations.organizations.length > 1"
