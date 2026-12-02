@@ -11,8 +11,7 @@ printf '+0s\n' > "$BILLING_TEST_CLOCK_DIRECTORY/time"
 # Build the unmodified runtime before extending it with a test-only preload.
 docker compose -f compose.yaml -f compose.ci.yaml -f compose.browser.yaml --profile control-test build control-postgres-test control-plane-test
 export COMPOSE_FILE=compose.yaml:compose.ci.yaml:compose.browser.yaml:compose.billing-clock.yaml
-docker compose --profile control-test build control-postgres-test control-plane-test
-docker compose --profile control-test pull mailpit-test
+docker compose --profile control-test build control-postgres-test control-plane-test mailpit-test
 docker compose --profile control-test up -d --no-build --pull never --wait control-postgres-test
 docker compose --profile control-test run --rm --no-deps control-plane-test php bin/console doctrine:migrations:migrate --no-interaction
 docker compose --profile control-test up -d --no-build --pull never --wait control-plane-test mailpit-test

@@ -10218,7 +10218,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 41,
+          "line": 44,
           "routes": [
             "universal-activities"
           ]
@@ -10443,7 +10443,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 40,
+          "line": 43,
           "routes": [
             "universal-activities"
           ]
@@ -17812,7 +17812,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 58,
+          "line": 61,
           "routes": [
             "universal-activities"
           ]

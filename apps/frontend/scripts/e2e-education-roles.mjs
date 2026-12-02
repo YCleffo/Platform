@@ -106,9 +106,17 @@ async function login(actor, redirect) {
   await authenticate(redirect);
   async function reopen() {
     const { pathname, search } = new URL(page.url());
+    const target = pathname + search;
     const response = await page.reload({ waitUntil: 'domcontentloaded' });
     assert.ok(response?.ok() || response?.status() === 304, `Reload of ${pathname} returned ${response?.status() ?? 'no response'}`);
-    await signIn(pathname + search);
+    await page.waitForFunction(
+      () => window.location.pathname === '/education/login' || document.querySelector('main, nav, form, [role="main"]') !== null,
+    );
+    if (new URL(page.url()).pathname === '/education/login') {
+      await signIn(target);
+    } else {
+      await page.waitForURL((url) => url.pathname + url.search === target);
+    }
   }
   async function api(path, {
     method = 'GET', body, status = 200, resource = 'education', organizationId = organization,
@@ -131,7 +139,14 @@ async function login(actor, redirect) {
   }
   async function signIn(target) {
     await page.goto(`${origin}/education/login?redirect=${encodeURIComponent(target)}`);
-    await authenticate(target);
+    await page.waitForFunction(
+      () => document.querySelector('#education-email') !== null || window.location.pathname !== '/education/login',
+    );
+    if (new URL(page.url()).pathname === '/education/login') {
+      await authenticate(target);
+    } else {
+      await page.waitForURL((url) => url.pathname + url.search === target);
+    }
   }
   return { page, api, reopen, signIn };
 }

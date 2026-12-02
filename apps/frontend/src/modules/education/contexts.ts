@@ -1,7 +1,16 @@
 import type { EducationContext } from './api';
 
+const EDUCATION_REDIRECT_PATTERN =
+  /^\/(parent|education\/parent-activate|education\/contexts|today|calendar|people|messages|more|lessons|groups|students|student|programs|devices|materials|notifications|attention|homework)(?:[/?#]|$)/;
+
 export function isEducationActivationTarget(path: string): boolean {
   return /^\/(parent\/activate|education\/student-activate)(?:[?#]|$)/.test(path);
+}
+
+export function safeEducationRedirect(path: string): string | null {
+  return isEducationActivationTarget(path) || EDUCATION_REDIRECT_PATTERN.test(path)
+    ? path
+    : null;
 }
 
 export function educationContexts(

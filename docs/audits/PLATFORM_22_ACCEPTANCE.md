@@ -1,15 +1,15 @@
 # PLATFORM_22 Acceptance Report
 
 - **Date**: 2026-12-02
-- **Baseline commit**: `5b9d1ec0e2b3518f9ce11c627c8547a71d760788` (working tree changes applied on top; no commit/push/merge performed)
-- **Overall Verdict**: **PARTIAL** (all targeted CI blockers, Global Media Engine, Media UI hardening, Universal Messenger media/scroll/cleanup, Workspace & Notifications gaps, and Education/Activity N+1 & feedback fixes are implemented and verified locally; full Docker Compose integration/Playwright E2E suites and external integrations remain `NOT_RUN` / `BLOCKED_ENVIRONMENT` on this host)
+- **Baseline commit**: `c7a873d9` (PLATFORM_22_R1 CI recovery fixes applied on top; no commit/push/merge performed)
+- **Overall Verdict**: **PARTIAL** (fixed all 4 CI blockers from Platform CI Run `46825931425`: Core/Commercial `GracefulShutdown.php` Psalm `RedundantCondition`, `billing-clock-start.sh` `platform-mailpit:local` build, `FRONTEND_07` static inventory drift, and Education router redirect + E2E `reopen`/`signIn` handling; full Docker Compose integration/Playwright E2E suites and remote `gh` CI run remain `NOT_RUN` / `BLOCKED_ENVIRONMENT` on this host)
 
 ## 1. Gate Summary
 
 | Gate | Scope | Status | Notes |
 | --- | --- | --- | --- |
 | GATE 01 | Context & audit restoration | **PASS** | Verified `PLATFORM_08`–`21_R2`, `ROADMAP`, `psalm-baseline.xml`, and active source trees. |
-| GATE 02 | CI security & inventory fixes | **PASS** | Fixed `FRONTEND_07` drift, `ws` (`GHSA-37g9-w4hg-h9qr`), `minimatch` (`GHSA-cf2h-pxjq-68xw`, `GHSA-c859-jr93-m5j4`), and `CVE-2026-107494` / `CVE-2026-124709` in Redis & Mailpit via patched `infra/redis/Dockerfile` & `infra/mailpit/Dockerfile`. |
+| GATE 02 | CI security & inventory fixes | **PASS** | Fixed `FRONTEND_07` drift (regenerated after `ActivityCatalogView.vue` line shift), `GracefulShutdown.php` Psalm `RedundantCondition` in Core & Commercial (verified with and without `pcntl`), `scripts/ci/billing-clock-start.sh` `platform-mailpit:local` build, `ws` (`GHSA-37g9-w4hg-h9qr`), `minimatch` (`GHSA-cf2h-pxjq-68xw`, `GHSA-c859-jr93-m5j4`), and `CVE-2026-107494` / `CVE-2026-124709` in Redis & Mailpit via patched `infra/redis/Dockerfile` & `infra/mailpit/Dockerfile`. |
 | GATE 03 | Universal Global Media Engine | **PASS** | Added `GlobalMediaHost.vue`, `GlobalMiniPlayer.vue`, unmount handoff, queue auto-advance, `retry()`, race sequence guard, non-interrupting router binding, and cleanup on logout/session/org/access revocation. |
 | GATE 04 | Universal Media UI | **PASS** | Bounded `AudioPlayer.vue` waveform fetch (`5 MiB` cap + `AbortController` + deterministic fallback), added `retry` actions, `DocumentPreview.vue` abort/text extensions, and tracked recorder `blob:` URLs via `mediaController`. |
 | GATE 05 | Universal Messenger | **PASS** | Added sequential voice/audio queue activation, per-room scroll preservation, and `mediaController.reset()` on org/person/context change or `chat.member.removed`. |

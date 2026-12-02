@@ -16,10 +16,12 @@ trait GracefulShutdown
             return [];
         }
 
+        /** @var int $sigterm */
         $sigterm = constant('SIGTERM');
+        /** @var int $sigint */
         $sigint = constant('SIGINT');
 
-        return is_int($sigterm) && is_int($sigint) ? [$sigterm, $sigint] : [];
+        return [$sigterm, $sigint];
     }
 
     public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false

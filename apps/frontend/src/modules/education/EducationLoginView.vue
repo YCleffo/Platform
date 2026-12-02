@@ -10,7 +10,7 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { useEducationI18n } from './i18n';
 import { useEducationError } from './resources';
 import { educationApi } from './api';
-import { educationLanding, isEducationActivationTarget } from './contexts';
+import { educationLanding, isEducationActivationTarget, safeEducationRedirect } from './contexts';
 import './education.css';
 const auth = useAdminAuthStore();
 const router = useRouter();
@@ -69,13 +69,7 @@ async function submit(): Promise<void> {
       }
       const context = await educationApi.context();
       const home = educationLanding(context);
-      await router.replace(
-        /^\/(parent|education\/parent-activate|education\/contexts|today|calendar|people|messages|more|lessons|groups|students|student|programs|devices|materials|notifications|attention|homework)(?:[/?#]|$)/.test(
-          target,
-        )
-          ? target
-          : home,
-      );
+      await router.replace(safeEducationRedirect(target) ?? home);
     }
   } catch (caught) {
     if (active) failure.value = { type: 'request', cause: caught };

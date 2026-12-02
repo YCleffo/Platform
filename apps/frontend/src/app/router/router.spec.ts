@@ -101,6 +101,10 @@ describe('router account guard', () => {
     const router = createAppRouter(createMemoryHistory(), true);
     await router.push('/education/login?redirect=/parent/activate');
     expect(router.currentRoute.value.name).toBe('education-parent-activate');
+    await router.push('/education/login?redirect=/student/documents');
+    expect(router.currentRoute.value.fullPath).toBe('/student/documents');
+    await router.push('/education/login?redirect=//evil.example');
+    expect(router.currentRoute.value.name).toBe('education-contexts');
   });
 
   it('resolves teacher and student deep links to their navigation sections', () => {
