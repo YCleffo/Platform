@@ -59,6 +59,9 @@ async function loadDashboard(): Promise<void> {
   try {
     await operations.ensureOrganization();
     if (seq !== loadSeq) return;
+    if (operations.operations.length === 0) {
+      void operations.syncOperations().catch(() => undefined);
+    }
     const res = await workspaceApi.getDashboard(operations.organizationId);
     if (seq !== loadSeq) return;
     dashboard.value = res;

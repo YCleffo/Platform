@@ -92,7 +92,7 @@ async function startRecording(): Promise<void> {
       const type = mediaRecorder?.mimeType || 'audio/webm';
       const blob = new Blob(chunks, { type });
       recordedBlob.value = blob;
-      previewUrl.value = URL.createObjectURL(blob);
+      previewUrl.value = mediaController.trackObjectUrl(URL.createObjectURL(blob));
       cleanupStream();
     };
 
@@ -142,7 +142,7 @@ function cancelRecording(): void {
   }
   cleanupStream();
   if (previewUrl.value) {
-    URL.revokeObjectURL(previewUrl.value);
+    mediaController.revokeObjectUrl(previewUrl.value);
     previewUrl.value = null;
   }
   recordedBlob.value = null;
@@ -161,7 +161,7 @@ function handleSend(): void {
     mimeType: mime,
   });
   if (previewUrl.value) {
-    URL.revokeObjectURL(previewUrl.value);
+    mediaController.revokeObjectUrl(previewUrl.value);
     previewUrl.value = null;
   }
   recordedBlob.value = null;
@@ -177,7 +177,7 @@ const formattedTime = computed(() => {
 onBeforeUnmount(() => {
   cleanupStream();
   if (previewUrl.value) {
-    URL.revokeObjectURL(previewUrl.value);
+    mediaController.revokeObjectUrl(previewUrl.value);
   }
 });
 </script>

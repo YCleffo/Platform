@@ -2,6 +2,9 @@
 import { watch } from 'vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
+import { mediaController } from '@/shared/media/mediaController';
+import GlobalMediaHost from '@/shared/media/GlobalMediaHost.vue';
+import GlobalMiniPlayer from '@/shared/media/GlobalMiniPlayer.vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useOperationsCenter } from './useOperationsCenter';
 import CommandPalette from './CommandPalette.vue';
@@ -13,7 +16,10 @@ const operations = useOperationsCenter();
 
 watch(
   [() => adminAuth.isAuthenticated, coreAdminSessionEpoch],
-  async ([authed], _previous, onCleanup) => {
+  async ([authed], [prevAuthed, prevEpoch], onCleanup) => {
+    if (prevAuthed && (!authed || coreAdminSessionEpoch.value !== prevEpoch)) {
+      mediaController.reset();
+    }
     if (authed) {
       const unsubscribe = operations.initRealtime();
       let active = true;
@@ -28,10 +34,20 @@ watch(
       }
       void operations.syncOperations().catch(() => undefined);
     } else {
+      mediaController.reset();
       operations.reset();
     }
   },
   { immediate: true },
+);
+
+watch(
+  () => operations.organizationId,
+  (nextOrg, prevOrg) => {
+    if (prevOrg && nextOrg !== prevOrg) {
+      mediaController.reset();
+    }
+  },
 );
 </script>
 
@@ -39,4 +55,6 @@ watch(
   <CommandPalette />
   <OperationsCenterDrawer />
   <UndoToastHost />
+  <GlobalMediaHost />
+  <GlobalMiniPlayer />
 </template>

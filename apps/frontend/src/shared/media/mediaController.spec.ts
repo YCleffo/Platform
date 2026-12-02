@@ -139,4 +139,99 @@ describe('mediaController', () => {
     expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/abc');
     revokeSpy.mockRestore();
   });
+
+  it('hands off active audio/voice to global host on unmount and auto-advances queue', async () => {
+    const loadAndPlay = vi.fn().mockResolvedValue(undefined);
+    const hostPause = vi.fn();
+    const hostStop = vi.fn();
+    const unregHost = mediaController.registerGlobalAudioHost({
+      loadAndPlay,
+      play: vi.fn().mockResolvedValue(undefined),
+      pause: hostPause,
+      stop: hostStop,
+      seek: vi.fn(),
+      setVolume: vi.fn(),
+      setMuted: vi.fn(),
+      setPlaybackRate: vi.fn(),
+      retry: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const unreg1 = mediaController.registerInstance({
+      id: 'v1',
+      policy: 'exclusive',
+      getTrack: () => ({ id: 'v1', trackKey: 'msg-1', kind: 'voice', src: '/v1.webm', title: 'Voice 1' }),
+      play: vi.fn().mockResolvedValue(undefined),
+      pause: vi.fn(),
+    });
+
+    mediaController.setQueue([
+      { id: 'v1', trackKey: 'msg-1', kind: 'voice', src: '/v1.webm', title: 'Voice 1' },
+      { id: 'v2', trackKey: 'msg-2', kind: 'voice', src: '/v2.webm', title: 'Voice 2' },
+    ]);
+
+    await mediaController.play('v1');
+    mediaController.reportState('v1', { currentTime: 12, duration: 30 });
+
+    // Unmount inline component -> hands off to global host at 12s
+    unreg1();
+    expect(mediaController.state.hostedGlobally).toBe(true);
+    expect(mediaController.state.playing).toBe(true);
+    expect(loadAndPlay).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'v1', src: '/v1.webm' }),
+      12,
+      true,
+    );
+
+    // Track ends on global host -> auto-advances to v2
+    mediaController.reportGlobalHostState({ ended: true });
+    await vi.waitFor(() => {
+      expect(mediaController.state.activeId).toBe('v2');
+      expect(mediaController.state.queueIndex).toBe(1);
+    });
+
+    // Reset clears everything
+    mediaController.reset();
+    expect(hostStop).toHaveBeenCalled();
+    expect(mediaController.state.activeId).toBeNull();
+    expect(mediaController.state.hostedGlobally).toBe(false);
+    expect(mediaController.state.queue).toHaveLength(0);
+    unregHost();
+  });
+
+  it('supports retry on active track and guards against stale play resolution', async () => {
+    let resolveFirst!: () => void;
+    const firstPlay = new Promise<void>((r) => {
+      resolveFirst = r;
+    });
+    const retryA = vi.fn().mockResolvedValue(undefined);
+    const unregA = mediaController.registerInstance({
+      id: 'a',
+      policy: 'exclusive',
+      getTrack: () => ({ id: 'a', kind: 'audio', src: '/a.mp3' }),
+      play: () => firstPlay,
+      pause: vi.fn(),
+      retry: retryA,
+    });
+    const unregB = mediaController.registerInstance({
+      id: 'b',
+      policy: 'exclusive',
+      getTrack: () => ({ id: 'b', kind: 'audio', src: '/b.mp3' }),
+      play: vi.fn().mockResolvedValue(undefined),
+      pause: vi.fn(),
+    });
+
+    const pA = mediaController.play('a');
+    await mediaController.play('b');
+    resolveFirst();
+    await pA;
+
+    expect(mediaController.state.activeId).toBe('b');
+
+    await mediaController.play('a');
+    await mediaController.retry();
+    expect(retryA).toHaveBeenCalledTimes(1);
+
+    unregA();
+    unregB();
+  });
 });

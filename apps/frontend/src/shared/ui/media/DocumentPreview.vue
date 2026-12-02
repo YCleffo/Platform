@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const props = withDefaults(
@@ -22,6 +22,7 @@ const { t } = useI18n();
 const textContent = ref<string | null>(null);
 const textLoading = ref(false);
 const textError = ref(false);
+let textAbortController: AbortController | null = null;
 
 const normalizedMime = computed(() => (props.mime || '').toLowerCase().split(';')[0]!.trim());
 const lowerName = computed(() => (props.name || '').toLowerCase());
@@ -47,32 +48,49 @@ const isPdf = computed(
 const isText = computed(
   () =>
     normalizedMime.value === 'text/plain' ||
+    normalizedMime.value === 'text/markdown' ||
+    normalizedMime.value === 'text/csv' ||
     normalizedMime.value === 'application/json' ||
     lowerName.value.endsWith('.txt') ||
+    lowerName.value.endsWith('.md') ||
+    lowerName.value.endsWith('.csv') ||
+    lowerName.value.endsWith('.log') ||
     lowerName.value.endsWith('.json'),
 );
 
 async function loadTextPreview(): Promise<void> {
+  textAbortController?.abort();
+  textAbortController = null;
   textContent.value = null;
   textError.value = false;
   if (!isText.value || !isSafeUrl.value || !props.src) return;
   if (props.sizeBytes && props.sizeBytes > 1024 * 1024) {
     return;
   }
+  const controller = new AbortController();
+  textAbortController = controller;
   textLoading.value = true;
   try {
-    const res = await fetch(props.src);
+    const res = await fetch(props.src, { signal: controller.signal });
     if (!res.ok) {
-      textError.value = true;
+      if (!controller.signal.aborted) textError.value = true;
       return;
     }
-    textContent.value = await res.text();
+    const text = await res.text();
+    if (!controller.signal.aborted) {
+      textContent.value = text;
+    }
   } catch {
-    textError.value = true;
+    if (!controller.signal.aborted) textError.value = true;
   } finally {
-    textLoading.value = false;
+    if (!controller.signal.aborted) textLoading.value = false;
   }
 }
+
+onBeforeUnmount(() => {
+  textAbortController?.abort();
+  textAbortController = null;
+});
 
 watch(
   () => [props.src, props.mime, props.name] as const,

@@ -4,6 +4,7 @@ export type MediaSessionPolicy = 'exclusive' | 'independent';
 
 export interface MediaControllerTrack {
   id: string;
+  trackKey?: string;
   kind: MediaKind;
   src: string;
   title?: string;
@@ -16,6 +17,7 @@ export interface MediaControllerTrack {
 
 export interface MediaQueueItem {
   id: string;
+  trackKey?: string;
   kind: MediaKind;
   src: string;
   title?: string;
@@ -23,6 +25,7 @@ export interface MediaQueueItem {
   artwork?: string;
   durationHint?: number;
   mimeType?: string;
+  asset?: MediaAsset | null;
 }
 
 export interface MediaInstanceControls {
@@ -36,11 +39,25 @@ export interface MediaInstanceControls {
   setVolume?: (volume: number) => void;
   setMuted?: (muted: boolean) => void;
   setPlaybackRate?: (rate: number) => void;
+  retry?: () => Promise<void> | void;
+}
+
+export interface GlobalAudioHostControls {
+  loadAndPlay: (track: MediaControllerTrack, startTime?: number, shouldPlay?: boolean) => Promise<void>;
+  play: () => Promise<void>;
+  pause: () => void;
+  stop: () => void;
+  seek: (seconds: number) => void;
+  setVolume: (volume: number) => void;
+  setMuted: (muted: boolean) => void;
+  setPlaybackRate: (rate: number) => void;
+  retry: () => Promise<void>;
 }
 
 export interface MediaControllerState {
   activeId: string | null;
   activeTrack: MediaControllerTrack | null;
+  hostedGlobally: boolean;
   playing: boolean;
   loading: boolean;
   buffering: boolean;

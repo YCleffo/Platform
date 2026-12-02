@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { realtimeClient, type RealtimeEventEnvelope } from '@/shared/realtime/realtimeClient';
 import { computeBlobSha256, mediaApi } from '@/shared/api/mediaApi';
+import { mediaController } from '@/shared/media/mediaController';
+import type { MediaQueueItem } from '@/shared/media/types';
 import {
   useOperationsCenter,
   type UploadTrackerHandle,
@@ -90,6 +92,7 @@ const contacts = ref<ChatContact[]>([]);
 
 const typingUsers = ref<Record<string, { displayName: string; expiresAt: number }>>({});
 const playbackUrls = ref<Record<string, string>>({});
+const roomScrollTops = new Map<string, number>();
 const messagesBox = ref<HTMLElement | null>(null);
 const errorBanner = ref('');
 const hasMoreMessages = ref(false);
@@ -184,6 +187,9 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
   if (!roomId || !organizationId) return;
   const generation = ++roomLoadGeneration;
   if (activeRoomId.value !== roomId) {
+    if (activeRoomId.value && messagesBox.value) {
+      roomScrollTops.set(activeRoomId.value, messagesBox.value.scrollTop);
+    }
     messages.value = [];
     roomDetails.value = null;
     hasMoreMessages.value = false;
@@ -236,6 +242,8 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
     await nextTick();
     if (aroundMessageId) {
       scrollToMessage(aroundMessageId);
+    } else if (roomScrollTops.has(roomId) && messagesBox.value) {
+      messagesBox.value.scrollTop = roomScrollTops.get(roomId)!;
     } else {
       scrollToBottom();
     }
@@ -310,6 +318,9 @@ async function jumpToMessage(roomId: string, messageId: string): Promise<void> {
 }
 
 function onMessagesScroll(): void {
+  if (messagesBox.value && activeRoomId.value) {
+    roomScrollTops.set(activeRoomId.value, messagesBox.value.scrollTop);
+  }
   if (
     messagesBox.value &&
     messagesBox.value.scrollTop < 40 &&
@@ -318,6 +329,24 @@ function onMessagesScroll(): void {
   ) {
     void loadOlderMessages();
   }
+}
+
+function activateMessageAudioQueue(msg: ChatMessage): void {
+  const playable = messages.value.filter(
+    (m) => !m.deletedAt && (m.kind === 'voice' || m.kind === 'audio') && Boolean(getPlaybackUrl(m)),
+  );
+  if (playable.length === 0) return;
+  const items: MediaQueueItem[] = playable.map((m) => ({
+    id: `chat-msg-${m.id}`,
+    trackKey: getPlaybackUrl(m)!,
+    kind: m.kind === 'voice' ? 'voice' : 'audio',
+    src: getPlaybackUrl(m)!,
+    title: m.media?.name || (m.kind === 'voice' ? chatT('voiceMessage') : 'Audio'),
+    artist: m.senderName || undefined,
+    durationHint: m.media?.duration ?? undefined,
+  }));
+  const startIndex = playable.findIndex((m) => m.id === msg.id);
+  mediaController.setQueue(items, startIndex >= 0 ? startIndex : 0);
 }
 
 function handleRoomEvent(ev: RealtimeEventEnvelope): void {
@@ -401,6 +430,7 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
     const removedPid = String(payload.personId ?? '');
     const removedRoomId = String(payload.roomId ?? '');
     if (removedPid === props.currentPersonId && removedRoomId === activeRoomId.value) {
+      mediaController.reset();
       unsubRoom?.();
       unsubRoom = null;
       activeRoomId.value = '';
@@ -883,8 +913,11 @@ watch(tab, () => {
 });
 
 watch(
-  () => props.organizationId,
-  (org) => {
+  () => [props.organizationId, props.currentPersonId, props.contextId] as const,
+  ([org, personId, ctxId], prev) => {
+    if (prev && (prev[0] !== org || prev[1] !== personId || prev[2] !== ctxId)) {
+      mediaController.reset();
+    }
     if (!org) return;
     void realtimeClient.connect(org);
     unsubUser?.();
@@ -1221,12 +1254,14 @@ onBeforeUnmount(() => {
                 v-if="msg.kind === 'voice' && getPlaybackUrl(msg)"
                 :src="getPlaybackUrl(msg)!"
                 :duration-hint="msg.media?.duration ?? undefined"
+                @play="activateMessageAudioQueue(msg)"
               />
               <AudioPlayer
                 v-else-if="msg.kind === 'audio' && getPlaybackUrl(msg)"
                 :src="getPlaybackUrl(msg)!"
                 :duration-hint="msg.media?.duration ?? undefined"
                 :show-download="true"
+                @play="activateMessageAudioQueue(msg)"
               />
               <VideoNotePlayer
                 v-else-if="msg.kind === 'video_note' && getPlaybackUrl(msg)"

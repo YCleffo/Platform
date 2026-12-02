@@ -18,6 +18,7 @@ interface QuestionView {
 interface BreakdownItem {
   questionId?: string;
   correct?: boolean;
+  pointsEarned?: number;
   earnedPoints?: number;
   maxPoints?: number;
   expected?: unknown;
@@ -489,8 +490,12 @@ function confirmSubmit(): void {
               ? actT('correctLabel')
               : actT('incorrectLabel')
           }}
-          ({{ breakdownByQid[currentQuestion.id]!.earnedPoints ?? 0 }} /
-          {{ breakdownByQid[currentQuestion.id]!.maxPoints ?? currentQuestion.points }})
+          ({{
+            breakdownByQid[currentQuestion.id]!.pointsEarned ??
+            breakdownByQid[currentQuestion.id]!.earnedPoints ??
+            0
+          }}
+          / {{ breakdownByQid[currentQuestion.id]!.maxPoints ?? currentQuestion.points }})
         </strong>
         <p v-if="breakdownByQid[currentQuestion.id]!.explanation">
           {{ actT('explanationLabel') }}: {{ breakdownByQid[currentQuestion.id]!.explanation }}

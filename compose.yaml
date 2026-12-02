@@ -41,7 +41,10 @@ services:
   redis:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-redis
     logging: *bounded_logs
-    image: redis:8-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+    image: platform-redis:local
+    pull_policy: build
+    build:
+      context: ./infra/redis
     restart: unless-stopped
 
     command:
@@ -69,7 +72,10 @@ services:
   mailpit:
     container_name: ${COMPOSE_PROJECT_NAME:-platform}-mailpit
     logging: *bounded_logs
-    image: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+    image: platform-mailpit:local
+    pull_policy: build
+    build:
+      context: ./infra/mailpit
     restart: unless-stopped
 
     ports:

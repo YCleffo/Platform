@@ -164,6 +164,7 @@ onBeforeUnmount(() => {
           <div class="ops-drawer__header-actions">
             <AppIconButton
               :label="$t('workspace.opsRefresh')"
+              :disabled="operations.loading"
               @click="operations.syncOperations()"
             >
               <RotateCw
@@ -190,6 +191,14 @@ onBeforeUnmount(() => {
             role="alert"
           >
             {{ operations.error }}
+          </p>
+
+          <p
+            v-if="operations.loading && !hasAnyItems"
+            class="ops-drawer__loading"
+            role="status"
+          >
+            {{ $t('common.loading') }}
           </p>
 
           <AppEmptyState

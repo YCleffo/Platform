@@ -2,13 +2,21 @@
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import { activityApi, type ActivityItem } from './activityApi';
 import { actT } from './activityI18n';
 
 const router = useRouter();
+const toast = useToast();
 const orgId = ref('');
+const loading = ref(true);
+const loadError = ref('');
 const items = ref<ActivityItem[]>([]);
 const analytics = ref<{
   summary: Record<string, unknown>;
@@ -16,17 +24,32 @@ const analytics = ref<{
 } | null>(null);
 
 async function loadAll(): Promise<void> {
-  const ctx = await coreAdminHttp.request<{ items: Array<{ id: string }> }>('/chat/organizations', {
-    method: 'GET',
-  });
-  if (!ctx.items[0]) return;
-  orgId.value = ctx.items[0].id;
-  const [actRes, anaRes] = await Promise.all([
-    activityApi.listActivities(orgId.value),
-    activityApi.analytics(orgId.value),
-  ]);
-  items.value = actRes.items;
-  analytics.value = anaRes;
+  loading.value = true;
+  loadError.value = '';
+  try {
+    const ctx = await coreAdminHttp.request<{ items: Array<{ id: string }> }>(
+      '/chat/organizations',
+      {
+        method: 'GET',
+      },
+    );
+    if (!ctx.items[0]) {
+      items.value = [];
+      analytics.value = null;
+      return;
+    }
+    orgId.value = ctx.items[0].id;
+    const [actRes, anaRes] = await Promise.all([
+      activityApi.listActivities(orgId.value),
+      activityApi.analytics(orgId.value),
+    ]);
+    items.value = actRes.items;
+    analytics.value = anaRes;
+  } catch (caught) {
+    loadError.value = resolveErrorMessage(caught);
+  } finally {
+    loading.value = false;
+  }
 }
 
 async function launchActivity(id: string): Promise<void> {
@@ -34,8 +57,12 @@ async function launchActivity(id: string): Promise<void> {
 }
 
 async function duplicate(id: string): Promise<void> {
-  await activityApi.duplicateActivity(orgId.value, id);
-  await loadAll();
+  try {
+    await activityApi.duplicateActivity(orgId.value, id);
+    await loadAll();
+  } catch (caught) {
+    toast.error(resolveErrorMessage(caught));
+  }
 }
 
 onMounted(() => void loadAll());
@@ -75,7 +102,32 @@ onMounted(() => void loadAll());
       </div>
     </div>
 
-    <div class="uact-cat__grid">
+    <AppSkeleton
+      v-if="loading"
+      :rows="3"
+    />
+
+    <AppErrorState
+      v-else-if="loadError"
+      :message="loadError"
+    >
+      <AppButton
+        variant="secondary"
+        @click="void loadAll()"
+      >
+        {{ $t('common.retry') }}
+      </AppButton>
+    </AppErrorState>
+
+    <AppEmptyState
+      v-else-if="items.length === 0"
+      :title="actT('catalogTitle')"
+    />
+
+    <div
+      v-else
+      class="uact-cat__grid"
+    >
       <article
         v-for="item in items"
         :key="item.id"

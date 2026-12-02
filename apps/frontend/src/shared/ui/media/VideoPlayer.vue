@@ -65,6 +65,7 @@ const {
   setVolume,
   toggleMute,
   cycleSpeed,
+  retry,
   mediaEvents,
 } = useControlledMediaElement({
   elementRef: videoRef,
@@ -275,6 +276,14 @@ onBeforeUnmount(() => {
         role="alert"
       >
         <span>{{ errorMessage ? t('media.playbackError') : t('media.unavailable') }}</span>
+        <button
+          v-if="errorMessage && effectiveSrc"
+          type="button"
+          class="app-video-player__btn"
+          @click="void retry()"
+        >
+          {{ t('common.retry') }}
+        </button>
       </div>
 
       <div

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
 import type { MediaSessionPolicy } from '@/shared/media/types';
 import AudioWaveform from './AudioWaveform.vue';
 import type { MediaAsset } from './types';
+
+const MAX_WAVEFORM_BYTES = 5 * 1024 * 1024; // 5 MiB cap so large audio files are never downloaded in full for waveform
 
 const props = withDefaults(
   defineProps<{
@@ -45,6 +47,7 @@ const { t } = useI18n();
 
 const audioRef = ref<HTMLAudioElement | null>(null);
 const extractedBars = ref<number[] | null>(null);
+let waveformAbortController: AbortController | null = null;
 
 const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
 const effectiveBars = computed(() => props.waveformBars || extractedBars.value || undefined);
@@ -64,12 +67,14 @@ const {
   seekBy,
   toggleMute,
   cycleSpeed,
+  retry,
   mediaEvents,
 } = useControlledMediaElement({
   elementRef: audioRef,
   policy: props.policy,
   durationHint: () => props.durationHint ?? props.asset?.durationSeconds ?? null,
   getTrack: () => ({
+    trackKey: props.asset?.id ? `asset:${props.asset.id}` : effectiveSrc.value,
     kind: props.compact ? 'voice' : 'audio',
     src: effectiveSrc.value,
     title: props.title || props.asset?.originalName || t('media.voiceMessage'),
@@ -83,16 +88,52 @@ const {
   onError: (msg) => emit('error', msg),
 });
 
+function buildDeterministicBars(seedText: string, barCount = 36): number[] {
+  let hash = 2166136261;
+  for (let i = 0; i < seedText.length; i++) {
+    hash ^= seedText.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const bars: number[] = [];
+  for (let i = 0; i < barCount; i++) {
+    hash ^= (i + 1) * 2654435761;
+    hash = Math.imul(hash, 16777619);
+    const norm = ((hash >>> 0) % 75) / 100 + 0.2;
+    bars.push(Number(norm.toFixed(2)));
+  }
+  return bars;
+}
+
 async function extractWaveformPeaks(url: string, barCount = 36): Promise<void> {
+  waveformAbortController?.abort();
+  waveformAbortController = null;
   if (typeof window === 'undefined' || !url) return;
+  if (props.asset?.sizeBytes && props.asset.sizeBytes > MAX_WAVEFORM_BYTES) {
+    extractedBars.value = buildDeterministicBars(props.asset.id || url, barCount);
+    return;
+  }
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtx) return;
+
+  const controller = new AbortController();
+  waveformAbortController = controller;
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) return;
+    const contentLength = Number(res.headers.get('content-length') || '0');
+    if (Number.isFinite(contentLength) && contentLength > MAX_WAVEFORM_BYTES) {
+      controller.abort();
+      extractedBars.value = buildDeterministicBars(props.asset?.id || url, barCount);
+      return;
+    }
     const arrayBuffer = await res.arrayBuffer();
+    if (controller.signal.aborted) return;
+    if (arrayBuffer.byteLength > MAX_WAVEFORM_BYTES) {
+      extractedBars.value = buildDeterministicBars(props.asset?.id || url, barCount);
+      return;
+    }
     const ctx = new AudioCtx();
     const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
     const channelData = audioBuffer.getChannelData(0);
@@ -108,11 +149,20 @@ async function extractWaveformPeaks(url: string, barCount = 36): Promise<void> {
     }
     const max = Math.max(...peaks, 0.001);
     await ctx.close();
-    extractedBars.value = peaks.map((p) => Math.min(1, Math.max(0.12, p / max)));
+    if (!controller.signal.aborted) {
+      extractedBars.value = peaks.map((p) => Math.min(1, Math.max(0.12, p / max)));
+    }
   } catch {
-    extractedBars.value = null;
+    if (!controller.signal.aborted) {
+      extractedBars.value = null;
+    }
   }
 }
+
+onBeforeUnmount(() => {
+  waveformAbortController?.abort();
+  waveformAbortController = null;
+});
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -215,6 +265,13 @@ watch(
         <span class="app-audio-player__time">
           <template v-if="errorMessage">
             {{ t('media.playbackError') }}
+            <button
+              type="button"
+              class="app-audio-player__speed-btn"
+              @click="void retry()"
+            >
+              {{ t('common.retry') }}
+            </button>
           </template>
           <template v-else-if="isBuffering">
             {{ t('media.buffering') }}

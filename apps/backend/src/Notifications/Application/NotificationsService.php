@@ -202,6 +202,12 @@ final readonly class NotificationsService
         $prio = in_array($priority, ['low', 'normal', 'high', 'urgent'], true) ? $priority : 'normal';
         $resolvedGroupKey = $groupKey !== null && $groupKey !== '' ? mb_substr($groupKey, 0, 160) : $cat;
 
+        $prefs = $this->resolveChannelPreferences($organizationId, [$personId], $cat);
+        $personPref = $prefs[$personId] ?? ['inApp' => true, 'realtime' => true];
+        if (!$personPref['inApp']) {
+            return null;
+        }
+
         $row = $this->db->createCommand(
             'INSERT INTO notifications.items (
                 organization_id, person_id, account_id, category, kind, title, body,
@@ -245,17 +251,19 @@ final readonly class NotificationsService
         }
 
         $row['payload'] = $payload;
-        $this->realtime->publish(
-            organizationId: $organizationId,
-            channel: 'user:' . $personId,
-            eventType: 'notification.created',
-            payload: ['id' => $row['id']],
-            actorAccountId: $accountId,
-            actorPersonId: null,
-            targetPersonIds: [$personId],
-            aggregateType: 'notification',
-            aggregateId: (string) $row['id'],
-        );
+        if ($personPref['realtime']) {
+            $this->realtime->publish(
+                organizationId: $organizationId,
+                channel: 'user:' . $personId,
+                eventType: 'notification.created',
+                payload: ['id' => $row['id']],
+                actorAccountId: $accountId,
+                actorPersonId: null,
+                targetPersonIds: [$personId],
+                aggregateType: 'notification',
+                aggregateId: (string) $row['id'],
+            );
+        }
 
         return $row;
     }
@@ -294,6 +302,15 @@ final readonly class NotificationsService
         $cleanTitle = mb_substr($title, 0, 255);
         $payloadJson = $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR);
 
+        $prefs = $this->resolveChannelPreferences($organizationId, $cleanPersonIds, $cat);
+        $allowedInAppIds = array_values(array_filter(
+            $cleanPersonIds,
+            static fn(string $pid): bool => ($prefs[$pid]['inApp'] ?? true) === true,
+        ));
+        if ($allowedInAppIds === []) {
+            return [];
+        }
+
         $valuesSql = [];
         $params = [
             ':org' => $organizationId,
@@ -310,7 +327,7 @@ final readonly class NotificationsService
             ':payload' => $payloadJson,
             ':ek' => $eventKey,
         ];
-        foreach ($cleanPersonIds as $i => $pid) {
+        foreach ($allowedInAppIds as $i => $pid) {
             $valuesSql[] = sprintf(
                 '(CAST(:org AS uuid), CAST(:person%d AS uuid), :cat, :kind, :title, :body, CAST(:room AS uuid), CAST(:msg AS uuid), :rtype, CAST(:rid AS uuid), :rpath, :prio, CAST(:payload AS jsonb), :ek)',
                 $i,
@@ -333,7 +350,7 @@ final readonly class NotificationsService
         /** @var array<string, mixed> $r */
         foreach ($rows as $r) {
             $pid = (string) ($r['personId'] ?? '');
-            if ($pid === '') {
+            if ($pid === '' || !($prefs[$pid]['realtime'] ?? true)) {
                 continue;
             }
             $eventSpecs[] = [
@@ -350,6 +367,54 @@ final readonly class NotificationsService
         }
 
         return $this->realtime->publishBatch($eventSpecs);
+    }
+
+    /**
+     * Resolves per-recipient inApp and realtime preferences for a notification category.
+     * Security notifications are never suppressed.
+     *
+     * @param list<string> $personIds
+     * @return array<string, array{inApp: bool, realtime: bool}>
+     */
+    private function resolveChannelPreferences(string $organizationId, array $personIds, string $category): array
+    {
+        if ($category === 'security' || $personIds === []) {
+            return [];
+        }
+
+        $rows = $this->db->createCommand(
+            'SELECT DISTINCT ON (a.person_id)
+                    a.person_id::text AS "personId",
+                    COALESCE(p.in_app, true) AS "inApp",
+                    COALESCE(p.realtime, true) AS "realtime"
+             FROM core.accounts a
+             LEFT JOIN notifications.preferences p
+               ON p.account_id = a.id
+              AND p.category = :cat
+              AND p.organization_id IN (CAST(:org AS uuid), CAST(:zero AS uuid))
+             WHERE a.person_id = ANY(CAST(:persons AS uuid[]))
+               AND a.status = \'active\'
+             ORDER BY a.person_id, (p.organization_id = CAST(:org AS uuid)) DESC NULLS LAST',
+            [
+                ':cat' => $category,
+                ':org' => $organizationId,
+                ':zero' => self::ZERO_ORG,
+                ':persons' => '{' . implode(',', $personIds) . '}',
+            ],
+        )->queryAll();
+
+        $out = [];
+        /** @var array<string, mixed> $row */
+        foreach ($rows as $row) {
+            $pid = (string) ($row['personId'] ?? '');
+            if ($pid !== '') {
+                $out[$pid] = [
+                    'inApp' => (bool) ($row['inApp'] ?? true),
+                    'realtime' => (bool) ($row['realtime'] ?? true),
+                ];
+            }
+        }
+        return $out;
     }
 
     /**

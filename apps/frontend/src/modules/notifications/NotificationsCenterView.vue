@@ -63,6 +63,8 @@ const bulkBusy = ref(false);
 const preferences = ref<NotificationPreference[]>([]);
 const showPreferences = ref(false);
 const savingPreferences = ref(false);
+const loadingPreferences = ref(false);
+const preferencesError = ref('');
 const serverPushStatus = ref<PushStatusInfo | null>(null);
 const browserPermission = ref<NotificationPermission>(
   typeof Notification === 'undefined' ? 'default' : Notification.permission,
@@ -434,16 +436,29 @@ async function openResource(item: NotificationItem): Promise<void> {
   if (scope === scopeRevision) await router.push(path);
 }
 
+async function loadPreferences(): Promise<void> {
+  const scope = scopeRevision;
+  loadingPreferences.value = true;
+  preferencesError.value = '';
+  try {
+    const res = await notificationsApi.getPreferences(props.organizationId);
+    if (scope === scopeRevision) preferences.value = res.items;
+  } catch (caught) {
+    if (scope === scopeRevision) {
+      preferencesError.value = resolveErrorMessage(caught);
+      toast.error(preferencesError.value);
+    }
+  } finally {
+    if (scope === scopeRevision) {
+      loadingPreferences.value = false;
+    }
+  }
+}
+
 async function togglePrefs(): Promise<void> {
   showPreferences.value = !showPreferences.value;
-  if (showPreferences.value && preferences.value.length === 0) {
-    const scope = scopeRevision;
-    try {
-      const res = await notificationsApi.getPreferences(props.organizationId);
-      if (scope === scopeRevision) preferences.value = res.items;
-    } catch (caught) {
-      if (scope === scopeRevision) toast.error(resolveErrorMessage(caught));
-    }
+  if (showPreferences.value && (preferences.value.length === 0 || preferencesError.value)) {
+    await loadPreferences();
   }
 }
 
@@ -716,6 +731,27 @@ onBeforeUnmount(() => {
       v-if="showPreferences"
       class="unotif__prefs"
     >
+      <p
+        v-if="loadingPreferences"
+        class="unotif__muted"
+        role="status"
+      >
+        {{ $t('common.loading') }}
+      </p>
+      <div
+        v-else-if="preferencesError && preferences.length === 0"
+        class="unotif__pref-row"
+        role="alert"
+      >
+        <span>{{ preferencesError }}</span>
+        <AppButton
+          variant="secondary"
+          size="s"
+          @click="void loadPreferences()"
+        >
+          {{ $t('common.retry') }}
+        </AppButton>
+      </div>
       <div
         v-for="pref in preferences"
         :key="pref.category"

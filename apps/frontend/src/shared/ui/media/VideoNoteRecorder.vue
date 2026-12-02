@@ -129,7 +129,7 @@ function startRecording(): void {
       const type = mediaRecorder?.mimeType || 'video/webm';
       const blob = new Blob(chunks, { type });
       recordedBlob.value = blob;
-      previewUrl.value = URL.createObjectURL(blob);
+      previewUrl.value = mediaController.trackObjectUrl(URL.createObjectURL(blob));
       isPreviewing.value = true;
       cleanupStream();
     };
@@ -162,7 +162,7 @@ function stopRecording(): void {
 
 function retake(): void {
   if (previewUrl.value) {
-    URL.revokeObjectURL(previewUrl.value);
+    mediaController.revokeObjectUrl(previewUrl.value);
     previewUrl.value = null;
   }
   recordedBlob.value = null;
@@ -185,7 +185,7 @@ function send(): void {
 function cancel(): void {
   cleanupStream();
   if (previewUrl.value) {
-    URL.revokeObjectURL(previewUrl.value);
+    mediaController.revokeObjectUrl(previewUrl.value);
     previewUrl.value = null;
   }
   emit('cancel');
@@ -214,7 +214,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cleanupStream();
   if (previewUrl.value) {
-    URL.revokeObjectURL(previewUrl.value);
+    mediaController.revokeObjectUrl(previewUrl.value);
   }
 });
 </script>

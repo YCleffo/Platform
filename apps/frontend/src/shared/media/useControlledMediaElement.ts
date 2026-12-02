@@ -29,11 +29,30 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   const playbackRate = ref(mediaController.state.playbackRate);
   const errorMessage = ref<string | null>(null);
 
-  const isActive = computed(() => mediaController.state.activeId === instanceId);
+  const isHostedMatch = computed(() => {
+    if (policy !== 'exclusive' || !mediaController.state.hostedGlobally) return false;
+    const track = options.getTrack();
+    return Boolean(
+      (track.trackKey && mediaController.isTrackMatchingActive(track.trackKey)) ||
+        (track.src && mediaController.isTrackMatchingActive(track.src)),
+    );
+  });
+
+  const isActive = computed(() => mediaController.state.activeId === instanceId || isHostedMatch.value);
+
+  const effectivePlaying = computed(() => (isHostedMatch.value ? mediaController.state.playing : isPlaying.value));
+  const effectiveLoading = computed(() => (isHostedMatch.value ? mediaController.state.loading : isLoading.value));
+  const effectiveBuffering = computed(() => (isHostedMatch.value ? mediaController.state.buffering : isBuffering.value));
+  const effectiveCurrentTime = computed(() => (isHostedMatch.value ? mediaController.state.currentTime : currentTime.value));
+  const effectiveDuration = computed(() =>
+    isHostedMatch.value && mediaController.state.duration > 0 ? mediaController.state.duration : duration.value,
+  );
+  const effectiveBufferedRatio = computed(() => (isHostedMatch.value ? mediaController.state.buffered : bufferedRatio.value));
+  const effectiveErrorMessage = computed(() => (isHostedMatch.value ? mediaController.state.error : errorMessage.value));
 
   const progressRatio = computed(() => {
-    if (!duration.value || duration.value <= 0) return 0;
-    return Math.min(1, Math.max(0, currentTime.value / duration.value));
+    if (!effectiveDuration.value || effectiveDuration.value <= 0) return 0;
+    return Math.min(1, Math.max(0, effectiveCurrentTime.value / effectiveDuration.value));
   });
 
   const unregister = mediaController.registerInstance({
@@ -90,9 +109,23 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
         options.elementRef.value.playbackRate = rate;
       }
     },
+    retry: async () => {
+      const el = options.elementRef.value;
+      if (!el) return;
+      errorMessage.value = null;
+      el.load();
+      el.volume = volume.value;
+      el.muted = muted.value;
+      el.playbackRate = playbackRate.value;
+      await el.play();
+    },
   });
 
   function togglePlay(): void {
+    if (isHostedMatch.value && mediaController.state.activeId) {
+      mediaController.toggle(mediaController.state.activeId);
+      return;
+    }
     if (policy === 'exclusive') {
       mediaController.toggle(instanceId);
     } else {
@@ -108,6 +141,10 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
 
   function seekToRatio(ratio: number): void {
     const clamped = Math.min(1, Math.max(0, ratio));
+    if (isHostedMatch.value) {
+      mediaController.seekRatio(clamped);
+      return;
+    }
     if (!duration.value || duration.value <= 0) return;
     const target = clamped * duration.value;
     if (options.elementRef.value) {
@@ -120,6 +157,10 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   }
 
   function seekBy(deltaSeconds: number): void {
+    if (isHostedMatch.value) {
+      mediaController.seek(mediaController.state.currentTime + deltaSeconds);
+      return;
+    }
     const target = Math.max(
       0,
       duration.value > 0 ? Math.min(duration.value, currentTime.value + deltaSeconds) : currentTime.value + deltaSeconds,
@@ -131,6 +172,26 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
     if (policy === 'exclusive' && isActive.value) {
       mediaController.reportState(instanceId, { currentTime: target });
     }
+  }
+
+  async function retry(): Promise<void> {
+    if (isHostedMatch.value) {
+      await mediaController.retry();
+      return;
+    }
+    if (policy === 'exclusive') {
+      if (mediaController.state.activeId !== instanceId) {
+        await mediaController.play(instanceId);
+      } else {
+        await mediaController.retry();
+      }
+      return;
+    }
+    const el = options.elementRef.value;
+    if (!el) return;
+    errorMessage.value = null;
+    el.load();
+    await el.play();
   }
 
   function setVolume(v: number): void {
@@ -235,7 +296,7 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   function handleEnded(): void {
     isPlaying.value = false;
     currentTime.value = 0;
-    mediaController.reportState(instanceId, { playing: false, currentTime: 0 });
+    mediaController.reportState(instanceId, { ended: true });
     options.onEnded?.();
   }
 
@@ -266,35 +327,36 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   );
 
   onBeforeUnmount(() => {
+    unregister();
     const el = options.elementRef.value;
     if (el) {
       el.pause();
       el.removeAttribute('src');
       el.load();
     }
-    unregister();
   });
 
   return {
     instanceId,
     isActive,
-    isPlaying,
-    isLoading,
-    isBuffering,
-    currentTime,
-    duration,
-    bufferedRatio,
+    isPlaying: effectivePlaying,
+    isLoading: effectiveLoading,
+    isBuffering: effectiveBuffering,
+    currentTime: effectiveCurrentTime,
+    duration: effectiveDuration,
+    bufferedRatio: effectiveBufferedRatio,
     progressRatio,
     volume,
     muted,
     playbackRate,
-    errorMessage,
+    errorMessage: effectiveErrorMessage,
     togglePlay,
     seekToRatio,
     seekBy,
     setVolume,
     toggleMute,
     cycleSpeed,
+    retry,
     mediaEvents: {
       loadstart: handleLoadStart,
       canplay: handleCanPlay,

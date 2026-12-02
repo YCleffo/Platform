@@ -35,6 +35,7 @@ const inputEl = ref<HTMLInputElement | null>(null);
 const query = ref('');
 const selectedIndex = ref(0);
 const searchLoading = ref(false);
+const searchError = ref('');
 const entityResults = ref<WorkspaceSearchItem[]>([]);
 
 const confirmOpen = ref(false);
@@ -103,6 +104,7 @@ watch(query, (val) => {
   searchController = null;
 
   const trimmed = val.trim();
+  searchError.value = '';
   if (!trimmed || !adminAuth.isAuthenticated) {
     entityResults.value = [];
     searchLoading.value = false;
@@ -124,10 +126,12 @@ watch(query, (val) => {
       );
       if (!controller.signal.aborted) {
         entityResults.value = res.items ?? [];
+        searchError.value = '';
       }
-    } catch {
+    } catch (caught) {
       if (!controller.signal.aborted) {
         entityResults.value = [];
+        searchError.value = resolveErrorMessage(caught);
       }
     } finally {
       if (searchController === controller) {
@@ -325,7 +329,15 @@ onBeforeUnmount(() => {
           </p>
 
           <p
-            v-if="!searchLoading && combinedCommands.length === 0"
+            v-else-if="searchError"
+            class="cmd-palette__status"
+            role="alert"
+          >
+            {{ searchError }}
+          </p>
+
+          <p
+            v-if="!searchLoading && !searchError && combinedCommands.length === 0"
             class="cmd-palette__empty"
             data-testid="command-palette-empty"
           >

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -34,46 +35,54 @@ async function ensureOrgContext(): Promise<string> {
 }
 
 async function loadData(): Promise<void> {
-  const oid = await ensureOrgContext();
-  if (!oid) return;
+  try {
+    const oid = await ensureOrgContext();
+    if (!oid) return;
 
-  const plugRes = await activityApi.listPlugins(oid);
-  plugins.value = plugRes.items;
+    const plugRes = await activityApi.listPlugins(oid);
+    plugins.value = plugRes.items;
 
-  if (props.activityId) {
-    const act: ActivityItem = await activityApi.getActivity(oid, props.activityId);
-    selectedPlugin.value = act.pluginCode;
-    title.value = act.title;
-    description.value = act.description;
-    instructions.value = act.instructions ?? '';
-    timeLimitSeconds.value = act.timeLimitSeconds ? String(act.timeLimitSeconds) : '';
-    passingScore.value = String(act.passingScorePercent ?? 60);
-    if (!statusText.value) {
-      statusText.value = `${act.title} (${act.status})`;
+    if (props.activityId) {
+      const act: ActivityItem = await activityApi.getActivity(oid, props.activityId);
+      selectedPlugin.value = act.pluginCode;
+      title.value = act.title;
+      description.value = act.description;
+      instructions.value = act.instructions ?? '';
+      timeLimitSeconds.value = act.timeLimitSeconds ? String(act.timeLimitSeconds) : '';
+      passingScore.value = String(act.passingScorePercent ?? 60);
+      if (!statusText.value) {
+        statusText.value = `${act.title} (${act.status})`;
+      }
     }
+  } catch (caught) {
+    statusText.value = resolveErrorMessage(caught);
   }
 }
 
 async function saveActivity(publish: boolean): Promise<void> {
-  const oid = await ensureOrgContext();
-  if (!oid || !title.value.trim()) return;
-  const payload = {
-    pluginCode: selectedPlugin.value,
-    title: title.value.trim(),
-    description: description.value.trim(),
-    instructions: instructions.value.trim(),
-    timeLimitSeconds: timeLimitSeconds.value ? Number(timeLimitSeconds.value) : null,
-    passingScorePercent: Number(passingScore.value || 60),
-    content: {},
-    publish,
-  };
-  const saved = props.activityId
-    ? await activityApi.updateActivity(oid, props.activityId, payload)
-    : await activityApi.createActivity(oid, payload);
+  try {
+    const oid = await ensureOrgContext();
+    if (!oid || !title.value.trim()) return;
+    const payload = {
+      pluginCode: selectedPlugin.value,
+      title: title.value.trim(),
+      description: description.value.trim(),
+      instructions: instructions.value.trim(),
+      timeLimitSeconds: timeLimitSeconds.value ? Number(timeLimitSeconds.value) : null,
+      passingScorePercent: Number(passingScore.value || 60),
+      content: {},
+      publish,
+    };
+    const saved = props.activityId
+      ? await activityApi.updateActivity(oid, props.activityId, payload)
+      : await activityApi.createActivity(oid, payload);
 
-  statusText.value = `${saved.title} (${saved.status})`;
-  if (!props.activityId) {
-    void router.replace(`/activities/studio/${saved.id}`);
+    statusText.value = `${saved.title} (${saved.status})`;
+    if (!props.activityId) {
+      void router.replace(`/activities/studio/${saved.id}`);
+    }
+  } catch (caught) {
+    statusText.value = resolveErrorMessage(caught);
   }
 }
 

@@ -1,0 +1,21 @@
+{
+  "release": "PLATFORM_22",
+  "date": "2026-12-02",
+  "baseCommit": "5b9d1ec0e2b3518f9ce11c627c8547a71d760788",
+  "verdict": "PARTIAL",
+  "checks": {
+    "frontend07Coverage": "PASS",
+    "npmAuditFrontend": "PASS",
+    "npmAuditDocs": "PASS",
+    "composerAudit": "PASS",
+    "frontendContractTests": "PASS",
+    "frontendVitest": { "status": "PASS", "files": 134, "tests": 648 },
+    "frontendStaticGates": "PASS",
+    "docsDbmlPyrightLinks": "PASS",
+    "controlConfigLint": "PASS",
+    "dockerBuildPatchedRedisMailpit": "PASS",
+    "windowsAgentManaged": { "status": "PASS", "tests": 69 },
+    "composeFullStackE2E": "NOT_RUN",
+    "externalIntegrationsAndVmLogon": "BLOCKED_ENVIRONMENT"
+  }
+}

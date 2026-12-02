@@ -617,15 +617,21 @@ jobs:
         include:
           - image: platform-postgres:local
             plane: PostgreSQL
-          - image: redis:8-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+          - image: platform-redis:local
             plane: Redis
-          - image: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+          - image: platform-mailpit:local
             plane: Mailpit
     steps:
       - uses: actions/checkout@v5
       - name: Build PostgreSQL with the patched privilege-drop helper
         if: matrix.plane == 'PostgreSQL'
         run: docker build -t platform-postgres:local infra/postgres
+      - name: Build Redis with patched OpenSSL libraries
+        if: matrix.plane == 'Redis'
+        run: docker build -t platform-redis:local infra/redis
+      - name: Build Mailpit with patched OpenSSL libraries
+        if: matrix.plane == 'Mailpit'
+        run: docker build -t platform-mailpit:local infra/mailpit
       - name: Inventory all high and critical infrastructure image vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

@@ -35,10 +35,18 @@ final readonly class AssessmentService
                 'q' => isset($query['search']) && is_string($query['search']) ? $query['search'] : null,
             ]);
 
-            $items = $res['items'] ?? null;
+            $rawItems = $res['items'] ?? null;
+            $rows = [];
+            if (is_array($rawItems)) {
+                foreach ($rawItems as $row) {
+                    $rows[] = ActivityPayload::assoc($row);
+                }
+            }
+            $statsByVersion = $this->loadVersionStatsBatch($rows);
+
             return ['items' => array_map(
-                fn(mixed $row): array => $this->mapActivityListRow(ActivityPayload::assoc($row)),
-                is_array($items) ? $items : [],
+                fn(array $row): array => $this->mapActivityListRow($row, $statsByVersion),
+                $rows,
             )];
         } catch (HttpError $e) {
             throw new EducationError($e->status, $e->reason);
@@ -576,20 +584,53 @@ final readonly class AssessmentService
     }
 
     /**
+     * @param list<array<string, mixed>> $rows
+     * @return array<string, array<string, mixed>>
+     */
+    private function loadVersionStatsBatch(array $rows): array
+    {
+        $versionIds = [];
+        foreach ($rows as $row) {
+            if (isset($row['activeVersionId']) && is_string($row['activeVersionId']) && $row['activeVersionId'] !== '') {
+                $versionIds[] = $row['activeVersionId'];
+            }
+        }
+        $versionIds = array_values(array_unique($versionIds));
+        if ($versionIds === []) {
+            return [];
+        }
+
+        $statsRows = $this->db->createCommand(
+            'SELECT v.id::text AS vid,
+                    COALESCE(jsonb_array_length(v.content->\'questions\'), 0)::int AS q_count,
+                    (SELECT count(*)::int FROM activity.attempts att WHERE att.version_id = v.id) AS att_count,
+                    (SELECT round(avg(att.percentage), 1) FROM activity.attempts att WHERE att.version_id = v.id AND att.percentage IS NOT NULL) AS avg_score
+             FROM activity.versions v
+             WHERE v.id = ANY(CAST(:vids AS uuid[]))',
+            [':vids' => '{' . implode(',', $versionIds) . '}'],
+        )->queryAll();
+
+        $byVersion = [];
+        /** @var array<string, mixed> $sr */
+        foreach ($statsRows as $sr) {
+            $vid = (string) ($sr['vid'] ?? '');
+            if ($vid !== '') {
+                $byVersion[$vid] = $sr;
+            }
+        }
+        return $byVersion;
+    }
+
+    /**
      * @param array<string, mixed> $row
+     * @param array<string, array<string, mixed>> $statsByVersion
      * @return array<string, mixed>
      */
-    private function mapActivityListRow(array $row): array
+    private function mapActivityListRow(array $row, array $statsByVersion = []): array
     {
         $id = (string) ($row['id'] ?? '');
         $verId = isset($row['activeVersionId']) && is_string($row['activeVersionId']) ? $row['activeVersionId'] : null;
-        $stats = $this->db->createCommand(
-            'SELECT COALESCE(jsonb_array_length(v.content->\'questions\'), 0)::int AS q_count,
-                    (SELECT count(*)::int FROM activity.attempts att WHERE att.version_id = v.id) AS att_count,
-                    (SELECT round(avg(att.percentage), 1) FROM activity.attempts att WHERE att.version_id = v.id AND att.percentage IS NOT NULL) AS avg_score
-             FROM activity.versions v WHERE v.id = CAST(:vid AS uuid)',
-            [':vid' => $verId ?? '00000000-0000-0000-0000-000000000000'],
-        )->queryOne();
+        $stats = $verId !== null ? ($statsByVersion[$verId] ?? null) : null;
 
         return [
             'id' => $id,
