@@ -429,13 +429,7 @@ async function submit(): Promise<void> {
             class="edu-button edu-button--primary"
             :disabled="busy || uncertain"
           >
-            {{
-              t(
-                busy
-                  ? 'education.loading'
-                  : 'education.save',
-              )
-            }}
+            {{ t(busy ? 'education.loading' : 'education.save') }}
           </button>
           <RouterLink
             v-if="uncertain"

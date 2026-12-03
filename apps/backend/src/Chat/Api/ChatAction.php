@@ -34,7 +34,7 @@ final readonly class ChatAction
                 $write ? 180 : 360,
                 60,
             )) {
-                return $responses->error('chat_rate_limited', 429)->withHeader('Retry-After', '60');
+                return $responses->forStatus(Status::TOO_MANY_REQUESTS)->withHeader('Retry-After', '60');
             }
             if ($operation === 'my_organizations') {
                 $room = $request->getQueryParams()['roomId'] ?? null;
@@ -136,7 +136,7 @@ final readonly class ChatAction
         } catch (HttpError $error) {
             return $responses->error($error->reason, $error->status);
         } catch (RateLimiterUnavailableException) {
-            return $responses->error('chat_rate_limit_unavailable', 503);
+            return $responses->forStatus(Status::SERVICE_UNAVAILABLE);
         }
     }
 }

@@ -8,10 +8,13 @@ import UniversalMessenger from './UniversalMessenger.vue';
 import { chatApi } from './chatApi';
 import { chatT } from './chatI18n';
 
-const props = withDefaults(defineProps<{
-  surface?: 'workspace' | 'teacher' | 'student';
-  startNew?: boolean;
-}>(), { surface: 'workspace' });
+const props = withDefaults(
+  defineProps<{
+    surface?: 'workspace' | 'teacher' | 'student';
+    startNew?: boolean;
+  }>(),
+  { surface: 'workspace' },
+);
 
 const route = useRoute();
 const router = useRouter();
@@ -21,19 +24,30 @@ const selectedOrgId = ref('');
 const personId = ref('');
 const unavailable = ref(false);
 const workspace = computed(() => {
-  if (education) return {
-    organizationId: education.organizationId,
-    personId: education.header?.personId,
-    timezone: education.header?.timezone,
-  };
+  if (education)
+    return {
+      organizationId: education.organizationId,
+      personId: education.header?.personId,
+      timezone: education.header?.timezone,
+    };
   if (props.surface === 'student') return studentSession;
   return { organizationId: selectedOrgId.value, personId: personId.value, timezone: undefined };
 });
 
-const path = computed(() => props.surface === 'teacher' ? '/messages' : props.surface === 'student' ? '/student/messages' : '/chat');
-const initialRoomId = computed(() => typeof route.params.id === 'string' ? route.params.id : '');
-const initialMessageId = computed(() => typeof route.query.messageId === 'string' ? route.query.messageId : '');
-const initialRecipientId = computed(() => typeof route.query.recipient === 'string' ? route.query.recipient : '');
+const path = computed(() =>
+  props.surface === 'teacher'
+    ? '/messages'
+    : props.surface === 'student'
+      ? '/student/messages'
+      : '/chat',
+);
+const initialRoomId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
+const initialMessageId = computed(() =>
+  typeof route.query.messageId === 'string' ? route.query.messageId : '',
+);
+const initialRecipientId = computed(() =>
+  typeof route.query.recipient === 'string' ? route.query.recipient : '',
+);
 
 function onSelectRoom(id: string): void {
   if (route.params.id !== id) void router.push(`${path.value}/${id}`);
@@ -59,11 +73,19 @@ onMounted(async () => {
 
 <template>
   <section class="uchat-page">
-    <div v-if="organizations.length > 1" class="uchat-page__org-bar">
+    <div
+      v-if="organizations.length > 1"
+      class="uchat-page__org-bar"
+    >
       <AppDropdown
         v-model="selectedOrgId"
         :label="chatT('organization')"
-        :options="organizations.map((organization) => ({ value: organization.id, label: organization.name }))"
+        :options="
+          organizations.map((organization) => ({
+            value: organization.id,
+            label: organization.name,
+          }))
+        "
       />
     </div>
     <UniversalMessenger
@@ -78,6 +100,11 @@ onMounted(async () => {
       @select-room="onSelectRoom"
       @close-room="onCloseRoom"
     />
-    <p v-else-if="unavailable" role="status">{{ chatT('roomUnavailable') }}</p>
+    <p
+      v-else-if="unavailable"
+      role="status"
+    >
+      {{ chatT('roomUnavailable') }}
+    </p>
   </section>
 </template>

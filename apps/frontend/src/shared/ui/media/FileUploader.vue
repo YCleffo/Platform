@@ -97,14 +97,19 @@ async function onFilesSelected(files: File[]): Promise<void> {
 
   try {
     const kind = inferMediaKind(file);
-    const assetId = await mediaApi.uploadAsset(props.organizationId, file, { kind, name: file.name }, {
-      signal: abort.signal,
-      onReserved: (reserved) => tracker.setMediaId(reserved.id),
-      onProgress: (info) => {
-        progress.value = info.percent;
-        tracker.updateProgress(info);
+    const assetId = await mediaApi.uploadAsset(
+      props.organizationId,
+      file,
+      { kind, name: file.name },
+      {
+        signal: abort.signal,
+        onReserved: (reserved) => tracker.setMediaId(reserved.id),
+        onProgress: (info) => {
+          progress.value = info.percent;
+          tracker.updateProgress(info);
+        },
       },
-    });
+    );
     const playback = await mediaApi.getPlaybackUrl(props.organizationId, assetId);
     tracker.markCompleted();
     emit('uploaded', {

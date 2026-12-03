@@ -100,7 +100,10 @@ function switchAccount(id: string): void {
       >
         {{ detail.display_name }}
       </span>
-      <RouterLink v-if="detail" :to="{ name: 'universal-chat' }">
+      <RouterLink
+        v-if="detail"
+        :to="{ name: 'universal-chat' }"
+      >
         {{ $t('navigation.chat') }}
       </RouterLink>
     </nav>
