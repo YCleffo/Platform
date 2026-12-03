@@ -924,12 +924,12 @@ onBeforeUnmount(deactivateOverlay);
 .mobile-menu__auth--logout {
   background: var(--surface);
   border: 1px solid var(--border);
-  color: var(--danger-text, #ef4444);
+  color: var(--danger-text);
 }
 
 .mobile-menu__auth--logout:hover {
-  background: var(--danger-soft, #fef2f2);
-  border-color: var(--danger-border, #fca5a5);
+  background: var(--danger-soft);
+  border-color: var(--danger);
 }
 
 .mobile-menu__auth--login {

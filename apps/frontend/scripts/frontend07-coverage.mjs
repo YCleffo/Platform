@@ -6,7 +6,7 @@ import { missingScenarios, readEvidenceSet, revision, root, runEvidence } from '
 const coverageKeys = ['FULL', 'PARTIAL', 'MISSING', 'NOT_UI_REQUIRED', 'ALTERNATIVE_VERIFIED', 'INTERNAL', 'DEPRECATED'];
 
 function snapshot(options) {
-  const staticOutput = join(root, 'docs/audits/frontend07-coverage.json');
+  const staticOutput = join(root, 'apps/frontend/scripts/fixtures/frontend07-coverage.json');
   const check = options.length === 1 && options[0] === '--check';
   const withEvidence = options.length >= 4 && options[0] === '--evidence' && options.at(-2) === '--output';
   if (options.length && !check && !withEvidence) throw new Error('Use --check or --evidence <manifest>... --output <snapshot>.');
@@ -132,7 +132,7 @@ function buildSnapshot(output, check, evidence) {
   const live = JSON.parse(execFileSync(process.execPath, [
     join(root, 'apps/frontend/scripts/frontend06-coverage.mjs'), '--emit-static',
   ], { cwd: root, encoding: 'utf8', maxBuffer: 12 * 1024 * 1024 }));
-  const baseline = readJson(join(root, 'docs/audits/frontend06-coverage.json'));
+  const baseline = readJson(join(root, 'apps/frontend/scripts/fixtures/frontend06-coverage.json'));
   const key = row => `${row.plane} ${row.endpoint}`;
   const old = new Map(baseline.operations.map(row => [key(row), row]));
   const operations = live.operations.map(row => currentOperation(row, old.get(key(row)), evidence?.scenarios ?? []));
@@ -153,7 +153,7 @@ function buildSnapshot(output, check, evidence) {
     }));
   const result = {
     version: 1,
-    baseline: { file: 'docs/audits/frontend06-coverage.json', totals: baseline.totals },
+    baseline: { file: 'apps/frontend/scripts/fixtures/frontend06-coverage.json', totals: baseline.totals },
     documents: live.documents, totals, contractOnly: live.contractOnly,
     static: {
       registered: operations.length,

@@ -5,6 +5,7 @@ import { useEducationI18n } from '@/modules/education/i18n';
 import { assessmentApi } from '@/modules/education/assessment/assessmentApi';
 import QuestionBankDrawer from '@/modules/education/assessment/QuestionBankDrawer.vue';
 import AssessmentRunnerPlugin from '@/modules/activity/plugins/AssessmentRunnerPlugin.vue';
+import { assessmentMedia } from './assessmentMedia';
 import { activityApi, type ActivityItem } from './activityApi';
 import type {
   AssessmentItem,
@@ -206,6 +207,7 @@ function normalizeLoadedQuestion(raw: Record<string, unknown>): AssessmentQuesti
     id: String(raw.id ?? nextId('q')),
     type,
     prompt,
+    media: assessmentMedia(content.media ?? raw.media),
     points,
     options,
     pairs,
@@ -257,6 +259,12 @@ function addQuestion(type: QuestionType): void {
   questions.value.push(newQ);
 }
 
+function setQuestionMedia(question: AssessmentQuestion, event: Event): void {
+  const kind = (event.target as HTMLSelectElement).value;
+  question.media =
+    kind === 'audio' || kind === 'video' ? { kind, url: question.media?.url ?? '' } : undefined;
+}
+
 function duplicateQuestion(index: number): void {
   if (isReadOnly.value) return;
   const src = questions.value[index];
@@ -281,6 +289,7 @@ function duplicateQuestion(index: number): void {
 
   const clone: AssessmentQuestion = {
     ...src,
+    media: src.media ? { ...src.media } : undefined,
     id: nextId('q'),
     options: clonedOptions,
     pairs: src.pairs?.map((p) => ({ ...p })),
@@ -406,6 +415,7 @@ async function saveToBank(question: AssessmentQuestion): Promise<void> {
   errorMessage.value = null;
   const content: Record<string, unknown> = {
     prompt: question.prompt,
+    media: assessmentMedia(question.media),
     options: question.options,
     pairs: question.pairs,
     items: question.items,
@@ -436,6 +446,9 @@ async function saveToBank(question: AssessmentQuestion): Promise<void> {
 function validateBeforeSave(forPublish: boolean): string | null {
   if (!title.value.trim()) {
     return t('education.validationTitleRequired');
+  }
+  if (questions.value.some((q) => q.media?.url.trim() && !assessmentMedia(q.media))) {
+    return t('media.invalidLink');
   }
   if (!forPublish) {
     return null;
@@ -501,6 +514,7 @@ function serializeQuestions(): Array<Record<string, unknown>> {
   return questions.value.map((q) => {
     if (q.type === 'matching') syncMatchingAnswerKey(q);
     if (q.type === 'ordering') syncOrderingAnswerKey(q);
+    const media = assessmentMedia(q.media);
     return {
       id: q.id,
       type: q.type,
@@ -513,6 +527,7 @@ function serializeQuestions(): Array<Record<string, unknown>> {
       tolerance: q.tolerance,
       content: {
         prompt: q.prompt.trim(),
+        ...(media ? { media } : {}),
         ...(q.options ? { options: q.options } : {}),
         ...(q.pairs ? { pairs: q.pairs } : {}),
         ...(q.items ? { items: q.items } : {}),
@@ -770,6 +785,7 @@ const previewExercise = computed(() => ({
     points: q.points,
     content: {
       prompt: q.prompt || t('education.quizPromptPlaceholder'),
+      media: assessmentMedia(q.media),
       options: q.options?.map((o) => ({ value: o.id, label: o.label || o.id })),
       pairs: q.pairs,
       items: q.items,
@@ -1186,6 +1202,32 @@ onBeforeUnmount(() => {
               :placeholder="t('education.quizPromptPlaceholder')"
             />
           </div>
+
+          <label class="edu-field">
+            <span class="edu-field__label">{{ t('media.questionMedia') }}</span>
+            <select
+              class="edu-input"
+              :value="q.media?.kind ?? ''"
+              :disabled="isReadOnly"
+              @change="setQuestionMedia(q, $event)"
+            >
+              <option value="">{{ t('media.noMedia') }}</option>
+              <option value="audio">{{ t('media.audio') }}</option>
+              <option value="video">{{ t('media.video') }}</option>
+            </select>
+          </label>
+          <label
+            v-if="q.media"
+            class="edu-field"
+          >
+            <span class="edu-field__label">{{ t('media.httpsUrl') }}</span>
+            <input
+              v-model="q.media.url"
+              class="edu-input"
+              type="url"
+              :disabled="isReadOnly"
+            />
+          </label>
 
           <!-- Visual Editor: Single Choice & Multi Choice -->
           <div

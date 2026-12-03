@@ -342,8 +342,8 @@ onBeforeUnmount(() => {
   height: 40px;
   border-radius: 50%;
   border: none;
-  background-color: var(--surface-secondary, rgba(255, 255, 255, 0.08));
-  color: var(--text-primary, #fff);
+  background-color: var(--surface-2);
+  color: var(--text-1);
   cursor: pointer;
   transition:
     transform var(--theme-transition),
@@ -351,8 +351,8 @@ onBeforeUnmount(() => {
 }
 
 .app-audio-recorder__btn:hover {
-  background-color: var(--accent, #00d2ff);
-  color: #000;
+  background-color: var(--accent);
+  color: var(--on-accent);
   transform: scale(1.05);
 }
 
@@ -365,23 +365,23 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--surface-primary, #1e222b);
-  border: 1px solid var(--accent, #00d2ff);
+  background: var(--card);
+  border: 1px solid var(--accent);
   border-radius: var(--radius-card-m, 12px);
   padding: 6px 12px;
-  box-shadow: var(--shadow-soft, 0 2px 8px rgba(0, 0, 0, 0.2));
+  box-shadow: var(--shadow-soft);
 }
 
 .app-audio-recorder__pulse {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background-color: #ff4757;
+  background-color: var(--danger-text);
   animation: pulse var(--motion-spinner-duration) var(--motion-linear) infinite alternate;
 }
 
 .app-audio-recorder__pulse--paused {
-  background-color: #ffa502;
+  background-color: var(--warning);
   animation: none;
 }
 
@@ -401,7 +401,7 @@ onBeforeUnmount(() => {
   line-height: var(--type-detail-line, 14px);
   font-weight: var(--type-detail-weight, 500);
   font-family: var(--font-mono, monospace);
-  color: var(--text-primary, #fff);
+  color: var(--text-1);
   min-width: 36px;
 }
 
@@ -417,23 +417,24 @@ onBeforeUnmount(() => {
   height: 28px;
   border-radius: 50%;
   border: none;
-  background: var(--surface-secondary, rgba(255, 255, 255, 0.1));
-  color: var(--text-primary, #fff);
+  background: var(--surface-2);
+  color: var(--text-1);
   cursor: pointer;
   transition: background-color var(--theme-transition);
 }
 
 .app-audio-recorder__control-btn:hover {
-  background: var(--surface-tertiary, rgba(255, 255, 255, 0.2));
+  background: var(--surface-hover);
 }
 
 .app-audio-recorder__control-btn--stop:hover {
-  background: #ff4757;
+  background: var(--danger-solid);
+  color: var(--color-white);
 }
 
 .app-audio-recorder__control-btn--cancel:hover {
-  background: rgba(255, 71, 87, 0.2);
-  color: #ff4757;
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .app-audio-recorder__icon-sm {
@@ -445,8 +446,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--surface-primary, #1e222b);
-  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.15));
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-card-m, 12px);
   padding: 6px 12px;
 }
@@ -468,13 +469,13 @@ onBeforeUnmount(() => {
 }
 
 .app-audio-recorder__action-btn--discard {
-  background: var(--surface-secondary, rgba(255, 255, 255, 0.08));
-  color: var(--text-secondary, #9ba3af);
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
 .app-audio-recorder__action-btn--send {
-  background: var(--accent, #00d2ff);
-  color: #000;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .app-audio-recorder__error {
@@ -485,7 +486,7 @@ onBeforeUnmount(() => {
   font-size: var(--type-detail-size, 11px);
   line-height: var(--type-detail-line, 14px);
   font-weight: var(--type-detail-weight, 400);
-  color: #ff4757;
+  color: var(--danger-text);
   white-space: nowrap;
 }
 </style>

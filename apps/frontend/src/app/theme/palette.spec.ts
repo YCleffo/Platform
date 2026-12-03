@@ -4,6 +4,7 @@ import {
   applyPaletteToRoot,
   contrastRatio,
   PALETTE_PRESETS,
+  relativeLuminance,
 } from './palette';
 
 describe('palette WCAG contrast', () => {
@@ -51,5 +52,39 @@ describe('palette WCAG contrast', () => {
         expect(contrastRatio(text3, surface)).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it('keeps dark surfaces and readable button states with very light user colors', () => {
+    const root = document.createElement('html');
+    const color = (key: string) => root.style.getPropertyValue(key);
+    for (const colorMode of ['accent', 'custom', 'monochrome'] as const) {
+      for (const accentColor of ['#FFFFFF', '#FDE047', '#737373', '#000000']) {
+        applyPaletteToRoot(root, {
+          colorMode,
+          accentColor,
+          backgroundColor: '#FFFFFF',
+          resolvedTheme: 'dark',
+        });
+
+        for (const key of ['--accent', '--accent-hover', '--accent-pressed']) {
+          expect(relativeLuminance(color(key)), key).toBeLessThan(0.4);
+          expect(contrastRatio(color('--on-accent'), color(key)), key).toBeGreaterThanOrEqual(4.5);
+        }
+        if (colorMode !== 'accent') {
+          for (const key of ['--bg', '--surface', '--surface-2', '--surface-hover', '--card', '--overlay-surface']) {
+            expect(relativeLuminance(color(key)), key).toBeLessThan(0.2);
+            expect(contrastRatio(color('--text-1'), color(key)), key).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    }
+
+    applyPaletteToRoot(root, {
+      colorMode: 'default',
+      accentColor: '#FFFFFF',
+      backgroundColor: '#FFFFFF',
+      resolvedTheme: 'dark',
+    });
+    expect(root.style.length).toBe(0);
   });
 });

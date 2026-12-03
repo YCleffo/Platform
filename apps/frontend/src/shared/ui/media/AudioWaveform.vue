@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 const props = withDefaults(
   defineProps<{
     progress?: number;
+    label?: string;
     bars?: number[];
     interactive?: boolean;
     barCount?: number;
@@ -21,6 +22,10 @@ const emit = defineEmits<{
 }>();
 
 const isDragging = ref(false);
+
+function seekByKeyboard(ratio: number): void {
+  if (props.interactive) emit('seek', Math.min(1, Math.max(0, ratio)));
+}
 
 const normalizedBars = computed(() => {
   if (props.bars && props.bars.length > 0) {
@@ -84,16 +89,17 @@ function handlePointerUp(event: PointerEvent): void {
     :aria-valuenow="Math.round(progress * 100)"
     aria-valuemin="0"
     aria-valuemax="100"
-    tabindex="0"
+    :aria-label="label"
+    :aria-disabled="!interactive"
+    :tabindex="interactive ? 0 : -1"
     @pointerdown="handlePointerDown"
     @pointermove="handlePointerMove"
     @pointerup="handlePointerUp"
     @pointercancel="handlePointerUp"
-    @click="seekFromEvent"
-    @keydown.left.prevent="emit('seek', Math.max(0, progress - 0.05))"
-    @keydown.right.prevent="emit('seek', Math.min(1, progress + 0.05))"
-    @keydown.home.prevent="emit('seek', 0)"
-    @keydown.end.prevent="emit('seek', 1)"
+    @keydown.left.prevent="seekByKeyboard(progress - 0.05)"
+    @keydown.right.prevent="seekByKeyboard(progress + 0.05)"
+    @keydown.home.prevent="seekByKeyboard(0)"
+    @keydown.end.prevent="seekByKeyboard(1)"
   >
     <div
       v-for="(bar, index) in normalizedBars"
@@ -129,7 +135,7 @@ function handlePointerUp(event: PointerEvent): void {
 }
 
 .app-audio-waveform:focus-visible {
-  outline: 2px solid var(--accent, #00d2ff);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--radius-card-s, 4px);
 }
@@ -138,14 +144,14 @@ function handlePointerUp(event: PointerEvent): void {
   flex: 1;
   min-width: 2px;
   border-radius: 1px;
-  background-color: var(--border-default, rgba(255, 255, 255, 0.2));
+  background-color: var(--border);
   transition:
     background-color var(--theme-transition),
     height var(--theme-transition);
 }
 
 .app-audio-waveform__bar--played {
-  background-color: var(--accent, #00d2ff);
+  background-color: var(--accent);
 }
 
 .app-audio-waveform:hover .app-audio-waveform__bar--played {

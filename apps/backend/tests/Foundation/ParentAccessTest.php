@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Chat\Application\ChatService;
+use App\Shared\Application\HttpError;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Application\ClientContextResolver;
 use App\Core\Privacy\Application\PersonalDataExportContext;
@@ -559,91 +561,56 @@ final class ParentAccessTest extends HomeworkFixture
     {
         $parent = $this->parent();
         $this->activate($parent);
-        $scope = $this->scopeFor($parent);
+        $identity = $parent['identity'];
+        $org = $this->teacher->organizationId;
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], null, null);
+        $chat = $this->container->get(ChatService::class);
+        $context = ['contextType' => 'student', 'contextId' => $this->learner['id']];
+        self::assertContains($teacher->personId, array_column($chat->contacts($identity, $org, null, $context)['items'], 'personId'));
 
-        $contacts = $this->parents->contacts($scope);
-        self::assertNotEmpty($contacts['items']);
-        self::assertContains($this->teacher->personId, array_column($contacts['items'], 'personId'));
-
-        $thread = $this->parents->startThread($scope, [
-            'recipientPersonId' => $this->teacher->personId,
-            'subject' => 'Parent question',
+        $thread = $chat->createRoom($identity, $org, [
+            ...$context, 'roomType' => 'context',
+            'recipientPersonId' => $teacher->personId,
+            'title' => 'Parent question',
             'body' => 'How is my child doing?',
         ]);
-        self::assertSame('Parent question', $thread['subject']);
+        $room = $thread['id'];
+        self::assertSame('How is my child doing?', $chat->listMessages($teacher, $org, $room)['items'][0]['body']);
+        $reply = $chat->sendMessage($teacher, $org, $room, ['body' => 'Doing great!']);
+        $payload = ['body' => 'Follow up question', 'clientKey' => 'idem-key-12345678', 'replyToId' => $reply['id']];
+        $sent = $chat->sendMessage($identity, $org, $room, $payload);
+        self::assertSame($sent['id'], $chat->sendMessage($identity, $org, $room, $payload)['id']);
+        $chat->markRead($identity, $org, $room, $reply['id']);
 
-        $messages = $this->education->read('messages', $this->teacher, [], $thread['id']);
-        self::assertSame('How is my child doing?', $messages['items'][0]['body']);
+        $emoji = "\u{1f44d}";
+        self::assertTrue($chat->toggleReaction($identity, $org, $room, $reply['id'], $emoji)['reacted']);
+        self::assertSame(2, $chat->toggleReaction($teacher, $org, $room, $reply['id'], $emoji)['reactions'][0]['count']);
+        $items = $chat->listMessages($identity, $org, $room)['items'];
+        self::assertCount(3, $items);
+        self::assertSame($reply['id'], $items[0]['replyTo']['id']);
+        self::assertSame(2, $items[1]['reactions'][0]['count']);
 
-        $reply = $this->education->write('send_message', $this->teacher, ['body' => 'Doing great!'], $thread['id']);
-
-        $parentMsgs = $this->parents->messages($scope, $thread['id'], 0);
-        self::assertCount(2, $parentMsgs['items']);
-
-        // Idempotency: repeated send with same clientKey returns identical message without duplicate
-        $msg1 = $this->parents->sendMessage($scope, $thread['id'], ['body' => 'Follow up question', 'clientKey' => 'idem-key-12345678']);
-        $msg2 = $this->parents->sendMessage($scope, $thread['id'], ['body' => 'Follow up question', 'clientKey' => 'idem-key-12345678']);
-        self::assertSame($msg1['id'], $msg2['id']);
-        $afterIdem = $this->parents->messages($scope, $thread['id'], 0);
-        self::assertCount(3, $afterIdem['items']);
-
-        $this->parents->readThread($scope, $thread['id'], ['lastSeenMessageId' => $msg1['id']]);
-
-        // Rich Media & Replies: send reply message with replyToId
-        $replyMsg = $this->education->write('send_message', $this->teacher, [
-            'body' => 'Here is a detailed explanation',
-            'replyToId' => $msg1['id'],
-            'kind' => 'text',
-        ], $thread['id']);
-        self::assertNotNull($replyMsg['id']);
-
-        // Reactions: parent reacts to message
-        $reactRes = $this->parents->toggleReaction($scope, $thread['id'], ['messageId' => $replyMsg['id'], 'emoji' => '👍']);
-        self::assertTrue($reactRes['reacted']);
-        self::assertSame(1, $reactRes['reactions'][0]['count']);
-
-        // Teacher also reacts to same message with same emoji
-        $teachReact = $this->education->write('react_message', $this->teacher, ['messageId' => $replyMsg['id'], 'emoji' => '👍'], $thread['id']);
-        self::assertTrue($teachReact['reacted']);
-        self::assertSame(2, $teachReact['reactions'][0]['count']);
-
-        // Messages listing reflects reactions and reply details
-        $enrichedList = $this->parents->messages($scope, $thread['id'], 0);
-        $lastEnriched = end($enrichedList['items']);
-        self::assertSame($msg1['id'], $lastEnriched['replyTo']['id']);
-        self::assertSame('👍', $lastEnriched['reactions'][0]['emoji']);
-        self::assertSame(2, $lastEnriched['reactions'][0]['count']);
-
-        // Parent toggles off reaction
-        $unreactRes = $this->parents->toggleReaction($scope, $thread['id'], ['messageId' => $replyMsg['id'], 'emoji' => '👍']);
-        self::assertFalse($unreactRes['reacted']);
-        self::assertSame(1, $unreactRes['reactions'][0]['count']);
-
-        // Link second child to same parent (A and B isolation test)
         $this->confirmed($parent, $this->peer['id']);
-        $this->family->activate($parent['identity'], ['code' => $this->invite($parent, $this->peer['id'])['code']]);
-        $scopeChild2 = $this->scopeFor($parent, $this->peer['id']);
+        $this->family->activate($identity, ['code' => $this->invite($parent, $this->peer['id'])['code']]);
+        $otherContext = ['contextType' => 'student', 'contextId' => $this->peer['id']];
+        self::assertNotContains($room, array_column($chat->listRooms($identity, $org, $otherContext)['items'], 'id'));
+        self::assertSame([], $chat->searchMessages($identity, $org, 'Follow up', null, $otherContext)['items']);
 
-        // Thread created under child A must NOT be visible under child B
-        $threadsChild2 = $this->parents->threads($scopeChild2, 0);
-        self::assertNotContains($thread['id'], array_column($threadsChild2['items'], 'id'));
-        $this->rejection([403, 404], fn() => $this->parents->thread($scopeChild2, $thread['id']));
-
-        // Revoke guardianship for child A
         $this->family->write('revoke', $this->teacher, $this->learner['id'], $parent['personId']);
-
-        // Immediate rejection for child A
-        $this->rejection([403, 404], fn() => $this->parents->threads($scope, 0));
-        $this->rejection([403, 404], fn() => $this->parents->messages($scope, $thread['id'], 0));
-        $this->rejection([403, 404], fn() => $this->parents->sendMessage($scope, $thread['id'], ['body' => 'Blocked']));
-        $this->rejection([403, 404], fn() => $this->parents->startThread($scope, [
-            'recipientPersonId' => $this->teacher->personId,
-            'subject' => 'Blocked',
-            'body' => 'Blocked',
-        ]));
-
-        // Child B remains accessible and intact
-        self::assertIsArray($this->parents->threads($scopeChild2, 0));
+        self::assertNotContains($room, array_column($chat->listRooms($identity, $org, $context)['items'], 'id'));
+        foreach ([
+            fn() => $chat->listMessages($identity, $org, $room),
+            fn() => $chat->sendMessage($identity, $org, $room, ['body' => 'Blocked']),
+            fn() => $chat->createRoom($identity, $org, [...$context, 'roomType' => 'context', 'recipientPersonId' => $teacher->personId]),
+        ] as $operation) {
+            try {
+                $operation();
+                self::fail('Revoked child chat remained accessible.');
+            } catch (HttpError $error) {
+                self::assertContains($error->status, [403, 404]);
+            }
+        }
+        self::assertSame($this->peer['id'], $this->scopeFor($parent, $this->peer['id'])->studentId);
     }
 
     private function confirmed(array $parent, ?string $student = null, ?Scope $teacher = null): void

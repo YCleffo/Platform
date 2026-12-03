@@ -129,7 +129,7 @@ onBeforeUnmount(() => {
         class="edu-sidebar__brand"
       >
         {{ $t('app.name') }}
-        <strong>Education</strong>
+        <strong>{{ $t('moduleNames.education') }}</strong>
       </RouterLink>
       <div class="edu-form-actions">
         <WorkspaceShellControls

@@ -1,13 +1,17 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiResponseError } from '@/shared/api/errors';
+import { blobPlayback, isPlayableMedia } from '@/shared/media/assetPlayback';
+import { downloadViewerFile, fileCapability, useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
 import { educationApi, type Material } from './api';
 export function useEducationDownload(organization: () => string, scope: () => string | number) {
   const busy = ref('');
   const error = shallowRef<unknown>(null);
+  const viewer = useFileViewer();
   let controller: AbortController | undefined;
 
   function cancel(): void {
+    viewer.close();
     controller?.abort();
     controller = undefined;
     busy.value = '';
@@ -17,6 +21,28 @@ export function useEducationDownload(organization: () => string, scope: () => st
   watch([organization, scope, coreAdminSessionEpoch], cancel, { flush: 'sync' });
   onScopeDispose(cancel);
 
+  function verifiedFile(org: string, file: Material) {
+    return blobPlayback(async (signal) => {
+      const blob = await educationApi.download(org, file.id, signal);
+      if (blob.size !== file.sizeBytes || blob.type.split(';')[0] !== file.mime) throw new ApiResponseError('/education/files');
+      return blob;
+    });
+  }
+
+  function preview(file: Material, collection: Material[]): void {
+    const org = organization();
+    const describe = (item: Material): ViewerFile => {
+      const verified = verifiedFile(org, item);
+      return {
+        ...item,
+        trackKey: JSON.stringify([org, 'materials', item.id]),
+        resolveSource: isPlayableMedia(fileCapability(item)) ? verified : educationApi.previewSource(org, item),
+        download: (signal) => downloadViewerFile({ ...item, resolveSource: verified }, signal),
+      };
+    };
+    viewer.open(describe(file), collection.map(describe));
+  }
+
   async function download(file: Material): Promise<void> {
     if (busy.value) return;
     const request = new AbortController();
@@ -24,12 +50,7 @@ export function useEducationDownload(organization: () => string, scope: () => st
     busy.value = file.id;
     error.value = null;
     try {
-      const blob = await educationApi.download(organization(), file.id, request.signal);
-      if (controller !== request) return;
-      if (blob.size !== file.sizeBytes || blob.type.split(';')[0] !== file.mime) throw new ApiResponseError('/education/files');
-      const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
-      anchor.href = url; anchor.download = file.name; document.body.append(anchor); anchor.click(); anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await downloadViewerFile({ ...file, resolveSource: verifiedFile(organization(), file) }, request.signal);
     } catch (caught) {
       if (controller === request) error.value = caught;
     } finally {
@@ -39,5 +60,5 @@ export function useEducationDownload(organization: () => string, scope: () => st
       }
     }
   }
-  return { busy, error, download };
+  return { busy, error, download, preview };
 }

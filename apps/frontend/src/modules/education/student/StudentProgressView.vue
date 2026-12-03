@@ -73,7 +73,7 @@ const { data, loading, error, refresh } = useHomeworkResource(
             </p>
           </div>
           <span v-if="attempt.wpm !== null && attempt.wpm !== undefined">
-            {{ attempt.wpm }} WPM · {{ attempt.accuracy }}%
+            {{ attempt.wpm }} {{ t('education.wpm') }} · {{ attempt.accuracy }}%
           </span>
           <span v-else-if="attempt.score !== null && attempt.score !== undefined">
             {{ attempt.correctAnswers }} / {{ attempt.totalRounds }} · {{ attempt.accuracy }}% ·

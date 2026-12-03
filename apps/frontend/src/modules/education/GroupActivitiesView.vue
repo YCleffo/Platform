@@ -358,7 +358,7 @@ function applyPeriod(): void {
         class="edu-card"
       >
         <summary>
-          {{ student.name }} · Typing: {{ student.typing.attempts }} · Logic:
+          {{ student.name }} · Platform Typing: {{ student.typing.attempts }} · Platform Logic:
           {{ student.logic.attempts }} · {{ t('education.achievements') }}:
           {{ student.achievements.filter((a) => a.unlockedAt).length }}
         </summary>
@@ -413,7 +413,7 @@ function applyPeriod(): void {
             <p class="edu-subtle">{{ new Date(attempt.startedAt).toLocaleString() }}</p>
           </RouterLink>
           <span v-if="attempt.wpm !== null && attempt.wpm !== undefined">
-            {{ attempt.wpm }} WPM · {{ attempt.accuracy }}%
+            {{ attempt.wpm }} {{ t('education.wpm') }} · {{ attempt.accuracy }}%
           </span>
           <span v-else-if="attempt.score !== null && attempt.score !== undefined">
             {{ attempt.correctAnswers }} / {{ attempt.totalRounds }} · {{ attempt.accuracy }}% ·

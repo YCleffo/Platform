@@ -162,12 +162,12 @@ describe('appearance preferences', () => {
     updateAppearance({
       colorMode: 'custom',
       accentColor: '#FDE047',
-      backgroundColor: '#1E1B4B',
+      backgroundColor: '#F6F8FC',
       fontFamily: 'roboto',
     });
     expect(document.documentElement.dataset.colorMode).toBe('custom');
     expect(document.documentElement.style.getPropertyValue('--on-accent')).toBe('#0B1020');
-    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#1E1B4B');
+    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#F6F8FC');
     expect(document.documentElement.style.getPropertyValue('--font-sans')).toContain('Roboto');
 
     resetAppearance();

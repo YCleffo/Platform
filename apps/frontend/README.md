@@ -2,7 +2,7 @@
 
 SPA на Vue 3 и TypeScript для администрирования/самообслуживания Core, Commercial, независимой операторской консоли и необязательной рабочей области Education.
 
-Education реализован, но по умолчанию выключен. Страницам `/education/login`, `/today`, `/calendar`, `/people`, `/messages`, `/more` нужны `VITE_EDUCATION_ENABLED=1`, серверный `EDUCATION_ENABLED=1`, миграции, включение модуля и явное назначение преподавателя: [инструкция](../../docs/architecture/EDUCATION_BACKEND.md). `npm run test:e2e:education` требует защищённую одноразовую среду Core; промышленные данные не используются. Следующие этапы: [масштабирование](../../docs/roadmap/SCALING_PLAN.md).
+Education реализован, но по умолчанию выключен. Страницам `/education/login`, `/today`, `/calendar`, `/people`, `/messages`, `/more` нужны `VITE_EDUCATION_ENABLED=1`, серверный `EDUCATION_ENABLED=1`, миграции, включение модуля и явное назначение преподавателя: [инструкция](../../docs/architecture/EDUCATION_BACKEND.md). `npm run test:e2e:education` требует защищённую одноразовую среду Core; промышленные данные не используются.
 
 ## Запуск и проверки
 

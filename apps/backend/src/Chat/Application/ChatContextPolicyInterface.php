@@ -26,5 +26,7 @@ interface ChatContextPolicyInterface
         AuthenticatedIdentity $identity,
         string $organizationId,
         ?string $query = null,
+        ?string $contextType = null,
+        ?string $contextId = null,
     ): array;
 }

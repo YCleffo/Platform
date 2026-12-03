@@ -251,21 +251,21 @@ onMounted(() => {
           id="rbac-new-role-code"
           v-model="newRole.code"
           :label="$t('admin.roleCode')"
-          placeholder="e.g. billing_auditor"
+          :placeholder="$t('rbac.roleCodeExample')"
           required
         />
         <AppInput
           id="rbac-new-role-name"
           v-model="newRole.name"
           :label="$t('admin.roleName')"
-          placeholder="e.g. Аудитор биллинга"
+          :placeholder="$t('rbac.roleNameExample')"
           required
         />
         <AppInput
           id="rbac-new-role-desc"
           v-model="newRole.description"
           :label="$t('admin.roleDescription')"
-          placeholder="e.g. Право на просмотр истории оплат и инвойсов"
+          :placeholder="$t('rbac.roleDescriptionExample')"
         />
         <div class="rbac-matrix__form-actions">
           <AppButton

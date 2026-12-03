@@ -236,7 +236,7 @@ function priceText(price: PlanPrice): string {
   padding: var(--space-8) var(--space-16);
   border-radius: var(--radius-control-m);
   background: var(--accent);
-  color: var(--color-white);
+  color: var(--on-accent);
   font-size: var(--type-body-medium-emphasis-size);
   letter-spacing: var(--type-body-medium-emphasis-tracking);
   line-height: var(--type-body-medium-emphasis-line);

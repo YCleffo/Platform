@@ -21,10 +21,10 @@ function getSourceFiles(dir: string, list: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = resolve(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name !== 'node_modules' && entry.name !== 'dist' && entry.name !== 'messages') {
+      if (entry.name !== 'node_modules' && entry.name !== 'dist') {
         getSourceFiles(full, list);
       }
-    } else if (/\.(vue|ts)$/.test(entry.name) && !entry.name.endsWith('.spec.ts')) {
+    } else if (/\.(vue|ts|css)$/.test(entry.name) && !entry.name.endsWith('.spec.ts')) {
       list.push(full);
     }
   }
@@ -32,6 +32,21 @@ function getSourceFiles(dir: string, list: string[] = []): string[] {
 }
 
 describe('i18n messages', () => {
+  it('uses valid UTF-8 and has no common signs of misdecoded Russian text', () => {
+    const srcDir = resolve(__dirname, '../..');
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const corrupted = /\uFFFD|\u0432\u0402|[\u0420\u0421][\u2018-\u201E]|\u0420\u045F|(?:[\u00D0\u00D1][\u0080-\u00BF]){2,}/u;
+    for (const file of getSourceFiles(srcDir)) {
+      let source: string;
+      try {
+        source = decoder.decode(readFileSync(file));
+      } catch {
+        throw new Error(`Invalid UTF-8 in ${file}`);
+      }
+      expect(source.match(corrupted)?.[0], file).toBeUndefined();
+    }
+  });
+
   it('en and ru share the same keys', () => {
     expect(Object.keys(collect(en)).sort()).toEqual(Object.keys(collect(ru)).sort());
   });
@@ -43,7 +58,7 @@ describe('i18n messages', () => {
     ];
     for (const [locale, messages] of locales) {
       for (const [key, value] of Object.entries(messages)) {
-        expect(value.length, `${locale}:${key}`).toBeGreaterThan(0);
+        expect(value.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
       }
     }
   });
@@ -62,6 +77,16 @@ describe('i18n messages', () => {
       if (enVal === ruVal && /[a-zA-Z]{4,}/.test(enVal)) {
         expect(whitelist.has(key), `Unexpected identical string at ${key}: "${enVal}"`).toBe(true);
       }
+    }
+  });
+
+  it('provides Russian text for Education labels', () => {
+    const technicalLabels = new Set(['csv', 'json', 'wpm', 'cpm', 'platformTyping', 'platformLogic']);
+    for (const [key, [value]] of Object.entries(educationCopy)) {
+      if (!/[A-Za-z]{2}/.test(value)) continue;
+      const placeholdersRemoved = value.replace(/\{[\w]+\}/g, '');
+      if (!/[A-Za-z]{2}/.test(placeholdersRemoved)) continue;
+      expect(/\p{Script=Cyrillic}/u.test(value) || technicalLabels.has(key), key).toBe(true);
     }
   });
 

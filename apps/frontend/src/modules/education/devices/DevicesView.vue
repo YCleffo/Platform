@@ -1256,15 +1256,15 @@ function formatDate(iso: string | null): string {
 }
 
 .edu-seat-card {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 1rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 0.75rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--shadow-soft);
   transition:
     transform var(--motion-fast-duration) var(--motion-ease),
     box-shadow var(--motion-fast-duration) var(--motion-ease),
@@ -1273,11 +1273,11 @@ function formatDate(iso: string | null): string {
 
 .edu-seat-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-card);
 }
 
 .edu-seat-card--alert {
-  border-color: #ef4444;
+  border-color: var(--danger);
   background: var(--surface);
 }
 
@@ -1320,33 +1320,33 @@ function formatDate(iso: string | null): string {
 }
 
 .edu-badge--available {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--success-soft);
+  color: var(--success-text);
 }
 
 .edu-badge--active {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .edu-badge--syncing {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--info-soft);
+  color: var(--info-text);
 }
 
 .edu-badge--preparing {
-  background: #fef9c3;
-  color: #854d0e;
+  background: var(--warning-soft);
+  color: var(--warning-text);
 }
 
 .edu-badge--error {
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .edu-badge--offline {
-  background: #f1f5f9;
-  color: #64748b;
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
 .edu-invite-pill {
@@ -1363,7 +1363,7 @@ function formatDate(iso: string | null): string {
 
 .edu-error-badge {
   margin-top: 0.5rem;
-  color: #b91c1c;
+  color: var(--danger-text);
   font-size: var(--type-body-medium-size);
   line-height: var(--type-body-medium-line);
   font-weight: var(--type-body-medium-emphasis-weight);
@@ -1373,7 +1373,7 @@ function formatDate(iso: string | null): string {
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
-  border-top: 1px solid var(--border, #f1f5f9);
+  border-top: 1px solid var(--border);
   padding-top: 0.75rem;
 }
 
@@ -1387,7 +1387,7 @@ function formatDate(iso: string | null): string {
 .edu-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1404,7 +1404,7 @@ function formatDate(iso: string | null): string {
 .edu-roster-list {
   max-height: 220px;
   overflow-y: auto;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 6px;
   margin: 0.75rem 0;
 }
@@ -1414,7 +1414,7 @@ function formatDate(iso: string | null): string {
   display: flex;
   justify-content: space-between;
   cursor: pointer;
-  border-bottom: 1px solid var(--border, #f1f5f9);
+  border-bottom: 1px solid var(--border);
 }
 
 .edu-roster-item:hover {
@@ -1423,7 +1423,7 @@ function formatDate(iso: string | null): string {
 
 .edu-roster-item--selected {
   background: var(--surface-hover, var(--surface));
-  border-color: #3b82f6;
+  border-color: var(--focus-border);
 }
 
 .edu-inline-form {

@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
         />
         <span>
           {{ $t('app.name') }}
-          <strong>Education</strong>
+          <strong>{{ $t('moduleNames.education') }}</strong>
         </span>
       </RouterLink>
       <span class="edu-sidebar__caption">{{ t('education.workspace') }}</span>

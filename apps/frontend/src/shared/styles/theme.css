@@ -3,7 +3,7 @@
 :root,
 [data-theme='light'] {
   --bg: var(--color-app-background);
-  --surface: var(--color-white);
+  --surface: var(--color-card);
   --surface-2: var(--color-surface-secondary);
   --surface-hover: var(--color-surface-hover);
   --card: var(--color-card);
@@ -80,7 +80,7 @@
   --accent-hover: var(--color-hover-primary);
   --accent-pressed: var(--color-pressed-primary);
   --accent-soft: var(--color-selected-surface);
-  --accent-soft-2: var(--color-primary-200);
+  --accent-soft-2: color-mix(in srgb, var(--accent) 34%, var(--surface));
   --accent-strong: var(--color-primary-300);
   --on-accent: var(--color-white);
 

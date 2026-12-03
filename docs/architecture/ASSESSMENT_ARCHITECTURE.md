@@ -1,7 +1,6 @@
 # PLATFORM — ASSESSMENT STUDIO & QUESTION BANK ARCHITECTURE
 ## Component Architecture, Data Model, Auto-Grading & Security
 
-**Status:** APPROVED & DEPLOYED  
 **Version:** 1.0.0 (Education 08 Baseline)  
 **Author:** Education Product Architecture & Engineering Team  
 **Date:** November 24, 2026
@@ -122,7 +121,7 @@ When `GET /api/education/student/assessments/{id}/start` or `GET /student/assess
 
 ---
 
-## 5. Concurrency, Server Deadlines & Homework Linking (PLATFORM_09)
+## 5. Concurrency, Server Deadlines & Homework Linking
 
 1. **Optimistic Locking via Atomic CAS**:
    - `saveStudentAttempt()` executes an atomic `UPDATE ... WHERE id = :id AND revision = :expected_revision AND state = 'IN_PROGRESS'`.

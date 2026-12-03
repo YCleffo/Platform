@@ -11,6 +11,7 @@ export const operatorEn = {
   compensations: 'External compensation',
   catalog: 'Catalog',
   catalogEditor: {
+    statusHeading: 'Status',
     title: 'Commercial catalog',
     subtitle: 'Create drafts, publish immutable versions and start the next version.',
     back: 'Back to operator workspace',
@@ -114,6 +115,7 @@ export const operatorRu = {
   compensations: 'Внешние компенсации',
   catalog: 'Каталог',
   catalogEditor: {
+    statusHeading: 'Статус',
     title: 'Каталог Commercial',
     subtitle:
       'Создавайте черновики, публикуйте неизменяемые версии и начинайте следующую версию.',

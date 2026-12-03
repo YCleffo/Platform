@@ -178,6 +178,8 @@ final class MediaServiceTest extends TestCase
         $command->method('queryOne')->willReturn([
             'id' => '00000000-0000-0000-0000-000000000010',
             'kind' => 'voice',
+            'organizationId' => '00000000-0000-0000-0000-000000000001',
+            'ownerPersonId' => '00000000-0000-0000-0000-000000000003',
             'originalName' => 'voice.ogg',
             'originalMime' => 'audio/ogg',
             'verifiedMime' => null,
@@ -210,6 +212,8 @@ final class MediaServiceTest extends TestCase
         $command->method('queryOne')->willReturn([
             'id' => '00000000-0000-0000-0000-000000000010',
             'kind' => 'voice',
+            'organizationId' => '00000000-0000-0000-0000-000000000001',
+            'ownerPersonId' => '00000000-0000-0000-0000-000000000003',
             'originalName' => 'voice.ogg',
             'originalMime' => 'audio/ogg',
             'verifiedMime' => 'audio/ogg',
@@ -230,7 +234,17 @@ final class MediaServiceTest extends TestCase
         $service = new MediaService($db);
         $scope = new MediaScope('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
 
-        $playback = $service->playbackUrl($scope, '00000000-0000-0000-0000-000000000010');
+        $previousKey = $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] ?? null;
+        $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] = bin2hex(random_bytes(32));
+        try {
+            $playback = $service->playbackUrl($scope, '00000000-0000-0000-0000-000000000010');
+        } finally {
+            if ($previousKey === null) {
+                unset($_ENV['AUTH_TOTP_ENCRYPTION_KEY']);
+            } else {
+                $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] = $previousKey;
+            }
+        }
         self::assertStringStartsWith('/api/media/stream/00000000-0000-0000-0000-000000000010', $playback['url']);
         self::assertSame('audio/ogg', $playback['mime']);
         self::assertEquals(5.2, $playback['durationSeconds']);

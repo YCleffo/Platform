@@ -157,44 +157,11 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                         OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
                 )
             SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.notifications
-            WHERE message_id IN (
-                SELECT id FROM education.messages WHERE sender_person_id = CAST(:subject AS uuid)
-            )
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(
-            'DELETE FROM education.notifications WHERE person_id = CAST(:subject AS uuid)',
-            [':subject' => $subject],
-        )->execute();
         $this->db->createCommand(
             "DELETE FROM notifications.items WHERE person_id = CAST(:subject AS uuid)
              AND category IN ('homework', 'assessment', 'activity', 'schedule', 'family')",
             [':subject' => $subject],
         )->execute();
-        $this->db->createCommand(<<<'SQL'
-            UPDATE education.thread_members SET last_read_message_id = NULL
-            WHERE last_read_message_id IN (
-                SELECT id FROM education.messages WHERE sender_person_id = CAST(:subject AS uuid)
-            )
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(
-            'DELETE FROM education.messages WHERE sender_person_id = CAST(:subject AS uuid)',
-            [':subject' => $subject],
-        )->execute();
-        $this->db->createCommand(
-            'DELETE FROM education.thread_members WHERE person_id = CAST(:subject AS uuid)',
-            [':subject' => $subject],
-        )->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.notifications n
-            WHERE n.thread_id IN (
-                SELECT t.id FROM education.threads t
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM education.thread_members tm WHERE tm.thread_id = t.id
-                )
-            )
-            SQL)->execute();
         $this->db->createCommand(<<<'SQL'
             DELETE FROM education.files
             WHERE owner_person_id = CAST(:subject AS uuid)
@@ -285,15 +252,6 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
             WHERE person_id = CAST(:subject AS uuid)
                 OR account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
             SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.threads t
-            WHERE NOT EXISTS (
-                    SELECT 1 FROM education.thread_members tm WHERE tm.thread_id = t.id
-                )
-                AND NOT EXISTS (
-                    SELECT 1 FROM education.messages m WHERE m.thread_id = t.id
-                )
-            SQL)->execute();
 
         foreach ([...$keys, ...$homeworkKeys] as $key) {
             $this->files->remove((string) $key['storage_key']);

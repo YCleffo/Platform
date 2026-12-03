@@ -10,7 +10,6 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Rbac\Application\PermissionService;
-use App\Education\Infrastructure\EducationChatBridge;
 use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Environment;
 use App\Notifications\Application\NotificationsService;
@@ -36,7 +35,6 @@ final class Platform12ChatRealtimeTest extends TestCase
     private RealtimeChannelAuthorizerInterface $authorizer;
     private RealtimeService $realtime;
     private ChatService $chat;
-    private EducationChatBridge $bridge;
     private EducationChatContextPolicy $educationPolicy;
 
     /** @var list<string> */
@@ -60,7 +58,6 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->authorizer = $container->get(RealtimeChannelAuthorizerInterface::class);
         $this->realtime = $container->get(RealtimeService::class);
         $this->educationPolicy = $container->get(EducationChatContextPolicy::class);
-        $this->bridge = new EducationChatBridge($this->db, $this->realtime);
 
         $notifications = $container->get(NotificationsService::class);
         $this->chat = new ChatService(
@@ -88,10 +85,6 @@ final class Platform12ChatRealtimeTest extends TestCase
             $this->db->createCommand('DELETE FROM activity.attempts WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM activity.assignments WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM activity.items WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
-            $this->db->createCommand('DELETE FROM education.notifications WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
-            $this->db->createCommand('DELETE FROM education.messages WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
-            $this->db->createCommand('DELETE FROM education.thread_members WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
-            $this->db->createCommand('DELETE FROM education.threads WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM education.group_students WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM education.group_teachers WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
             $this->db->createCommand('DELETE FROM education.groups WHERE organization_id = CAST(:o AS uuid)', [':o' => $orgId])->execute();
@@ -292,56 +285,16 @@ final class Platform12ChatRealtimeTest extends TestCase
             $this->assertSame(404, $e->status);
         }
 
-        // 6. EducationChatBridge syncRoomMembership & revokeMemberAccess
-        $this->bridge->syncRoomMembership($orgId, $roomId, [$teacher1['personId'], $student1['personId']], $teacher1['accountId'], $teacher1['personId']);
-        $this->assertTrue($this->authorizer->canSubscribe($student1['accountId'], $student1['personId'], $orgId, 'room:' . $roomId));
-        $this->assertFalse($this->authorizer->canSubscribe($teacher2['accountId'], $teacher2['personId'], $orgId, 'room:' . $roomId));
-
-        $this->assertTrue($this->bridge->revokeMemberAccess($orgId, $roomId, $student1['personId'], $teacher1['accountId'], $teacher1['personId']));
-        $this->assertFalse($this->authorizer->canSubscribe($student1['accountId'], $student1['personId'], $orgId, 'room:' . $roomId));
     }
 
-    public function testGate04LegacyBackfillSqlPreservesUuidsAndReadCursorsIdempotently(): void
+    public function testEducationMessengerTablesAreRetired(): void
     {
-        $orgId = $this->createOrg('backfill');
-        $u1 = $this->createMember($orgId, 'U1', 'education.teacher');
-        $u2 = $this->createMember($orgId, 'U2', 'education.student');
-
-        $threadId = (string) $this->db->createCommand(
-            "INSERT INTO education.threads (organization_id, subject) VALUES (CAST(:o AS uuid), 'Legacy Thread') RETURNING id::text",
-            [':o' => $orgId],
-        )->queryScalar();
-        $msgId = (string) $this->db->createCommand(
-            "INSERT INTO education.messages (thread_id, organization_id, sender_person_id, body)
-             VALUES (CAST(:t AS uuid), CAST(:o AS uuid), CAST(:p AS uuid), 'Legacy message body') RETURNING id::text",
-            [':t' => $threadId, ':o' => $orgId, ':p' => $u1['personId']],
-        )->queryScalar();
-        $this->db->createCommand(
-            'INSERT INTO education.thread_members (thread_id, organization_id, person_id) VALUES (CAST(:t AS uuid), CAST(:o AS uuid), CAST(:p AS uuid))',
-            [':t' => $threadId, ':o' => $orgId, ':p' => $u1['personId']],
-        )->execute();
-        $this->db->createCommand(
-            'INSERT INTO education.thread_members (thread_id, organization_id, person_id, last_read_at, last_read_message_id)
-             VALUES (CAST(:t AS uuid), CAST(:o AS uuid), CAST(:p AS uuid), now(), CAST(:m AS uuid))',
-            [':t' => $threadId, ':o' => $orgId, ':p' => $u2['personId'], ':m' => $msgId],
-        )->execute();
-
-        $sql = file_get_contents(dirname(__DIR__, 2) . '/migrations/chat/002_chat_consolidation.sql');
-        $this->assertIsString($sql);
-        $this->assertInstanceOf(\Yiisoft\Db\Driver\Pdo\PdoConnectionInterface::class, $this->db);
-        $this->db->getActivePdo()->exec($sql);
-        // Run twice to prove idempotency
-        $this->db->getActivePdo()->exec($sql);
-
-        $roomExists = $this->db->createCommand('SELECT title FROM chat.rooms WHERE id = CAST(:id AS uuid)', [':id' => $threadId])->queryScalar();
-        $this->assertSame('Legacy Thread', $roomExists);
-        $msgBody = $this->db->createCommand('SELECT body FROM chat.messages WHERE id = CAST(:id AS uuid)', [':id' => $msgId])->queryScalar();
-        $this->assertSame('Legacy message body', $msgBody);
-        $lastReadId = $this->db->createCommand(
-            'SELECT last_read_message_id::text FROM chat.members WHERE room_id = CAST(:r AS uuid) AND person_id = CAST(:p AS uuid)',
-            [':r' => $threadId, ':p' => $u2['personId']],
-        )->queryScalar();
-        $this->assertSame($msgId, $lastReadId);
+        foreach (['threads', 'thread_members', 'messages', 'message_reactions', 'notifications'] as $table) {
+            self::assertNull($this->db->createCommand(
+                'SELECT to_regclass(:table)::text',
+                [':table' => 'education.' . $table],
+            )->queryScalar());
+        }
     }
 
     public function testGate05ChannelAuthorizerAndSessionRevocationAndWebSocketLimits(): void
@@ -494,6 +447,44 @@ final class Platform12ChatRealtimeTest extends TestCase
         } finally {
             $tx->rollBack();
         }
+    }
+
+    public function testLargeHistoryUsesStableCursorsAndKeepsDeletedMessagesOutOfReplay(): void
+    {
+        $org = $this->createOrg('history');
+        $sender = $this->createMember($org, 'History author', 'core.admin');
+        $reader = $this->createMember($org, 'History recipient', 'core.admin');
+        $room = (string) $this->chat->createRoom($sender['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$reader['personId']],
+        ])['id'];
+        $this->db->createCommand(
+            "INSERT INTO chat.messages(room_id, organization_id, sender_person_id, body, created_at)
+             SELECT CAST(:room AS uuid), CAST(:org AS uuid), CAST(:sender AS uuid), 'Message ' || part,
+                    '2025-01-01T00:00:00Z'::timestamptz + part * interval '1 second'
+             FROM generate_series(1, 2400) part",
+            [':room' => $room, ':org' => $org, ':sender' => $sender['personId']],
+        )->execute();
+
+        $first = $this->chat->listMessages($reader['identity'], $org, $room, ['limit' => 50]);
+        $second = $this->chat->listMessages($reader['identity'], $org, $room, [
+            'limit' => 50, 'beforeSeq' => $first['items'][49]['seq'],
+        ]);
+        self::assertSame('Message 2400', $first['items'][0]['body']);
+        self::assertSame('Message 2350', $second['items'][0]['body']);
+        $target = $second['items'][30]['id'];
+        $around = $this->chat->listMessages($reader['identity'], $org, $room, ['aroundMessageId' => $target, 'limit' => 30]);
+        self::assertContains($target, array_column($around['items'], 'id'));
+        self::assertCount(30, $around['items']);
+
+        $sent = $this->chat->sendMessage($sender['identity'], $org, $room, ['body' => 'Shared message']);
+        $this->chat->acknowledgeDelivery($reader['identity'], $org, $room, $sent['id']);
+        $latest = $this->chat->listMessages($sender['identity'], $org, $room, ['limit' => 1])['items'][0];
+        self::assertTrue($latest['isDeliveredToPeer']);
+        self::assertFalse($latest['isReadByPeer']);
+        $this->chat->deleteMessage($reader['identity'], $org, $room, $sent['id']);
+        $history = $this->realtime->sinceSeq($reader['accountId'], $reader['personId'], $org, 'room:' . $room, 0);
+        self::assertNotContains('chat.message.created', array_column($history, 'eventType'));
+        self::assertSame('Message 2400', $this->chat->listMessages($reader['identity'], $org, $room, ['limit' => 1])['items'][0]['body']);
     }
 
     public function testGate07ChatSendMessageAndListRoomsLateralAndBatchPresence(): void

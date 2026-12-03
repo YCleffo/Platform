@@ -404,11 +404,21 @@ final readonly class RealtimeService
                 actor_account_id::text AS "actorAccountId", actor_person_id::text AS "actorPersonId",
                 payload::text AS "payloadJson", target_person_ids::text AS "targetsJson",
                 created_at::text AS "createdAt"
-            FROM realtime.outbox_events
+            FROM realtime.outbox_events own_event
             WHERE organization_id = CAST(:org AS uuid)
               AND channel = :channel
               AND seq > :sinceSeq
               AND (target_person_ids IS NULL OR target_person_ids @> CAST(:personJson AS jsonb))
+              AND (event_type NOT IN ('chat.message.created', 'chat.message.updated') OR EXISTS (
+                  SELECT 1 FROM chat.visible_messages m
+                  WHERE m.id = CASE WHEN own_event.aggregate_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                            THEN CAST(own_event.aggregate_id AS uuid) ELSE NULL END
+                    AND m.organization_id = own_event.organization_id AND m.deleted_at IS NULL
+                    AND NOT EXISTS (
+                        SELECT 1 FROM chat.message_deletions d
+                        WHERE d.message_id = m.id AND d.person_id = CAST(:viewer AS uuid)
+                    )
+              ))
             ORDER BY seq ASC
             LIMIT :limit
             SQL,
@@ -417,6 +427,7 @@ final readonly class RealtimeService
                 ':channel' => $channel,
                 ':sinceSeq' => max(0, $sinceSeq),
                 ':personJson' => json_encode([$personId], JSON_THROW_ON_ERROR),
+                ':viewer' => $personId,
                 ':limit' => max(1, min(500, $limit)),
             ],
         )->queryAll();
@@ -424,9 +435,51 @@ final readonly class RealtimeService
         $out = [];
         /** @var array<string, mixed> $r */
         foreach ($rows as $r) {
-            $out[] = self::hydrateRow($r)->toArray();
+            $out[] = self::clientEvent(self::hydrateRow($r)->toArray());
         }
         return $out;
+    }
+
+    /**
+     * Remove account identifiers and message previews from chat invalidation envelopes.
+     *
+     * @param array<string, mixed> $event
+     * @return array<string, mixed>
+     */
+    public static function clientEvent(array $event): array
+    {
+        $type = $event['eventType'] ?? null;
+        if (is_string($type) && str_starts_with($type, 'chat.')) {
+            $event['actorAccountId'] = null;
+            if (in_array($type, ['chat.room.created', 'chat.room.updated'], true) && is_array($event['payload'] ?? null)) {
+                $event['payload'] = ['roomId' => $event['payload']['roomId'] ?? null];
+            }
+        }
+        return $event;
+    }
+
+    /** @return array<string, true> Active recipients of a room event, filtered in one query. */
+    public function roomEventRecipients(string $organization, string $room, ?string $messageId): array
+    {
+        $rows = $this->db->createCommand(
+            'SELECT member.person_id::text FROM chat.active_members member
+             WHERE member.room_id = CAST(:room AS uuid) AND member.organization_id = CAST(:org AS uuid)
+               AND (CAST(:message AS uuid) IS NULL OR EXISTS (
+                   SELECT 1 FROM chat.visible_messages m WHERE m.id = CAST(:message AS uuid)
+                     AND m.room_id = member.room_id AND m.organization_id = member.organization_id
+                     AND m.deleted_at IS NULL AND NOT EXISTS (
+                         SELECT 1 FROM chat.message_deletions d WHERE d.message_id = m.id AND d.person_id = member.person_id
+                     )
+               ))',
+            [':room' => $room, ':org' => $organization, ':message' => $messageId],
+        )->queryColumn();
+        $recipients = [];
+        foreach ($rows as $person) {
+            if (is_string($person)) {
+                $recipients[$person] = true;
+            }
+        }
+        return $recipients;
     }
 
     public function latestSeq(string $organizationId): int

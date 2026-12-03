@@ -177,7 +177,7 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
             )->queryScalar(),
             'room' => (bool) $this->db->createCommand(
                 'SELECT EXISTS(
-                    SELECT 1 FROM chat.members m
+                    SELECT 1 FROM chat.active_members m
                     WHERE m.organization_id = CAST(:org AS uuid)
                       AND m.room_id = CAST(:rid AS uuid)
                       AND m.person_id = CAST(:pid AS uuid)
@@ -205,7 +205,7 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
             'group' => 'SELECT s.person_id::text FROM education.group_students gs JOIN education.students s ON s.id = gs.student_id WHERE gs.organization_id = CAST(:org AS uuid) AND gs.group_id = CAST(:tid AS uuid)',
             'lesson' => 'SELECT DISTINCT s.person_id::text FROM education.lessons l JOIN education.group_students gs ON gs.group_id = l.group_id AND gs.organization_id = l.organization_id JOIN education.students s ON s.id = gs.student_id WHERE l.organization_id = CAST(:org AS uuid) AND l.id = CAST(:tid AS uuid)',
             'homework' => 'SELECT DISTINCT hr.person_id::text FROM education.homework_recipients hr WHERE hr.organization_id = CAST(:org AS uuid) AND (hr.assignment_id = CAST(:tid AS uuid) OR hr.activity_assignment_id = CAST(:tid AS uuid))',
-            'room' => 'SELECT person_id::text FROM chat.members WHERE organization_id = CAST(:org AS uuid) AND room_id = CAST(:tid AS uuid) AND left_at IS NULL AND person_id <> CAST(:by AS uuid)',
+            'room' => 'SELECT person_id::text FROM chat.active_members WHERE organization_id = CAST(:org AS uuid) AND room_id = CAST(:tid AS uuid) AND left_at IS NULL AND person_id <> CAST(:by AS uuid)',
             'organization' => "SELECT person_id::text FROM core.organization_memberships WHERE organization_id = CAST(:org AS uuid) AND status = 'active' AND person_id <> CAST(:by AS uuid)",
             default => null,
         };
@@ -464,7 +464,7 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
             )->queryScalar(),
             'room' => (bool) $this->db->createCommand(
                 'SELECT EXISTS(
-                    SELECT 1 FROM chat.members m
+                    SELECT 1 FROM chat.active_members m
                     WHERE m.organization_id = CAST(:org AS uuid) AND m.room_id = CAST(:tid AS uuid)
                       AND m.person_id = CAST(:person AS uuid) AND m.left_at IS NULL
                 )',

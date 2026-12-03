@@ -437,7 +437,7 @@ async function shareViaNavigator(): Promise<void> {
   padding: var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-s);
-  background: var(--color-white);
+  background: var(--overlay-surface);
   box-shadow: var(--shadow-soft);
   transition: var(--theme-transition);
 }

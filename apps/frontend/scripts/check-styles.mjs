@@ -7,14 +7,25 @@ const root = resolve('src');
 const definitions = new Set();
 const references = [];
 const problems = [];
+const whiteContentSurfaces = new Set([
+  'modules/admin/AdminMfaView.vue',
+  'modules/commercial/security/MfaSetupDialog.vue',
+  'shared/ui/media/DocumentPreview.vue',
+]);
 for (const relative of readdirSync(root, { recursive: true })) {
   if (!/\.(css|vue)$/.test(relative)) continue;
   const path = resolve(root, relative);
   const source = readFileSync(path, 'utf8');
+  const filename = relative.replaceAll('\\', '/');
   const styles = relative.endsWith('.vue') ? parseVue(source).descriptor.styles.map(style => style.content) : [source];
   for (const css of styles) {
     postcss.parse(css, { from: path }).walkDecls(decl => {
       if (decl.prop.startsWith('--')) definitions.add(decl.prop);
+      if (/^background(?:-color)?$/.test(decl.prop)
+        && /^(?:white|#fff(?:fff)?|var\(--color-white\))$/i.test(decl.value.trim())
+        && !whiteContentSurfaces.has(filename)) {
+        problems.push(`${relative}: UI backgrounds must use a semantic theme token: ${decl.toString()}`);
+      }
       const fontFace = decl.parent.type === 'atrule' && decl.parent.name === 'font-face';
       if (!fontFace && /^(font-size|font-weight|line-height|letter-spacing)$/.test(decl.prop)
         && !decl.value.includes('var(') && !/^(inherit|normal|initial|unset)(?:\s*!important)?$/.test(decl.value)) {

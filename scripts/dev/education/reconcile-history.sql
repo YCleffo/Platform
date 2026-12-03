@@ -60,7 +60,7 @@ WITH comparisons(entity, present, differs) AS (
                t.reply_to_id, t.metadata, t.client_key, t.created_at)
                IS DISTINCT FROM ROW(s.organization_id, s.thread_id, s.sender_person_id,
                    COALESCE(NULLIF(s.kind, ''), 'text'), s.body, s.media_asset_id, s.reply_to_id,
-                   CASE WHEN jsonb_typeof(s.metadata) = 'object' THEN s.metadata ELSE '{}'::jsonb END,
+                   CASE WHEN jsonb_typeof(s.metadata) = 'object' THEN s.metadata ELSE jsonb_build_object('legacyMetadata', s.metadata) END,
                    s.client_key, s.created_at)
     FROM education.messages s LEFT JOIN chat.messages t ON t.id = s.id
     UNION ALL
@@ -74,7 +74,7 @@ WITH comparisons(entity, present, differs) AS (
                t.resource_id, t.resource_path, t.room_id, t.message_id, t.created_at)
                IS DISTINCT FROM ROW(s.organization_id, s.person_id, s.parent_student_id, s.event_key, s.kind,
                    s.resource_id, s.resource_path, s.thread_id, s.message_id, s.created_at)
-           OR (s.read_at IS NOT NULL AND (t.read_at IS NULL OR t.read_at < s.read_at))
+           OR (s.read_at IS NOT NULL AND (t.read_at IS NULL OR t.read_at > s.read_at))
     FROM education.notifications s LEFT JOIN notifications.items t ON t.id = s.id
 ), entities(entity) AS (
     VALUES ('assessment'), ('assessment_version'), ('assessment_attempt'), ('activity_assignment'),

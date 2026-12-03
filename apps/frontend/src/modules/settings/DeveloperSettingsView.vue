@@ -410,7 +410,11 @@ onMounted(() => {
                   v-if="item.rotationGraceUntil"
                   class="dev-settings__grace-note"
                 >
-                  Grace until: {{ formatDateTime(item.rotationGraceUntil) }}
+                  {{
+                    $t('developer.rotationGraceUntil', {
+                      date: formatDateTime(item.rotationGraceUntil),
+                    })
+                  }}
                 </span>
               </td>
               <td>
@@ -571,7 +575,7 @@ onMounted(() => {
                 <th>{{ $t('developer.event') }}</th>
                 <th>{{ $t('developer.httpStatus') }}</th>
                 <th>{{ $t('developer.lastDelivery') }}</th>
-                <th>Latency</th>
+                <th>{{ $t('developer.deliveryLatency') }}</th>
                 <th class="dev-settings__align-right">
                   {{ $t('admin.actions') }}
                 </th>
@@ -596,7 +600,9 @@ onMounted(() => {
                 <td class="dev-settings__muted-cell">
                   {{ formatDateTime(del.deliveredAt) }}
                 </td>
-                <td class="dev-settings__muted-cell">{{ del.durationMs }}ms</td>
+                <td class="dev-settings__muted-cell">
+                  {{ $t('developer.durationMs', { value: del.durationMs }) }}
+                </td>
                 <td class="dev-settings__align-right">
                   <div class="dev-settings__btn-group">
                     <AppButton
@@ -604,7 +610,7 @@ onMounted(() => {
                       size="s"
                       @click="inspectedPayload = del"
                     >
-                      Payload
+                      {{ $t('developer.payload') }}
                     </AppButton>
                     <AppButton
                       variant="primary"
@@ -635,7 +641,7 @@ onMounted(() => {
           id="dev-issue-key-name"
           v-model="issueForm.name"
           :label="$t('developer.keyName')"
-          placeholder="e.g. S3 Backup Daemon"
+          :placeholder="$t('developer.keyNameExample')"
           required
         />
 
@@ -698,10 +704,16 @@ onMounted(() => {
             v-model="rotationGraceHours"
             class="dev-settings__select"
           >
-            <option :value="1">1 hour</option>
-            <option :value="12">12 hours</option>
-            <option :value="24">24 hours (Recommended)</option>
-            <option :value="48">48 hours</option>
+            <option :value="1">{{ $t('developer.gracePeriodHours', 1) }}</option>
+            <option :value="12">{{ $t('developer.gracePeriodHours', 12) }}</option>
+            <option :value="24">
+              {{
+                $t('developer.recommendedGracePeriod', {
+                  duration: $t('developer.gracePeriodHours', 24),
+                })
+              }}
+            </option>
+            <option :value="48">{{ $t('developer.gracePeriodHours', 48) }}</option>
           </select>
         </div>
         <div class="dev-settings__form-actions">
@@ -732,7 +744,7 @@ onMounted(() => {
           {{ $t('developer.revokeConfirmation') }}
         </p>
         <p v-if="revokingCredential">
-          <strong>Key:</strong>
+          <strong>{{ $t('developer.issuedKey') }}</strong>
           {{ revokingCredential.name }} ({{ revokingCredential.prefix }}••••)
         </p>
         <div class="dev-settings__form-actions">
@@ -789,7 +801,7 @@ onMounted(() => {
     <!-- MODAL: WEBHOOK PAYLOAD INSPECT -->
     <AppDialog
       :model-value="inspectedPayload !== null"
-      title="Webhook Payload Preview"
+      :title="$t('developer.payloadPreview')"
       size="l"
       @update:model-value="if (!$event) inspectedPayload = null;"
     >
@@ -798,11 +810,11 @@ onMounted(() => {
         class="dev-settings__dialog-body"
       >
         <p>
-          <strong>Event:</strong>
+          <strong>{{ $t('developer.event') }}</strong>
           <code>{{ inspectedPayload.event }}</code>
         </p>
         <p>
-          <strong>Delivered To:</strong>
+          <strong>{{ $t('developer.deliveredTo') }}</strong>
           {{ inspectedPayload.targetUrl }}
         </p>
         <pre
@@ -1017,23 +1029,26 @@ onMounted(() => {
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
   text-transform: uppercase;
-  color: var(--color-white);
 }
 
 .dev-settings__method-pill--get {
-  background: var(--color-success-500);
+  background: var(--success-soft);
+  color: var(--success-text);
 }
 
 .dev-settings__method-pill--post {
-  background: var(--color-primary-500);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .dev-settings__method-pill--patch {
-  background: var(--color-warning-500);
+  background: var(--warning-soft);
+  color: var(--warning-text);
 }
 
 .dev-settings__method-pill--delete {
-  background: var(--color-danger-500);
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .dev-settings__endpoint-path {

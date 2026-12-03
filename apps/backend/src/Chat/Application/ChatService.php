@@ -12,6 +12,7 @@ use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 
 /**
  * Universal multi-tenant Chat Engine supporting direct, group, organization, and domain-context rooms,
@@ -72,7 +73,7 @@ final readonly class ChatService
             $where .= " AND (
                 r.title ILIKE :q
                 OR EXISTS (
-                    SELECT 1 FROM chat.members pm
+                    SELECT 1 FROM chat.active_members pm
                     JOIN core.persons pp ON pp.id = pm.person_id
                     WHERE pm.room_id = r.id AND pm.left_at IS NULL
                       AND (pp.display_name ILIKE :q OR pp.given_name ILIKE :q OR pp.family_name ILIKE :q)
@@ -111,17 +112,17 @@ final readonly class ChatService
                 lm.sender_person_id AS \"lastMessageSenderId\",
                 COALESCE(unread.cnt, 0) AS \"unreadCount\"
              FROM chat.rooms r
-             JOIN chat.members me ON me.room_id = r.id AND me.organization_id = r.organization_id
+             JOIN chat.active_members me ON me.room_id = r.id AND me.organization_id = r.organization_id
              LEFT JOIN LATERAL (
                 SELECT count(*)::int AS cnt
-                FROM chat.members m2
+                FROM chat.active_members m2
                 WHERE m2.room_id = r.id AND m2.left_at IS NULL
              ) mc ON true
              LEFT JOIN LATERAL (
                 SELECT
                     p2.person_id::text AS person_id,
                     COALESCE(NULLIF(p.display_name, ''), CONCAT_WS(' ', p.given_name, p.family_name)) AS name
-                FROM chat.members p2
+                FROM chat.active_members p2
                 JOIN core.persons p ON p.id = p2.person_id
                 WHERE p2.room_id = r.id AND p2.left_at IS NULL AND p2.person_id <> CAST(:person AS uuid)
                 ORDER BY p2.joined_at ASC
@@ -129,7 +130,7 @@ final readonly class ChatService
              ) peer ON true
              LEFT JOIN LATERAL (
                 SELECT lm2.body, lm2.kind, lm2.created_at::text AS created_at, lm2.sender_person_id::text AS sender_person_id
-                FROM chat.messages lm2
+                FROM chat.visible_messages lm2
                 WHERE lm2.room_id = r.id
                   AND lm2.deleted_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM chat.message_deletions md WHERE md.message_id = lm2.id AND md.person_id = CAST(:person AS uuid))
@@ -138,7 +139,7 @@ final readonly class ChatService
              ) lm ON true
              LEFT JOIN LATERAL (
                 SELECT count(*)::int AS cnt
-                FROM chat.messages m
+                FROM chat.visible_messages m
                 WHERE m.room_id = r.id
                   AND m.deleted_at IS NULL
                   AND m.sender_person_id <> CAST(:person AS uuid)
@@ -181,7 +182,7 @@ final readonly class ChatService
     }
 
     /** @return array<string, mixed> */
-    public function getRoom(AuthenticatedIdentity $identity, string $organizationId, string $roomId): array
+    public function getRoom(AuthenticatedIdentity $identity, string $organizationId, string $roomId, array $context = []): array
     {
         $personId = $this->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
@@ -198,7 +199,7 @@ final readonly class ChatService
                 me.pinned_order AS "pinnedOrder", me.draft_text AS "draftText",
                 me.draft_reply_to_id::text AS "draftReplyToId"
              FROM chat.rooms r
-             JOIN chat.members me ON me.room_id = r.id AND me.organization_id = r.organization_id
+             JOIN chat.active_members me ON me.room_id = r.id AND me.organization_id = r.organization_id
              WHERE r.id = CAST(:room AS uuid)
                AND r.organization_id = CAST(:org AS uuid)
                AND me.person_id = CAST(:person AS uuid)
@@ -209,6 +210,7 @@ final readonly class ChatService
         if (!is_array($room)) {
             throw new HttpError(404, 'room_not_found');
         }
+        $this->assertContext($room, $context);
 
         $members = $this->db->createCommand(
             "SELECT
@@ -218,7 +220,7 @@ final readonly class ChatService
                 m.can_write AS \"canWrite\",
                 m.last_read_at::text AS \"lastReadAt\",
                 m.joined_at::text AS \"joinedAt\"
-             FROM chat.members m
+             FROM chat.active_members m
              JOIN core.persons p ON p.id = m.person_id
              WHERE m.room_id = CAST(:room AS uuid)
                AND m.organization_id = CAST(:org AS uuid)
@@ -238,13 +240,28 @@ final readonly class ChatService
         unset($m);
 
         $room['members'] = $members;
+        $room['memberCount'] = count($members);
+        if ($room['roomType'] === 'direct') {
+            foreach ($members as $member) {
+                if ($member['personId'] !== $personId) {
+                    $room['peerPersonId'] = $member['personId'];
+                    $room['peerName'] = $member['name'];
+                    $room['peerPresence'] = $member['presence'];
+                    break;
+                }
+            }
+        }
         $room['pinnedMessage'] = null;
         if (!empty($room['pinnedMessageId'])) {
             $pinned = $this->db->createCommand(
                 'SELECT id::text, sender_person_id::text AS "senderPersonId", body, kind, created_at::text AS "createdAt"
-                 FROM chat.messages
-                 WHERE id = CAST(:id AS uuid) AND deleted_at IS NULL',
-                [':id' => (string) $room['pinnedMessageId']],
+                 FROM chat.visible_messages message
+                 WHERE message.id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid) AND deleted_at IS NULL
+                   AND NOT EXISTS (
+                       SELECT 1 FROM chat.message_deletions d WHERE d.message_id = message.id
+                       AND d.person_id = CAST(:person AS uuid)
+                   )',
+                [':id' => (string) $room['pinnedMessageId'], ':room' => $rid, ':person' => $personId],
             )->queryOne();
             if (is_array($pinned)) {
                 $room['pinnedMessage'] = $pinned;
@@ -295,8 +312,8 @@ final readonly class ChatService
         if (in_array($roomType, ['direct', 'support', 'context'], true) && count($memberPersonIds) === 0) {
             throw new HttpError(422, 'recipient_required');
         }
-        if ($roomType === 'direct' && count($memberPersonIds) > 1) {
-            $roomType = 'group';
+        if ($roomType === 'direct' && count($memberPersonIds) !== 1) {
+            throw new HttpError(422, 'direct_requires_one_recipient');
         }
 
         $rawCtxType = $input['contextType'] ?? null;
@@ -306,35 +323,11 @@ final readonly class ChatService
         $contextId = is_string($rawCtxId) && $rawCtxId !== ''
             ? RealtimeService::assertUuid($rawCtxId, 'contextId') : null;
 
+        if (($contextType === null) !== ($contextId === null) || ($roomType === 'context') !== ($contextType !== null)) {
+            throw new HttpError(422, 'invalid_chat_context');
+        }
         if (!$this->contextPolicy->canCreateRoomWith($identity, $orgId, $roomType, $memberPersonIds, $contextType, $contextId)) {
             throw new HttpError(403, 'chat_context_denied');
-        }
-
-        // Reuse existing 1:1 direct room for same participants unless forceNew
-        if ($roomType === 'direct' && count($memberPersonIds) === 1 && empty($input['forceNew'])) {
-            $peerId = $memberPersonIds[0];
-            $existingId = $this->db->createCommand(
-                "SELECT r.id::text
-                 FROM chat.rooms r
-                 JOIN chat.members m1 ON m1.room_id = r.id AND m1.person_id = CAST(:p1 AS uuid) AND m1.left_at IS NULL
-                 JOIN chat.members m2 ON m2.room_id = r.id AND m2.person_id = CAST(:p2 AS uuid) AND m2.left_at IS NULL
-                 WHERE r.organization_id = CAST(:org AS uuid)
-                   AND r.room_type = 'direct'
-                   AND r.archived_at IS NULL
-                   AND (SELECT count(*) FROM chat.members mc WHERE mc.room_id = r.id AND mc.left_at IS NULL) = 2
-                 ORDER BY r.last_activity_at DESC LIMIT 1",
-                [':org' => $orgId, ':p1' => $personId, ':p2' => $peerId],
-            )->queryScalar();
-            if (is_string($existingId)) {
-                $initialBody = trim((string) ($input['body'] ?? $input['initialMessage'] ?? ''));
-                if ($initialBody !== '') {
-                    $this->sendMessage($identity, $orgId, $existingId, [
-                        'body' => $initialBody,
-                        'clientKey' => $input['clientKey'] ?? null,
-                    ]);
-                }
-                return $this->getRoom($identity, $orgId, $existingId);
-            }
         }
 
         $title = trim((string) ($input['title'] ?? $input['subject'] ?? ''));
@@ -342,8 +335,11 @@ final readonly class ChatService
             $title = $roomType === 'organization' ? 'Organization channel' : 'Direct chat';
         }
         $title = mb_substr($title, 0, 180);
-        $description = trim((string) ($input['description'] ?? ''));
+        $description = mb_substr(trim((string) ($input['description'] ?? '')), 0, 10000);
         $initialBody = trim((string) ($input['body'] ?? $input['initialMessage'] ?? ''));
+        if (mb_strlen($initialBody) > 10000) {
+            throw new HttpError(422, 'message_too_long');
+        }
 
         $allMembers = array_values(array_unique([$personId, ...$memberPersonIds]));
         // For org channels without explicit member list, enroll active org members (capped at 500)
@@ -361,6 +357,8 @@ final readonly class ChatService
             $allMembers = array_values(array_unique($allMembers));
         }
 
+        $rawKey = $input['clientKey'] ?? null;
+        $clientKey = is_string($rawKey) && trim($rawKey) !== '' ? mb_substr(trim($rawKey), 0, 128) : null;
         $roomId = '';
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
@@ -376,14 +374,64 @@ final readonly class ChatService
             $contextType,
             $contextId,
             $allMembers,
+            $clientKey,
+            $initialBody,
+            $memberPersonIds,
+            $input,
         ): void {
+            $lockKey = null;
+            if ($roomType === 'direct' && empty($input['forceNew'])) {
+                $pair = [$personId, $memberPersonIds[0]];
+                sort($pair, SORT_STRING);
+                $lockKey = implode(':', $pair);
+            } elseif ($clientKey !== null) {
+                $lockKey = $personId . ':' . $clientKey;
+            }
+            if ($lockKey !== null) {
+                $this->db->createCommand(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(:key, 22))",
+                    [':key' => $orgId . ':' . $lockKey],
+                )->queryScalar();
+            }
+
+            if ($clientKey !== null) {
+                $existing = $this->db->createCommand(
+                    'SELECT id::text FROM chat.rooms WHERE organization_id = CAST(:org AS uuid)
+                       AND created_by_person_id = CAST(:person AS uuid) AND client_key = :key',
+                    [':org' => $orgId, ':person' => $personId, ':key' => $clientKey],
+                )->queryScalar();
+                if (is_string($existing)) {
+                    $roomId = $existing;
+                    return;
+                }
+            }
+
+            if ($roomType === 'direct' && empty($input['forceNew'])) {
+                $existing = $this->db->createCommand(
+                    "SELECT r.id::text FROM chat.rooms r
+                     JOIN chat.active_members actor ON actor.room_id = r.id AND actor.person_id = CAST(:actor AS uuid) AND actor.left_at IS NULL
+                     JOIN chat.active_members peer ON peer.room_id = r.id AND peer.person_id = CAST(:peer AS uuid) AND peer.left_at IS NULL
+                     WHERE r.organization_id = CAST(:org AS uuid) AND r.room_type = 'direct' AND r.archived_at IS NULL
+                       AND (SELECT count(*) FROM chat.active_members m WHERE m.room_id = r.id AND m.left_at IS NULL) = 2
+                     ORDER BY r.last_activity_at DESC LIMIT 1",
+                    [':org' => $orgId, ':actor' => $personId, ':peer' => $memberPersonIds[0]],
+                )->queryScalar();
+                if (is_string($existing)) {
+                    $roomId = $existing;
+                    if ($initialBody !== '') {
+                        array_push($publishedEvents, ...$this->persistMessage($identity, $orgId, $roomId, ['body' => $initialBody, 'clientKey' => $clientKey])['events']);
+                    }
+                    return;
+                }
+            }
+
             $roomId = (string) $this->db->createCommand(
                 'INSERT INTO chat.rooms (
                     organization_id, room_type, title, description, context_type, context_id,
-                    created_by_person_id, created_by_account_id, last_activity_at
+                    created_by_person_id, created_by_account_id, last_activity_at, client_key
                  ) VALUES (
                     CAST(:org AS uuid), :type, :title, :desc, :ctxType, CAST(:ctxId AS uuid),
-                    CAST(:creatorPerson AS uuid), CAST(:creatorAccount AS uuid), now()
+                    CAST(:creatorPerson AS uuid), CAST(:creatorAccount AS uuid), now(), :clientKey
                  ) RETURNING id::text',
                 [
                     ':org' => $orgId,
@@ -394,18 +442,18 @@ final readonly class ChatService
                     ':ctxId' => $contextId,
                     ':creatorPerson' => $personId,
                     ':creatorAccount' => $identity->accountId,
+                    ':clientKey' => $clientKey,
                 ],
             )->queryScalar();
 
-            foreach ($allMembers as $memberPid) {
-                $role = $memberPid === $personId ? 'owner' : 'member';
-                $this->db->createCommand(
-                    'INSERT INTO chat.members (room_id, organization_id, person_id, role, can_write)
-                     VALUES (CAST(:room AS uuid), CAST(:org AS uuid), CAST(:person AS uuid), :role, true)
-                     ON CONFLICT (room_id, person_id) DO UPDATE SET left_at = NULL, role = EXCLUDED.role',
-                    [':room' => $roomId, ':org' => $orgId, ':person' => $memberPid, ':role' => $role],
-                )->execute();
-            }
+            $pgMembers = '{' . implode(',', $allMembers) . '}';
+            $this->db->createCommand(
+                "INSERT INTO chat.members (room_id, organization_id, person_id, role, can_write)
+                 SELECT CAST(:room AS uuid), CAST(:org AS uuid), person_id,
+                        CASE WHEN person_id = CAST(:owner AS uuid) THEN 'owner' ELSE 'member' END, true
+                 FROM unnest(CAST(:members AS uuid[])) AS people(person_id)",
+                [':room' => $roomId, ':org' => $orgId, ':owner' => $personId, ':members' => $pgMembers],
+            )->execute();
 
             $specs = [];
             foreach ($allMembers as $memberPid) {
@@ -428,16 +476,12 @@ final readonly class ChatService
                 ];
             }
             $publishedEvents = $this->realtime->publishBatch($specs);
+            if ($initialBody !== '') {
+                array_push($publishedEvents, ...$this->persistMessage($identity, $orgId, $roomId, ['body' => $initialBody, 'clientKey' => $clientKey])['events']);
+            }
         });
 
-        $this->realtime->tryPushEvents($publishedEvents);
-
-        if ($initialBody !== '') {
-            $this->sendMessage($identity, $orgId, $roomId, [
-                'body' => $initialBody,
-                'clientKey' => $input['clientKey'] ?? null,
-            ]);
-        }
+        $this->pushAfterCommit($publishedEvents);
 
         return $this->getRoom($identity, $orgId, $roomId);
     }
@@ -452,6 +496,9 @@ final readonly class ChatService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
         $this->assertRoomMember($orgId, $rid, $personId);
+        if (isset($query['contextType']) || isset($query['contextId'])) {
+            $this->assertContext($this->roomContext($orgId, $rid), $query);
+        }
 
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
         $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
@@ -463,20 +510,36 @@ final readonly class ChatService
         $where = 'm.room_id = CAST(:room AS uuid) AND m.organization_id = CAST(:org AS uuid)
                   AND NOT EXISTS (SELECT 1 FROM chat.message_deletions md WHERE md.message_id = m.id AND md.person_id = CAST(:person AS uuid))';
         $params = [':room' => $rid, ':org' => $orgId, ':person' => $personId, ':limit' => $limit + 1, ':offset' => $offset];
-        if ($aroundMessageId !== null) {
-            $targetSeq = $this->db->createCommand(
-                'SELECT seq FROM chat.messages WHERE id = CAST(:mid AS uuid) AND room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
-                [':mid' => $aroundMessageId, ':room' => $rid, ':org' => $orgId],
-            )->queryScalar();
-            if ($targetSeq !== false && is_numeric($targetSeq)) {
-                $half = (int) floor($limit / 2);
-                $where .= ' AND m.seq <= :aroundMaxSeq';
-                $params[':aroundMaxSeq'] = (int) $targetSeq + $half;
-                $params[':offset'] = 0;
+        if ($aroundMessageId !== null || ($beforeSeq !== null && $beforeSeq > 0)) {
+            $around = $aroundMessageId !== null;
+            $anchor = $around ? 'm.id = CAST(:anchor AS uuid)' : 'm.seq = :anchor';
+            $target = $this->db->createCommand(
+                "SELECT m.id::text, m.created_at::text AS at FROM chat.visible_messages m WHERE {$where} AND {$anchor}",
+                [':anchor' => $aroundMessageId ?? $beforeSeq, ':room' => $rid, ':org' => $orgId, ':person' => $personId],
+            )->queryOne();
+            if (!is_array($target)) {
+                throw new HttpError(404, 'message_not_found');
             }
-        } elseif ($beforeSeq !== null && $beforeSeq > 0) {
-            $where .= ' AND m.seq < :beforeSeq';
-            $params[':beforeSeq'] = $beforeSeq;
+            if ($around) {
+                $target = $this->db->createCommand(
+                    "SELECT m.id::text, m.created_at::text AS at FROM chat.visible_messages m
+                     WHERE {$where} AND (m.created_at, m.id) >= (CAST(:at AS timestamptz), CAST(:message AS uuid))
+                     ORDER BY m.created_at, m.id LIMIT 1 OFFSET :after",
+                    [':at' => $target['at'], ':message' => $target['id'], ':after' => intdiv($limit - 1, 2),
+                        ':room' => $rid, ':org' => $orgId, ':person' => $personId],
+                )->queryOne() ?: $this->db->createCommand(
+                    "SELECT m.id::text, m.created_at::text AS at FROM chat.visible_messages m
+                     WHERE {$where} ORDER BY m.created_at DESC, m.id DESC LIMIT 1",
+                    [':room' => $rid, ':org' => $orgId, ':person' => $personId],
+                )->queryOne();
+            }
+            if (!is_array($target)) {
+                return ['items' => [], 'hasMore' => false, 'offset' => 0];
+            }
+            $operator = $around ? '<=' : '<';
+            $where .= " AND (m.created_at, m.id) {$operator} (CAST(:at AS timestamptz), CAST(:anchorId AS uuid))";
+            $params[':at'] = $target['at'];
+            $params[':anchorId'] = $target['id'];
             $params[':offset'] = 0;
         }
 
@@ -484,7 +547,7 @@ final readonly class ChatService
             "SELECT
                 m.id::text,
                 m.room_id::text AS \"roomId\",
-                m.seq,
+                m.seq, m.client_key AS \"clientKey\",
                 m.sender_person_id::text AS \"senderPersonId\",
                 COALESCE(NULLIF(sp.display_name, ''), NULLIF(CONCAT_WS(' ', sp.given_name, sp.family_name), ''), 'User') AS \"senderName\",
                 CASE WHEN m.deleted_at IS NOT NULL THEN NULL ELSE m.body END AS body,
@@ -510,11 +573,25 @@ final readonly class ChatService
                 EXISTS (
                     SELECT 1 FROM chat.delivery_receipts dr
                     WHERE dr.message_id = m.id AND dr.person_id <> m.sender_person_id AND dr.read_at IS NOT NULL
-                ) AS \"isReadByPeer\"
-             FROM chat.messages m
+                ) OR EXISTS (
+                    SELECT 1 FROM chat.members reader
+                    WHERE reader.room_id = m.room_id AND reader.organization_id = m.organization_id
+                      AND reader.person_id <> m.sender_person_id
+                      AND (reader.last_read_at, COALESCE(reader.last_read_message_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+                        >= (m.created_at, m.id)
+                ) AS \"isReadByPeer\",
+                EXISTS (
+                    SELECT 1 FROM chat.members receiver
+                    WHERE receiver.room_id = m.room_id AND receiver.organization_id = m.organization_id
+                      AND receiver.person_id <> m.sender_person_id
+                      AND (receiver.last_delivered_at, receiver.last_delivered_message_id) >= (m.created_at, m.id)
+                ) AS \"isDeliveredToPeer\"
+             FROM chat.visible_messages m
              LEFT JOIN core.persons sp ON sp.id = m.sender_person_id
              LEFT JOIN media.assets ma ON ma.id = m.media_asset_id
-             LEFT JOIN chat.messages rm ON rm.id = m.reply_to_id
+             LEFT JOIN chat.visible_messages rm ON rm.id = m.reply_to_id
+                AND rm.room_id = m.room_id AND rm.organization_id = m.organization_id AND rm.deleted_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d WHERE d.message_id = rm.id AND d.person_id = CAST(:person AS uuid))
              WHERE {$where}
              ORDER BY m.created_at DESC, m.id DESC
              LIMIT :limit OFFSET :offset",
@@ -536,9 +613,10 @@ final readonly class ChatService
              FROM chat.reactions r
              JOIN chat.messages m ON m.id = r.message_id
              WHERE m.room_id = CAST(:room AS uuid) AND m.organization_id = CAST(:org AS uuid)
+               AND r.organization_id = m.organization_id AND r.message_id = ANY(CAST(:messages AS uuid[]))
              GROUP BY r.message_id, r.emoji
              ORDER BY count DESC, r.emoji',
-            [':room' => $rid, ':org' => $orgId, ':person' => $personId],
+            [':room' => $rid, ':org' => $orgId, ':person' => $personId, ':messages' => '{' . implode(',', $msgIds) . '}'],
         )->queryAll();
 
         /** @var array<string, list<array{emoji: string, count: int, reacted: bool}>> $byMsg */
@@ -569,6 +647,17 @@ final readonly class ChatService
      * @return array<string, mixed>
      */
     public function sendMessage(AuthenticatedIdentity $identity, string $organizationId, string $roomId, array $input): array
+    {
+        $result = $this->persistMessage($identity, $organizationId, $roomId, $input);
+        $this->pushAfterCommit($result['events']);
+        return $result['message'];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{message: array<string, mixed>, events: list<RealtimeEvent>}
+     */
+    private function persistMessage(AuthenticatedIdentity $identity, string $organizationId, string $roomId, array $input): array
     {
         $personId = $this->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
@@ -606,16 +695,20 @@ final readonly class ChatService
 
         /** @var array<string, mixed> $metadata */
         $metadata = is_array($input['metadata'] ?? null) ? $input['metadata'] : [];
-        unset($metadata['playbackUrl'], $metadata['streamUrl'], $metadata['url']);
+        unset($metadata['playbackUrl'], $metadata['streamUrl'], $metadata['url'], $metadata['clientKey']);
+        if ($metadata !== [] && (array_is_list($metadata) || strlen(json_encode($metadata, JSON_THROW_ON_ERROR)) > 16384)) {
+            throw new HttpError(422, 'invalid_message_metadata');
+        }
 
         $forwardedMediaId = null;
         if ($forwardedMsgId !== null) {
             $src = $this->db->createCommand(
                 'SELECT m.id::text, m.room_id::text AS "roomId", m.body, m.kind, m.media_asset_id::text AS "mediaAssetId",
                         m.metadata::text AS "metadataJson"
-                 FROM chat.messages m
-                 JOIN chat.members srcm ON srcm.room_id = m.room_id AND srcm.person_id = CAST(:person AS uuid) AND srcm.left_at IS NULL
-                 WHERE m.id = CAST(:id AS uuid) AND m.organization_id = CAST(:org AS uuid) AND m.deleted_at IS NULL',
+                 FROM chat.visible_messages m
+                 JOIN chat.active_members srcm ON srcm.room_id = m.room_id AND srcm.person_id = CAST(:person AS uuid) AND srcm.left_at IS NULL
+                 WHERE m.id = CAST(:id AS uuid) AND m.organization_id = CAST(:org AS uuid) AND m.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d WHERE d.message_id = m.id AND d.person_id = CAST(:person AS uuid))',
                 [':id' => $forwardedMsgId, ':org' => $orgId, ':person' => $personId],
             )->queryOne();
             if (!is_array($src)) {
@@ -661,8 +754,11 @@ final readonly class ChatService
 
         if ($replyToId !== null) {
             $replyExists = $this->db->createCommand(
-                'SELECT 1 FROM chat.messages WHERE id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid)',
-                [':id' => $replyToId, ':room' => $rid],
+                'SELECT 1 FROM chat.visible_messages m WHERE m.id = CAST(:id AS uuid) AND m.room_id = CAST(:room AS uuid)
+                   AND m.deleted_at IS NULL AND NOT EXISTS (
+                     SELECT 1 FROM chat.message_deletions d WHERE d.message_id = m.id AND d.person_id = CAST(:person AS uuid)
+                   )',
+                [':id' => $replyToId, ':room' => $rid, ':person' => $personId],
             )->queryScalar();
             if ($replyExists === false) {
                 throw new HttpError(404, 'reply_target_not_found');
@@ -688,6 +784,15 @@ final readonly class ChatService
             $forwardedRoomId,
             $metadata,
         ): void {
+            // Serialize sends with membership changes and concurrent retries in this room.
+            $this->db->createCommand(
+                'SELECT id FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
+                [':room' => $rid, ':org' => $orgId],
+            )->queryScalar();
+            $membership = $this->assertRoomMember($orgId, $rid, $personId);
+            if (!$membership['canWrite']) {
+                throw new HttpError(403, 'room_read_only');
+            }
             if ($clientKey !== null) {
                 $existing = $this->db->createCommand(
                     'SELECT id::text FROM chat.messages
@@ -704,11 +809,11 @@ final readonly class ChatService
                 'INSERT INTO chat.messages (
                     room_id, organization_id, sender_person_id, sender_account_id, kind, body,
                     media_asset_id, reply_to_id, forwarded_from_message_id, forwarded_from_room_id,
-                    metadata, client_key
+                    metadata, client_key, created_at
                 ) VALUES (
                     CAST(:room AS uuid), CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), :kind, :body,
                     CAST(:media AS uuid), CAST(:reply AS uuid), CAST(:fwdMsg AS uuid), CAST(:fwdRoom AS uuid),
-                    CAST(:meta AS jsonb), :ck
+                    CAST(:meta AS jsonb), :ck, clock_timestamp()
                 ) RETURNING id::text, seq, created_at::text AS "createdAt"',
                 [
                     ':room' => $rid,
@@ -741,6 +846,7 @@ final readonly class ChatService
                 $formatted = [
                     'id' => $insertedId,
                     'roomId' => $rid,
+                    'clientKey' => $clientKey,
                     'seq' => (int) ($inserted['seq'] ?? 0),
                     'senderPersonId' => $personId,
                     'senderName' => $senderName,
@@ -779,19 +885,21 @@ final readonly class ChatService
             )->queryScalar();
             $roomTitle = is_string($roomMeta) && $roomMeta !== '' ? $roomMeta : 'New message';
 
-            $peerIdsRaw = $this->db->createCommand(
-                'SELECT person_id::text FROM chat.members
+            $peerRows = $this->db->createCommand(
+                'SELECT person_id::text, muted_until > clock_timestamp() AS muted
+                 FROM chat.active_members
                  WHERE room_id = CAST(:room AS uuid)
-                   AND organization_id = CAST(:org AS uuid)
-                   AND left_at IS NULL
-                   AND person_id <> CAST(:person AS uuid)',
+                   AND organization_id = CAST(:org AS uuid) AND person_id <> CAST(:person AS uuid)',
                 [':room' => $rid, ':org' => $orgId, ':person' => $personId],
-            )->queryColumn();
+            )->queryAll();
 
             $peerIds = [];
-            foreach ($peerIdsRaw as $rawPid) {
-                if (is_string($rawPid) && $rawPid !== '') {
-                    $peerIds[] = $rawPid;
+            $notified = [];
+            foreach ($peerRows as $peer) {
+                $id = (string) $peer['person_id'];
+                $peerIds[] = $id;
+                if (!(bool) $peer['muted']) {
+                    $notified[] = $id;
                 }
             }
 
@@ -815,8 +923,7 @@ final readonly class ChatService
                     'eventType' => 'chat.room.updated',
                     'payload' => [
                         'roomId' => $rid,
-                        'lastMessage' => $formatted,
-                        'unreadIncrement' => 1,
+
                     ],
                     'actorAccountId' => $identity->accountId,
                     'actorPersonId' => $personId,
@@ -827,9 +934,9 @@ final readonly class ChatService
             }
             $publishedEvents = $this->realtime->publishBatch($eventSpecs);
 
-            if ($peerIds !== []) {
+            if ($notified !== []) {
                 $previewText = $body !== null ? mb_substr($body, 0, 140) : '[' . $kind . ']';
-                $notifEvents = $this->notifications->notifyRoomMessage($orgId, $peerIds, $rid, $insertedId, $personId, $roomTitle, $previewText);
+                $notifEvents = $this->notifications->notifyRoomMessage($orgId, $notified, $rid, $insertedId, $personId, $roomTitle, $previewText);
                 foreach ($notifEvents as $ne) {
                     $publishedEvents[] = $ne;
                 }
@@ -843,8 +950,7 @@ final readonly class ChatService
             )->execute();
         });
 
-        $this->realtime->tryPushEvents($publishedEvents);
-        return $formatted ?? [];
+        return ['message' => $formatted ?? [], 'events' => $publishedEvents];
     }
 
     /** @return array<string, mixed> */
@@ -872,8 +978,8 @@ final readonly class ChatService
         $this->db->transaction(function () use (&$updated, &$publishedEvents, $identity, $orgId, $rid, $mid, $personId, $trimmed): void {
             $existing = $this->db->createCommand(
                 'SELECT sender_person_id::text AS "senderPersonId", body, deleted_at
-                 FROM chat.messages
-                 WHERE id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
+                 FROM chat.visible_messages message
+                 WHERE message.id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
                  FOR UPDATE',
                 [':id' => $mid, ':room' => $rid, ':org' => $orgId],
             )->queryOne();
@@ -910,7 +1016,7 @@ final readonly class ChatService
             );
         });
 
-        $this->realtime->tryPushEvents($publishedEvents);
+        $this->pushAfterCommit($publishedEvents);
         return $updated ?? [];
     }
 
@@ -933,8 +1039,8 @@ final readonly class ChatService
         $publishedEvents = [];
         $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $mid, $personId, $member, $deleteMode): void {
             $msg = $this->db->createCommand(
-                'SELECT sender_person_id::text AS "senderPersonId" FROM chat.messages
-                 WHERE id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
+                'SELECT sender_person_id::text AS "senderPersonId" FROM chat.visible_messages message
+                 WHERE message.id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
                 [':id' => $mid, ':room' => $rid, ':org' => $orgId],
             )->queryOne();
             if (!is_array($msg)) {
@@ -981,7 +1087,7 @@ final readonly class ChatService
             }
         });
 
-        $this->realtime->tryPushEvents($publishedEvents);
+        $this->pushAfterCommit($publishedEvents);
         return ['deleted' => true, 'mode' => $deleteMode];
     }
 
@@ -1058,7 +1164,7 @@ final readonly class ChatService
             );
         });
 
-        $this->realtime->tryPushEvents($publishedEvents);
+        $this->pushAfterCommit($publishedEvents);
         return $result;
     }
 
@@ -1080,49 +1186,43 @@ final readonly class ChatService
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
         $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $personId, &$msgId): void {
-            if ($msgId === null) {
-                $latest = $this->db->createCommand(
-                    'SELECT id::text, created_at::text AS "createdAt" FROM chat.messages
-                     WHERE room_id = CAST(:room AS uuid) AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1',
-                    [':room' => $rid],
-                )->queryOne();
-                if (!is_array($latest)) {
-                    return;
-                }
-                $msgId = (string) $latest['id'];
-                $at = (string) $latest['createdAt'];
-            } else {
-                $target = $this->db->createCommand(
-                    'SELECT id::text, created_at::text AS "createdAt" FROM chat.messages
-                     WHERE id = CAST(:mid AS uuid) AND room_id = CAST(:room AS uuid)',
-                    [':mid' => $msgId, ':room' => $rid],
-                )->queryOne();
-                if (!is_array($target)) {
+            $params = [':room' => $rid, ':org' => $orgId, ':person' => $personId];
+            $targetFilter = '';
+            if ($msgId !== null) {
+                $targetFilter = 'AND m.id = CAST(:message AS uuid)';
+                $params[':message'] = $msgId;
+            }
+            $target = $this->db->createCommand(
+                "SELECT m.id::text, m.created_at::text AS \"createdAt\" FROM chat.visible_messages m
+                 WHERE m.room_id = CAST(:room AS uuid) AND m.organization_id = CAST(:org AS uuid)
+                   AND m.deleted_at IS NULL {$targetFilter}
+                   AND NOT EXISTS (
+                       SELECT 1 FROM chat.message_deletions d
+                       WHERE d.message_id = m.id AND d.person_id = CAST(:person AS uuid)
+                   )
+                 ORDER BY m.created_at DESC, m.id DESC LIMIT 1",
+                $params,
+            )->queryOne();
+            if (!is_array($target)) {
+                if ($msgId !== null) {
                     throw new HttpError(404, 'message_not_found');
                 }
-                $at = (string) $target['createdAt'];
+                return;
             }
-
-            $this->db->createCommand(
-                "UPDATE chat.members SET
-                    last_read_message_id = CASE
-                        WHEN last_read_at IS NULL OR (last_read_at, COALESCE(last_read_message_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)) < (CAST(:at AS timestamptz), CAST(:mid AS uuid))
-                        THEN CAST(:mid AS uuid) ELSE last_read_message_id END,
-                    last_read_at = GREATEST(last_read_at, CAST(:at AS timestamptz))
-                 WHERE room_id = CAST(:room AS uuid) AND person_id = CAST(:person AS uuid)",
-                [':room' => $rid, ':person' => $personId, ':mid' => $msgId, ':at' => $at],
+            $msgId = (string) $target['id'];
+            $at = (string) $target['createdAt'];
+            $advanced = $this->db->createCommand(
+                "UPDATE chat.members SET last_read_message_id = CAST(:mid AS uuid), last_read_at = CAST(:at AS timestamptz)
+                 WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
+                   AND person_id = CAST(:person AS uuid) AND left_at IS NULL
+                   AND (last_read_at IS NULL OR
+                       (last_read_at, COALESCE(last_read_message_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+                       < (CAST(:at AS timestamptz), CAST(:mid AS uuid)))",
+                [':room' => $rid, ':org' => $orgId, ':person' => $personId, ':mid' => $msgId, ':at' => $at],
             )->execute();
-
-            $this->db->createCommand(
-                "INSERT INTO chat.delivery_receipts (message_id, person_id, status, delivered_at, read_at)
-                 SELECT m.id, CAST(:person AS uuid), 'read', now(), now()
-                 FROM chat.messages m
-                 WHERE m.room_id = CAST(:room AS uuid)
-                   AND m.sender_person_id <> CAST(:person AS uuid)
-                   AND (m.created_at, m.id) <= (CAST(:at AS timestamptz), CAST(:mid AS uuid))
-                 ON CONFLICT (message_id, person_id) DO UPDATE SET status = 'read', read_at = COALESCE(chat.delivery_receipts.read_at, now())",
-                [':room' => $rid, ':person' => $personId, ':at' => $at, ':mid' => $msgId],
-            )->execute();
+            if ($advanced === 0) {
+                return;
+            }
 
             $invalidation = $this->notifications->markRoomRead($orgId, $personId, $rid, $msgId, $at);
             if ($invalidation !== null) {
@@ -1141,8 +1241,47 @@ final readonly class ChatService
             );
         });
 
-        $this->realtime->tryPushEvents($publishedEvents);
+        $this->pushAfterCommit($publishedEvents);
         return ['read' => true, 'lastReadMessageId' => $msgId];
+    }
+
+    /** Records the newest message received by this client using a monotonic per-member cursor. */
+    public function acknowledgeDelivery(AuthenticatedIdentity $identity, string $organizationId, string $roomId, string $messageId): array
+    {
+        $person = $this->assertAccess($identity, $organizationId, 'chat.use');
+        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $room = RealtimeService::assertUuid($roomId, 'roomId');
+        $message = RealtimeService::assertUuid($messageId, 'messageId');
+        $this->assertRoomMember($org, $room, $person);
+        $changed = $this->db->createCommand(
+            'UPDATE chat.members member
+             SET last_delivered_at = m.created_at, last_delivered_message_id = m.id
+             FROM chat.visible_messages m
+             WHERE m.id = CAST(:message AS uuid) AND m.room_id = CAST(:room AS uuid)
+               AND m.organization_id = CAST(:org AS uuid) AND m.deleted_at IS NULL
+               AND member.room_id = m.room_id AND member.organization_id = m.organization_id
+               AND member.person_id = CAST(:person AS uuid) AND member.left_at IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM chat.message_deletions d WHERE d.message_id = m.id AND d.person_id = member.person_id
+               )
+               AND (member.last_delivered_at IS NULL OR
+                   (member.last_delivered_at, member.last_delivered_message_id) < (m.created_at, m.id))
+             RETURNING m.created_at::text',
+            [':message' => $message, ':org' => $org, ':room' => $room, ':person' => $person],
+        )->queryScalar();
+        if (is_string($changed)) {
+            $this->realtime->publish(
+                organizationId: $org,
+                channel: 'room:' . $room,
+                eventType: 'chat.delivered',
+                payload: ['roomId' => $room, 'personId' => $person, 'lastDeliveredMessageId' => $message, 'lastDeliveredAt' => $changed],
+                actorAccountId: $identity->accountId,
+                actorPersonId: $person,
+                aggregateType: 'chat_room',
+                aggregateId: $room,
+            );
+        }
+        return ['acknowledged' => true];
     }
 
     /** @return array{pinnedMessageId: ?string} */
@@ -1197,7 +1336,7 @@ final readonly class ChatService
             );
         });
 
-        $this->realtime->tryPushEvents($publishedEvents);
+        $this->pushAfterCommit($publishedEvents);
         return ['pinnedMessageId' => $mid];
     }
 
@@ -1323,8 +1462,55 @@ final readonly class ChatService
             ]);
         });
 
-        $this->realtime->tryPushEvents($publishedEvents);
+        $this->pushAfterCommit($publishedEvents);
         return ['added' => true, 'roomId' => $rid, 'personId' => $targetPid];
+    }
+
+    /** The owner can delegate moderation or make another participant read-only. */
+    public function updateMember(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $roomId,
+        string $targetPersonId,
+        string $role,
+    ): array {
+        $person = $this->assertAccess($identity, $organizationId, 'chat.use');
+        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $room = RealtimeService::assertUuid($roomId, 'roomId');
+        $target = RealtimeService::assertUuid($targetPersonId, 'personId');
+        if (!in_array($role, ['member', 'moderator', 'readonly'], true)) {
+            throw new HttpError(422, 'invalid_chat_member_role');
+        }
+        $this->db->transaction(function () use ($identity, $org, $room, $person, $target, $role): void {
+            $kind = $this->db->createCommand(
+                'SELECT room_type FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
+                [':room' => $room, ':org' => $org],
+            )->queryScalar();
+            $member = $this->assertRoomMember($org, $room, $person);
+            if ($kind === 'direct' || $member['role'] !== 'owner' || $target === $person) {
+                throw new HttpError(403, 'cannot_update_member');
+            }
+            $changed = $this->db->createCommand(
+                "UPDATE chat.members SET role = :role, can_write = :write
+                 WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
+                   AND person_id = CAST(:target AS uuid) AND left_at IS NULL AND role <> 'owner'",
+                [':role' => $role, ':write' => $role !== 'readonly', ':room' => $room, ':org' => $org, ':target' => $target],
+            )->execute();
+            if ($changed === 0) {
+                throw new HttpError(404, 'member_not_found');
+            }
+            $this->realtime->publish(
+                organizationId: $org,
+                channel: 'room:' . $room,
+                eventType: 'chat.member.updated',
+                payload: ['roomId' => $room, 'personId' => $target, 'role' => $role, 'canWrite' => $role !== 'readonly'],
+                actorAccountId: $identity->accountId,
+                actorPersonId: $person,
+                aggregateType: 'chat_room',
+                aggregateId: $room,
+            );
+        });
+        return ['personId' => $target, 'role' => $role, 'canWrite' => $role !== 'readonly'];
     }
 
     /**
@@ -1352,54 +1538,15 @@ final readonly class ChatService
         $member = $this->assertRoomMember($orgId, $rid, $actorPersonId);
         $isModerator = in_array($member['role'], ['owner', 'admin', 'moderator'], true)
             || $this->permissions->hasPermission($identity->accountId, 'chat.manage');
-        if (!$isModerator) {
+        $targetMembership = $this->assertRoomMember($orgId, $rid, $targetPid);
+        if (!$isModerator || $targetMembership['role'] === 'owner'
+            || ($targetMembership['role'] === 'admin' && $member['role'] === 'moderator')) {
             throw new HttpError(403, 'cannot_remove_member');
         }
 
-        /** @var list<RealtimeEvent> $publishedEvents */
-        $publishedEvents = [];
-        $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $actorPersonId, $targetPid): void {
-            $revoked = $this->db->createCommand(
-                'UPDATE chat.members SET left_at = now()
-                 WHERE room_id = CAST(:room AS uuid)
-                   AND organization_id = CAST(:org AS uuid)
-                   AND person_id = CAST(:target AS uuid)
-                   AND left_at IS NULL
-                 RETURNING person_id::text',
-                [':room' => $rid, ':org' => $orgId, ':target' => $targetPid],
-            )->queryScalar();
-
-            if (!is_string($revoked)) {
-                throw new HttpError(404, 'member_not_found');
-            }
-
-            $publishedEvents = $this->realtime->publishBatch([
-                [
-                    'organizationId' => $orgId,
-                    'channel' => 'room:' . $rid,
-                    'eventType' => 'chat.member.removed',
-                    'payload' => ['roomId' => $rid, 'personId' => $targetPid],
-                    'actorAccountId' => $identity->accountId,
-                    'actorPersonId' => $actorPersonId,
-                    'targetPersonIds' => null,
-                    'aggregateType' => 'chat_room',
-                    'aggregateId' => $rid,
-                ],
-                [
-                    'organizationId' => $orgId,
-                    'channel' => 'user:' . $targetPid,
-                    'eventType' => 'chat.member.removed',
-                    'payload' => ['roomId' => $rid, 'personId' => $targetPid],
-                    'actorAccountId' => $identity->accountId,
-                    'actorPersonId' => $actorPersonId,
-                    'targetPersonIds' => [$targetPid],
-                    'aggregateType' => 'chat_room',
-                    'aggregateId' => $rid,
-                ],
-            ]);
-        });
-
-        $this->realtime->tryPushEvents($publishedEvents);
+        if (!$this->revokeMemberAccess($orgId, $rid, $targetPid, $identity->accountId, $actorPersonId)) {
+            throw new HttpError(404, 'member_not_found');
+        }
         return ['removed' => true, 'roomId' => $rid, 'personId' => $targetPid];
     }
 
@@ -1418,46 +1565,97 @@ final readonly class ChatService
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
         $this->assertRoomMember($orgId, $rid, $personId);
 
-        /** @var list<RealtimeEvent> $publishedEvents */
-        $publishedEvents = [];
-        $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $personId): void {
+        $this->revokeMemberAccess($orgId, $rid, $personId, $identity->accountId, $personId);
+        return ['left' => true, 'roomId' => $rid, 'personId' => $personId];
+    }
+
+    /**
+     * Immediately revokes a member's access to a chat room and emits `chat.member.removed`
+     * so connected WebSocket sessions drop the `room:{id}` subscription.
+     */
+    private function revokeMemberAccess(
+        string $organizationId,
+        string $roomId,
+        string $personId,
+        ?string $actorAccountId = null,
+        ?string $actorPersonId = null,
+    ): bool {
+        $events = $this->db->transaction(function () use (
+            $organizationId,
+            $roomId,
+            $personId,
+            $actorAccountId,
+            $actorPersonId,
+        ): ?array {
             $this->db->createCommand(
+                'SELECT id FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
+                [':room' => $roomId, ':org' => $organizationId],
+            )->queryScalar();
+            $revoked = $this->db->createCommand(
                 'UPDATE chat.members SET left_at = now()
                  WHERE room_id = CAST(:room AS uuid)
                    AND organization_id = CAST(:org AS uuid)
                    AND person_id = CAST(:person AS uuid)
-                   AND left_at IS NULL',
-                [':room' => $rid, ':org' => $orgId, ':person' => $personId],
-            )->execute();
-
-            $publishedEvents = $this->realtime->publishBatch([
+                   AND left_at IS NULL
+                 RETURNING person_id::text',
+                [':room' => $roomId, ':org' => $organizationId, ':person' => $personId],
+            )->queryScalar();
+            if (!is_string($revoked)) {
+                return null;
+            }
+            return $this->realtime->publishBatch([
                 [
-                    'organizationId' => $orgId,
-                    'channel' => 'room:' . $rid,
+                    'organizationId' => $organizationId,
+                    'channel' => 'room:' . $roomId,
                     'eventType' => 'chat.member.removed',
-                    'payload' => ['roomId' => $rid, 'personId' => $personId],
-                    'actorAccountId' => $identity->accountId,
-                    'actorPersonId' => $personId,
+                    'payload' => ['roomId' => $roomId, 'personId' => $personId],
+                    'actorAccountId' => $actorAccountId,
+                    'actorPersonId' => $actorPersonId,
                     'targetPersonIds' => null,
                     'aggregateType' => 'chat_room',
-                    'aggregateId' => $rid,
+                    'aggregateId' => $roomId,
                 ],
                 [
-                    'organizationId' => $orgId,
+                    'organizationId' => $organizationId,
                     'channel' => 'user:' . $personId,
                     'eventType' => 'chat.member.removed',
-                    'payload' => ['roomId' => $rid, 'personId' => $personId],
-                    'actorAccountId' => $identity->accountId,
-                    'actorPersonId' => $personId,
+                    'payload' => ['roomId' => $roomId, 'personId' => $personId],
+                    'actorAccountId' => $actorAccountId,
+                    'actorPersonId' => $actorPersonId,
                     'targetPersonIds' => [$personId],
                     'aggregateType' => 'chat_room',
-                    'aggregateId' => $rid,
+                    'aggregateId' => $roomId,
                 ],
             ]);
         });
+        if ($events === null) {
+            return false;
+        }
+        $this->pushAfterCommit($events);
+        return true;
+    }
 
-        $this->realtime->tryPushEvents($publishedEvents);
-        return ['left' => true, 'roomId' => $rid, 'personId' => $personId];
+    /** Revokes domain-scoped memberships inside the relationship update transaction. */
+    public function revokeContextAccess(
+        string $organizationId,
+        string $contextType,
+        string $contextId,
+        string $personId,
+        string $actorAccountId,
+        string $actorPersonId,
+    ): void {
+        $roomIds = $this->db->createCommand(
+            'SELECT r.id::text FROM chat.rooms r JOIN chat.members m
+               ON m.room_id = r.id AND m.organization_id = r.organization_id
+             WHERE r.organization_id = CAST(:org AS uuid) AND r.context_type = :type
+               AND r.context_id = CAST(:context AS uuid) AND m.person_id = CAST(:person AS uuid) AND m.left_at IS NULL',
+            [':org' => $organizationId, ':type' => $contextType, ':context' => $contextId, ':person' => $personId],
+        )->queryColumn();
+        foreach ($roomIds as $roomId) {
+            if (is_string($roomId)) {
+                $this->revokeMemberAccess($organizationId, $roomId, $personId, $actorAccountId, $actorPersonId);
+            }
+        }
     }
 
     /** @param array<string, mixed> $input */
@@ -1502,6 +1700,7 @@ final readonly class ChatService
         string $organizationId,
         string $queryText,
         ?string $roomId = null,
+        array $query = [],
     ): array {
         $personId = $this->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
@@ -1517,15 +1716,23 @@ final readonly class ChatService
             $params[':room'] = RealtimeService::assertUuid($roomId, 'roomId');
         }
 
+        $contextType = $query['contextType'] ?? null;
+        $contextId = $query['contextId'] ?? null;
+        if (is_string($contextType) && $contextType !== '' && is_string($contextId) && $contextId !== '') {
+            $roomFilter .= ' AND r.context_type = :contextType AND r.context_id = CAST(:contextId AS uuid)';
+            $params[':contextType'] = $contextType;
+            $params[':contextId'] = RealtimeService::assertUuid($contextId, 'contextId');
+        }
+
         $rows = $this->db->createCommand(
             "SELECT
                 m.id::text, m.room_id::text AS \"roomId\", r.title AS \"roomTitle\",
                 m.sender_person_id::text AS \"senderPersonId\",
                 COALESCE(NULLIF(p.display_name, ''), CONCAT_WS(' ', p.given_name, p.family_name)) AS \"senderName\",
                 m.body, m.kind, m.created_at::text AS \"createdAt\"
-             FROM chat.messages m
+             FROM chat.visible_messages m
              JOIN chat.rooms r ON r.id = m.room_id AND r.organization_id = m.organization_id
-             JOIN chat.members mem ON mem.room_id = r.id AND mem.person_id = CAST(:person AS uuid) AND mem.left_at IS NULL
+             JOIN chat.active_members mem ON mem.room_id = r.id AND mem.person_id = CAST(:person AS uuid) AND mem.left_at IS NULL
              LEFT JOIN core.persons p ON p.id = m.sender_person_id
              WHERE m.organization_id = CAST(:org AS uuid)
                AND m.deleted_at IS NULL
@@ -1541,21 +1748,24 @@ final readonly class ChatService
     }
 
     /** @return array{items: list<array{id: string, name: string}>, personId: string} */
-    public function myOrganizations(AuthenticatedIdentity $identity): array
+    public function myOrganizations(AuthenticatedIdentity $identity, ?string $roomId = null): array
     {
         $personId = $identity->personId;
         if ($personId === null || $personId === '') {
             throw new HttpError(403, 'access_denied');
         }
+        $room = $roomId === null ? null : RealtimeService::assertUuid($roomId, 'roomId');
         $rows = $this->db->createCommand(
             "SELECT o.id::text, o.name
              FROM core.organization_memberships om
              JOIN core.organizations o ON o.id = om.organization_id
+             LEFT JOIN chat.active_members m ON m.organization_id = o.id AND m.person_id = om.person_id
+                AND m.room_id = CAST(:room AS uuid) AND m.left_at IS NULL
              WHERE om.person_id = CAST(:person AS uuid)
                AND om.status = 'active'
                AND o.status = 'active'
-             ORDER BY o.name ASC",
-            [':person' => $personId],
+             ORDER BY (m.room_id IS NULL), o.name ASC",
+            [':person' => $personId, ':room' => $room],
         )->queryAll();
 
         $items = [];
@@ -1570,11 +1780,52 @@ final readonly class ChatService
     }
 
     /** @return array{items: list<array<string, mixed>>} */
-    public function contacts(AuthenticatedIdentity $identity, string $organizationId, ?string $query = null): array
-    {
+    public function contacts(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        ?string $query = null,
+        array $context = [],
+    ): array {
         $this->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        return ['items' => $this->contextPolicy->listAvailableContacts($identity, $orgId, $query)];
+        $contextType = $context['contextType'] ?? null;
+        $rawContextId = $context['contextId'] ?? null;
+        $contextId = is_string($rawContextId) ? RealtimeService::assertUuid($rawContextId, 'contextId') : null;
+        return ['items' => $this->contextPolicy->listAvailableContacts(
+            $identity,
+            $orgId,
+            $query,
+            is_string($contextType) ? $contextType : null,
+            $contextId,
+        )];
+    }
+
+    /** @param list<RealtimeEvent> $events */
+    private function pushAfterCommit(array $events): void
+    {
+        if ($this->db instanceof PdoConnectionInterface && $this->db->getActivePdo()->inTransaction()) {
+            return;
+        }
+        $this->realtime->tryPushEvents($events);
+    }
+
+    private function roomContext(string $org, string $room): array
+    {
+        $context = $this->db->createCommand(
+            'SELECT context_type AS "contextType", context_id::text AS "contextId" FROM chat.rooms
+             WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
+            [':room' => $room, ':org' => $org],
+        )->queryOne();
+        return is_array($context) ? $context : [];
+    }
+
+    private function assertContext(array $room, array $context): void
+    {
+        if ((isset($context['contextType']) || isset($context['contextId']))
+            && (($room['contextType'] ?? null) !== ($context['contextType'] ?? null)
+                || ($room['contextId'] ?? null) !== ($context['contextId'] ?? null))) {
+            throw new HttpError(404, 'room_not_found');
+        }
     }
 
     private function assertAccess(AuthenticatedIdentity $identity, string $organizationId, string $permission): string
@@ -1597,7 +1848,7 @@ final readonly class ChatService
     private function assertRoomMember(string $organizationId, string $roomId, string $personId): array
     {
         $row = $this->db->createCommand(
-            'SELECT role, can_write AS "canWrite" FROM chat.members
+            'SELECT role, can_write AS "canWrite" FROM chat.active_members
              WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
                AND person_id = CAST(:person AS uuid) AND left_at IS NULL',
             [':room' => $roomId, ':org' => $organizationId, ':person' => $personId],
@@ -1613,7 +1864,7 @@ final readonly class ChatService
     {
         $row = $this->db->createCommand(
             'SELECT
-                m.id::text, m.room_id::text AS "roomId", m.seq,
+                m.id::text, m.room_id::text AS "roomId", m.seq, m.client_key AS "clientKey",
                 m.sender_person_id::text AS "senderPersonId",
                 COALESCE(NULLIF(sp.display_name, \'\'), CONCAT_WS(\' \', sp.given_name, sp.family_name), \'User\') AS "senderName",
                 CASE WHEN m.deleted_at IS NOT NULL THEN NULL ELSE m.body END AS body,
@@ -1630,12 +1881,14 @@ final readonly class ChatService
                 ma.size_bytes AS "mediaSize", ma.duration_seconds AS "mediaDuration", ma.status AS "mediaStatus",
                 rm.body AS "replyBody", rm.sender_person_id::text AS "replySenderPersonId",
                 false AS "isReadByPeer"
-             FROM chat.messages m
+             FROM chat.visible_messages m
              LEFT JOIN core.persons sp ON sp.id = m.sender_person_id
              LEFT JOIN media.assets ma ON ma.id = m.media_asset_id
-             LEFT JOIN chat.messages rm ON rm.id = m.reply_to_id
+             LEFT JOIN chat.visible_messages rm ON rm.id = m.reply_to_id
+                AND rm.room_id = m.room_id AND rm.organization_id = m.organization_id AND rm.deleted_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d WHERE d.message_id = rm.id AND d.person_id = CAST(:person AS uuid))
              WHERE m.id = CAST(:id AS uuid) AND m.room_id = CAST(:room AS uuid) AND m.organization_id = CAST(:org AS uuid)',
-            [':id' => $messageId, ':room' => $roomId, ':org' => $orgId],
+            [':id' => $messageId, ':room' => $roomId, ':org' => $orgId, ':person' => $personId],
         )->queryOne();
 
         if (!is_array($row)) {
@@ -1652,6 +1905,12 @@ final readonly class ChatService
     private function formatMessageRow(array $row, array $reactions): array
     {
         $row['reactions'] = $reactions;
+        if (($row['deletedAt'] ?? null) !== null) {
+            $row['body'] = null;
+            $row['mediaAssetId'] = null;
+            $row['metadataJson'] = '{}';
+            $row['replyToId'] = null;
+        }
         $mediaAssetId = $row['mediaAssetId'] ?? null;
         if ($mediaAssetId !== null && ($row['deletedAt'] ?? null) === null) {
             $row['media'] = [
@@ -1667,7 +1926,7 @@ final readonly class ChatService
             $row['media'] = null;
         }
         $replyToId = $row['replyToId'] ?? null;
-        if ($replyToId !== null) {
+        if ($replyToId !== null && ($row['replySenderPersonId'] ?? null) !== null) {
             $row['replyTo'] = [
                 'id' => $replyToId,
                 'body' => $row['replyBody'] ?? null,

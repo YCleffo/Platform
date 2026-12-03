@@ -1,5 +1,5 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
-import { educationUpload, educationDownload, type TransferOptions } from '../fileTransfer';
+import { educationUpload, educationDownload, educationPreviewSource, type TransferOptions } from '../fileTransfer';
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { invalidateEducationCache } from '../cache';
 import type { Page, ResultStatus } from '../api';
@@ -91,6 +91,7 @@ export const homeworkApi = {
     finally { invalidateEducationCache(['homework', 'student', 'students', 'groups', 'lessons', 'header']); }
   },
   removeFile: (org: string, id: string, fileId: string) => request(org, `/student/homework/${pathId(id)}/files/${pathId(fileId)}`, anyRecord, 'DELETE'),
+  previewSource: (org: string, file: HomeworkFile) => educationPreviewSource(org, `/education/homework/files/${pathId(file.id)}/transfer`, file.sizeBytes),
   download: (org: string, id: string, signal?: AbortSignal) => educationDownload(org, `/education/homework/files/${pathId(id)}/transfer`, signal),
   startActivity: (org: string, id: string) => request(org, `/student/homework/${pathId(id)}/activity/start`, exerciseGuard, 'POST', {}),
   attachActivity: (org: string, id: string, attemptId: string) => request(org, `/student/homework/${pathId(id)}/activity/attach`, answerGuard, 'POST', { attemptId }),

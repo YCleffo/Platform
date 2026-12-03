@@ -3,11 +3,16 @@ import { onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
-import MediaPreviewDialog from '@/shared/ui/media/MediaPreviewDialog.vue';
-import { mediaController } from '@/shared/media/mediaController';
+import { blobPlayback, isPlayableMedia } from '@/shared/media/assetPlayback';
+import {
+  downloadViewerFile,
+  fileCapability,
+  useFileViewer,
+  type ViewerFile,
+} from '@/shared/media/fileViewer';
 import { homeworkApi, type HomeworkFile } from './api';
 import { useHomeworkMutation } from './resources';
-import type { TransferProgress } from '../fileTransfer';
+import { educationFileAccept, educationFileLimit, type TransferProgress } from '../fileTransfer';
 import { useEducationError } from '../resources';
 import { useEducationI18n } from '../i18n';
 import {
@@ -35,13 +40,7 @@ const validation = ref('');
 const progress = shallowRef<TransferProgress | null>(null);
 const downloading = ref<string | null>(null);
 const downloadError = shallowRef<unknown>(null);
-const previewState = shallowRef<{
-  open: boolean;
-  url: string;
-  name: string;
-  sizeBytes: number;
-} | null>(null);
-const urls = new Set<string>();
+const viewer = useFileViewer();
 let uploadController: AbortController | null = null;
 let uploadHandle: UploadTrackerHandle | null = null;
 let downloadController: AbortController | null = null;
@@ -60,39 +59,26 @@ function clearTransfers(): void {
   downloading.value = null;
   validation.value = '';
   downloadError.value = null;
-  urls.forEach((url) => mediaController.revokeObjectUrl(url));
-  urls.clear();
-  previewState.value = null;
+  viewer.close();
 }
 
-function closePreview(): void {
-  if (previewState.value?.url) {
-    urls.delete(previewState.value.url);
-    mediaController.revokeObjectUrl(previewState.value.url);
-  }
-  previewState.value = null;
+function downloadSource(org: string, file: HomeworkFile) {
+  return blobPlayback((signal) => homeworkApi.download(org, file.id, signal));
 }
 
-async function previewFile(file: HomeworkFile): Promise<void> {
+function previewFile(file: HomeworkFile): void {
   if (busy.value || downloadController) return;
-  const request = new AbortController();
-  downloadController = request;
-  downloadError.value = null;
-  downloading.value = file.id;
-  try {
-    const blob = await homeworkApi.download(props.organizationId, file.id, request.signal);
-    if (downloadController !== request || request.signal.aborted) return;
-    const url = mediaController.trackObjectUrl(URL.createObjectURL(blob));
-    urls.add(url);
-    previewState.value = { open: true, url, name: file.name, sizeBytes: file.sizeBytes };
-  } catch (failure) {
-    if (downloadController === request && !request.signal.aborted) downloadError.value = failure;
-  } finally {
-    if (downloadController === request) {
-      downloadController = null;
-      downloading.value = null;
-    }
-  }
+  const org = props.organizationId;
+  const descriptor = (item: HomeworkFile): ViewerFile => ({
+    ...item,
+    trackKey: JSON.stringify([org, 'homework', item.id]),
+    resolveSource: isPlayableMedia(fileCapability(item))
+      ? downloadSource(org, item)
+      : homeworkApi.previewSource(org, item),
+    download: (signal) =>
+      downloadViewerFile({ ...item, resolveSource: downloadSource(org, item) }, signal),
+  });
+  viewer.open(descriptor(file), props.files.map(descriptor));
 }
 
 function cancelHomeworkUpload(): void {
@@ -121,8 +107,9 @@ async function onFilesSelected(files: File[]): Promise<void> {
   if (!file || busy.value || uncertain.value || props.disabled) return;
   if (
     !file.size ||
-    file.size > 25 * 1024 * 1024 ||
-    !/\.(pdf|png|jpe?g|webp|txt|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file.name)
+    file.size > educationFileLimit ||
+    (fileCapability({ name: file.name, mime: file.type }) === 'unsupported' &&
+      fileCapability({ name: file.name }) === 'unsupported')
   ) {
     validation.value = t('education.homeworkFileHint');
     return;
@@ -193,17 +180,10 @@ async function download(file: HomeworkFile): Promise<void> {
   downloadError.value = null;
   downloading.value = file.id;
   try {
-    const blob = await homeworkApi.download(props.organizationId, file.id, request.signal);
-    if (downloadController !== request || request.signal.aborted) return;
-    const url = URL.createObjectURL(blob);
-    urls.add(url);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = file.name;
-    link.click();
-    window.setTimeout(() => {
-      if (urls.delete(url)) URL.revokeObjectURL(url);
-    }, 1000);
+    await downloadViewerFile(
+      { ...file, resolveSource: downloadSource(props.organizationId, file) },
+      request.signal,
+    );
   } catch (failure) {
     if (downloadController === request && !request.signal.aborted) downloadError.value = failure;
   } finally {
@@ -239,10 +219,11 @@ async function remove(file: HomeworkFile): Promise<void> {
           @click="download(file)"
         >
           {{ downloading === file.id ? t('education.loading') : file.name }}
-          · {{ Math.ceil(file.sizeBytes / 1024) }} KB
+          · {{ Math.ceil(file.sizeBytes / 1024) }} {{ t('education.fileSizeUnit') }}
         </button>
         <AppButton
           variant="secondary"
+          data-testid="homework-file-preview"
           :disabled="busy || downloading !== null"
           @click="previewFile(file)"
         >
@@ -261,7 +242,7 @@ async function remove(file: HomeworkFile): Promise<void> {
     <AppFileDropzone
       v-if="editable"
       compact
-      accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.mp3,.wav,.ogg,.m4a,.mp4,.webm"
+      :accept="educationFileAccept"
       :label="t('education.homeworkUpload')"
       :hint="t('education.homeworkFileHint')"
       :disabled="busy || uncertain || disabled"
@@ -296,13 +277,5 @@ async function remove(file: HomeworkFile): Promise<void> {
         {{ t('education.homeworkReload') }}
       </button>
     </p>
-    <MediaPreviewDialog
-      v-if="previewState?.open"
-      :open="previewState.open"
-      :src="previewState.url"
-      :name="previewState.name"
-      :size-bytes="previewState.sizeBytes"
-      @close="closePreview"
-    />
   </section>
 </template>

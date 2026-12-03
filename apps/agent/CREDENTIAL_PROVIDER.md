@@ -31,6 +31,6 @@ msbuild .\apps\agent\Platform.CredentialProvider\Platform.CredentialProvider.vcx
 
 `Install-Service.ps1` copies a published service into Program Files, sets private ProgramData ACLs, creates/updates only the owned `PlatformAgent` service, sets its LocalSystem environment, and optionally registers the x64 provider's COM/tile keys. `Test-Service.ps1` checks the actual service IPC and configuration. `Uninstall-Service.ps1` removes only the owned SCM/COM registrations and preserves binaries, accounts, profiles, Documents and journals. Emergency registration removal may use an expired matching VM permit, but still requires virtual firmware and MachineGuid identity.
 
-See [VM_ACCEPTANCE.md](VM_ACCEPTANCE.md) for deployment, network trust, fallback administrator access, native evidence and the complete A to B to A matrix. No installer, COM registration, profile operation, certificate/trust change or firewall modification was executed on the developer host during this task.
+See [VM_DEPLOYMENT.md](VM_DEPLOYMENT.md) for deployment, network trust, fallback administrator access, and recovery.
 
 Microsoft contracts: [credential enumeration](https://learn.microsoft.com/en-us/windows/win32/api/credentialprovider/nf-credentialprovider-icredentialprovider-getcredentialcount), [SCM lifecycle](https://learn.microsoft.com/en-us/windows/win32/services/service-servicemain-function).

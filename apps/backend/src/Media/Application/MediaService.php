@@ -16,7 +16,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class MediaService
 {
-    public const SIGNING_SECRET = 'platform_media_playback_secret_key_v1';
+    private const TICKET_TTL = 7200;
 
     public function __construct(
         private ConnectionInterface $db,
@@ -26,20 +26,26 @@ final readonly class MediaService
         private ?S3Config $s3Config = null,
     ) {}
 
-    public static function generateTicket(string $assetId, string $organizationId, string $personId, int $ttlSeconds = 7200): string
-    {
+    public static function generateTicket(
+        string $assetId,
+        string $organizationId,
+        string $personId,
+        int $ttlSeconds = self::TICKET_TTL,
+        ?string $variant = null,
+    ): string {
         $payload = json_encode([
             'assetId' => $assetId,
             'org' => $organizationId,
             'personId' => $personId,
             'exp' => time() + $ttlSeconds,
+            'variant' => $variant,
         ], JSON_THROW_ON_ERROR);
-        $sig = hash_hmac('sha256', $payload, self::SIGNING_SECRET);
+        $sig = hash_hmac('sha256', $payload, self::signingKey());
         return rtrim(strtr(base64_encode($payload), '+/', '-_'), '=') . '.' . $sig;
     }
 
     /**
-     * @return array{assetId: string, org: string, personId: string, exp: int}|null
+     * @return array{assetId: string, org: string, personId: string, exp: int, variant: ?string}|null
      */
     public static function verifyTicket(string $ticket): ?array
     {
@@ -51,7 +57,7 @@ final readonly class MediaService
         if ($raw === false) {
             return null;
         }
-        $expectedSig = hash_hmac('sha256', $raw, self::SIGNING_SECRET);
+        $expectedSig = hash_hmac('sha256', $raw, self::signingKey());
         if (!hash_equals($expectedSig, $parts[1])) {
             return null;
         }
@@ -59,18 +65,34 @@ final readonly class MediaService
         if (!is_array($data)) {
             return null;
         }
-        if (($data['exp'] ?? 0) < time()) {
-            return null;
-        }
-        if (empty($data['assetId']) || empty($data['org']) || empty($data['personId'])) {
+        $expires = $data['exp'] ?? null;
+        $asset = $data['assetId'] ?? null;
+        $organization = $data['org'] ?? null;
+        $person = $data['personId'] ?? null;
+        $variant = $data['variant'] ?? null;
+        if (!is_int($expires) || $expires <= time() || !is_string($asset)
+            || !is_string($organization) || !is_string($person)) {
             return null;
         }
         return [
-            'assetId' => (string) $data['assetId'],
-            'org' => (string) $data['org'],
-            'personId' => (string) $data['personId'],
-            'exp' => (int) $data['exp'],
+            'assetId' => $asset,
+            'org' => $organization,
+            'personId' => $person,
+            'exp' => $expires,
+            'variant' => is_string($variant) ? $variant : null,
         ];
+    }
+
+    private static function signingKey(): string
+    {
+        $key = getenv('AUTH_TOTP_ENCRYPTION_KEY');
+        if ($key === false) {
+            $key = $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] ?? null;
+        }
+        if (!is_string($key) || $key === '') {
+            throw new MediaError(503, 'media_signing_unavailable');
+        }
+        return hash_hmac('sha256', 'platform/media/playback/v2', $key, true);
     }
 
     public static function baseMimeType(string $mime): string
@@ -84,10 +106,12 @@ final readonly class MediaService
         $baseDetected = self::baseMimeType($detectedMime);
         $baseOriginal = self::baseMimeType($originalMime);
 
-        if (!in_array($baseOriginal, $allowed, true)) {
+        $isAllowed = static fn(string $mime): bool => in_array($mime, $allowed, true)
+            || ($kind === MediaKind::Document && str_starts_with($mime, 'text/'));
+        if (!$isAllowed($baseOriginal)) {
             return false;
         }
-        if (in_array($baseDetected, $allowed, true)) {
+        if ($isAllowed($baseDetected)) {
             return true;
         }
         // WebM audio chunks from MediaRecorder are often detected as video/webm or application/octet-stream
@@ -117,7 +141,7 @@ final readonly class MediaService
                     a.original_name AS "originalName",
                     a.status, a.verified_mime AS "verifiedMime", a.original_mime AS "originalMime",
                     a.size_bytes AS "sizeBytes", a.storage_key::text AS "storageKey",
-                    a.deleted_at::text AS "deletedAt"
+                    a.duration_seconds AS "durationSeconds", a.deleted_at::text AS "deletedAt"
              FROM media.assets a
              WHERE a.id = CAST(:id AS uuid)',
             [':id' => $assetId],
@@ -675,38 +699,48 @@ final readonly class MediaService
      *
      * @return array{url: string, mime: string, durationSeconds: ?float, expiresAt: string}
      */
-    public function playbackUrl(MediaScope $scope, string $assetId, ?string $variant = null): array
-    {
-        $asset = $this->asset($scope, $assetId);
-        if ($asset === null || $asset['status'] !== MediaStatus::Ready->value) {
-            throw new MediaError(404, 'media_not_ready');
-        }
-
-        /** @var string $storageKey */
-        $storageKey = (string) $asset['storageKey'];
-        /** @var string $mime */
-        $mime = (string) ($asset['verifiedMime'] ?? $asset['originalMime']);
-
-        if ($variant !== null && is_iterable($asset['variants'])) {
-            /** @var mixed $v */
-            foreach ($asset['variants'] as $v) {
-                if (is_array($v) && ($v['variantKey'] ?? null) === $variant) {
-                    $storageKey = (string) ($v['storageKey'] ?? $storageKey);
-                    $mime = (string) ($v['mimeType'] ?? $mime);
-                    break;
-                }
-            }
-        }
-
-        $ticket = self::generateTicket($assetId, $scope->organizationId, $scope->personId);
-        $expiresAt = (new DateTimeImmutable('+2 hours'))->format('Y-m-d\TH:i:s.uP');
+    public function playbackUrl(
+        MediaScope $scope,
+        string $assetId,
+        ?string $variant = null,
+        ?MediaAccessAuthorizer $authorizer = null,
+    ): array {
+        $asset = $this->playableAsset($scope, $assetId, $variant, $authorizer);
+        $ticket = self::generateTicket($assetId, $scope->organizationId, $scope->personId, self::TICKET_TTL, $variant);
+        $expiresAt = (new DateTimeImmutable('+' . self::TICKET_TTL . ' seconds'))->format(DATE_ATOM);
 
         return [
             'url' => sprintf('/api/media/stream/%s?ticket=%s', $assetId, $ticket),
-            'mime' => $mime,
+            'mime' => (string) ($asset['verifiedMime'] ?? $asset['originalMime']),
             'durationSeconds' => $asset['durationSeconds'] !== null ? (float) $asset['durationSeconds'] : null,
             'expiresAt' => $expiresAt,
         ];
+    }
+
+    /** @return array<string, mixed> */
+    public function playableAsset(
+        MediaScope $scope,
+        string $assetId,
+        ?string $variant,
+        ?MediaAccessAuthorizer $authorizer,
+    ): array {
+        $asset = $this->assertReadAccess($scope->organizationId, $scope->personId, $assetId, $authorizer);
+        if ($asset['status'] !== MediaStatus::Ready->value) {
+            throw new MediaError(404, 'media_not_ready');
+        }
+        if ($variant === null) {
+            return $asset;
+        }
+
+        $row = $this->db->createCommand(
+            'SELECT storage_key::text AS "storageKey", mime_type AS "verifiedMime", size_bytes AS "sizeBytes"
+            FROM media.variants WHERE asset_id = CAST(:id AS uuid) AND variant_key = :variant',
+            [':id' => $assetId, ':variant' => $variant],
+        )->queryOne();
+        if (!is_array($row)) {
+            throw new MediaError(404, 'not_found');
+        }
+        return array_replace($asset, $row);
     }
 
     /**

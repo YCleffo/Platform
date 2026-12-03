@@ -98,7 +98,7 @@ function toggleLocale(): void {
   height: 32px;
   border-radius: var(--radius-control-s);
   background: var(--accent);
-  color: var(--color-white);
+  color: var(--on-accent);
   transition: var(--theme-transition);
 }
 

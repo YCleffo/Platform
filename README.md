@@ -2,9 +2,7 @@
 
 Platform состоит из Yii Core, опционального Yii-модуля Education и Symfony Commercial Control Plane. Core управляет идентичностями, доступом, организациями и персональными данными. Education реализует преподавательские сценарии в собственной схеме на учётных записях Core и по умолчанию выключен. Commercial управляет каталогом, подписками, платежами и жизненным циклом установок. У Core и Commercial раздельные базы и учётные данные.
 
-[Приёмка PLATFORM_21_R2](docs/audits/PLATFORM_21_R2_ACCEPTANCE.md) · [Аудит](docs/AUDIT.md) · [Документация](docs/README.md) · [Бизнес-процессы](docs/processes/README.md) · [База данных](docs/database/README.md)
-
-[План развития продукта](docs/roadmap/PLATFORM_ROADMAP.md) · [План масштабирования](docs/roadmap/SCALING_PLAN.md) · [Условия выпуска](docs/operations/READINESS.md)
+[Руководство пользователя](docs/USER_GUIDE.md) · [Документация разработчика и администратора](docs/README.md)
 
 ## Структура репозитория
 

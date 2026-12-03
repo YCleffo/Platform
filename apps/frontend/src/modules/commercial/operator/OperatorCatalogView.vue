@@ -314,10 +314,10 @@ onMounted(load);
             </caption>
             <thead>
               <tr>
-                <th scope="col">code</th>
+                <th scope="col">{{ $t('operator.catalogEditor.code') }}</th>
                 <th scope="col">{{ $t('operator.catalogEditor.name') }}</th>
                 <th scope="col">v</th>
-                <th scope="col">status</th>
+                <th scope="col">{{ $t('operator.catalogEditor.statusHeading') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -376,7 +376,7 @@ onMounted(load);
           v-if="selected"
           class="catalog-editor__muted"
         >
-          {{ selected.code }} Р’В· v{{ selected.version }} Р’В· {{ statusLabel(selected.status) }}
+          {{ selected.code }} · v{{ selected.version }} · {{ statusLabel(selected.status) }}
         </p>
 
         <AppInput
@@ -440,7 +440,7 @@ onMounted(load);
               :disabled="!canEdit || busy"
               @click="removePrice(index)"
             >
-              Р“вЂ”
+              —
             </AppButton>
           </div>
           <p class="catalog-editor__hint">{{ $t('operator.catalogEditor.amountHint') }}</p>
@@ -482,7 +482,7 @@ onMounted(load);
               :disabled="!canEdit || busy"
               @click="removeFeature(index)"
             >
-              Р“вЂ”
+              —
             </AppButton>
           </div>
           <p class="catalog-editor__hint">{{ $t('operator.catalogEditor.featuresHint') }}</p>

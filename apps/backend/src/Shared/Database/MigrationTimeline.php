@@ -50,10 +50,17 @@ final readonly class MigrationTimeline
             $this->applyDirectory('workspace');
 
             if ($education) {
-                if ($repairLegacyImports) {
-                    $this->reconcileMessagingImports();
+                $this->applyDirectory('education', before: '027_', from: '024_');
+                $legacyNotices = $this->db->query("SELECT to_regclass('education.notifications') IS NOT NULL");
+                if ($legacyNotices !== false && $legacyNotices->fetchColumn() === true) {
+                    $this->replayIfMissing('education/026_reconcile_notifications.sql', <<<'SQL'
+SELECT EXISTS (
+    SELECT 1 FROM education.notifications source LEFT JOIN notifications.items target USING (id)
+    WHERE target.id IS NULL OR (source.read_at IS NOT NULL AND (target.read_at IS NULL OR target.read_at > source.read_at))
+)
+SQL);
                 }
-                $this->applyDirectory('education', from: '024_');
+                $this->applyDirectory('education', from: '027_');
             }
 
             $this->db->commit();
@@ -96,17 +103,6 @@ FROM activity.versions version
 WHERE attempt.version_id = version.id AND version.auto_publish_results
   AND attempt.source_legacy_type IN ('education_assessment_attempt', 'education_activity_attempt')
   AND attempt.source_legacy_id = attempt.id AND attempt.state = 'EVALUATED' AND attempt.results_published_at IS NULL;
-SQL);
-    }
-
-    private function reconcileMessagingImports(): void
-    {
-        $this->replayIfMissing('notifications/001_notifications_foundation.sql', <<<'SQL'
-SELECT EXISTS (SELECT 1 FROM education.notifications legacy WHERE NOT EXISTS (SELECT 1 FROM notifications.items target WHERE target.id = legacy.id))
-SQL);
-        $this->replayIfMissing('chat/002_chat_consolidation.sql', <<<'SQL'
-SELECT EXISTS (SELECT 1 FROM education.threads legacy WHERE NOT EXISTS (SELECT 1 FROM chat.rooms target WHERE target.id = legacy.id))
-    OR EXISTS (SELECT 1 FROM education.messages legacy WHERE NOT EXISTS (SELECT 1 FROM chat.messages target WHERE target.id = legacy.id))
 SQL);
     }
 

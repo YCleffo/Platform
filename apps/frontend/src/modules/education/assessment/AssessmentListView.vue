@@ -17,7 +17,7 @@ const emit = defineEmits<{
 
 const router = useRouter();
 const workspace = useEducationWorkspace();
-const { t } = useEducationI18n();
+const { t, locale } = useEducationI18n();
 
 function handleCreate(): void {
   emit('create');
@@ -378,12 +378,12 @@ onMounted(() => {
             <thead>
               <tr>
                 <th>{{ t('education.studentOne') }}</th>
-                <th>Версия</th>
-                <th>Статус</th>
-                <th>Балл</th>
+                <th>{{ t('education.assessmentAttemptVersion') }}</th>
+                <th>{{ t('education.assessmentAttemptStatus') }}</th>
+                <th>{{ t('education.parentScore') }}</th>
                 <th>%</th>
-                <th>Дата</th>
-                <th>Действия</th>
+                <th>{{ t('education.date') }}</th>
+                <th>{{ t('education.assessmentAttemptActions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -398,12 +398,12 @@ onMounted(() => {
                     class="edu-pill"
                     :class="att.passed ? 'edu-pill--success' : 'edu-pill--danger'"
                   >
-                    {{ att.state }}
+                    {{ t(`education.assessmentAttempt_${att.state}`) }}
                   </span>
                 </td>
                 <td>{{ att.score !== null ? `${att.score} / ${att.maxScore}` : '—' }}</td>
                 <td>{{ att.percentage !== null ? `${att.percentage}%` : '—' }}</td>
-                <td>{{ new Date(att.startedAt).toLocaleDateString() }}</td>
+                <td>{{ new Date(att.startedAt).toLocaleDateString(locale) }}</td>
                 <td>
                   <button
                     class="edu-btn edu-btn--sm edu-btn--secondary"

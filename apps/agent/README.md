@@ -71,4 +71,4 @@ The scenario verifies student switching, Storage confirmation before cleanup, co
 
 `AUTHORIZED → PREPARING → WINDOWS_PROFILE_READY → SYNCING_IN → ACTIVE → ENDING → SYNCING_OUT → STORAGE_CONFIRMED → CLEANUP → CLOSED`; failures preserve local data in `SYNC_PENDING` or `RECOVERY_REQUIRED`. Native ACTIVE requires independent WTS SID evidence. A reboot/lost token invalidates the durable prior logon flag and requires recovery.
 
-See [CREDENTIAL_PROVIDER.md](CREDENTIAL_PROVIDER.md) for current executable contracts and [VM_ACCEPTANCE.md](VM_ACCEPTANCE.md) for guarded installation, VMware HTTPS, manual native checks and actual evidence statuses.
+See [CREDENTIAL_PROVIDER.md](CREDENTIAL_PROVIDER.md) for current executable contracts and [VM_DEPLOYMENT.md](VM_DEPLOYMENT.md) for guarded installation, VMware HTTPS, and recovery.

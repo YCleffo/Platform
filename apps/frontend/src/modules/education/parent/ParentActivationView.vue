@@ -76,7 +76,7 @@ onScopeDispose(() => {
 <template>
   <main class="education-login">
     <section class="edu-login-card">
-      <p class="edu-brand">Education</p>
+      <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
       <h1>{{ t('education.activateParentInvitation') }}</h1>
       <p>{{ t('education.parentActivationHint') }}</p>
       <template v-if="!auth.isAuthenticated && !registering">

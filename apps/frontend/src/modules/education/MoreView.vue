@@ -31,7 +31,7 @@ async function save(): Promise<void> {
   localError.value = '';
   saved.value = false;
   if (file.value && file.value.size > 2 * 1024 * 1024) {
-    localError.value = t('education.fileHint');
+    localError.value = t('education.avatarFileHint');
     return;
   }
   await mutation.run(
@@ -187,7 +187,7 @@ async function reconcile(): Promise<void> {
         compact
         accept="image/png,image/jpeg,image/webp"
         :label="t('education.avatar')"
-        :hint="t('education.fileHint')"
+        :hint="t('education.avatarFileHint')"
         :disabled="busy || uncertain"
         :busy="busy"
       />

@@ -284,7 +284,7 @@ function change(delta: number): void {
   margin-top: -9px;
   border: 3px solid var(--accent);
   border-radius: 50%;
-  background: var(--color-white);
+  background: var(--surface);
   box-shadow: var(--shadow-soft);
   transform: scale(var(--range-thumb-scale));
   transition:
@@ -296,7 +296,7 @@ function change(delta: number): void {
   height: 18px;
   border: 3px solid var(--accent);
   border-radius: 50%;
-  background: var(--color-white);
+  background: var(--surface);
   box-shadow: var(--shadow-soft);
   transform: scale(var(--range-thumb-scale));
   transition:

@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { realtimeClient, type RealtimeEventEnvelope } from '@/shared/realtime/realtimeClient';
-import { computeBlobSha256, mediaApi } from '@/shared/api/mediaApi';
+import { mediaApi } from '@/shared/api/mediaApi';
+import { ApiError } from '@/shared/api/errors';
+import { assetPlayback } from '@/shared/media/assetPlayback';
 import { mediaController } from '@/shared/media/mediaController';
 import type { MediaQueueItem } from '@/shared/media/types';
 import {
@@ -18,7 +21,7 @@ import AudioRecorder from '@/shared/ui/media/AudioRecorder.vue';
 import VideoPlayer from '@/shared/ui/media/VideoPlayer.vue';
 import VideoNotePlayer from '@/shared/ui/media/VideoNotePlayer.vue';
 import VideoNoteRecorder from '@/shared/ui/media/VideoNoteRecorder.vue';
-import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
+import type { ViewerFile } from '@/shared/media/fileViewer';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import {
   chatApi,
@@ -30,11 +33,16 @@ import {
 import { chatT } from './chatI18n';
 import './chat.css';
 
+const { t } = useI18n();
+
 const props = withDefaults(
   defineProps<{
     organizationId: string;
     currentPersonId: string;
     initialRoomId?: string;
+    startNew?: boolean;
+    initialMessageId?: string;
+    initialRecipientId?: string;
     contextType?: string;
     contextId?: string;
     timezone?: string;
@@ -49,6 +57,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'select-room': [roomId: string];
+  'close-room': [];
 }>();
 
 const wsStatus = ref<'disconnected' | 'connecting' | 'connected'>(
@@ -84,19 +93,33 @@ const isRecordingVideo = ref(false);
 const isAttachingFile = ref(false);
 const uploadMediaBusy = ref(false);
 const isNewChatOpen = ref(false);
-const newRoomType = ref<'direct' | 'group' | 'organization'>('direct');
+const creatingRoom = ref(false);
+type PendingAttachment = {
+  kind: 'voice' | 'video_note' | 'audio' | 'video' | 'image' | 'document';
+  blob: Blob;
+  filename: string;
+  durationSec?: number;
+};
+const pendingAttachments: PendingAttachment[] = [];
+let drainingAttachments = false;
+const context = computed(() =>
+  props.contextType && props.contextId
+    ? { type: props.contextType, id: props.contextId }
+    : undefined,
+);
+const newRoomType = ref<'direct' | 'group' | 'organization' | 'support'>('direct');
 const newRoomTitle = ref('');
 const newRoomFirstBody = ref('');
 const selectedContactIds = ref<string[]>([]);
 const contacts = ref<ChatContact[]>([]);
 
 const typingUsers = ref<Record<string, { displayName: string; expiresAt: number }>>({});
-const playbackUrls = ref<Record<string, string>>({});
 const roomScrollTops = new Map<string, number>();
 const messagesBox = ref<HTMLElement | null>(null);
 const errorBanner = ref('');
 const hasMoreMessages = ref(false);
 const loadingOlder = ref(false);
+const keyboardOffset = ref(0);
 const highlightedMessageId = ref('');
 const isMembersOpen = ref(false);
 const selectedAddPersonId = ref('');
@@ -109,11 +132,15 @@ let mediaUploadHandle: UploadTrackerHandle | null = null;
 // Client-side offline outbound queue
 interface OutboundQueueItem {
   roomId: string;
-  body: string;
+  body?: string;
+  kind?: string;
+  mediaAssetId?: string;
   clientKey: string;
   replyToId?: string;
 }
 const offlineQueue = ref<OutboundQueueItem[]>([]);
+let retryingQueue = false;
+let newRoomClientKey = '';
 
 let unsubStatus: (() => void) | null = null;
 let unsubRoom: (() => void) | null = null;
@@ -124,10 +151,15 @@ let typingStopTimer: ReturnType<typeof setTimeout> | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let typingGcTimer: ReturnType<typeof setInterval> | null = null;
 let roomLoadGeneration = 0;
+let roomListGeneration = 0;
+let roomListRefresh: ReturnType<typeof setTimeout> | null = null;
+let cursorTimer: ReturnType<typeof setTimeout> | null = null;
 
-const activeRoom = computed(
-  () => roomDetails.value ?? rooms.value.find((r) => r.id === activeRoomId.value) ?? null,
-);
+const activeRoom = computed(() => {
+  const summary = rooms.value.find((room) => room.id === activeRoomId.value);
+  if (!roomDetails.value) return summary ?? null;
+  return { ...summary, ...roomDetails.value };
+});
 const quickEmojis = ['👍', '❤️', '🎉', '👏', '😂'];
 
 const activeTypingText = computed(() => {
@@ -145,57 +177,103 @@ function wsStatusLabel(): string {
   return chatT('wsDisconnected');
 }
 
-function getPlaybackUrl(msg: ChatMessage): string | undefined {
-  const aid = msg.media?.id || msg.mediaAssetId;
-  if (!aid) return undefined;
-  if (playbackUrls.value[aid]) return playbackUrls.value[aid];
-  void mediaApi
-    .getPlaybackUrl(props.organizationId, aid)
-    .then((info) => {
-      playbackUrls.value = { ...playbackUrls.value, [aid]: info.url };
-    })
-    .catch(() => undefined);
-  return playbackUrls.value[aid];
+function messageAssetId(message: ChatMessage): string | undefined {
+  return message.media?.id || message.mediaAssetId || undefined;
 }
 
+function messagePlayback(message: ChatMessage) {
+  return assetPlayback(props.organizationId, messageAssetId(message)!, message.id);
+}
+
+function messageViewer(message: ChatMessage): ViewerFile {
+  return {
+    id: message.id,
+    name: message.media?.name || t('media.preview'),
+    mime: message.media?.mime,
+    sizeBytes: message.media?.size,
+    kind: message.kind === 'image' ? 'image' : undefined,
+    ...messagePlayback(message),
+  };
+}
+
+const attachmentFiles = computed(() =>
+  messages.value
+    .filter(
+      (message) =>
+        !message.deletedAt &&
+        ['image', 'file', 'document'].includes(message.kind) &&
+        messageAssetId(message) &&
+        (!message.media?.status || message.media.status === 'READY'),
+    )
+    .map(messageViewer),
+);
+const attachmentsById = computed(
+  () => new Map(attachmentFiles.value.map((file) => [file.id, file])),
+);
+
 async function loadRooms(): Promise<void> {
-  if (!props.organizationId) return;
+  const organization = props.organizationId;
+  if (!organization) return;
+  const generation = ++roomListGeneration;
   try {
-    const res = await chatApi.listRooms(props.organizationId, {
+    const res = await chatApi.listRooms(organization, {
       tab: tab.value,
       q: searchQuery.value.trim() || undefined,
       contextType: props.contextType || undefined,
       contextId: props.contextId || undefined,
     });
+    if (generation !== roomListGeneration || organization !== props.organizationId) return;
     rooms.value = res.items;
     if (!activeRoomId.value && props.initialRoomId) {
       activeRoomId.value = props.initialRoomId;
     }
-    if (activeRoomId.value && !composerText.value) {
-      const activeSummary = rooms.value.find((r) => r.id === activeRoomId.value);
-      if (activeSummary?.draftText) {
-        composerText.value = activeSummary.draftText;
-      }
-    }
   } catch (err) {
-    errorBanner.value = err instanceof Error ? err.message : 'Failed to load rooms';
+    if (generation === roomListGeneration)
+      errorBanner.value = err instanceof Error ? err.message : 'Failed to load rooms';
   }
+}
+
+function clearActiveRoom(revoked = false): void {
+  roomLoadGeneration++;
+  mediaController.reset();
+  cancelMediaUpload();
+  if (cursorTimer) clearTimeout(cursorTimer);
+  if (draftTimer) clearTimeout(draftTimer);
+  if (typingStopTimer) clearTimeout(typingStopTimer);
+  if (revoked)
+    offlineQueue.value = offlineQueue.value.filter((item) => item.roomId !== activeRoomId.value);
+  unsubRoom?.();
+  unsubRoom = null;
+  activeRoomId.value = '';
+  roomDetails.value = null;
+  messages.value = [];
+  composerText.value = '';
+  replyingTo.value = null;
 }
 
 async function openRoom(roomId: string, aroundMessageId?: string): Promise<void> {
   const organizationId = props.organizationId;
   if (!roomId || !organizationId) return;
+  errorBanner.value = '';
   const generation = ++roomLoadGeneration;
   if (activeRoomId.value !== roomId) {
+    if (activeRoomId.value && composerText.value && !editingMessage.value) {
+      void chatApi
+        .saveDraft(organizationId, activeRoomId.value, composerText.value, replyingTo.value?.id)
+        .catch(() => undefined);
+    }
     if (activeRoomId.value && messagesBox.value) {
       roomScrollTops.set(activeRoomId.value, messagesBox.value.scrollTop);
     }
+    cancelMediaUpload();
+    if (draftTimer) clearTimeout(draftTimer);
+    composerText.value = '';
+    replyingTo.value = null;
     messages.value = [];
     roomDetails.value = null;
     hasMoreMessages.value = false;
   }
   activeRoomId.value = roomId;
-  emit('select-room', roomId);
   typingUsers.value = {};
   editingMessage.value = null;
   contextMenu.value = null;
@@ -205,12 +283,28 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
   const previousIds = new Set(messages.value.map((message) => message.id));
 
   try {
+    const roomRequest = context.value
+      ? chatApi.getRoom(organizationId, roomId, context.value)
+      : chatApi.getRoom(organizationId, roomId);
     const [detail, msgs] = await Promise.all([
-      chatApi.getRoom(organizationId, roomId),
+      roomRequest.then((loadedRoom) => {
+        if (generation !== roomLoadGeneration || organizationId !== props.organizationId)
+          return loadedRoom;
+        if (
+          context.value &&
+          (loadedRoom.contextType !== context.value.type ||
+            loadedRoom.contextId !== context.value.id)
+        ) {
+          throw new ApiError(404, 'room_not_found', chatT('roomUnavailable'));
+        }
+        roomDetails.value = loadedRoom;
+        emit('select-room', roomId);
+        return loadedRoom;
+      }),
       chatApi.listMessages(
         organizationId,
         roomId,
-        aroundMessageId ? { aroundMessageId } : undefined,
+        aroundMessageId || context.value ? { aroundMessageId, context: context.value } : undefined,
       ),
     ]);
     if (
@@ -219,9 +313,8 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
       roomId !== activeRoomId.value
     )
       return;
-    roomDetails.value = detail;
     const ids = new Set(msgs.items.map((message) => message.id));
-    const clientKeys = new Set(msgs.items.map((message) => message.metadata?.clientKey));
+    const clientKeys = new Set(msgs.items.map((message) => message.clientKey));
     const pending = messages.value.filter(
       (message) =>
         (message.optimisticPending || !previousIds.has(message.id)) &&
@@ -232,14 +325,14 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
     hasMoreMessages.value = msgs.hasMore;
     if (detail.draftText && !composerText.value) {
       composerText.value = detail.draftText;
+      replyingTo.value =
+        messages.value.find((message) => message.id === detail.draftReplyToId) ?? null;
     }
     const latest = messages.value[messages.value.length - 1];
-    if (latest && latest.senderPersonId !== props.currentPersonId) {
-      await chatApi.markRead(props.organizationId, roomId, latest.id);
-      const r = rooms.value.find((x) => x.id === roomId);
-      if (r) r.unreadCount = 0;
-    }
+    if (latest && !aroundMessageId) scheduleCursor(latest);
+
     await nextTick();
+    if (generation !== roomLoadGeneration) return;
     if (aroundMessageId) {
       scrollToMessage(aroundMessageId);
     } else if (roomScrollTops.has(roomId) && messagesBox.value) {
@@ -254,7 +347,9 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
       roomId !== activeRoomId.value
     )
       return;
-    errorBanner.value = err instanceof Error ? err.message : 'Failed to open chat';
+    errorBanner.value = err instanceof Error ? err.message : chatT('roomUnavailable');
+    if (!aroundMessageId)
+      clearActiveRoom(err instanceof ApiError && [403, 404].includes(err.status));
   }
 }
 
@@ -273,9 +368,13 @@ async function loadOlderMessages(): Promise<void> {
   const el = messagesBox.value;
   const prevHeight = el?.scrollHeight ?? 0;
   try {
+    const generation = roomLoadGeneration;
+    const top = el?.scrollTop ?? 0;
     const res = await chatApi.listMessages(props.organizationId, activeRoomId.value, {
       beforeSeq: oldest.seq,
+      context: context.value,
     });
+    if (generation !== roomLoadGeneration) return;
     hasMoreMessages.value = res.hasMore;
     const older = [...res.items].reverse();
     const existingIds = new Set(messages.value.map((m) => m.id));
@@ -284,9 +383,11 @@ async function loadOlderMessages(): Promise<void> {
       messages.value = [...uniqueOlder, ...messages.value];
       await nextTick();
       if (el) {
-        el.scrollTop = el.scrollHeight - prevHeight;
+        el.scrollTop = top + el.scrollHeight - prevHeight;
       }
     }
+  } catch {
+    errorBanner.value = chatT('roomUnavailable');
   } finally {
     loadingOlder.value = false;
   }
@@ -333,20 +434,59 @@ function onMessagesScroll(): void {
 
 function activateMessageAudioQueue(msg: ChatMessage): void {
   const playable = messages.value.filter(
-    (m) => !m.deletedAt && (m.kind === 'voice' || m.kind === 'audio') && Boolean(getPlaybackUrl(m)),
+    (m) => !m.deletedAt && (m.kind === 'voice' || m.kind === 'audio') && Boolean(messageAssetId(m)),
   );
   if (playable.length === 0) return;
   const items: MediaQueueItem[] = playable.map((m) => ({
     id: `chat-msg-${m.id}`,
-    trackKey: getPlaybackUrl(m)!,
+    ...messagePlayback(m),
     kind: m.kind === 'voice' ? 'voice' : 'audio',
-    src: getPlaybackUrl(m)!,
-    title: m.media?.name || (m.kind === 'voice' ? chatT('voiceMessage') : 'Audio'),
+    src: '',
+    title: m.media?.name || (m.kind === 'voice' ? chatT('voiceMessage') : t('media.audio')),
     artist: m.senderName || undefined,
     durationHint: m.media?.duration ?? undefined,
   }));
   const startIndex = playable.findIndex((m) => m.id === msg.id);
   mediaController.setQueue(items, startIndex >= 0 ? startIndex : 0);
+}
+
+function scheduleCursor(message: ChatMessage): void {
+  const org = props.organizationId;
+  const room = message.roomId;
+  const person = props.currentPersonId;
+  if (cursorTimer) clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => {
+    if (
+      org !== props.organizationId ||
+      room !== activeRoomId.value ||
+      person !== props.currentPersonId
+    )
+      return;
+    if (message.senderPersonId !== person) {
+      void chatApi.acknowledgeDelivery(org, room, message.id).catch(() => undefined);
+    }
+    if (
+      document.visibilityState === 'visible' &&
+      !message.optimisticPending &&
+      !message.deletedAt
+    ) {
+      void chatApi
+        .markRead(org, room, message.id)
+        .then(() => {
+          const summary = rooms.value.find((item) => item.id === room);
+          if (summary) summary.unreadCount = 0;
+        })
+        .catch(() => undefined);
+    }
+  }, 120);
+}
+
+function scheduleRoomListRefresh(): void {
+  if (roomListRefresh) return;
+  roomListRefresh = setTimeout(() => {
+    roomListRefresh = null;
+    void loadRooms();
+  }, 100);
 }
 
 function handleRoomEvent(ev: RealtimeEventEnvelope): void {
@@ -358,26 +498,22 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
     if (existingIdx >= 0) {
       messages.value[existingIdx] = msg;
     } else {
-      // Replace matching optimistic message if any
-      const clientKey = typeof msg.metadata?.clientKey === 'string' ? msg.metadata.clientKey : '';
-      const optIdx = messages.value.findIndex(
-        (m) =>
-          m.optimisticPending &&
-          ((clientKey && m.clientKey === clientKey) ||
-            (m.senderPersonId === msg.senderPersonId && m.body === msg.body)),
-      );
+      const optIdx = msg.clientKey
+        ? messages.value.findIndex(
+            (message) => message.optimisticPending && message.clientKey === msg.clientKey,
+          )
+        : -1;
       if (optIdx >= 0) {
         messages.value[optIdx] = msg;
       } else {
         messages.value.push(msg);
       }
     }
-    if (msg.senderPersonId !== props.currentPersonId) {
-      void chatApi
-        .markRead(props.organizationId, activeRoomId.value, msg.id)
-        .catch(() => undefined);
+    if (msg.senderPersonId !== props.currentPersonId) scheduleCursor(msg);
+    const box = messagesBox.value;
+    if (!box || box.scrollHeight - box.scrollTop - box.clientHeight < 96) {
+      void nextTick().then(scrollToBottom);
     }
-    void nextTick().then(scrollToBottom);
   } else if (ev.eventType === 'chat.message.updated') {
     const msg = payload.message as ChatMessage | undefined;
     if (!msg) return;
@@ -392,6 +528,8 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
         m.body = null;
         m.deletedAt = new Date().toISOString();
         m.deletedForAll = true;
+        m.media = null;
+        m.mediaAssetId = null;
       }
     } else {
       messages.value = messages.value.filter((x) => x.id !== messageId);
@@ -401,14 +539,30 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
     const reactions = payload.reactions as ChatMessage['reactions'] | undefined;
     const m = messages.value.find((x) => x.id === messageId);
     if (m && reactions) {
-      m.reactions = reactions;
+      m.reactions = reactions.map((reaction) => ({
+        ...reaction,
+        reacted:
+          ev.actorPersonId === props.currentPersonId
+            ? reaction.reacted
+            : m.reactions.some((previous) => previous.emoji === reaction.emoji && previous.reacted),
+      }));
     }
-  } else if (ev.eventType === 'chat.read') {
+  } else if (ev.eventType === 'chat.read' || ev.eventType === 'chat.delivered') {
     const reader = String(payload.personId ?? '');
     if (reader && reader !== props.currentPersonId) {
+      const read = ev.eventType === 'chat.read';
+      const cursorAt = read ? payload.lastReadAt : payload.lastDeliveredAt;
+      const at = typeof cursorAt === 'string' ? Date.parse(cursorAt) : NaN;
+      const id = String((read ? payload.lastReadMessageId : payload.lastDeliveredMessageId) ?? '');
       for (const m of messages.value) {
-        if (m.senderPersonId === props.currentPersonId) {
-          m.isReadByPeer = true;
+        const created = Date.parse(m.createdAt);
+        if (
+          m.senderPersonId === props.currentPersonId &&
+          !m.optimisticPending &&
+          (created < at || (created === at && m.id <= id))
+        ) {
+          m.isDeliveredToPeer = true;
+          if (read) m.isReadByPeer = true;
         }
       }
     }
@@ -417,12 +571,13 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
       roomDetails.value.pinnedMessageId = (payload.pinnedMessageId as string | null) ?? null;
     }
     if (activeRoomId.value) void openRoom(activeRoomId.value);
-  } else if (ev.eventType === 'chat.member.added') {
+  } else if (ev.eventType === 'chat.member.added' || ev.eventType === 'chat.member.updated') {
     if (activeRoomId.value && String(payload.roomId ?? '') === activeRoomId.value) {
+      const generation = roomLoadGeneration;
       void chatApi
         .getRoom(props.organizationId, activeRoomId.value)
         .then((d) => {
-          roomDetails.value = d;
+          if (roomLoadGeneration === generation) roomDetails.value = d;
         })
         .catch(() => undefined);
     }
@@ -430,13 +585,7 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
     const removedPid = String(payload.personId ?? '');
     const removedRoomId = String(payload.roomId ?? '');
     if (removedPid === props.currentPersonId && removedRoomId === activeRoomId.value) {
-      mediaController.reset();
-      unsubRoom?.();
-      unsubRoom = null;
-      activeRoomId.value = '';
-      roomDetails.value = null;
-      messages.value = [];
-      offlineQueue.value = offlineQueue.value.filter((q) => q.roomId !== removedRoomId);
+      clearActiveRoom(true);
       void loadRooms();
     } else if (roomDetails.value && removedRoomId === activeRoomId.value) {
       roomDetails.value.members = roomDetails.value.members.filter(
@@ -463,17 +612,14 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
 
 function handleUserOrOrgEvent(ev: RealtimeEventEnvelope): void {
   if (ev.eventType === 'chat.room.created' || ev.eventType === 'chat.room.updated') {
-    void loadRooms();
+    scheduleRoomListRefresh();
   } else if (ev.eventType === 'chat.member.removed') {
     const removedPid = String(ev.payload.personId ?? '');
     const removedRoomId = String(ev.payload.roomId ?? '');
     if (removedPid === props.currentPersonId) {
       if (removedRoomId === activeRoomId.value) {
-        unsubRoom?.();
-        unsubRoom = null;
-        activeRoomId.value = '';
-        roomDetails.value = null;
-        messages.value = [];
+        clearActiveRoom(true);
+        emit('close-room');
       }
       void loadRooms();
     }
@@ -514,6 +660,9 @@ function scrollToBottom(): void {
 function onComposerInput(): void {
   if (!activeRoomId.value) return;
   const rid = activeRoomId.value;
+  const org = props.organizationId;
+  const draft = composerText.value;
+  const reply = replyingTo.value?.id ?? null;
   realtimeClient.sendTyping(rid, composerText.value.length > 0);
   if (typingStopTimer) clearTimeout(typingStopTimer);
   typingStopTimer = setTimeout(() => realtimeClient.sendTyping(rid, false), 3000);
@@ -521,35 +670,39 @@ function onComposerInput(): void {
   if (draftTimer) clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
     if (editingMessage.value) return;
-    void chatApi
-      .saveDraft(
-        props.organizationId,
-        rid,
-        composerText.value || null,
-        replyingTo.value?.id ?? null,
-      )
-      .catch(() => undefined);
+    void chatApi.saveDraft(org, rid, draft || null, reply).catch(() => undefined);
   }, 600);
 }
 
+function onComposerEnter(event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  event.preventDefault();
+  void sendTextMessage();
+}
+
 async function sendTextMessage(): Promise<void> {
-  const organizationId = props.organizationId;
   const rid = activeRoomId.value;
   const body = composerText.value.trim();
-  if (!rid || !body) return;
+  if (!rid || !body || !roomDetails.value?.canWrite) return;
 
   if (editingMessage.value) {
     const target = editingMessage.value;
-    editingMessage.value = null;
-    composerText.value = '';
-    const updated = await chatApi.editMessage(props.organizationId, rid, target.id, body);
-    const idx = messages.value.findIndex((m) => m.id === updated.id);
-    if (idx >= 0) messages.value[idx] = updated;
+    try {
+      const updated = await chatApi.editMessage(props.organizationId, rid, target.id, body);
+      if (rid !== activeRoomId.value) return;
+      editingMessage.value = null;
+      composerText.value = '';
+      const idx = messages.value.findIndex((m) => m.id === updated.id);
+      if (idx >= 0) messages.value[idx] = updated;
+    } catch (error) {
+      errorBanner.value = error instanceof Error ? error.message : chatT('roomUpdateFailed');
+    }
     return;
   }
 
-  const clientKey = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const clientKey = crypto.randomUUID();
   const replyId = replyingTo.value?.id;
+  if (draftTimer) clearTimeout(draftTimer);
   replyingTo.value = null;
   composerText.value = '';
   realtimeClient.sendTyping(rid, false);
@@ -581,55 +734,72 @@ async function sendTextMessage(): Promise<void> {
   await nextTick();
   scrollToBottom();
 
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    offlineQueue.value.push({ roomId: rid, body, clientKey, replyToId: replyId });
+  const item = { roomId: rid, body, clientKey, replyToId: replyId };
+  if (navigator.onLine === false) {
+    offlineQueue.value.push(item);
     return;
   }
+  await transmit(item);
+}
 
+async function transmit(item: OutboundQueueItem): Promise<boolean> {
+  const org = props.organizationId;
+  const person = props.currentPersonId;
+  const stillHere = () => org === props.organizationId && person === props.currentPersonId;
   try {
-    const saved = await chatApi.sendMessage(organizationId, rid, {
-      body,
-      replyToId: replyId,
-      clientKey,
-      metadata: { clientKey },
-    });
-    if (organizationId !== props.organizationId) return;
-    if (rid === activeRoomId.value) {
-      const idx = messages.value.findIndex((m) => m.id === optimistic.id || m.id === saved.id);
-      if (idx >= 0) messages.value[idx] = saved;
+    const { roomId, ...payload } = item;
+    const saved = await chatApi.sendMessage(org, roomId, payload);
+    if (!stillHere()) return false;
+    offlineQueue.value = offlineQueue.value.filter(
+      (pending) => pending.clientKey !== item.clientKey,
+    );
+    if (roomId === activeRoomId.value) {
+      const index = messages.value.findIndex(
+        (message) => message.clientKey === item.clientKey || message.id === saved.id,
+      );
+      if (index >= 0) messages.value[index] = saved;
       else messages.value.push(saved);
     }
-    void loadRooms();
-  } catch {
-    optimistic.optimisticFailed = true;
-    offlineQueue.value.push({ roomId: rid, body, clientKey, replyToId: replyId });
+    scheduleRoomListRefresh();
+    return true;
+  } catch (error) {
+    if (!stillHere()) return false;
+    const retryable = !(error instanceof ApiError) || error.status === 429 || error.status >= 500;
+    const pending = messages.value.find((message) => message.clientKey === item.clientKey);
+    if (pending) pending.optimisticFailed = true;
+    if (retryable && !offlineQueue.value.some((queued) => queued.clientKey === item.clientKey)) {
+      offlineQueue.value.push(item);
+    } else if (!retryable) {
+      offlineQueue.value = offlineQueue.value.filter(
+        (queued) => queued.clientKey !== item.clientKey,
+      );
+    }
+    errorBanner.value = error instanceof Error ? error.message : chatT('roomUpdateFailed');
+    return false;
   }
 }
 
 async function flushOfflineQueue(): Promise<void> {
-  if (!props.organizationId || offlineQueue.value.length === 0) return;
-  const pending = [...offlineQueue.value];
-  offlineQueue.value = [];
-  for (const item of pending) {
-    try {
-      const saved = await chatApi.sendMessage(props.organizationId, item.roomId, {
-        body: item.body,
-        clientKey: item.clientKey,
-        replyToId: item.replyToId,
-        metadata: { clientKey: item.clientKey },
-      });
-      const idx = messages.value.findIndex(
-        (m) => m.clientKey === item.clientKey || m.id === saved.id,
-      );
-      if (idx >= 0) messages.value[idx] = saved;
-    } catch {
-      offlineQueue.value.push(item);
+  if (retryingQueue || !props.organizationId || !offlineQueue.value.length) return;
+  retryingQueue = true;
+  try {
+    const org = props.organizationId;
+    const pending = [...offlineQueue.value];
+    for (const item of pending) {
+      if (
+        org !== props.organizationId ||
+        !offlineQueue.value.some((entry) => entry.clientKey === item.clientKey)
+      )
+        break;
+      await transmit(item);
     }
+  } finally {
+    retryingQueue = false;
   }
-  void loadRooms();
 }
 
 function cancelMediaUpload(): void {
+  pendingAttachments.length = 0;
   if (mediaUploadHandle) {
     void operations.cancelUpload(mediaUploadHandle.id);
   } else {
@@ -637,20 +807,22 @@ function cancelMediaUpload(): void {
   }
 }
 
-async function uploadAndSendMedia(
-  kind: 'voice' | 'video_note' | 'audio' | 'video' | 'image' | 'document',
-  blob: Blob,
-  filename: string,
-  durationSec?: number,
-): Promise<void> {
+async function uploadAndSendMedia({
+  kind,
+  blob,
+  filename,
+  durationSec,
+}: PendingAttachment): Promise<boolean> {
   const rid = activeRoomId.value;
-  if (!rid || !props.organizationId) return;
+  const org = props.organizationId;
+  const replyToId = replyingTo.value?.id;
+  if (!rid || !org || uploadMediaBusy.value) return false;
   uploadMediaBusy.value = true;
   uploadMediaProgress.value = 0;
   const controller = new AbortController();
   mediaUploadController = controller;
   const tracker = operations.registerUpload({
-    organizationId: props.organizationId,
+    organizationId: org,
     label: filename,
     total: blob.size,
     abortController: controller,
@@ -658,48 +830,35 @@ async function uploadAndSendMedia(
   mediaUploadHandle = tracker;
 
   try {
-    const sha256 = await computeBlobSha256(blob);
-    if (controller.signal.aborted) {
-      throw new DOMException('The operation was aborted.', 'AbortError');
-    }
-    const reserved = await mediaApi.reserveUpload(props.organizationId, {
-      kind,
-      name: filename,
-      mime: blob.type || (kind === 'voice' ? 'audio/webm' : 'video/webm'),
-      sizeBytes: blob.size,
-      sha256,
-    });
-    tracker.setMediaId(reserved.id);
-    if (controller.signal.aborted) {
-      await mediaApi.cancelUpload(reserved.id, props.organizationId).catch(() => undefined);
-      throw new DOMException('The operation was aborted.', 'AbortError');
-    }
-    await mediaApi.uploadBinary(props.organizationId, reserved.id, blob, sha256, {
-      signal: controller.signal,
-      onProgress: (info) => {
-        uploadMediaProgress.value = info.percent;
-        tracker.updateProgress(info);
+    const mediaAssetId = await mediaApi.uploadAsset(
+      org,
+      blob,
+      { kind, name: filename, durationSeconds: durationSec },
+      {
+        signal: controller.signal,
+        onReserved: (reserved) => tracker.setMediaId(reserved.id),
+        onProgress: (info) => {
+          uploadMediaProgress.value = info.percent;
+          tracker.updateProgress(info);
+        },
       },
-    });
-    if (durationSec) {
-      await mediaApi.confirmUpload(props.organizationId, reserved.id, {
-        durationSeconds: durationSec,
-      });
-    }
-    const saved = await chatApi.sendMessage(props.organizationId, rid, {
-      kind: kind === 'document' ? 'file' : kind,
-      mediaAssetId: reserved.id,
-      replyToId: replyingTo.value?.id,
-    });
+    );
     tracker.markCompleted();
+    if (org !== props.organizationId || rid !== activeRoomId.value || controller.signal.aborted)
+      return false;
+    const sent = await transmit({
+      roomId: rid,
+      kind: kind === 'document' ? 'file' : kind,
+      mediaAssetId,
+      replyToId,
+      clientKey: crypto.randomUUID(),
+    });
+    if (!sent) return false;
     replyingTo.value = null;
-    if (!messages.value.some((m) => m.id === saved.id)) {
-      messages.value.push(saved);
-    }
     isRecordingVoice.value = false;
     isRecordingVideo.value = false;
-    isAttachingFile.value = false;
     void loadRooms();
+    return true;
   } catch (err) {
     if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
       tracker.markCancelled();
@@ -708,6 +867,7 @@ async function uploadAndSendMedia(
       tracker.markFailed(msg);
       errorBanner.value = msg;
     }
+    return false;
   } finally {
     if (mediaUploadController === controller) {
       mediaUploadController = null;
@@ -726,10 +886,43 @@ function inferChatMediaKind(file: File): 'image' | 'video' | 'audio' | 'document
   return 'document';
 }
 
+async function queueAttachments(attachments: PendingAttachment[]): Promise<void> {
+  if (roomDetails.value?.canWrite !== true) return;
+  pendingAttachments.push(...attachments);
+  if (drainingAttachments) return;
+  drainingAttachments = true;
+  try {
+    let attachment: PendingAttachment | undefined;
+    while ((attachment = pendingAttachments.shift()) !== undefined) {
+      await uploadAndSendMedia(attachment);
+    }
+    isAttachingFile.value = false;
+  } finally {
+    drainingAttachments = false;
+  }
+}
+
 function onFilesSelected(files: File[]): void {
-  const file = files[0];
-  if (!file) return;
-  void uploadAndSendMedia(inferChatMediaKind(file), file, file.name);
+  void queueAttachments(
+    files.map((file) => ({ kind: inferChatMediaKind(file), blob: file, filename: file.name })),
+  );
+}
+
+function onComposerPaste(event: ClipboardEvent): void {
+  const files = Array.from(event.clipboardData?.files ?? []);
+  if (files.length) {
+    event.preventDefault();
+    onFilesSelected(files);
+  }
+}
+
+function onComposerDrop(event: DragEvent): void {
+  if (event.defaultPrevented) return;
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (files.length) {
+    event.preventDefault();
+    onFilesSelected(files);
+  }
 }
 
 async function onReact(msg: ChatMessage, emoji: string): Promise<void> {
@@ -770,28 +963,60 @@ async function onForwardTo(targetRoomId: string): Promise<void> {
 }
 
 async function openNewChatModal(): Promise<void> {
+  if (!isNewChatOpen.value) newRoomClientKey = crypto.randomUUID();
   isNewChatOpen.value = true;
-  const res = await chatApi.listContacts(props.organizationId);
-  contacts.value = res.items;
+  const org = props.organizationId;
+  try {
+    const res = await chatApi.listContacts(org, undefined, context.value);
+    if (org !== props.organizationId || !isNewChatOpen.value) return;
+    contacts.value = res.items;
+    if (
+      props.initialRecipientId &&
+      res.items.some((contact) => contact.personId === props.initialRecipientId)
+    ) {
+      selectedContactIds.value = [props.initialRecipientId];
+    }
+  } catch {
+    errorBanner.value = chatT('contactsUnavailable');
+  }
 }
 
 async function submitNewChat(): Promise<void> {
-  if (!props.organizationId) return;
-  const created = await chatApi.createRoom(props.organizationId, {
-    roomType: props.contextType ? 'context' : newRoomType.value,
-    title: newRoomTitle.value.trim() || undefined,
-    memberPersonIds: selectedContactIds.value,
-    includeAllOrgMembers: newRoomType.value === 'organization',
-    contextType: props.contextType || undefined,
-    contextId: props.contextId || undefined,
-    body: newRoomFirstBody.value.trim() || undefined,
-  });
-  isNewChatOpen.value = false;
-  newRoomTitle.value = '';
-  newRoomFirstBody.value = '';
-  selectedContactIds.value = [];
-  await loadRooms();
-  await openRoom(created.id);
+  if (!props.organizationId || creatingRoom.value) return;
+  creatingRoom.value = true;
+  const org = props.organizationId;
+  try {
+    const onlyContact =
+      selectedContactIds.value.length === 1
+        ? contacts.value.find((contact) => contact.personId === selectedContactIds.value[0])
+        : undefined;
+    const targetContext =
+      context.value ??
+      (onlyContact?.role === 'parent' && onlyContact.contextType && onlyContact.contextId
+        ? { type: onlyContact.contextType, id: onlyContact.contextId }
+        : undefined);
+    const created = await chatApi.createRoom(org, {
+      roomType: targetContext ? 'context' : newRoomType.value,
+      title: newRoomTitle.value.trim() || undefined,
+      memberPersonIds: newRoomType.value === 'organization' ? [] : selectedContactIds.value,
+      includeAllOrgMembers: newRoomType.value === 'organization',
+      contextType: targetContext?.type,
+      contextId: targetContext?.id,
+      body: newRoomFirstBody.value.trim() || undefined,
+      clientKey: newRoomClientKey,
+    });
+    if (org !== props.organizationId) return;
+    isNewChatOpen.value = false;
+    newRoomTitle.value = '';
+    newRoomFirstBody.value = '';
+    selectedContactIds.value = [];
+    await loadRooms();
+    await openRoom(created.id);
+  } catch {
+    errorBanner.value = chatT('createUnavailable');
+  } finally {
+    creatingRoom.value = false;
+  }
 }
 
 const canManageMembers = computed(() => {
@@ -807,7 +1032,7 @@ const availableToAdd = computed(() => {
 async function openMembersModal(): Promise<void> {
   isMembersOpen.value = true;
   if (props.organizationId && contacts.value.length === 0) {
-    const res = await chatApi.listContacts(props.organizationId);
+    const res = await chatApi.listContacts(props.organizationId, undefined, context.value);
     contacts.value = res.items;
   }
 }
@@ -827,16 +1052,58 @@ async function removeRoomMember(personId: string): Promise<void> {
   await loadRooms();
 }
 
+async function changeMemberRole(member: ChatMember, event: Event): Promise<void> {
+  if (!activeRoomId.value) return;
+  const roomId = activeRoomId.value;
+  const selected = event.target as HTMLSelectElement;
+  const role = selected.value;
+  if (role !== 'member' && role !== 'moderator' && role !== 'readonly') return;
+  try {
+    const updated = await chatApi.updateMember(props.organizationId, roomId, member.personId, role);
+    if (roomId === activeRoomId.value) Object.assign(member, updated);
+  } catch {
+    selected.value = member.role;
+    errorBanner.value = chatT('memberUpdateFailed');
+  }
+}
+
+let swipeStart: { x: number; y: number } | null = null;
+
+function onRoomTouchStart(event: TouchEvent): void {
+  const touch = event.touches[0];
+  swipeStart =
+    touch && touch.clientX < 40 && window.matchMedia('(max-width: 767px)').matches
+      ? { x: touch.clientX, y: touch.clientY }
+      : null;
+}
+
+function onRoomTouchEnd(event: TouchEvent): void {
+  const start = swipeStart;
+  const touch = event.changedTouches[0];
+  swipeStart = null;
+  if (start && touch && touch.clientX - start.x > 80 && Math.abs(touch.clientY - start.y) < 40) {
+    closeRoom();
+  }
+}
+
+function closeRoom(): void {
+  const room = activeRoomId.value;
+  if (room && messagesBox.value) roomScrollTops.set(room, messagesBox.value.scrollTop);
+  if (room && !editingMessage.value) {
+    void chatApi
+      .saveDraft(props.organizationId, room, composerText.value || null, replyingTo.value?.id)
+      .catch(() => undefined);
+  }
+  clearActiveRoom();
+  emit('close-room');
+}
+
 async function leaveCurrentRoom(): Promise<void> {
   if (!activeRoomId.value) return;
-  const rid = activeRoomId.value;
-  await chatApi.leaveRoom(props.organizationId, rid);
+  await chatApi.leaveRoom(props.organizationId, activeRoomId.value);
   isMembersOpen.value = false;
-  unsubRoom?.();
-  unsubRoom = null;
-  activeRoomId.value = '';
-  roomDetails.value = null;
-  messages.value = [];
+  clearActiveRoom();
+  emit('close-room');
   await loadRooms();
 }
 
@@ -855,40 +1122,84 @@ async function syncActiveRoomOnReconnect(): Promise<void> {
   if (!props.organizationId) return;
   await loadRooms();
   if (!activeRoomId.value) return;
+  const generation = roomLoadGeneration;
   try {
-    const res = await chatApi.listMessages(props.organizationId, activeRoomId.value);
-    const latest = [...res.items].reverse();
-    const byId = new Map(messages.value.map((m) => [m.id, m]));
-    for (const m of latest) {
-      byId.set(m.id, m);
-    }
-    messages.value = Array.from(byId.values()).sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    const res = await chatApi.listMessages(
+      props.organizationId,
+      activeRoomId.value,
+      context.value ? { context: context.value } : undefined,
     );
+    if (generation !== roomLoadGeneration) return;
+    const latest = [...res.items].reverse();
+    const cutoff = latest[0];
+    const retained = messages.value.filter(
+      (message) =>
+        message.optimisticPending ||
+        (res.hasMore && cutoff && Date.parse(message.createdAt) < Date.parse(cutoff.createdAt)),
+    );
+    const serverKeys = new Set(latest.map((message) => message.clientKey));
+    const byId = new Map(
+      retained
+        .filter((message) => !message.clientKey || !serverKeys.has(message.clientKey))
+        .map((message) => [message.id, message]),
+    );
+    for (const message of latest) byId.set(message.id, message);
+    messages.value = Array.from(byId.values()).sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id),
+    );
+  } catch (error) {
+    if (
+      generation === roomLoadGeneration &&
+      error instanceof ApiError &&
+      [403, 404].includes(error.status)
+    ) {
+      clearActiveRoom(true);
+      emit('close-room');
+    }
+  }
+}
+
+function isMuted(room: ChatRoomSummary): boolean {
+  return room.mutedUntil !== null && Date.parse(room.mutedUntil) > Date.now();
+}
+
+async function toggleRoomPin(): Promise<void> {
+  const room = activeRoom.value;
+  if (!room) return;
+  try {
+    const updated = await chatApi.updatePreferences(props.organizationId, room.id, {
+      pinnedOrder: room.pinnedOrder === null ? 0 : null,
+    });
+    if (roomDetails.value?.id === room.id) roomDetails.value.pinnedOrder = updated.pinnedOrder;
+    await loadRooms();
   } catch {
-    // Room may have been revoked while offline
+    errorBanner.value = chatT('roomUpdateFailed');
   }
 }
 
 async function toggleArchiveRoom(): Promise<void> {
   if (!activeRoom.value) return;
-  await chatApi.updatePreferences(props.organizationId, activeRoom.value.id, {
-    archived: !activeRoom.value.archivedAt,
-  });
-  await loadRooms();
-  activeRoomId.value = '';
-  roomDetails.value = null;
+  const room = activeRoom.value;
+  try {
+    await chatApi.updatePreferences(props.organizationId, room.id, { archived: !room.archivedAt });
+    if (activeRoom.value?.id === room.id) closeRoom();
+    await loadRooms();
+  } catch {
+    errorBanner.value = chatT('roomUpdateFailed');
+  }
 }
 
 async function toggleMuteRoom(): Promise<void> {
   if (!activeRoom.value) return;
-  const isMuted = Boolean(
-    activeRoom.value.mutedUntil && new Date(activeRoom.value.mutedUntil).getTime() > Date.now(),
-  );
-  await chatApi.updatePreferences(props.organizationId, activeRoom.value.id, {
-    mutedMinutes: isMuted ? 0 : 480,
-  });
-  await openRoom(activeRoom.value.id);
+  const room = activeRoom.value;
+  try {
+    const updated = await chatApi.updatePreferences(props.organizationId, room.id, {
+      mutedMinutes: isMuted(room) ? 0 : 480,
+    });
+    if (roomDetails.value?.id === room.id) roomDetails.value.mutedUntil = updated.mutedUntil;
+  } catch {
+    errorBanner.value = chatT('roomUpdateFailed');
+  }
 }
 
 watch(searchQuery, (val) => {
@@ -897,9 +1208,9 @@ watch(searchQuery, (val) => {
     void loadRooms();
     if (val.trim().length >= 2 && props.organizationId) {
       void chatApi
-        .searchMessages(props.organizationId, val.trim())
+        .searchMessages(props.organizationId, val.trim(), undefined, context.value)
         .then((r) => {
-          searchResults.value = r.items;
+          if (val === searchQuery.value) searchResults.value = r.items;
         })
         .catch(() => undefined);
     } else {
@@ -914,31 +1225,66 @@ watch(tab, () => {
 
 watch(
   () => [props.organizationId, props.currentPersonId, props.contextId] as const,
-  ([org, personId, ctxId], prev) => {
-    if (prev && (prev[0] !== org || prev[1] !== personId || prev[2] !== ctxId)) {
-      mediaController.reset();
+  ([org, personId], prev) => {
+    if (prev && (prev[0] !== org || prev[1] !== personId)) {
+      clearActiveRoom();
+      offlineQueue.value = [];
+      searchResults.value = [];
+      roomListGeneration++;
+      rooms.value = [];
+      unsubRoom?.();
+      unsubRoom = null;
+      activeRoomId.value = props.initialRoomId;
     }
-    if (!org) return;
-    void realtimeClient.connect(org);
     unsubUser?.();
     unsubOrg?.();
+    if (!org) return;
+    void realtimeClient.connect(org);
     if (props.currentPersonId) {
       unsubUser = realtimeClient.subscribe(`user:${props.currentPersonId}`, handleUserOrOrgEvent);
     }
     unsubOrg = realtimeClient.subscribe(`org:${org}`, handleUserOrOrgEvent);
     void loadRooms().then(() => {
+      if (org !== props.organizationId || personId !== props.currentPersonId) return;
       if (
         activeRoomId.value &&
         (!roomDetails.value || roomDetails.value.id !== activeRoomId.value)
       ) {
-        void openRoom(activeRoomId.value);
+        void openRoom(activeRoomId.value, props.initialMessageId || undefined);
       }
     });
   },
   { immediate: true },
 );
 
+watch(
+  () =>
+    [
+      props.initialRoomId,
+      props.initialMessageId,
+      props.initialRecipientId,
+      props.startNew,
+    ] as const,
+  ([roomId, messageId, recipient, startNew], previous) => {
+    if (startNew && (!previous?.[3] || recipient !== previous?.[2])) void openNewChatModal();
+    if (
+      previous &&
+      roomId &&
+      (roomId !== activeRoomId.value || (messageId && messageId !== previous[1]))
+    )
+      void openRoom(roomId, messageId);
+    if (!roomId && activeRoomId.value && !startNew) clearActiveRoom();
+  },
+  { immediate: true },
+);
+
 let hadDisconnect = false;
+function fitComposerToViewport(): void {
+  const viewport = window.visualViewport;
+  keyboardOffset.value =
+    viewport && viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height) : 0;
+}
+
 onMounted(() => {
   unsubStatus = realtimeClient.onStatusChange((st) => {
     wsStatus.value = st;
@@ -954,6 +1300,7 @@ onMounted(() => {
   });
   window.addEventListener('online', flushOfflineQueue);
   window.addEventListener('click', closeContextMenu);
+  window.visualViewport?.addEventListener('resize', fitComposerToViewport);
   typingGcTimer = setInterval(() => {
     const now = Date.now();
     const copy = { ...typingUsers.value };
@@ -966,22 +1313,24 @@ onMounted(() => {
     }
     if (changed) typingUsers.value = copy;
   }, 1500);
-  if (props.initialRoomId) {
-    void openRoom(props.initialRoomId);
-  }
 });
 
 onBeforeUnmount(() => {
-  roomLoadGeneration += 1;
+  roomListGeneration++;
+  roomLoadGeneration++;
+  cancelMediaUpload();
   unsubStatus?.();
   unsubRoom?.();
   unsubUser?.();
   unsubOrg?.();
   window.removeEventListener('online', flushOfflineQueue);
   window.removeEventListener('click', closeContextMenu);
+  window.visualViewport?.removeEventListener('resize', fitComposerToViewport);
+  if (cursorTimer) clearTimeout(cursorTimer);
   if (draftTimer) clearTimeout(draftTimer);
   if (typingStopTimer) clearTimeout(typingStopTimer);
   if (searchTimer) clearTimeout(searchTimer);
+  if (roomListRefresh) clearTimeout(roomListRefresh);
   if (typingGcTimer) clearInterval(typingGcTimer);
 });
 </script>
@@ -990,6 +1339,7 @@ onBeforeUnmount(() => {
   <section
     class="uchat"
     :class="{ 'uchat--has-active': Boolean(activeRoomId) }"
+    :style="{ '--uchat-keyboard-offset': keyboardOffset + 'px' }"
   >
     <aside class="uchat__sidebar">
       <div class="uchat__sidebar-top">
@@ -1088,7 +1438,7 @@ onBeforeUnmount(() => {
                   class="uchat__dot"
                   :class="{ 'uchat__dot--online': room.peerPresence.status === 'online' }"
                 />
-                {{ room.peerName || room.title }}
+                {{ room.roomType === 'direct' ? room.peerName || room.title : room.title }}
               </span>
               <AppBadge
                 v-if="room.unreadCount > 0"
@@ -1114,7 +1464,18 @@ onBeforeUnmount(() => {
       </ul>
     </aside>
 
-    <main class="uchat__main">
+    <main
+      class="uchat__main"
+      @touchstart.passive="onRoomTouchStart"
+      @touchend.passive="onRoomTouchEnd"
+    >
+      <p
+        v-if="errorBanner"
+        class="uchat__error"
+        role="alert"
+      >
+        {{ errorBanner }}
+      </p>
       <template v-if="activeRoom">
         <header class="uchat__header">
           <div>
@@ -1122,11 +1483,18 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="uchat__act-btn"
-                @click="activeRoomId = ''"
+                :aria-label="chatT('backToChats')"
+                @click="closeRoom"
               >
                 ←
               </button>
-              <strong>{{ activeRoom.peerName || activeRoom.title }}</strong>
+              <strong>
+                {{
+                  activeRoom.roomType === 'direct'
+                    ? activeRoom.peerName || activeRoom.title
+                    : activeRoom.title
+                }}
+              </strong>
             </div>
             <div class="uchat__header-meta">
               <span v-if="activeTypingText">{{ activeTypingText }}</span>
@@ -1151,7 +1519,14 @@ onBeforeUnmount(() => {
               class="uchat__act-btn"
               @click="toggleMuteRoom"
             >
-              {{ activeRoom.mutedUntil ? chatT('unmuteRoom') : chatT('muteRoom') }}
+              {{ isMuted(activeRoom) ? chatT('unmuteRoom') : chatT('muteRoom') }}
+            </button>
+            <button
+              type="button"
+              class="uchat__act-btn"
+              @click="toggleRoomPin"
+            >
+              {{ activeRoom.pinnedOrder !== null ? chatT('unpinRoom') : chatT('pinRoom') }}
             </button>
             <button
               type="button"
@@ -1185,13 +1560,6 @@ onBeforeUnmount(() => {
             {{ chatT('unpin') }}
           </button>
         </div>
-
-        <p
-          v-if="errorBanner"
-          class="uchat__empty"
-        >
-          {{ errorBanner }}
-        </p>
 
         <div
           ref="messagesBox"
@@ -1251,39 +1619,38 @@ onBeforeUnmount(() => {
             </div>
             <template v-else>
               <VoiceMessagePlayer
-                v-if="msg.kind === 'voice' && getPlaybackUrl(msg)"
-                :src="getPlaybackUrl(msg)!"
+                v-if="msg.kind === 'voice' && messageAssetId(msg)"
+                :track-key="messagePlayback(msg).trackKey"
+                :resolve-source="messagePlayback(msg).resolveSource"
                 :duration-hint="msg.media?.duration ?? undefined"
-                @play="activateMessageAudioQueue(msg)"
+                :title="msg.media?.name"
+                @start="activateMessageAudioQueue(msg)"
               />
               <AudioPlayer
-                v-else-if="msg.kind === 'audio' && getPlaybackUrl(msg)"
-                :src="getPlaybackUrl(msg)!"
+                v-else-if="msg.kind === 'audio' && messageAssetId(msg)"
+                :track-key="messagePlayback(msg).trackKey"
+                :resolve-source="messagePlayback(msg).resolveSource"
                 :duration-hint="msg.media?.duration ?? undefined"
+                :title="msg.media?.name || t('media.audio')"
                 :show-download="true"
-                @play="activateMessageAudioQueue(msg)"
+                @start="activateMessageAudioQueue(msg)"
               />
               <VideoNotePlayer
-                v-else-if="msg.kind === 'video_note' && getPlaybackUrl(msg)"
-                :src="getPlaybackUrl(msg)!"
+                v-else-if="msg.kind === 'video_note' && messageAssetId(msg)"
+                :track-key="messagePlayback(msg).trackKey"
+                :resolve-source="messagePlayback(msg).resolveSource"
               />
               <VideoPlayer
-                v-else-if="msg.kind === 'video' && getPlaybackUrl(msg)"
-                :src="getPlaybackUrl(msg)!"
-                :title="msg.media?.name || 'Video'"
+                v-else-if="msg.kind === 'video' && messageAssetId(msg)"
+                :track-key="messagePlayback(msg).trackKey"
+                :resolve-source="messagePlayback(msg).resolveSource"
+                :title="msg.media?.name || t('media.video')"
               />
               <MediaPlayer
-                v-else-if="msg.kind === 'image' && getPlaybackUrl(msg)"
-                kind="image"
-                :src="getPlaybackUrl(msg)!"
-                :name="msg.media?.name || 'Image'"
-              />
-              <FileAttachment
-                v-else-if="msg.media && getPlaybackUrl(msg)"
-                :name="msg.media.name"
-                :size="msg.media.size"
-                :mime="msg.media.mime"
-                :url="getPlaybackUrl(msg)!"
+                v-else-if="attachmentsById.has(msg.id)"
+                :key="JSON.stringify([organizationId, currentPersonId, activeRoomId, msg.id])"
+                :file="attachmentsById.get(msg.id)"
+                :collection="attachmentFiles"
               />
               <div
                 v-else-if="msg.kind === 'activity_card'"
@@ -1292,7 +1659,7 @@ onBeforeUnmount(() => {
                 <strong>{{ String(msg.metadata?.title || 'Activity') }}</strong>
                 <div v-if="msg.metadata?.activityId">
                   <RouterLink :to="`/activities/${String(msg.metadata.activityId)}/run`">
-                    Open Activity
+                    {{ chatT('openActivity') }}
                   </RouterLink>
                 </div>
               </div>
@@ -1331,8 +1698,32 @@ onBeforeUnmount(() => {
                       })
                 }}
                 <template v-if="msg.editedAt">· {{ chatT('editedBadge') }}</template>
+                <button
+                  v-if="
+                    msg.optimisticFailed &&
+                    offlineQueue.some((item) => item.clientKey === msg.clientKey)
+                  "
+                  type="button"
+                  class="uchat__act-btn"
+                  @click="flushOfflineQueue"
+                >
+                  {{ chatT('retry') }}
+                </button>
                 <template v-if="msg.senderPersonId === currentPersonId && !msg.optimisticPending">
-                  · {{ msg.isReadByPeer ? '✓✓' : '✓' }}
+                  <span
+                    :class="{ uchat__read: msg.isReadByPeer }"
+                    :aria-label="
+                      chatT(
+                        msg.isReadByPeer
+                          ? 'messageRead'
+                          : msg.isDeliveredToPeer
+                            ? 'messageDelivered'
+                            : 'messageSent',
+                      )
+                    "
+                  >
+                    {{ msg.isReadByPeer ? '✓✓' : msg.isDeliveredToPeer ? '✓✓' : '✓' }}
+                  </span>
                 </template>
               </span>
 
@@ -1409,7 +1800,12 @@ onBeforeUnmount(() => {
           </article>
         </div>
 
-        <footer class="uchat__composer">
+        <footer
+          v-if="roomDetails?.canWrite"
+          class="uchat__composer"
+          @dragover.prevent
+          @drop="onComposerDrop"
+        >
           <div
             v-if="editingMessage || replyingTo"
             class="uchat__pin-bar"
@@ -1435,14 +1831,30 @@ onBeforeUnmount(() => {
           <AudioRecorder
             v-if="isRecordingVoice"
             @record-complete="
-              (p) => uploadAndSendMedia('voice', p.blob, 'voice.webm', p.durationSeconds)
+              (p) =>
+                queueAttachments([
+                  {
+                    kind: 'voice',
+                    blob: p.blob,
+                    filename: 'voice.webm',
+                    durationSec: p.durationSeconds,
+                  },
+                ])
             "
             @cancel="isRecordingVoice = false"
           />
           <VideoNoteRecorder
             v-else-if="isRecordingVideo"
             @record-complete="
-              (p) => uploadAndSendMedia('video_note', p.blob, 'video-note.webm', p.durationSeconds)
+              (p) =>
+                queueAttachments([
+                  {
+                    kind: 'video_note',
+                    blob: p.blob,
+                    filename: 'video-note.webm',
+                    durationSec: p.durationSeconds,
+                  },
+                ])
             "
             @cancel="isRecordingVideo = false"
           />
@@ -1474,6 +1886,7 @@ onBeforeUnmount(() => {
           <AppFileDropzone
             v-if="isAttachingFile || uploadMediaBusy"
             compact
+            multiple
             :busy="uploadMediaBusy"
             :progress="uploadMediaProgress"
             :cancellable="uploadMediaBusy"
@@ -1488,7 +1901,8 @@ onBeforeUnmount(() => {
               class="uchat__textarea"
               :placeholder="chatT('messagePlaceholder')"
               @input="onComposerInput"
-              @keydown.enter.exact.prevent="sendTextMessage"
+              @paste="onComposerPaste"
+              @keydown.enter.exact="onComposerEnter"
             />
             <AppButton
               variant="primary"
@@ -1515,9 +1929,12 @@ onBeforeUnmount(() => {
     >
       <div class="uchat__modal">
         <h3 class="uchat__title">{{ chatT('newChat') }}</h3>
-        <div class="uchat__tabs">
+        <div
+          v-if="!context"
+          class="uchat__tabs"
+        >
           <button
-            v-for="rt in ['direct', 'group', 'organization'] as const"
+            v-for="rt in ['direct', 'group', 'organization', 'support'] as const"
             :key="rt"
             type="button"
             class="uchat__tab"
@@ -1529,7 +1946,9 @@ onBeforeUnmount(() => {
                 ? chatT('roomTypeDirect')
                 : rt === 'group'
                   ? chatT('roomTypeGroup')
-                  : chatT('roomTypeOrg')
+                  : rt === 'support'
+                    ? chatT('roomTypeSupport')
+                    : chatT('roomTypeOrg')
             }}
           </button>
         </div>
@@ -1561,6 +1980,12 @@ onBeforeUnmount(() => {
         <div class="uchat__msg-actions">
           <AppButton
             variant="primary"
+            :disabled="
+              creatingRoom ||
+              (newRoomType !== 'organization' &&
+                (selectedContactIds.length === 0 ||
+                  (newRoomType === 'direct' && selectedContactIds.length !== 1)))
+            "
             @click="submitNewChat"
           >
             {{ chatT('createRoom') }}
@@ -1620,8 +2045,29 @@ onBeforeUnmount(() => {
             />
             {{ m.name }} · {{ m.role }}
           </span>
+          <select
+            v-if="
+              roomDetails.myRole === 'owner' &&
+              roomDetails.roomType !== 'direct' &&
+              m.personId !== currentPersonId &&
+              m.role !== 'owner'
+            "
+            :aria-label="chatT('memberRole') + ' ' + m.name"
+            :value="m.role"
+            @change="changeMemberRole(m, $event)"
+          >
+            <option
+              v-if="m.role === 'admin'"
+              value="admin"
+            >
+              {{ chatT('roleAdmin') }}
+            </option>
+            <option value="member">{{ chatT('roleMember') }}</option>
+            <option value="moderator">{{ chatT('roleModerator') }}</option>
+            <option value="readonly">{{ chatT('roleReadonly') }}</option>
+          </select>
           <button
-            v-if="canManageMembers && m.personId !== currentPersonId"
+            v-if="canManageMembers && m.personId !== currentPersonId && m.role !== 'owner'"
             type="button"
             class="uchat__act-btn"
             @click="removeRoomMember(m.personId)"

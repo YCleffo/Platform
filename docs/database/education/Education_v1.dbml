@@ -725,66 +725,11 @@ Table education.logic_results {
   Note: 'logic_results_accuracy_check: CHECK (accuracy >= 0::numeric AND accuracy <= 100::numeric)\nlogic_results_accuracy_not_null: NOT NULL accuracy\nlogic_results_attempt_id_fkey: FOREIGN KEY (attempt_id) REFERENCES education.activity_results(attempt_id)\nlogic_results_attempt_id_not_null: NOT NULL attempt_id\nlogic_results_check: CHECK (correct_answers <= total_rounds)\nlogic_results_correct_answers_check: CHECK (correct_answers >= 0)\nlogic_results_correct_answers_not_null: NOT NULL correct_answers\nlogic_results_created_at_not_null: NOT NULL created_at\nlogic_results_organization_id_not_null: NOT NULL organization_id\nlogic_results_score_check: CHECK (score >= 0 AND score <= 1000)\nlogic_results_score_not_null: NOT NULL score\nlogic_results_student_id_not_null: NOT NULL student_id\nlogic_results_total_rounds_check: CHECK (total_rounds = ANY (ARRAY[5, 10]))\nlogic_results_total_rounds_not_null: NOT NULL total_rounds\nCREATE INDEX logic_results_student ON education.logic_results USING btree (organization_id, student_id, created_at DESC, attempt_id)'
 }
 
-Table education.message_reactions {
-  id uuid [pk, not null, default: `uuidv7()`]
-  message_id uuid [not null]
-  organization_id uuid [not null]
-  person_id uuid [not null]
-  emoji "character varying(16)" [not null]
-  created_at "timestamp with time zone" [not null, default: `now()`]
-  indexes {
-    message_id [name: 'message_reactions_message_idx', type: btree]
-    (organization_id, person_id) [name: 'message_reactions_person_idx', type: btree]
-    (message_id, person_id, emoji) [name: 'uq_message_person_emoji', type: btree, unique]
-  }
-  Note: 'message_reactions_created_at_not_null: NOT NULL created_at\nmessage_reactions_emoji_not_null: NOT NULL emoji\nmessage_reactions_id_not_null: NOT NULL id\nmessage_reactions_message_id_fkey: FOREIGN KEY (message_id) REFERENCES education.messages(id) ON DELETE CASCADE\nmessage_reactions_message_id_not_null: NOT NULL message_id\nmessage_reactions_organization_id_not_null: NOT NULL organization_id\nmessage_reactions_person_id_not_null: NOT NULL person_id\nuq_message_person_emoji: UNIQUE (message_id, person_id, emoji)\nCREATE INDEX message_reactions_message_idx ON education.message_reactions USING btree (message_id)\nCREATE INDEX message_reactions_person_idx ON education.message_reactions USING btree (organization_id, person_id)\nCREATE UNIQUE INDEX uq_message_person_emoji ON education.message_reactions USING btree (message_id, person_id, emoji)'
-}
-
-Table education.messages {
-  id uuid [pk, not null, default: `uuidv7()`]
-  thread_id uuid [not null]
-  organization_id uuid [not null]
-  sender_person_id uuid [not null]
-  body text [null]
-  created_at "timestamp with time zone" [not null, default: `now()`]
-  client_key "character varying(128)" [null, default: `NULL::character varying`]
-  kind "character varying(20)" [not null, default: `'text'::character varying`]
-  media_asset_id uuid [null]
-  reply_to_id uuid [null]
-  metadata jsonb [not null, default: `'{}'::jsonb`]
-  indexes {
-    (thread_id, created_at, id) [name: 'messages_thread_time', type: btree]
-  }
-  Note: 'messages_body_or_media_check: CHECK (body IS NOT NULL AND length(body) >= 1 AND length(body) <= 5000 OR media_asset_id IS NOT NULL)\nmessages_created_at_not_null: NOT NULL created_at\nmessages_id_not_null: NOT NULL id\nmessages_kind_not_null: NOT NULL kind\nmessages_metadata_not_null: NOT NULL metadata\nmessages_organization_id_not_null: NOT NULL organization_id\nmessages_sender_person_id_not_null: NOT NULL sender_person_id\nmessages_thread_id_not_null: NOT NULL thread_id\nmessages_thread_id_organization_id_fkey: FOREIGN KEY (thread_id, organization_id) REFERENCES education.threads(id, organization_id)\nCREATE UNIQUE INDEX messages_idempotency ON education.messages USING btree (thread_id, sender_person_id, client_key) WHERE (client_key IS NOT NULL)\nCREATE INDEX messages_media_asset_idx ON education.messages USING btree (media_asset_id) WHERE (media_asset_id IS NOT NULL)\nCREATE INDEX messages_reply_to_idx ON education.messages USING btree (reply_to_id) WHERE (reply_to_id IS NOT NULL)\nCREATE INDEX messages_thread_time ON education.messages USING btree (thread_id, created_at, id)'
-}
-
 Table education.module_migrations {
   name text [pk, not null]
   sha256 character(64) [not null]
   applied_at "timestamp with time zone" [not null, default: `now()`]
   Note: 'module_migrations_applied_at_not_null: NOT NULL applied_at\nmodule_migrations_name_not_null: NOT NULL name\nmodule_migrations_sha256_not_null: NOT NULL sha256'
-}
-
-Table education.notifications {
-  id uuid [pk, not null, default: `uuidv7()`]
-  organization_id uuid [not null]
-  person_id uuid [not null]
-  thread_id uuid [null]
-  created_at "timestamp with time zone" [not null, default: `now()`]
-  read_at "timestamp with time zone" [null]
-  message_id uuid [null]
-  kind "character varying(40)" [not null, default: `'message'::character varying`]
-  resource_id uuid [null]
-  resource_path "character varying(240)" [null]
-  subject "character varying(160)" [null]
-  body text [null]
-  event_key "character varying(240)" [null]
-  parent_student_id uuid [null]
-  indexes {
-    message_id [name: 'notifications_message', type: btree]
-    (organization_id, person_id, created_at, id) [name: 'notifications_recipient', type: btree]
-  }
-  Note: 'education_notification_target: CHECK (kind::text = \'message\'::text AND thread_id IS NOT NULL AND parent_student_id IS NULL OR (kind::text = ANY (ARRAY[\'homework_published\'::character varying, \'homework_deadline_changed\'::character varying, \'homework_submitted\'::character varying, \'homework_returned\'::character varying, \'homework_reviewed\'::character varying, \'achievement_unlocked\'::character varying]::text[])) AND resource_id IS NOT NULL AND resource_path IS NOT NULL AND subject IS NOT NULL AND parent_student_id IS NULL OR (kind::text = ANY (ARRAY[\'parent_homework_published\'::character varying, \'parent_homework_reviewed\'::character varying, \'parent_homework_returned\'::character varying, \'parent_homework_deadline_changed\'::character varying, \'parent_schedule_changed\'::character varying, \'parent_family_confirmed\'::character varying, \'parent_family_revoked\'::character varying, \'parent_family_invited\'::character varying, \'parent_family_invitation_revoked\'::character varying, \'parent_family_relationship_changed\'::character varying, \'parent_family_added\'::character varying, \'parent_family_updated\'::character varying, \'parent_activity_finished\'::character varying, \'parent_achievement_unlocked\'::character varying]::text[])) AND parent_student_id IS NOT NULL AND resource_id IS NOT NULL AND resource_path IS NOT NULL AND subject IS NOT NULL AND thread_id IS NULL)\nnotifications_created_at_not_null: NOT NULL created_at\nnotifications_id_not_null: NOT NULL id\nnotifications_kind_not_null: NOT NULL kind\nnotifications_message_id_fkey: FOREIGN KEY (message_id) REFERENCES education.messages(id)\nnotifications_organization_id_not_null: NOT NULL organization_id\nnotifications_person_id_not_null: NOT NULL person_id\nnotifications_thread_id_fkey: FOREIGN KEY (thread_id) REFERENCES education.threads(id)\nparent_notification_student: FOREIGN KEY (parent_student_id, organization_id) REFERENCES education.students(id, organization_id)\nCREATE UNIQUE INDEX education_notification_event ON education.notifications USING btree (organization_id, person_id, event_key) WHERE (event_key IS NOT NULL)\nCREATE INDEX notifications_message ON education.notifications USING btree (message_id)\nCREATE INDEX notifications_recipient ON education.notifications USING btree (organization_id, person_id, created_at, id)\nCREATE INDEX parent_notification_list ON education.notifications USING btree (organization_id, person_id, parent_student_id, created_at DESC, id) WHERE (parent_student_id IS NOT NULL)'
 }
 
 Table education.object_cleanup {
@@ -977,34 +922,6 @@ Table education.teachers {
   Note: 'teachers_account_id_not_null: NOT NULL account_id\nteachers_created_at_not_null: NOT NULL created_at\nteachers_id_not_null: NOT NULL id\nteachers_organization_id_account_id_key: UNIQUE (organization_id, account_id)\nteachers_organization_id_not_null: NOT NULL organization_id\nteachers_organization_id_person_id_key: UNIQUE (organization_id, person_id)\nteachers_person_id_not_null: NOT NULL person_id\nCREATE UNIQUE INDEX teachers_organization_id_account_id_key ON education.teachers USING btree (organization_id, account_id)\nCREATE UNIQUE INDEX teachers_organization_id_person_id_key ON education.teachers USING btree (organization_id, person_id)'
 }
 
-Table education.thread_members {
-  thread_id uuid [not null]
-  organization_id uuid [not null]
-  person_id uuid [not null]
-  last_read_at "timestamp with time zone" [null]
-  last_read_message_id uuid [null]
-  indexes {
-    (thread_id, person_id) [pk]
-    (person_id, organization_id, thread_id) [name: 'thread_members_person', type: btree]
-  }
-  Note: 'thread_members_organization_id_not_null: NOT NULL organization_id\nthread_members_person_id_not_null: NOT NULL person_id\nthread_members_thread_id_not_null: NOT NULL thread_id\nthread_members_thread_id_organization_id_fkey: FOREIGN KEY (thread_id, organization_id) REFERENCES education.threads(id, organization_id)\nCREATE INDEX thread_members_person ON education.thread_members USING btree (person_id, organization_id, thread_id)'
-}
-
-Table education.threads {
-  id uuid [pk, not null, default: `uuidv7()`]
-  organization_id uuid [not null]
-  subject "character varying(160)" [not null]
-  created_at "timestamp with time zone" [not null, default: `now()`]
-  context_type "character varying(30)" [null]
-  context_id uuid [null]
-  last_activity_at "timestamp with time zone" [not null, default: `now()`]
-  indexes {
-    (id, organization_id) [name: 'threads_id_organization_id_key', type: btree, unique]
-    (organization_id, last_activity_at) [name: 'threads_last_activity', type: btree]
-  }
-  Note: 'threads_created_at_not_null: NOT NULL created_at\nthreads_id_not_null: NOT NULL id\nthreads_id_organization_id_key: UNIQUE (id, organization_id)\nthreads_last_activity_at_not_null: NOT NULL last_activity_at\nthreads_organization_id_not_null: NOT NULL organization_id\nthreads_subject_check: CHECK (btrim(subject::text) <> \'\'::text)\nthreads_subject_not_null: NOT NULL subject\nCREATE UNIQUE INDEX threads_id_organization_id_key ON education.threads USING btree (id, organization_id)\nCREATE INDEX threads_last_activity ON education.threads USING btree (organization_id, last_activity_at DESC)'
-}
-
 Table education.typing_results {
   attempt_id uuid [pk, not null]
   organization_id uuid [not null]
@@ -1087,11 +1004,6 @@ Ref: education.lessons.(curriculum_lesson_id, organization_id) > education.curri
 Ref: education.lessons.(group_program_id, organization_id) > education.group_programs.(id, organization_id) [delete: no action, update: no action]
 Ref: education.lessons.(group_id, organization_id, owner_account_id) > education.groups.(id, organization_id, owner_account_id) [delete: no action, update: no action]
 Ref: education.logic_results.attempt_id > education.activity_results.attempt_id [delete: no action, update: no action]
-Ref: education.message_reactions.message_id > education.messages.id [delete: cascade, update: no action]
-Ref: education.messages.(thread_id, organization_id) > education.threads.(id, organization_id) [delete: no action, update: no action]
-Ref: education.notifications.message_id > education.messages.id [delete: no action, update: no action]
-Ref: education.notifications.thread_id > education.threads.id [delete: no action, update: no action]
-Ref: education.notifications.(parent_student_id, organization_id) > education.students.(id, organization_id) [delete: no action, update: no action]
 Ref: education.parent_accounts.account_id > core.accounts.id [delete: no action, update: no action]
 Ref: education.parent_accounts.guardian_person_id > core.persons.id [delete: no action, update: no action]
 Ref: education.parent_accounts.organization_id > core.organizations.id [delete: no action, update: no action]
@@ -1108,6 +1020,5 @@ Ref: education.student_guardians.guardian_person_id > core.persons.id [delete: n
 Ref: education.student_guardians.revoked_by_account_id > core.accounts.id [delete: no action, update: no action]
 Ref: education.student_guardians.(student_id, organization_id) > education.students.(id, organization_id) [delete: no action, update: no action]
 Ref: education.student_invites.(student_id, organization_id, owner_account_id) > education.students.(id, organization_id, owner_account_id) [delete: no action, update: no action]
-Ref: education.thread_members.(thread_id, organization_id) > education.threads.(id, organization_id) [delete: no action, update: no action]
 Ref: education.typing_results.attempt_id > education.activity_attempts.id [delete: no action, update: no action]
 Ref: education.typing_results.student_id > education.students.id [delete: no action, update: no action]

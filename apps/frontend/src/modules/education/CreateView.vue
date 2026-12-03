@@ -12,9 +12,10 @@ import { useEducationWorkspace } from './workspace';
 import { useEducationMutation, useEducationResource, useEducationError } from './resources';
 import { useHomeworkResource } from './homework/resources';
 import { useEducationI18n } from './i18n';
+import { educationFileAccept, educationFileLimit } from './fileTransfer';
 import EducationState from './EducationState.vue';
 const props = defineProps<{
-  kind: 'lesson' | 'event' | 'group' | 'student' | 'material' | 'message';
+  kind: 'lesson' | 'event' | 'group' | 'student' | 'material';
 }>();
 const route = useRoute();
 const router = useRouter();
@@ -27,7 +28,6 @@ const titles = {
   group: 'createGroup',
   student: 'addStudent',
   material: 'uploadMaterials',
-  message: 'writeMessage',
 };
 const title = computed(() => t(`education.${titles[props.kind]}`));
 const name = ref('');
@@ -44,8 +44,6 @@ const familyName = ref('');
 const middleName = ref('');
 const birthDate = ref('');
 const curriculumLessonId = ref('');
-const recipientId = ref('');
-const body = ref('');
 const location = ref('');
 const eventKind = ref('meeting');
 const file = ref<File | null>(null);
@@ -57,15 +55,14 @@ const startsAt = ref(`${selectedDate}T10:00`);
 const endsAt = ref(`${selectedDate}T11:00`);
 const localError = ref('');
 const choices = useEducationResource(async (org, signal) => {
-  const [groups, selectedGroup, candidates, colleagues] = await Promise.all([
+  const [groups, selectedGroup, candidates] = await Promise.all([
     ['lesson', 'student'].includes(props.kind) ? educationApi.groups(org, 0, signal) : null,
     ['lesson', 'student'].includes(props.kind) && initialGroupId
       ? educationApi.group(org, initialGroupId, signal).catch(() => null)
       : null,
     props.kind === 'student' ? educationApi.candidates(org, 0, signal) : null,
-    props.kind === 'message' ? educationApi.colleagues(org, 0, signal) : null,
   ]);
-  return { groups, selectedGroup, candidates, colleagues };
+  return { groups, selectedGroup, candidates };
 });
 const curriculum = useHomeworkResource(
   () => workspace.organizationId,
@@ -112,15 +109,13 @@ const listPath = computed(() =>
     ? '/people?tab=groups'
     : props.kind === 'student'
       ? '/people'
-      : props.kind === 'message'
-        ? '/messages'
-        : props.kind === 'material'
-          ? '/materials'
-          : `/calendar?date=${selectedDate}`,
+      : props.kind === 'material'
+        ? '/materials'
+        : `/calendar?date=${selectedDate}`,
 );
 const moreBusy = ref(false);
 const moreError = ref<unknown>(null);
-async function more(kind: 'groups' | 'candidates' | 'colleagues'): Promise<void> {
+async function more(kind: 'groups' | 'candidates'): Promise<void> {
   const previous = data.value?.[kind];
   if (!previous || previous.nextOffset === null || moreBusy.value) return;
   const version = workspace.revision;
@@ -130,9 +125,7 @@ async function more(kind: 'groups' | 'candidates' | 'colleagues'): Promise<void>
     const next: Page<Group> | Page<PersonChoice> =
       kind === 'groups'
         ? await educationApi.groups(workspace.organizationId, previous.nextOffset)
-        : kind === 'candidates'
-          ? await educationApi.candidates(workspace.organizationId, previous.nextOffset)
-          : await educationApi.colleagues(workspace.organizationId, previous.nextOffset);
+        : await educationApi.candidates(workspace.organizationId, previous.nextOffset);
     if (version === workspace.revision && data.value)
       data.value = {
         ...data.value,
@@ -159,7 +152,7 @@ async function submit(): Promise<void> {
       return;
     }
   }
-  if (props.kind === 'material' && (!file.value || file.value.size > 10485760)) {
+  if (props.kind === 'material' && (!file.value || file.value.size > educationFileLimit)) {
     localError.value = t('education.fileHint');
     return;
   }
@@ -195,8 +188,6 @@ async function submit(): Promise<void> {
             endsAt: end,
             location: location.value,
           });
-        case 'message':
-          return educationApi.startThread(org, recipientId.value, name.value, body.value);
         case 'material':
           return educationApi.upload(
             org,
@@ -210,7 +201,6 @@ async function submit(): Promise<void> {
       else if (props.kind === 'student')
         await router.push(groupId.value ? `/groups/${groupId.value}` : `/students/${result.id}`);
       else if (props.kind === 'lesson') await router.push(`/lessons/${result.id}`);
-      else if (props.kind === 'message') await router.push(`/messages/${result.id}`);
       else if (props.kind === 'material' && typeof route.query.lesson === 'string')
         await router.push(`/lessons/${route.query.lesson}/materials`);
       else await router.push(listPath.value);
@@ -248,10 +238,6 @@ async function submit(): Promise<void> {
           {{ t('education.createGroup') }}
         </RouterLink>
       </div>
-      <EducationState
-        v-else-if="data.colleagues && !data.colleagues.items.length"
-        :empty="t('education.noRecipients')"
-      />
       <form
         v-else
         class="edu-form edu-card"
@@ -261,7 +247,7 @@ async function submit(): Promise<void> {
           v-if="kind !== 'student' && kind !== 'material'"
           id="education-create-title"
           v-model="name"
-          :label="t(kind === 'message' ? 'education.subject' : 'education.name')"
+          :label="t('education.name')"
           :maxlength="160"
           required
           :disabled="busy || uncertain"
@@ -362,24 +348,6 @@ async function submit(): Promise<void> {
             {{ t('education.loadMore') }}
           </button>
         </div>
-        <div v-if="data.colleagues">
-          <AppDropdown
-            id="education-create-recipient"
-            v-model="recipientId"
-            :label="t('education.recipient')"
-            :options="data.colleagues.items.map((item) => ({ value: item.id, label: item.name }))"
-            :disabled="busy || uncertain"
-          />
-          <button
-            v-if="data.colleagues.nextOffset !== null"
-            type="button"
-            class="edu-link"
-            :disabled="moreBusy"
-            @click="more('colleagues')"
-          >
-            {{ t('education.loadMore') }}
-          </button>
-        </div>
         <AppDropdown
           v-if="kind === 'lesson' && groupId"
           id="education-curriculum-lesson"
@@ -432,23 +400,10 @@ async function submit(): Promise<void> {
           "
           :disabled="busy || uncertain"
         />
-        <label
-          v-if="kind === 'message'"
-          for="education-message-body"
-        >
-          {{ t('education.message') }}
-          <textarea
-            id="education-message-body"
-            v-model="body"
-            maxlength="5000"
-            required
-            :disabled="busy || uncertain"
-          ></textarea>
-        </label>
         <AppFileDropzone
           v-if="kind === 'material'"
           v-model="file"
-          accept="application/pdf,text/plain,image/png,image/jpeg,image/webp"
+          :accept="educationFileAccept"
           :label="t('education.file')"
           :hint="t('education.fileHint')"
           :disabled="busy || uncertain"
@@ -474,15 +429,7 @@ async function submit(): Promise<void> {
             class="edu-button edu-button--primary"
             :disabled="busy || uncertain"
           >
-            {{
-              t(
-                busy
-                  ? 'education.loading'
-                  : kind === 'message'
-                    ? 'education.send'
-                    : 'education.save',
-              )
-            }}
+            {{ t(busy ? 'education.loading' : 'education.save') }}
           </button>
           <RouterLink
             v-if="uncertain"

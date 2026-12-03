@@ -159,7 +159,7 @@ onBeforeUnmount(() => {
   width: var(--switch-thumb-size);
   height: var(--switch-thumb-size);
   border-radius: 999px;
-  background: var(--color-white);
+  background: var(--surface);
   box-shadow: var(--shadow-soft);
   border: 1px solid var(--border-strong);
   transition:
@@ -173,7 +173,8 @@ onBeforeUnmount(() => {
 }
 .app-switch input:checked + .app-switch__track .app-switch__thumb {
   transform: translateX(var(--switch-travel));
-  border-color: var(--color-white);
+  background: var(--on-accent);
+  border-color: var(--on-accent);
 }
 .app-switch input:focus-visible + .app-switch__track {
   outline: 2px solid var(--focus-border);

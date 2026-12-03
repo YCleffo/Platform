@@ -1,5 +1,5 @@
-import { reactive, readonly } from 'vue';
-import type { Router } from 'vue-router';
+import { computed, reactive, readonly, shallowRef } from 'vue';
+import { ApiError } from '@/shared/api/errors';
 import {
   clearMediaSessionHandlers,
   registerMediaSessionHandlers,
@@ -7,13 +7,15 @@ import {
   updateMediaSessionPlaybackState,
   updateMediaSessionPosition,
 } from './mediaSession';
-import type {
-  GlobalAudioHostControls,
-  MediaControllerState,
-  MediaControllerTrack,
-  MediaInstanceControls,
-  MediaQueueItem,
-  MediaSessionPolicy,
+import {
+  isVideoKind,
+  mediaTrackKey,
+  type GlobalMediaHostControls,
+  type MediaControllerState,
+  type MediaControllerTrack,
+  type MediaInstanceControls,
+  type MediaQueueItem,
+  type MediaSource,
 } from './types';
 
 const PREFS_STORAGE_KEY = 'platform.media.prefs.v1';
@@ -57,8 +59,6 @@ function savePrefs(prefs: StoredMediaPrefs): void {
   }
 }
 
-const initialPrefs = loadPrefs();
-
 const state = reactive<MediaControllerState>({
   activeId: null,
   activeTrack: null,
@@ -69,568 +69,501 @@ const state = reactive<MediaControllerState>({
   currentTime: 0,
   duration: 0,
   buffered: 0,
-  volume: initialPrefs.volume,
-  muted: initialPrefs.muted,
-  playbackRate: initialPrefs.playbackRate,
+  ...loadPrefs(),
   error: null,
+  ended: false,
   queue: [],
   queueIndex: -1,
+  repeat: 'off',
+  shuffle: false,
 });
 
 const instances = new Map<string, MediaInstanceControls>();
-const trackedObjectUrls = new Set<string>();
-let globalHost: GlobalAudioHostControls | null = null;
-let sessionHandlersBound = false;
-let routerUnwatch: (() => void) | null = null;
-let playRequestSeq = 0;
+const objectUrls = new Set<string>();
+const host = shallowRef<GlobalMediaHostControls | null>(null);
+const hostReady = computed(() => host.value !== null);
+const videoSlots = shallowRef(new Map<string, HTMLElement>());
+const dock = shallowRef<HTMLElement | null>(null);
+const inlineVideoTarget = computed(() => {
+  if (!state.hostedGlobally || !state.activeTrack || !isVideoKind(state.activeTrack.kind)) return null;
+  const key = mediaTrackKey(state.activeTrack);
+  const preferred = instances.get(state.activeId ?? '');
+  if (preferred && videoSlots.value.has(preferred.id) && mediaTrackKey(preferred.getTrack()) === key) {
+    return videoSlots.value.get(preferred.id) ?? null;
+  }
+  for (const [id, slot] of videoSlots.value) {
+    const instance = instances.get(id);
+    if (instance && mediaTrackKey(instance.getTrack()) === key) return slot;
+  }
+  return null;
+});
+const videoTarget = computed(() => inlineVideoTarget.value ?? dock.value);
 
-function isBackgroundAudioKind(kind: MediaControllerTrack['kind'] | undefined): boolean {
-  return kind === 'audio' || kind === 'voice';
+let source: MediaSource | null = null;
+let request: AbortController | null = null;
+let generation = 0;
+let wantsPlayback = false;
+let autoRecoveryUsed = false;
+let stallTimer: ReturnType<typeof setTimeout> | undefined;
+const order = shallowRef<number[]>([]);
+
+function clearStall(): void {
+  clearTimeout(stallTimer);
+  stallTimer = undefined;
 }
 
-function ensureMediaSessionHandlers(): void {
-  if (sessionHandlersBound) return;
-  sessionHandlersBound = true;
-  registerMediaSessionHandlers({
-    onPlay: () => {
-      if (state.activeId) void play(state.activeId);
-    },
-    onPause: () => pause(),
-    onStop: () => stop(),
-    onSeekBackward: (offset = 10) => seek(Math.max(0, state.currentTime - offset)),
-    onSeekForward: (offset = 10) =>
-      seek(state.duration > 0 ? Math.min(state.duration, state.currentTime + offset) : state.currentTime + offset),
-    onSeekTo: (time) => seek(time),
-    onPreviousTrack: () => {
-      if (state.queue.length > 0 && state.queueIndex > 0) {
-        void playPrevious();
-      }
-    },
-    onNextTrack: () => {
-      if (state.queue.length > 0 && state.queueIndex < state.queue.length - 1) {
-        void playNext();
-      }
-    },
-  });
+function invalidate(): void {
+  generation++;
+  request?.abort();
+  request = null;
+  clearStall();
 }
 
-function persistCurrentPrefs(): void {
-  savePrefs({
-    volume: state.volume,
-    muted: state.muted,
-    playbackRate: state.playbackRate,
-  });
+function syncPosition(): void {
+  updateMediaSessionPosition(state.duration, state.currentTime, state.playbackRate);
 }
 
-function registerGlobalAudioHost(host: GlobalAudioHostControls): () => void {
-  globalHost = host;
-  host.setVolume(state.volume);
-  host.setMuted(state.muted);
-  host.setPlaybackRate(state.playbackRate);
+function syncPlayback(): void {
+  updateMediaSessionPlaybackState(state.playing ? 'playing' : state.activeId ? 'paused' : 'none');
+}
+
+function applyPreferences(target: MediaInstanceControls | GlobalMediaHostControls): void {
+  target.setVolume?.(state.volume);
+  target.setMuted?.(state.muted);
+  target.setPlaybackRate?.(state.playbackRate);
+}
+
+function registerHost(controls: GlobalMediaHostControls): () => void {
+  if (host.value) stop();
+  host.value = controls;
+  applyPreferences(controls);
   return () => {
-    if (globalHost === host) {
-      globalHost = null;
-    }
+    if (host.value !== controls) return;
+    if (state.hostedGlobally) stop();
+    host.value = null;
   };
 }
 
 function registerInstance(controls: MediaInstanceControls): () => void {
   instances.set(controls.id, controls);
-  // Apply current global preferences to newly registered instance
-  controls.setVolume?.(state.volume);
-  controls.setMuted?.(state.muted);
-  controls.setPlaybackRate?.(state.playbackRate);
-
+  applyPreferences(controls);
   return () => {
-    unregisterInstance(controls.id);
+    if (instances.get(controls.id) !== controls) return;
+    if (!state.hostedGlobally && state.activeId === controls.id) stop();
+    setVideoSlot(controls.id, null);
+    instances.delete(controls.id);
   };
 }
 
-function clearActiveState(): void {
-  state.activeId = null;
-  state.activeTrack = null;
-  state.hostedGlobally = false;
-  state.playing = false;
-  state.loading = false;
-  state.buffering = false;
-  state.currentTime = 0;
-  state.duration = 0;
-  state.buffered = 0;
-  state.error = null;
-  updateMediaSessionMetadata(null);
-  updateMediaSessionPlaybackState('none');
+function setVideoSlot(id: string, element: HTMLElement | null): void {
+  if (videoSlots.value.get(id) === (element ?? undefined)) return;
+  const slots = new Map(videoSlots.value);
+  if (element) slots.set(id, element);
+  else slots.delete(id);
+  videoSlots.value = slots;
 }
 
-function unregisterInstance(id: string): void {
-  instances.delete(id);
-  if (state.activeId !== id || state.hostedGlobally) {
-    return;
-  }
-
-  // Hand off audio/voice playback to the persistent global host when component unmounts
-  const track = state.activeTrack;
-  if (
-    globalHost &&
-    track &&
-    track.src &&
-    isBackgroundAudioKind(track.kind) &&
-    (state.playing || state.currentTime > 0)
-  ) {
-    const reqId = ++playRequestSeq;
-    const resumeTime = state.currentTime;
-    const shouldPlay = state.playing;
-    state.hostedGlobally = true;
-    void globalHost.loadAndPlay(track, resumeTime, shouldPlay).catch((err) => {
-      if (reqId !== playRequestSeq) return;
-      state.playing = false;
-      state.error = err instanceof Error ? err.message : 'Playback failed';
-      updateMediaSessionPlaybackState('paused');
-    });
-    return;
-  }
-
-  clearActiveState();
+function setVideoDock(element: HTMLElement | null): void {
+  dock.value = element;
 }
 
-function pauseAllExcept(exceptId: string | null, policy: MediaSessionPolicy = 'exclusive'): void {
-  if (policy === 'independent') return;
-  for (const [id, inst] of instances.entries()) {
-    if (id !== exceptId && inst.policy === 'exclusive') {
-      inst.pause();
-    }
-  }
-  if (exceptId !== '__global_host__' && state.hostedGlobally) {
-    globalHost?.pause();
-  }
+function activeControls() {
+  return state.hostedGlobally ? host.value : instances.get(state.activeId ?? '');
 }
 
-function syncQueueIndexForTrack(track: MediaControllerTrack): void {
-  if (state.queue.length === 0) return;
-  const idx = state.queue.findIndex(
-    (item) =>
-      item.id === track.id ||
-      (track.trackKey && item.trackKey === track.trackKey) ||
-      (track.src && item.src === track.src),
-  );
-  if (idx >= 0) {
-    state.queueIndex = idx;
-  }
+function isTrackMatchingActive(track: MediaControllerTrack): boolean {
+  return Boolean(state.activeTrack && mediaTrackKey(state.activeTrack) === mediaTrackKey(track));
 }
 
-function findTrackById(id: string): MediaControllerTrack | null {
-  const inst = instances.get(id);
-  if (inst) return inst.getTrack();
-  if (state.activeTrack && (state.activeTrack.id === id || state.activeTrack.trackKey === id)) {
-    return state.activeTrack;
-  }
-  const queued = state.queue.find((item) => item.id === id || item.trackKey === id);
-  return queued ? { ...queued } : null;
+function syncQueueIndex(track: MediaControllerTrack): void {
+  const key = mediaTrackKey(track);
+  state.queueIndex = state.queue.findIndex((item) => mediaTrackKey(item) === key);
 }
 
-async function play(id?: string): Promise<void> {
-  const targetId = id ?? state.activeId;
-  if (!targetId) return;
-
-  const inst = instances.get(targetId);
-  if (inst) {
-    const reqId = ++playRequestSeq;
-    if (inst.policy === 'exclusive') {
-      pauseAllExcept(targetId, 'exclusive');
-      globalHost?.stop();
-      state.hostedGlobally = false;
-      state.activeId = targetId;
-      state.activeTrack = inst.getTrack();
-      state.error = null;
-      syncQueueIndexForTrack(state.activeTrack);
-      ensureMediaSessionHandlers();
-      updateMediaSessionMetadata(state.activeTrack);
-      updateMediaSessionPlaybackState('playing');
-    }
-
-    try {
-      await inst.play();
-      if (reqId !== playRequestSeq) return;
-      if (inst.policy === 'exclusive') {
-        state.playing = true;
-        updateMediaSessionPlaybackState('playing');
-      }
-    } catch (err) {
-      if (reqId !== playRequestSeq) return;
-      if (inst.policy === 'exclusive') {
-        state.playing = false;
-        state.error = err instanceof Error ? err.message : 'Playback failed';
-        updateMediaSessionPlaybackState('paused');
-      }
-    }
-    return;
-  }
-
-  // Fallback to persistent global audio host when component is unmounted
-  const track = findTrackById(targetId);
-  if (track && globalHost && isBackgroundAudioKind(track.kind) && track.src) {
-    const isSameActive =
-      state.hostedGlobally &&
-      state.activeTrack &&
-      (state.activeTrack.id === track.id ||
-        (track.trackKey && state.activeTrack.trackKey === track.trackKey) ||
-        state.activeTrack.src === track.src);
-    if (isSameActive) {
-      const reqId = ++playRequestSeq;
-      state.error = null;
-      try {
-        await globalHost.play();
-        if (reqId !== playRequestSeq) return;
-        state.playing = true;
-        updateMediaSessionPlaybackState('playing');
-      } catch (err) {
-        if (reqId !== playRequestSeq) return;
-        state.playing = false;
-        state.error = err instanceof Error ? err.message : 'Playback failed';
-        updateMediaSessionPlaybackState('paused');
-      }
-    } else {
-      await playTrack(track);
-    }
-  }
-}
-
-async function playTrack(
-  track: MediaControllerTrack,
-  options?: { startTime?: number; queue?: MediaQueueItem[]; queueIndex?: number },
-): Promise<void> {
-  if (options?.queue) {
-    setQueue(options.queue, options.queueIndex ?? 0);
-  }
-  const inst = instances.get(track.id);
-  if (inst) {
-    await play(track.id);
-    if (typeof options?.startTime === 'number' && options.startTime > 0) {
-      seek(options.startTime);
-    }
-    return;
-  }
-
-  if (!globalHost || !isBackgroundAudioKind(track.kind) || !track.src) return;
-  const reqId = ++playRequestSeq;
-  pauseAllExcept('__global_host__', 'exclusive');
-  state.hostedGlobally = true;
-  state.activeId = track.id;
-  state.activeTrack = track;
-  state.error = null;
-  state.currentTime = options?.startTime ?? 0;
-  state.duration = track.durationHint ?? 0;
-  syncQueueIndexForTrack(track);
-  ensureMediaSessionHandlers();
+function activate(track: MediaControllerTrack, hosted: boolean, startTime: number): void {
+  deactivate();
+  Object.assign(state, {
+    activeId: track.id,
+    activeTrack: track,
+    hostedGlobally: hosted,
+    currentTime: startTime,
+    duration: track.durationHint ?? 0,
+  });
+  syncQueueIndex(track);
   updateMediaSessionMetadata(track);
-  updateMediaSessionPlaybackState('playing');
+  syncPosition();
+  syncPlayback();
+  syncSessionActions();
+}
 
+function syncSessionActions(): void {
+  if (!state.activeId) return;
+  registerMediaSessionHandlers({
+    onPlay: () => void play(),
+    onPause: () => pause(),
+    onStop: () => stop(),
+    onSeekBackward: (offset = 10) => seek(state.currentTime - offset),
+    onSeekForward: (offset = 10) => seek(state.currentTime + offset),
+    onSeekTo: seek,
+    onPreviousTrack: canPrevious.value ? () => void playPrevious() : undefined,
+    onNextTrack: canNext.value ? () => void playNext() : undefined,
+  });
+}
+
+function fail(error: unknown): void {
+  invalidate();
+  wantsPlayback = false;
+  if (state.hostedGlobally && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+    host.value?.stop();
+    source?.release?.();
+    source = null;
+    state.buffered = 0;
+  } else {
+    activeControls()?.pause();
+  }
+  state.playing = state.loading = state.buffering = false;
+  state.error = error instanceof Error ? error.message : 'Playback failed';
+  syncPlayback();
+}
+
+function expiresSoon(value: MediaSource): boolean {
+  return Boolean(value.expiresAt && Date.parse(value.expiresAt) <= Date.now() + 5000);
+}
+
+async function start(reload = false, recovering = false): Promise<void> {
+  const track = state.activeTrack;
+  const controls = activeControls();
+  if (!track || !controls) return;
+  invalidate();
+  const operation = generation;
+  const abort = new AbortController();
+  request = abort;
+  wantsPlayback = true;
+  state.loading = true;
+  state.ended = false;
+  state.error = null;
   try {
-    await globalHost.loadAndPlay(track, options?.startTime ?? 0, true);
-    if (reqId !== playRequestSeq) return;
+    if (state.hostedGlobally && host.value && (reload || !source || expiresSoon(source))) {
+      const next = track.resolveSource ? await track.resolveSource(abort.signal) : { url: track.src };
+      if (operation !== generation) {
+        next.release?.();
+        return;
+      }
+      if (!next.url) {
+        next.release?.();
+        throw new Error('Missing media source');
+      }
+      const previous = source;
+      source = next;
+      if (next.durationSeconds && !state.duration) state.duration = next.durationSeconds;
+      state.buffered = 0;
+      try {
+        host.value.load(track, next.url, state.currentTime);
+      } finally {
+        previous?.release?.();
+      }
+    }
+    await controls.play();
+    if (operation !== generation) return;
     state.playing = true;
-    updateMediaSessionPlaybackState('playing');
-  } catch (err) {
-    if (reqId !== playRequestSeq) return;
-    state.playing = false;
-    state.error = err instanceof Error ? err.message : 'Playback failed';
-    updateMediaSessionPlaybackState('paused');
+    state.loading = state.buffering = false;
+    syncPlayback();
+    syncPosition();
+  } catch (error) {
+    if (operation !== generation) return;
+    if (!recovering && source && state.hostedGlobally &&
+        error instanceof DOMException && error.name === 'NotSupportedError' && track.resolveSource) {
+      recover(error);
+    } else {
+      fail(error);
+    }
+  } finally {
+    if (operation === generation) request = null;
   }
 }
 
-function pause(id?: string): void {
-  const targetId = id ?? state.activeId;
-  if (!targetId) return;
-  if (state.hostedGlobally && targetId === state.activeId) {
-    globalHost?.pause();
-    state.playing = false;
-    updateMediaSessionPlaybackState('paused');
+async function play(id = state.activeId): Promise<void> {
+  if (!id) return;
+  if (id === state.activeId && state.hostedGlobally) {
+    if (wantsPlayback && state.loading) return;
+    autoRecoveryUsed = false;
+    await start(Boolean(state.error));
     return;
   }
-  const inst = instances.get(targetId);
-  inst?.pause();
-  if (state.activeId === targetId) {
-    state.playing = false;
-    updateMediaSessionPlaybackState('paused');
+  const instance = instances.get(id);
+  if (instance?.policy === 'independent') {
+    await instance.play();
+    return;
   }
+  const track = instance?.getTrack() ?? state.queue.find((item) => item.id === id);
+  if (track) await playTrack(track);
 }
 
-function toggle(id: string): void {
-  if (state.activeId === id && state.playing) {
-    pause(id);
-  } else {
-    void play(id);
+async function playTrack(track: MediaControllerTrack, options?: { startTime?: number; queue?: MediaQueueItem[]; queueIndex?: number }): Promise<void> {
+  if (options?.queue) setQueue(options.queue, options.queueIndex ?? 0);
+  const hosted = hostReady.value && Boolean(track.src || track.resolveSource);
+  if (!hosted && !instances.has(track.id)) return;
+  if (!isTrackMatchingActive(track) || hosted !== state.hostedGlobally) {
+    if (!state.queue.some((item) => mediaTrackKey(item) === mediaTrackKey(track))) setQueue([]);
+    activate(track, hosted, options?.startTime ?? 0);
+  } else if (options?.startTime !== undefined) {
+    seek(options.startTime);
   }
+  autoRecoveryUsed = false;
+  await start(Boolean(state.error));
+}
+
+function pause(): void {
+  if (!state.activeId) return;
+  invalidate();
+  wantsPlayback = false;
+  activeControls()?.pause();
+  state.playing = state.loading = state.buffering = false;
+  syncPlayback();
+}
+
+function toggle(id = state.activeId): void {
+  if (id === state.activeId && (wantsPlayback || state.playing)) pause();
+  else void play(id);
+}
+
+function deactivate(): void {
+  invalidate();
+  wantsPlayback = false;
+  const previous = source;
+  source = null;
+  const controls = activeControls();
+  Object.assign(state, {
+    activeId: null,
+    activeTrack: null,
+    hostedGlobally: false,
+    playing: false,
+    loading: false,
+    buffering: false,
+    currentTime: 0,
+    duration: 0,
+    buffered: 0,
+    error: null,
+    ended: false,
+    queueIndex: -1,
+  });
+  if (controls?.stop) controls.stop();
+  else controls?.pause();
+  previous?.release?.();
+  clearMediaSessionHandlers();
 }
 
 function stop(): void {
-  playRequestSeq++;
-  if (state.hostedGlobally) {
-    globalHost?.stop();
-  }
-  if (state.activeId) {
-    const inst = instances.get(state.activeId);
-    if (inst?.stop) {
-      inst.stop();
-    } else {
-      inst?.pause();
-      inst?.seek?.(0);
-    }
-  }
-  clearActiveState();
+  deactivate();
+  setQueue([]);
 }
 
 async function retry(): Promise<void> {
-  if (!state.activeId || !state.activeTrack) return;
-  const reqId = ++playRequestSeq;
-  state.error = null;
-  if (state.hostedGlobally && globalHost) {
-    try {
-      await globalHost.retry();
-      if (reqId !== playRequestSeq) return;
-      state.playing = true;
-      updateMediaSessionPlaybackState('playing');
-    } catch (err) {
-      if (reqId !== playRequestSeq) return;
-      state.playing = false;
-      state.error = err instanceof Error ? err.message : 'Playback failed';
-      updateMediaSessionPlaybackState('paused');
-    }
-    return;
-  }
-  const inst = instances.get(state.activeId);
-  if (inst?.retry) {
-    await inst.retry();
-  } else {
-    await play(state.activeId);
-  }
+  if (!state.activeId) return;
+  autoRecoveryUsed = false;
+  await start(true);
 }
 
 function seek(seconds: number): void {
   if (!state.activeId || !Number.isFinite(seconds)) return;
-  const clamped = Math.max(0, state.duration > 0 ? Math.min(state.duration, seconds) : seconds);
-  if (state.hostedGlobally) {
-    globalHost?.seek(clamped);
-  } else {
-    const inst = instances.get(state.activeId);
-    inst?.seek?.(clamped);
-  }
-  state.currentTime = clamped;
-  updateMediaSessionPosition(state.duration, state.currentTime, state.playbackRate);
+  state.currentTime = Math.max(0, state.duration > 0 ? Math.min(state.duration, seconds) : seconds);
+  activeControls()?.seek?.(state.currentTime);
+  syncPosition();
 }
 
 function seekRatio(ratio: number): void {
-  if (!state.duration || state.duration <= 0) return;
-  const clamped = Math.min(1, Math.max(0, ratio));
-  seek(clamped * state.duration);
+  if (state.duration > 0) seek(ratio * state.duration);
 }
 
-function setVolume(volume: number): void {
-  const clamped = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 1));
-  state.volume = clamped;
-  if (clamped > 0 && state.muted) {
-    state.muted = false;
+function updatePreferences(): void {
+  if (host.value) applyPreferences(host.value);
+  for (const instance of instances.values()) {
+    if (instance.policy === 'exclusive') applyPreferences(instance);
   }
-  for (const inst of instances.values()) {
-    inst.setVolume?.(clamped);
-    inst.setMuted?.(state.muted);
-  }
-  globalHost?.setVolume(clamped);
-  globalHost?.setMuted(state.muted);
-  persistCurrentPrefs();
+  savePrefs({ volume: state.volume, muted: state.muted, playbackRate: state.playbackRate });
+}
+
+function setVolume(value: number): void {
+  if (!Number.isFinite(value)) return;
+  state.volume = Math.min(1, Math.max(0, value));
+  if (state.volume > 0) state.muted = false;
+  updatePreferences();
 }
 
 function toggleMute(): void {
   state.muted = !state.muted;
-  for (const inst of instances.values()) {
-    inst.setMuted?.(state.muted);
-  }
-  globalHost?.setMuted(state.muted);
-  persistCurrentPrefs();
+  updatePreferences();
 }
 
 function setPlaybackRate(rate: number): void {
-  const validRate = (ALLOWED_RATES as readonly number[]).includes(rate) ? rate : 1;
-  state.playbackRate = validRate;
-  for (const inst of instances.values()) {
-    inst.setPlaybackRate?.(validRate);
-  }
-  globalHost?.setPlaybackRate(validRate);
-  updateMediaSessionPosition(state.duration, state.currentTime, state.playbackRate);
-  persistCurrentPrefs();
+  state.playbackRate = (ALLOWED_RATES as readonly number[]).includes(rate) ? rate : 1;
+  updatePreferences();
+  syncPosition();
 }
 
-function cyclePlaybackRate(rates: readonly number[] = [1, 1.5, 2]): number {
-  const idx = rates.indexOf(state.playbackRate);
-  const next = rates[(idx + 1) % rates.length] ?? 1;
-  setPlaybackRate(next);
-  return next;
+function cyclePlaybackRate(rates: readonly number[] = ALLOWED_RATES): number {
+  setPlaybackRate(rates[(rates.indexOf(state.playbackRate) + 1) % rates.length] ?? 1);
+  return state.playbackRate;
 }
 
 type StatePatch = Partial<
-  Pick<MediaControllerState, 'playing' | 'loading' | 'buffering' | 'currentTime' | 'duration' | 'buffered' | 'error'>
-> & { ended?: boolean };
+  Pick<MediaControllerState, 'playing' | 'loading' | 'buffering' | 'currentTime' | 'duration' | 'buffered' | 'error' | 'ended'>
+>;
 
-function applyActiveStatePatch(patch: StatePatch): void {
+function applyPatch(patch: StatePatch): void {
   if (patch.ended) {
-    if (state.queue.length > 0 && state.queueIndex >= 0 && state.queueIndex < state.queue.length - 1) {
+    wantsPlayback = false;
+    clearStall();
+    state.playing = state.loading = state.buffering = false;
+    state.ended = true;
+    syncPlayback();
+    if (state.repeat === 'one' || (state.repeat === 'all' && state.queue.length <= 1)) {
+      seek(0);
+      void play();
+    } else if (canNext.value) {
       void playNext();
-      return;
+    } else {
+      seek(0);
     }
-    state.playing = false;
-    state.currentTime = 0;
-    state.buffering = false;
-    updateMediaSessionPlaybackState('none');
     return;
   }
 
-  if (patch.playing !== undefined) {
-    state.playing = patch.playing;
-    updateMediaSessionPlaybackState(patch.playing ? 'playing' : 'paused');
-  }
-  if (patch.loading !== undefined) state.loading = patch.loading;
-  if (patch.buffering !== undefined) state.buffering = patch.buffering;
-  if (patch.currentTime !== undefined) state.currentTime = patch.currentTime;
-  if (patch.duration !== undefined) state.duration = patch.duration;
-  if (patch.buffered !== undefined) state.buffered = patch.buffered;
-  if (patch.error !== undefined) state.error = patch.error;
-
-  if (patch.currentTime !== undefined || patch.duration !== undefined) {
-    updateMediaSessionPosition(state.duration, state.currentTime, state.playbackRate);
+  Object.assign(state, patch);
+  if (patch.playing !== undefined) syncPlayback();
+  if (patch.currentTime !== undefined || patch.duration !== undefined) syncPosition();
+  if (patch.buffering === false) clearStall();
+  if (patch.buffering && wantsPlayback && stallTimer === undefined) {
+    stallTimer = setTimeout(() => recover(new Error('Media buffering timed out')), 10000);
   }
 }
 
 function reportState(id: string, patch: StatePatch): void {
-  const inst = instances.get(id);
-  if (!inst || inst.policy === 'independent') return;
-
-  if (patch.playing && state.activeId !== id) {
-    pauseAllExcept(id, 'exclusive');
-    globalHost?.stop();
-    state.hostedGlobally = false;
-    state.activeId = id;
-    state.activeTrack = inst.getTrack();
-    syncQueueIndexForTrack(state.activeTrack);
-    ensureMediaSessionHandlers();
-    updateMediaSessionMetadata(state.activeTrack);
-  }
-
-  if (state.activeId !== id || state.hostedGlobally) return;
-  applyActiveStatePatch(patch);
+  const instance = instances.get(id);
+  if (!instance || instance.policy !== 'exclusive' || state.hostedGlobally) return;
+  if (patch.playing && !state.activeId) activate(instance.getTrack(), false, patch.currentTime ?? 0);
+  if (state.activeId === id) applyPatch(patch);
 }
 
 function reportGlobalHostState(patch: StatePatch): void {
-  if (!state.hostedGlobally) return;
-  applyActiveStatePatch(patch);
+  if (!state.hostedGlobally || (!wantsPlayback && (patch.playing || patch.ended))) return;
+  applyPatch(patch);
+}
+
+function recover(error: Error): void {
+  if (!state.hostedGlobally || !source || !wantsPlayback) return;
+  if (autoRecoveryUsed) {
+    fail(error);
+    return;
+  }
+  autoRecoveryUsed = true;
+  activeControls()?.pause();
+  state.playing = false;
+  syncPlayback();
+  void start(true, true);
+}
+
+function rebuildOrder(): void {
+  const indexes = state.queue.map((_, index) => index);
+  if (!state.shuffle) {
+    order.value = indexes;
+    return;
+  }
+  const current = state.queueIndex;
+  const shuffled = indexes.filter((index) => index !== current);
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!];
+  }
+  if (current >= 0) shuffled.unshift(current);
+  order.value = shuffled;
 }
 
 function setQueue(items: MediaQueueItem[], startIndex = 0): void {
   state.queue = [...items];
-  state.queueIndex = items.length > 0 ? Math.max(0, Math.min(items.length - 1, startIndex)) : -1;
+  state.queueIndex = items.length ? Math.max(0, Math.min(items.length - 1, startIndex)) : -1;
+  rebuildOrder();
+  syncSessionActions();
 }
 
-async function playNext(): Promise<void> {
-  if (state.queueIndex < 0 || state.queueIndex >= state.queue.length - 1) return;
-  state.queueIndex += 1;
-  const item = state.queue[state.queueIndex];
-  if (!item) return;
-  if (instances.has(item.id)) {
-    await play(item.id);
-  } else {
-    await playTrack({ ...item });
+function adjacent(direction: -1 | 1): number {
+  const current = order.value.indexOf(state.queueIndex);
+  if (current < 0 || state.queue.length <= 1) return -1;
+  return order.value[current + direction] ??
+    (state.repeat === 'all' ? order.value[direction === 1 ? 0 : order.value.length - 1]! : -1);
+}
+
+const canNext = computed(() => adjacent(1) >= 0);
+const canPrevious = computed(() => adjacent(-1) >= 0);
+
+async function playQueueIndex(index: number): Promise<void> {
+  const track = state.queue[index];
+  if (!track) return;
+  if (index === state.queueIndex && isTrackMatchingActive(track)) {
+    await play();
+    return;
   }
+  await playTrack(track);
 }
 
-async function playPrevious(): Promise<void> {
-  if (state.queueIndex <= 0) return;
-  state.queueIndex -= 1;
-  const item = state.queue[state.queueIndex];
-  if (!item) return;
-  if (instances.has(item.id)) {
-    await play(item.id);
-  } else {
-    await playTrack({ ...item });
-  }
+function playNext(): Promise<void> {
+  return playQueueIndex(adjacent(1));
 }
 
-function isTrackMatchingActive(trackKeyOrSrc: string | null | undefined): boolean {
-  if (!trackKeyOrSrc || !state.activeTrack) return false;
-  return (
-    state.activeId === trackKeyOrSrc ||
-    state.activeTrack.id === trackKeyOrSrc ||
-    state.activeTrack.trackKey === trackKeyOrSrc ||
-    state.activeTrack.src === trackKeyOrSrc
-  );
+function playPrevious(): Promise<void> {
+  return playQueueIndex(adjacent(-1));
+}
+
+function cycleRepeat(): void {
+  state.repeat = state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off';
+  syncSessionActions();
+}
+
+function toggleShuffle(): void {
+  state.shuffle = !state.shuffle;
+  rebuildOrder();
+  syncSessionActions();
 }
 
 function notifyRecordingStart(): void {
-  pauseAllExcept(null, 'exclusive');
-  if (state.hostedGlobally) {
-    globalHost?.pause();
-  }
-  state.playing = false;
-  updateMediaSessionPlaybackState('paused');
+  pause();
+  for (const instance of instances.values()) instance.pause();
 }
 
 function trackObjectUrl(url: string): string {
-  if (url.startsWith('blob:')) {
-    trackedObjectUrls.add(url);
-  }
+  if (url.startsWith('blob:')) objectUrls.add(url);
   return url;
 }
 
 function revokeObjectUrl(url: string | null | undefined): void {
-  if (!url) return;
-  trackedObjectUrls.delete(url);
-  if (url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // Ignore
-    }
-  }
+  if (!url || !objectUrls.delete(url)) return;
+  URL.revokeObjectURL?.(url);
 }
 
 function revokeAllObjectUrls(): void {
-  for (const url of trackedObjectUrls) {
-    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // Ignore
-      }
-    }
-  }
-  trackedObjectUrls.clear();
-}
-
-function bindRouter(_router: Router): () => void {
-  if (routerUnwatch) {
-    routerUnwatch();
-  }
-  // Normal navigation must not interrupt allowed global audio; cleanup happens on logout/context change.
-  routerUnwatch = () => {
-    routerUnwatch = null;
-  };
-  return routerUnwatch;
+  for (const url of objectUrls) revokeObjectUrl(url);
 }
 
 function reset(): void {
-  playRequestSeq++;
-  pauseAllExcept(null, 'exclusive');
-  globalHost?.stop();
-  clearActiveState();
-  state.queue = [];
-  state.queueIndex = -1;
+  stop();
+  for (const instance of instances.values()) {
+    if (instance.stop) instance.stop();
+    else instance.pause();
+  }
+  state.repeat = 'off';
+  state.shuffle = false;
   revokeAllObjectUrls();
-  clearMediaSessionHandlers();
-  sessionHandlersBound = false;
 }
 
 export const mediaController = {
   state: readonly(state),
-  registerGlobalAudioHost,
+  hostReady,
+  activeVideo: computed(() => state.hostedGlobally && isVideoKind(state.activeTrack?.kind) ? host.value?.video : undefined),
+  videoTarget,
+  inlineVideoTarget,
+  registerHost,
   registerInstance,
-  unregisterInstance,
+  setVideoSlot,
+  setVideoDock,
   play,
   playTrack,
   pause,
@@ -645,18 +578,19 @@ export const mediaController = {
   cyclePlaybackRate,
   reportState,
   reportGlobalHostState,
+  recover,
   setQueue,
   playNext,
   playPrevious,
+  playQueueIndex,
+  canNext,
+  canPrevious,
+  cycleRepeat,
+  toggleShuffle,
   isTrackMatchingActive,
   notifyRecordingStart,
   trackObjectUrl,
   revokeObjectUrl,
   revokeAllObjectUrls,
-  bindRouter,
   reset,
 };
-
-export function useMediaController() {
-  return mediaController;
-}

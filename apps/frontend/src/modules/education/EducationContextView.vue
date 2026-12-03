@@ -48,7 +48,7 @@ onScopeDispose(() => {
 <template>
   <main class="education-login">
     <section class="edu-login-card">
-      <p class="edu-brand">Education</p>
+      <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
       <h1>{{ t('education.chooseContext') }}</h1>
       <EducationState
         :loading="loading"

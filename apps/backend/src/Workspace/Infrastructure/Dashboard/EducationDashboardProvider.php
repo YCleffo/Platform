@@ -332,7 +332,7 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
             if ($context->hasPermission('education.activities.manage')) {
                 $quickActions[] = ['key' => 'education.assessments', 'label' => 'Assessments', 'route' => '/assessments', 'module' => 'education'];
             }
-            if ($context->hasPermission('education.messages.use')) {
+            if ($context->hasPermission('chat.use')) {
                 $quickActions[] = ['key' => 'education.messages', 'label' => 'Messages', 'route' => '/messages', 'module' => 'education'];
             }
         } elseif ($roles['student']) {

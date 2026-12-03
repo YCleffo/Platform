@@ -238,7 +238,7 @@ try {
   // Share Activity Card into Chat Room and verify
   const roomRes = await api('/api/chat/rooms', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       roomType: 'group',
       title: `Activity Room ${nonce}`,
@@ -248,7 +248,7 @@ try {
   const roomId = roomRes.json.data.id;
   const shareRes = await api(`/api/chat/rooms/${roomId}/messages`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       kind: 'activity_card',
       body: `Please complete Typing 4.0 ${nonce}`,
@@ -333,7 +333,7 @@ try {
   const batch = Array.from({ length: 40 }, (_, i) =>
     api(`/api/chat/rooms/${roomId}/messages`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${i % 2 === 0 ? teacher.token : student.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${i % 2 === 0 ? teacher.token : student.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
       body: JSON.stringify({ body: `Load msg ${i} ${nonce}`, clientKey: `load-${nonce}-${i}` }),
     }).then((r) => {
       if (r.status !== 201) failures++;
@@ -366,7 +366,7 @@ try {
   const offlineMsgText = `Offline recovery ${nonce}`;
   const offlineMsg = await api(`/api/chat/rooms/${roomId}/messages`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({ body: offlineMsgText, clientKey: `ws-rec-${nonce}` }),
   });
   assert.equal(offlineMsg.status, 201);

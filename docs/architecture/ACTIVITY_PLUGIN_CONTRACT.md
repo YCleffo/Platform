@@ -1,7 +1,5 @@
 # PLATFORM — MODULAR ACTIVITY ENGINE & PLUGIN CONTRACT
 
-**Status:** Architectural Specification & Extension Interface  
-**Milestone:** PLATFORM_08_A / PLATFORM_08_D  
 **Author:** Principal Software Architect & Education Systems Lead  
 
 ---

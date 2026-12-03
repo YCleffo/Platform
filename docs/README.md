@@ -1,30 +1,27 @@
 # Документация Platform
 
-## Быстрый вход
-
-- [Запустить проект](../README.md#запуск).
-- [Актуальный аудит: ошибки и следующие задачи](AUDIT.md).
+- [Руководство пользователя](USER_GUIDE.md).
+- [Локальный запуск](../README.md#запуск).
 - [Разработка интерфейса и команды проверок](../apps/frontend/README.md).
-- [Что входит в Commercial и что планируется дальше](roadmap/PLATFORM_ROADMAP.md).
-- [Условия выпуска](operations/READINESS.md).
-- [Целевые показатели и базовые измерения производительности](operations/SLO.md).
-- [Масштабирование: этапы, зависимости и критерии приёмки](roadmap/SCALING_PLAN.md).
-
-## Для эксплуатации
-
-- [Настройки и секреты](operations/ENVIRONMENT.md).
-- [Обновление БД без потери данных](operations/SAFE_DATABASE_UPGRADE.md).
-- [Резервирование и восстановление](operations/BACKUP_RESTORE.md).
-
-<details>
-<summary>Технические контракты и справочники для разработчиков</summary>
-
+- [Маршруты, общие компоненты и оформление](frontend/README.md).
 - [Модель данных и владельцы](core-data-model.md).
 - [Бизнес-процессы](processes/README.md).
-- [Фактическая схема PostgreSQL](database/README.md).
-- [Архитектура интерфейса и компонентов](frontend/README.md).
+- [Схема PostgreSQL](database/README.md).
+- [HTTP-контракты OpenAPI](../contracts/openapi).
+  - [Сервисные ключи](../contracts/openapi/service-credentials.yaml).
+  - [Организации и учётные записи Core](../contracts/openapi/core-organizations-accounts.yaml).
+  - [Роли и привилегии](../contracts/openapi/core-rbac.yaml).
+  - [Файловое хранилище](../contracts/openapi/storage.yaml).
+- [Схемы событий](../contracts/events).
 
 ## Архитектура
+
+- [Чаты](architecture/CHAT_ARCHITECTURE.md).
+- [Медиа](architecture/MEDIA_ARCHITECTURE.md).
+- [Realtime](architecture/REALTIME_ARCHITECTURE.md).
+- [Учебные активности](architecture/ACTIVITY_ENGINE_V3.md).
+- [Оценивание](architecture/ASSESSMENT_ARCHITECTURE.md).
+
 
 | Документ |
 | --- |
@@ -36,7 +33,6 @@
 | [Архитектура серверного приложения Core](architecture/CORE_BACKEND.md) |
 | [Серверная часть Education: границы, контракт и установка](architecture/EDUCATION_BACKEND.md) |
 | [Родительский кабинет и семейные связи](architecture/EDUCATION_PARENT.md) |
-| [Typing 2.0, Logic, достижения и локальные проверки EDUCATION_06](operations/EDUCATION_06_LOCAL.md) |
 | [Инварианты Core](architecture/CORE_INVARIANTS.md) |
 | [Архитектура баз данных](architecture/DATABASE.md) |
 | [События между процессами](architecture/EVENT_CONTRACTS.md) |
@@ -57,6 +53,7 @@
 | Документ |
 | --- |
 | [Резервирование и восстановление](operations/BACKUP_RESTORE.md) |
+| [Объектное хранилище S3](operations/STORAGE_02.md) |
 | [Роли PostgreSQL и минимальные привилегии](operations/DATABASE_ROLES.md) |
 | [Конфигурация и секреты](operations/ENVIRONMENT.md) |
 | [Административная консоль Core](operations/ADMIN_CONSOLE.md) |
@@ -95,10 +92,3 @@
 - [Покрытие таблиц Education](education-database-coverage.md).
 - [Наблюдаемость: локальный набор сервисов, оповещения и инструмент измерения производительности](../infra/observability/README.md).
 - [Целевые показатели и базовые измерения производительности](operations/SLO.md).
-
-</details>
-
-## Storage and installation branding
-
-- [Current S3 operations and backup/restore](operations/STORAGE_02.md).
-- [STORAGE_02 acceptance and remaining verification](operations/STORAGE_02_ACCEPTANCE.md).

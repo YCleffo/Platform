@@ -105,7 +105,7 @@ try {
   // 2. Teacher & Student tickets & Group room creation + Edit/Delete/Pin/Forward/Search/Drafts/Prefs API
   const groupRoomRes = await api('/api/chat/rooms', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       roomType: 'group',
       title: `Study Group ${nonce}`,
@@ -125,7 +125,7 @@ try {
   // Pin, Edit, React, Reply, Search, Draft sync
   const sendA = await api(`/api/chat/rooms/${roomId}/messages`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({ body: `Original text ${nonce}`, clientKey: `ck-${nonce}-1` }),
   });
   assert.equal(sendA.status, 201);
@@ -134,14 +134,14 @@ try {
   // Idempotent retry check
   const retryA = await api(`/api/chat/rooms/${roomId}/messages`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({ body: `Original text ${nonce}`, clientKey: `ck-${nonce}-1` }),
   });
   assert.equal(retryA.json.data.id, msgId, 'Duplicate clientKey must return same message ID');
 
   const editA = await api(`/api/chat/rooms/${roomId}/messages/${msgId}`, {
     method: 'PUT',
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({ body: `Edited text ${nonce}` }),
   });
   assert.equal(editA.status, 200);
@@ -150,7 +150,7 @@ try {
 
   const pinRes = await api(`/api/chat/rooms/${roomId}/pin`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messageId: msgId }),
   });
   assert.equal(pinRes.status, 200);
@@ -158,30 +158,30 @@ try {
 
   const draftRes = await api(`/api/chat/rooms/${roomId}/draft`, {
     method: 'PUT',
-    headers: { Authorization: `Bearer ${student.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${student.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({ draftText: `Synced draft ${nonce}` }),
   });
   assert.equal(draftRes.status, 200);
 
   const searchRes = await api(`/api/chat/search?q=${encodeURIComponent(`Edited text ${nonce}`)}`, {
-    headers: { Authorization: `Bearer ${student.token}`, 'X-Education-Organization': organizationId },
+    headers: { Authorization: `Bearer ${student.token}`, 'X-Platform-Organization': organizationId },
   });
   assert.equal(searchRes.status, 200);
   assert.ok(searchRes.json.data.items.some((x) => x.id === msgId), 'Search must return edited message');
 
-  const delForMe = await api(`/api/chat/rooms/${roomId}/messages/${msgId}/delete`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${teacher2.token}`, 'X-Education-Organization': organizationId, 'Content-Type': 'application/json' },
+  const delForMe = await api(`/api/chat/rooms/${roomId}/messages/${msgId}?mode=for_me`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${teacher2.token}`, 'X-Platform-Organization': organizationId, 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode: 'for_me' }),
   });
   assert.equal(delForMe.status, 200);
   const msgsTeacher2 = await api(`/api/chat/rooms/${roomId}/messages`, {
-    headers: { Authorization: `Bearer ${teacher2.token}`, 'X-Education-Organization': organizationId },
+    headers: { Authorization: `Bearer ${teacher2.token}`, 'X-Platform-Organization': organizationId },
   });
   assert.equal(msgsTeacher2.json.data.items.some((x) => x.id === msgId), false, 'delete_for_me must hide message for actor only');
 
   const msgsTeacher1 = await api(`/api/chat/rooms/${roomId}/messages`, {
-    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Education-Organization': organizationId },
+    headers: { Authorization: `Bearer ${teacher.token}`, 'X-Platform-Organization': organizationId },
   });
   assert.equal(msgsTeacher1.json.data.items.some((x) => x.id === msgId), true, 'delete_for_me must keep message visible to others');
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import MediaPreviewDialog from './MediaPreviewDialog.vue';
+import { downloadViewerFile, useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
 import type { MediaAsset } from './types';
 
 const props = withDefaults(
@@ -12,6 +12,8 @@ const props = withDefaults(
     url?: string;
     asset?: MediaAsset | null;
     previewable?: boolean;
+    file?: ViewerFile;
+    collection?: ViewerFile[];
   }>(),
   {
     name: undefined,
@@ -28,9 +30,15 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const previewOpen = ref(false);
+const viewer = useFileViewer();
+const downloadError = ref(false);
+const downloading = ref(false);
+let request: AbortController | undefined;
+onScopeDispose(() => request?.abort());
 
-const displayName = computed(() => props.name || props.asset?.originalName || 'file');
+const displayName = computed(
+  () => props.file?.name || props.name || props.asset?.originalName || 'file',
+);
 
 const resolvedMime = computed(
   () =>
@@ -41,7 +49,7 @@ const resolvedMime = computed(
 );
 
 const displaySize = computed(() => {
-  const bytes = props.sizeBytes ?? props.asset?.sizeBytes ?? 0;
+  const bytes = props.file?.sizeBytes ?? props.sizeBytes ?? props.asset?.sizeBytes ?? 0;
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -51,7 +59,7 @@ const downloadUrl = computed(() => props.url || props.asset?.playbackUrl || '');
 
 const isUnavailable = computed(
   () =>
-    !downloadUrl.value ||
+    (!downloadUrl.value && !props.file?.resolveSource && !props.file?.src) ||
     props.asset?.status === 'EXPIRED' ||
     props.asset?.status === 'FAILED' ||
     props.asset?.status === 'CANCELLED',
@@ -60,7 +68,33 @@ const isUnavailable = computed(
 function openPreview(): void {
   if (isUnavailable.value || !props.previewable) return;
   emit('preview');
-  previewOpen.value = true;
+  viewer.open(descriptor.value, props.collection);
+}
+const descriptor = computed<ViewerFile>(
+  () =>
+    props.file ?? {
+      id: props.asset?.id ?? downloadUrl.value,
+      src: downloadUrl.value,
+      name: displayName.value,
+      mime: resolvedMime.value,
+      sizeBytes: props.sizeBytes ?? props.asset?.sizeBytes,
+    },
+);
+
+async function download() {
+  if (request) return;
+  const controller = new AbortController();
+  request = controller;
+  downloading.value = true;
+  downloadError.value = false;
+  try {
+    await downloadViewerFile(descriptor.value, controller.signal);
+  } catch {
+    if (!controller.signal.aborted) downloadError.value = true;
+  } finally {
+    request = undefined;
+    downloading.value = false;
+  }
 }
 </script>
 
@@ -135,10 +169,11 @@ function openPreview(): void {
         </svg>
       </button>
 
-      <a
+      <button
         v-if="!isUnavailable"
-        :href="downloadUrl"
-        :download="displayName"
+        type="button"
+        :disabled="downloading"
+        @click="download"
         class="app-file-attachment__download"
         :aria-label="`${t('media.download')} ${displayName}`"
       >
@@ -160,18 +195,15 @@ function openPreview(): void {
             y2="3"
           />
         </svg>
-      </a>
+      </button>
     </div>
 
-    <MediaPreviewDialog
-      v-if="previewOpen"
-      v-model:open="previewOpen"
-      :src="downloadUrl"
-      :name="displayName"
-      :mime="resolvedMime"
-      :size-bytes="sizeBytes ?? asset?.sizeBytes"
-      :asset="asset"
-    />
+    <span
+      v-if="downloadError"
+      role="alert"
+    >
+      {{ t('media.unavailable') }}
+    </span>
   </div>
 </template>
 
@@ -180,13 +212,13 @@ function openPreview(): void {
   display: flex;
   align-items: center;
   gap: 12px;
-  background-color: var(--surface-primary, #1e222b);
-  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.1));
+  background-color: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-card-m, 12px);
   padding: 10px 14px;
   max-width: 380px;
   box-sizing: border-box;
-  box-shadow: var(--shadow-soft, 0 2px 6px rgba(0, 0, 0, 0.12));
+  box-shadow: var(--shadow-soft);
 }
 
 .app-file-attachment--unavailable {
@@ -200,8 +232,8 @@ function openPreview(): void {
   width: 38px;
   height: 38px;
   border-radius: var(--radius-card-s, 8px);
-  background: var(--surface-secondary, rgba(255, 255, 255, 0.08));
-  color: var(--accent, #00d2ff);
+  background: var(--surface-2);
+  color: var(--accent);
   flex-shrink: 0;
 }
 
@@ -221,7 +253,7 @@ function openPreview(): void {
   font-size: var(--type-body-sm-size, 13px);
   line-height: var(--type-body-sm-line, 16px);
   font-weight: var(--type-body-sm-weight, 500);
-  color: var(--text-primary, #fff);
+  color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -231,7 +263,7 @@ function openPreview(): void {
   font-size: var(--type-detail-size, 11px);
   line-height: var(--type-detail-line, 14px);
   font-weight: var(--type-detail-weight, 400);
-  color: var(--text-secondary, #9ba3af);
+  color: var(--text-2);
   margin-top: 2px;
 }
 
@@ -251,7 +283,7 @@ function openPreview(): void {
   border-radius: 50%;
   border: none;
   background: transparent;
-  color: var(--text-secondary, #9ba3af);
+  color: var(--text-2);
   cursor: pointer;
   transition:
     color var(--theme-transition),
@@ -260,8 +292,8 @@ function openPreview(): void {
 
 .app-file-attachment__action:hover,
 .app-file-attachment__download:hover {
-  color: var(--text-primary, #fff);
-  background: var(--surface-tertiary, rgba(255, 255, 255, 0.12));
+  color: var(--text-1);
+  background: var(--surface-hover);
 }
 
 .app-file-attachment__dl-icon {

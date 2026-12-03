@@ -31,6 +31,17 @@ async function confirm(page, name) {
   await page.getByRole('dialog').getByRole('button', { name }).click();
 }
 
+async function verifyMaterialViewer(page, trigger, fileName, text) {
+  await trigger.click().catch(async (error) => {
+    const titles = await page.locator('main h1, .edu-homework-files, .edu-parent-section header, [role=alert]').allTextContents();
+    throw new Error('File preview trigger was unavailable: ' + titles.join(' ').slice(0, 400), { cause: error });
+  });
+  const dialog = page.getByRole('dialog', { name: fileName });
+  await dialog.getByText(text, { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+}
+
 async function verifyHomework(teacher, student, parent, first) {
   const title = 'Практика: дроби и единицы';
   const instructions = 'Объясните решение и приложите пример.';
@@ -38,6 +49,8 @@ async function verifyHomework(teacher, student, parent, first) {
   const feedback = 'Ход решения проверен. Знаменатель выбран верно.';
   const bytes = Buffer.from('Disposable homework evidence\n');
   const fileName = 'homework-example.txt';
+  const materialName = 'homework-material.txt';
+  const materialText = 'Private teaching material';
   const groupId = first.groupId ?? first.lesson.groupId;
   const teacherPage = teacher.page;
   const studentPage = student.page;
@@ -69,6 +82,15 @@ async function verifyHomework(teacher, student, parent, first) {
   assert.equal(created.assignment.groupId, groupId);
   assert.equal(created.assignment.lessonId, lesson.id);
   assert.equal(created.assignment.status, 'DRAFT');
+  await afterMutation(teacherPage, 'POST', /\/api\/education\/file-transfers\/[^/]+\/complete$/, () =>
+    teacherPage.locator('.edu-homework-files input[type="file"]').setInputFiles({
+      name: materialName, mimeType: 'text/plain', buffer: Buffer.from(materialText),
+    }));
+  const savedAssignment = (await teacher.api(`/homework/${assignment}`)).assignment;
+  assert.ok(savedAssignment.files?.some((item) => item.name === materialName), 'Uploaded material is absent from the teacher assignment');
+  const teacherMaterial = teacherPage.locator('.edu-homework-files li').filter({ hasText: materialName });
+  await verifyMaterialViewer(teacherPage,
+    teacherMaterial.getByTestId('homework-file-preview'), materialName, materialText);
   await afterMutation(teacherPage, 'POST', `/api/education/homework/${assignment}/publish`, () =>
     confirm(teacherPage, /^(Опубликовать|Publish)$/),
   );
@@ -90,6 +112,9 @@ async function verifyHomework(teacher, student, parent, first) {
   await studentPage.getByTestId('notif-item').filter({ hasText: title }).getByTestId('notif-open-target').click();
   await studentPage.waitForURL((url) => url.pathname === published.resourcePath);
   assert.ok((await personalNotice(student, 'homework_published')).readAt);
+  const studentMaterial = studentPage.locator('.edu-homework-files li').filter({ hasText: materialName });
+  await verifyMaterialViewer(studentPage,
+    studentMaterial.getByTestId('homework-file-preview'), materialName, materialText);
   const historicalEndpoint = await student.api('/student/notifications');
   assert.ok(historicalEndpoint.items.find((notice) => notice.id === published.id)?.readAt);
   await studentPage.locator('textarea').fill(text);
@@ -168,6 +193,18 @@ async function verifyHomework(teacher, student, parent, first) {
   const parentWork = (await parent.api(`${childPath}/homework`)).items.find(({ id }) => id === assignment);
   assert.equal(parentWork?.review?.resultStatus, 'mastered');
   assert.equal(parentWork?.review?.comment, feedback);
+  assert.ok(parentWork?.materials.some(({ name }) => name === materialName));
+  const parentPage = parent.page;
+  const parentNav = parentPage.locator('.edu-parent-nav a[href^="/parent/homework"]');
+  const [parentResponse] = await Promise.all([
+    parentPage.waitForResponse((response) =>
+      new URL(response.url()).pathname === `/api/education${childPath}/homework`),
+    parentNav.click(),
+  ]);
+  assert.equal(parentResponse.status(), 200);
+  const parentMaterial = parentPage.getByTestId('parent-material-preview').filter({ hasText: materialName });
+  await verifyMaterialViewer(parentPage, parentMaterial, materialName, materialText);
+  console.log('Private homework material preview passed for teacher, student and guardian.');
   const parentInbox = await parent.api(`${childPath}/notifications`);
   const parentReview = parentInbox.items.find(
     (notice) => notice.resourceId === assignment && notice.kind === 'parent_homework_reviewed',

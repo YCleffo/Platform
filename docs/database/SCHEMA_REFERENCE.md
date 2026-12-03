@@ -12,12 +12,12 @@ DBML служит представлением для диаграммы, а н�
 | `core` | 50 | 561 | 86 | 195 | 165 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
 | `commercial` | 62 | 619 | 98 | 273 | 177 | 53 |
-| `education` | 59 | 539 | 88 | 126 | 166 | 11 |
+| `education` | 54 | 496 | 82 | 123 | 147 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 3 | 37 | 5 | 5 | 13 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 34 | 0 |
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
-| `chat` | 8 | 76 | 7 | 7 | 30 | 0 |
+| `chat` | 8 | 79 | 7 | 7 | 33 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 5 | 53 | 2 | 5 | 15 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
@@ -3755,49 +3755,6 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 0.
 
-## education.message_reactions
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | нет | uuidv7() | — |
-| `message_id` | `uuid` | нет | — | — |
-| `organization_id` | `uuid` | нет | — | — |
-| `person_id` | `uuid` | нет | — | — |
-| `emoji` | `character varying(16)` | нет | — | — |
-| `created_at` | `timestamp with time zone` | нет | now() | — |
-
-**Первичный ключ:** `PRIMARY KEY (id)`.
-
-**Реальные внешние ключи:**
-
-- `message_reactions_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES education.messages(id) ON DELETE CASCADE`.
-
-Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
-
-## education.messages
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | нет | uuidv7() | — |
-| `thread_id` | `uuid` | нет | — | — |
-| `organization_id` | `uuid` | нет | — | — |
-| `sender_person_id` | `uuid` | нет | — | — |
-| `body` | `text` | да | — | — |
-| `created_at` | `timestamp with time zone` | нет | now() | — |
-| `client_key` | `character varying(128)` | да | NULL::character varying | — |
-| `kind` | `character varying(20)` | нет | 'text'::character varying | — |
-| `media_asset_id` | `uuid` | да | — | — |
-| `reply_to_id` | `uuid` | да | — | — |
-| `metadata` | `jsonb` | нет | '{}'::jsonb | — |
-
-**Первичный ключ:** `PRIMARY KEY (id)`.
-
-**Реальные внешние ключи:**
-
-- `messages_thread_id_organization_id_fkey`: `FOREIGN KEY (thread_id, organization_id) REFERENCES education.threads(id, organization_id)`.
-
-Проверок CHECK: 1; индексов: 5; пользовательских триггеров: 0.
-
 ## education.module_migrations
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -3811,35 +3768,6 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 Внешние ключи SQL из этой таблицы отсутствуют.
 
 Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
-
-## education.notifications
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | нет | uuidv7() | — |
-| `organization_id` | `uuid` | нет | — | — |
-| `person_id` | `uuid` | нет | — | — |
-| `thread_id` | `uuid` | да | — | — |
-| `created_at` | `timestamp with time zone` | нет | now() | — |
-| `read_at` | `timestamp with time zone` | да | — | — |
-| `message_id` | `uuid` | да | — | — |
-| `kind` | `character varying(40)` | нет | 'message'::character varying | — |
-| `resource_id` | `uuid` | да | — | — |
-| `resource_path` | `character varying(240)` | да | — | — |
-| `subject` | `character varying(160)` | да | — | — |
-| `body` | `text` | да | — | — |
-| `event_key` | `character varying(240)` | да | — | — |
-| `parent_student_id` | `uuid` | да | — | — |
-
-**Первичный ключ:** `PRIMARY KEY (id)`.
-
-**Реальные внешние ключи:**
-
-- `notifications_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES education.messages(id)`.
-- `notifications_thread_id_fkey`: `FOREIGN KEY (thread_id) REFERENCES education.threads(id)`.
-- `parent_notification_student`: `FOREIGN KEY (parent_student_id, organization_id) REFERENCES education.students(id, organization_id)`.
-
-Проверок CHECK: 1; индексов: 5; пользовательских триггеров: 0.
 
 ## education.object_cleanup
 
@@ -4103,42 +4031,6 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 Внешние ключи SQL из этой таблицы отсутствуют.
 
 Проверок CHECK: 0; индексов: 3; пользовательских триггеров: 0.
-
-## education.thread_members
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `thread_id` | `uuid` | нет | — | — |
-| `organization_id` | `uuid` | нет | — | — |
-| `person_id` | `uuid` | нет | — | — |
-| `last_read_at` | `timestamp with time zone` | да | — | — |
-| `last_read_message_id` | `uuid` | да | — | — |
-
-**Первичный ключ:** `PRIMARY KEY (thread_id, person_id)`.
-
-**Реальные внешние ключи:**
-
-- `thread_members_thread_id_organization_id_fkey`: `FOREIGN KEY (thread_id, organization_id) REFERENCES education.threads(id, organization_id)`.
-
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
-
-## education.threads
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | нет | uuidv7() | — |
-| `organization_id` | `uuid` | нет | — | — |
-| `subject` | `character varying(160)` | нет | — | — |
-| `created_at` | `timestamp with time zone` | нет | now() | — |
-| `context_type` | `character varying(30)` | да | — | — |
-| `context_id` | `uuid` | да | — | — |
-| `last_activity_at` | `timestamp with time zone` | нет | now() | — |
-
-**Первичный ключ:** `PRIMARY KEY (id)`.
-
-Внешние ключи SQL из этой таблицы отсутствуют.
-
-Проверок CHECK: 1; индексов: 3; пользовательских триггеров: 0.
 
 ## education.typing_results
 
@@ -5032,6 +4924,8 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `draft_updated_at` | `timestamp with time zone` | да | — | — |
 | `joined_at` | `timestamp with time zone` | нет | now() | — |
 | `left_at` | `timestamp with time zone` | да | — | — |
+| `last_delivered_at` | `timestamp with time zone` | да | — | — |
+| `last_delivered_message_id` | `uuid` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (room_id, person_id)`.
 
@@ -5039,7 +4933,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 - `members_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+Проверок CHECK: 1; индексов: 5; пользовательских триггеров: 0.
 
 ## chat.message_deletions
 
@@ -5109,7 +5003,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `messages_reply_to_id_fkey`: `FOREIGN KEY (reply_to_id) REFERENCES chat.messages(id) ON DELETE SET NULL`.
 - `messages_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
 
-Проверок CHECK: 2; индексов: 9; пользовательских триггеров: 0.
+Проверок CHECK: 2; индексов: 10; пользовательских триггеров: 0.
 
 ## chat.module_migrations
 
@@ -5164,12 +5058,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `settings` | `jsonb` | нет | '{}'::jsonb | — |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
 | `updated_at` | `timestamp with time zone` | нет | now() | — |
+| `client_key` | `character varying(128)` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
-Проверок CHECK: 3; индексов: 6; пользовательских триггеров: 0.
+Проверок CHECK: 3; индексов: 7; пользовательских триггеров: 0.
 
 ## realtime.connections
 

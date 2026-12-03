@@ -28,18 +28,32 @@ final readonly class DefaultChatContextPolicy implements ChatContextPolicyInterf
         if ($actorPerson === null || !$this->organizations->activeMember($actorPerson, $organizationId)) {
             return false;
         }
-        foreach ($memberPersonIds as $pid) {
-            if (!is_string($pid) || !$this->organizations->activeMember($pid, $organizationId)) {
+        if ($memberPersonIds === []) {
+            return true;
+        }
+        $selected = [];
+        foreach ($memberPersonIds as $personId) {
+            if (!is_string($personId) || !preg_match('/^[0-9a-f-]{36}$/i', $personId)) {
                 return false;
             }
+            $selected[strtolower($personId)] = true;
         }
-        return true;
+        $count = $this->db->createCommand(
+            "SELECT count(*) FROM core.organization_memberships membership
+             JOIN core.persons person ON person.id = membership.person_id AND person.status = 'active'
+             WHERE membership.organization_id = CAST(:org AS uuid) AND membership.status = 'active'
+               AND membership.person_id = ANY(CAST(:people AS uuid[]))",
+            [':org' => $organizationId, ':people' => '{' . implode(',', array_keys($selected)) . '}'],
+        )->queryScalar();
+        return (int) $count === count($selected);
     }
 
     public function listAvailableContacts(
         AuthenticatedIdentity $identity,
         string $organizationId,
         ?string $query = null,
+        ?string $contextType = null,
+        ?string $contextId = null,
     ): array {
         $actorPerson = $identity->personId;
         if ($actorPerson === null || !$this->organizations->activeMember($actorPerson, $organizationId)) {

@@ -216,35 +216,20 @@ if ($command === 'seed') {
 
     // Direct chat thread between Teacher and Student 1
     $threadId = (string) $db->createCommand(
-        "INSERT INTO education.threads(organization_id, subject)
+        "INSERT INTO chat.rooms(organization_id, title)
          VALUES(CAST(:o AS uuid), 'R2 Chat') RETURNING id::text",
         [':o' => $orgA],
     )->queryScalar();
     $db->createCommand(
-        "INSERT INTO education.thread_members(thread_id, organization_id, person_id)
+        "INSERT INTO chat.members(room_id, organization_id, person_id)
          VALUES(CAST(:t AS uuid), CAST(:o AS uuid), CAST(:p AS uuid))",
         [':t' => $threadId, ':o' => $orgA, ':p' => $teacher['personId']],
     )->execute();
     $db->createCommand(
-        "INSERT INTO education.thread_members(thread_id, organization_id, person_id)
+        "INSERT INTO chat.members(room_id, organization_id, person_id)
          VALUES(CAST(:t AS uuid), CAST(:o AS uuid), CAST(:p AS uuid))",
         [':t' => $threadId, ':o' => $orgA, ':p' => $student['personId']],
     )->execute();
-    $db->createCommand(
-        "INSERT INTO chat.rooms(id, organization_id, room_type, title, last_activity_at)
-         VALUES(CAST(:id AS uuid), CAST(:o AS uuid), 'direct', 'R2 Chat', now())
-         ON CONFLICT (id) DO NOTHING",
-        [':id' => $threadId, ':o' => $orgA],
-    )->execute();
-    foreach ([$teacher['personId'], $student['personId']] as $memberPid) {
-        $db->createCommand(
-            "INSERT INTO chat.members(room_id, organization_id, person_id, role, can_write)
-             VALUES(CAST(:id AS uuid), CAST(:o AS uuid), CAST(:p AS uuid), 'member', true)
-             ON CONFLICT (room_id, person_id) DO NOTHING",
-            [':id' => $threadId, ':o' => $orgA, ':p' => $memberPid],
-        )->execute();
-    }
-
     // Outsider in Org B
     $outsider = seedActor($db, $issuer, $ctx, $orgB, 'R2Outsider', 'R2 Outsider', 'r2-outsider-' . $nonce . '@example.test', $pwdHash, $password, 'education.student');
 
@@ -364,10 +349,6 @@ if ($command === 'cleanup') {
         $db->createCommand("SELECT set_config('education.family_erasure', 'on', false)")->execute();
         $db->createCommand("SELECT set_config('education.homework_erasure', 'on', false)")->execute();
         foreach ($orgs as $orgId) {
-            $db->createCommand("DELETE FROM education.notifications WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("DELETE FROM education.messages WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("DELETE FROM education.thread_members WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("DELETE FROM education.threads WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.homework_attempt_links WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.homework_submissions WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.activity_attempts WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();

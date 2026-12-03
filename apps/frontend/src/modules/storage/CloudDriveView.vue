@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { computeBlobSha256, mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
@@ -24,7 +24,9 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import type { MenuItem } from '@/shared/ui/menus/types';
-import MediaPreviewDialog from '@/shared/ui/media/MediaPreviewDialog.vue';
+import { mediaController } from '@/shared/media/mediaController';
+import { assetPlayback, isPlayableMedia } from '@/shared/media/assetPlayback';
+import { useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
 import type { MediaKind } from '@/shared/ui/media/types';
 
 const props = defineProps<{
@@ -78,15 +80,13 @@ const infoAsset = ref<MediaAsset | null>(null);
 const showDeleteModal = ref(false);
 const deletingAssets = ref<MediaAsset[]>([]);
 
-const showPreviewModal = ref(false);
-const previewingAsset = ref<MediaAsset | null>(null);
-const previewingUrl = ref('');
+const viewer = useFileViewer();
+let listRequest: AbortController | null = null;
 
 // Context menu
 const contextTarget = ref<MediaAsset | null>(null);
 
 const activeOrgId = computed(() => props.organizationId || operations.organizationId || '');
-
 function getAssetFolder(asset: MediaAsset): string {
   const raw = asset.metadata?.folderPath;
   return typeof raw === 'string' ? raw.replace(/^\/+|\/+$/g, '') : '';
@@ -221,26 +221,34 @@ const sortOptions = computed(() => [
 ]);
 
 async function loadFiles(): Promise<void> {
+  listRequest?.abort();
+  const request = new AbortController();
+  listRequest = request;
   loading.value = true;
   error.value = '';
   try {
     if (!props.organizationId) {
       await operations.ensureOrganization();
     }
+    if (request.signal.aborted) return;
     const orgId = activeOrgId.value;
     if (!orgId) {
       assets.value = [];
       return;
     }
-    const res = await mediaApi.listAssets(orgId);
+    const res = await mediaApi.listAssets(orgId, { signal: request.signal });
+    if (request.signal.aborted || orgId !== activeOrgId.value) return;
     assets.value = res.items ?? [];
     selectedIds.value = selectedIds.value.filter((id) =>
       assets.value.some((asset) => asset.id === id),
     );
   } catch (caught) {
-    error.value = resolveErrorMessage(caught);
+    if (!request.signal.aborted) error.value = resolveErrorMessage(caught);
   } finally {
-    loading.value = false;
+    if (listRequest === request) {
+      loading.value = false;
+      listRequest = null;
+    }
   }
 }
 
@@ -394,15 +402,47 @@ async function handleFilesSelected(selected: File[]): Promise<void> {
   }
 }
 
-async function openPreviewModal(asset: MediaAsset): Promise<void> {
-  try {
-    const playback = await mediaApi.getPlaybackUrl(activeOrgId.value, asset.id);
-    previewingAsset.value = asset;
-    previewingUrl.value = playback.url;
-    showPreviewModal.value = true;
-  } catch (caught) {
-    toast.error(resolveErrorMessage(caught));
-  }
+function viewerAsset(asset: MediaAsset, org: string): ViewerFile {
+  return {
+    id: asset.id,
+    name: asset.originalName,
+    mime: asset.verifiedMime || asset.originalMime,
+    sizeBytes: asset.sizeBytes,
+    kind: isPlayableMedia(asset.kind) ? asset.kind : undefined,
+    ...assetPlayback(org, asset.id),
+    onStart: () => queueFolderMedia(asset.id),
+  };
+}
+
+function openPreviewModal(asset: MediaAsset): void {
+  const org = activeOrgId.value;
+  viewer.open(
+    viewerAsset(asset, org),
+    visibleAssets.value
+      .filter((entry) => entry.status === 'READY')
+      .map((entry) => viewerAsset(entry, org)),
+  );
+}
+
+function queueFolderMedia(selectedId: string): void {
+  const org = activeOrgId.value;
+  const items = visibleAssets.value.flatMap((asset) => {
+    if (!isPlayableMedia(asset.kind) || asset.status !== 'READY') return [];
+    return [
+      {
+        ...assetPlayback(org, asset.id),
+        id: asset.id,
+        kind: asset.kind,
+        src: '',
+        title: asset.originalName,
+        durationHint: asset.durationSeconds ?? undefined,
+      },
+    ];
+  });
+  mediaController.setQueue(
+    items,
+    items.findIndex((item) => item.id === selectedId),
+  );
 }
 
 async function downloadAsset(asset: MediaAsset): Promise<void> {
@@ -523,7 +563,7 @@ async function handleDeleteFiles(): Promise<void> {
 function handleContextSelect(item: MenuItem): void {
   const asset = contextTarget.value;
   if (!asset) return;
-  if (item.id === 'preview') void openPreviewModal(asset);
+  if (item.id === 'preview') openPreviewModal(asset);
   else if (item.id === 'download') void downloadAsset(asset);
   else if (item.id === 'info') openInfoModal(asset);
   else if (item.id === 'rename') openRenameModal(asset);
@@ -542,10 +582,18 @@ function bulkDeleteSelected(): void {
   if (targets.length > 0) openDeleteModal(targets);
 }
 
-watch(activeOrgId, () => {
+watch(activeOrgId, (_next, previous) => {
+  viewer.close();
+  if (previous && props.organizationId) mediaController.reset();
+  assets.value = [];
   currentFolder.value = '';
   selectedIds.value = [];
   void loadFiles();
+});
+
+onBeforeUnmount(() => {
+  viewer.close();
+  listRequest?.abort();
 });
 
 onMounted(() => {
@@ -607,7 +655,7 @@ onMounted(() => {
     <div class="cloud-drive__toolbar">
       <nav
         class="cloud-drive__breadcrumbs"
-        aria-label="Folder breadcrumbs"
+        :aria-label="$t('drive.breadcrumbs')"
       >
         <button
           type="button"
@@ -1023,15 +1071,6 @@ onMounted(() => {
       :busy="saving"
       danger
       @confirm="handleDeleteFiles"
-    />
-
-    <!-- Media Preview Dialog -->
-    <MediaPreviewDialog
-      v-model:open="showPreviewModal"
-      :src="previewingUrl"
-      :name="previewingAsset?.originalName"
-      :mime="previewingAsset?.verifiedMime || previewingAsset?.originalMime"
-      :size-bytes="previewingAsset?.sizeBytes"
     />
   </div>
 </template>

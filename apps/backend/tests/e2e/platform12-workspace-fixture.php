@@ -332,8 +332,7 @@ if (in_array($command, ['legacy-message-count', 'seed-extra-child', 'confirm-par
 
     if ($command === 'legacy-message-count') {
         $result = ['count' => (int) $db->createCommand(
-            'SELECT count(*) FROM education.messages WHERE organization_id = CAST(:org AS uuid) AND body = :body',
-            [':org' => $organization, ':body' => $argv[3] ?? ''],
+            "SELECT count(to_regclass('education.messages'))",
         )->queryScalar()];
     } elseif ($command === 'seed-extra-child') {
         $result = $db->transaction(static function () use ($db, $nonce, $organization): array {
@@ -499,10 +498,6 @@ if ($command === 'cleanup') {
             $db->createCommand("DELETE FROM activity.items WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM activity.question_bank WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM device_management.devices WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("DELETE FROM education.notifications WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("DELETE FROM education.messages WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("DELETE FROM education.thread_members WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
-            $db->createCommand("DELETE FROM education.threads WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.family_history WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.parent_invites WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();
             $db->createCommand("DELETE FROM education.student_guardians WHERE organization_id = CAST(:o AS uuid)", [':o' => $orgId])->execute();

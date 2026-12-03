@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Api\Shared\ResponseFactory;
 use App\Chat\Application\ChatService;
+use App\Chat\Infrastructure\ChatMediaAccessAuthorizer;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataExporter;
 use App\Core\Rbac\Application\PermissionService;
 use App\Environment;
+use App\Media\Api\MediaAction;
 use App\Media\Application\MediaError;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
@@ -30,9 +33,14 @@ use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
 use App\Workspace\Infrastructure\WorkspaceErasureHandler;
 use DateTimeImmutable;
+use HttpSoft\Message\ServerRequest;
 use Minishlink\WebPush\VAPID;
+use Psr\Http\Message\ResponseInterface;
 use PHPUnit\Framework\TestCase;
+use Yiisoft\DataResponse\DataStream\DataStream;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Router\CurrentRoute;
+use Yiisoft\Router\Route;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
 final class Platform12WorkspaceTest extends TestCase
@@ -47,6 +55,7 @@ final class Platform12WorkspaceTest extends TestCase
     private NotificationsService $notifications;
     private PermissionService $permissions;
     private MediaService $media;
+    private ResponseFactory $responses;
     private StorageService $storageService;
     private StorageStore $storageStore;
     private StorageFileAdapter $storageAdapter;
@@ -83,6 +92,7 @@ final class Platform12WorkspaceTest extends TestCase
         $this->notifications = $container->get(NotificationsService::class);
         $this->permissions = $container->get(PermissionService::class);
         $this->media = $container->get(MediaService::class);
+        $this->responses = $container->get(ResponseFactory::class);
         $this->storageService = $container->get(StorageService::class);
         $this->storageStore = $container->get(StorageStore::class);
         $this->storageAdapter = $container->get(StorageFileAdapter::class);
@@ -715,6 +725,115 @@ final class Platform12WorkspaceTest extends TestCase
         $trashedAct = $this->trash->moveToTrash($teacher['identity'], $orgId, 'activity.definition', (string) $draft['id']);
         self::assertSame(0, $this->search->search($teacher['identity'], $orgId, ['q' => 'Trashable Typing Draft'])['total']);
         $this->trash->deletePermanent($teacher['identity'], $orgId, (string) $trashedAct['id']);
+    }
+
+    public function testMediaStreamRangesAndRevokedChatAccess(): void
+    {
+        $org = $this->createOrg('stream');
+        $otherOrg = $this->createOrg('stream-other');
+        $owner = $this->createMember($org, 'Media Owner', 'education.teacher');
+        $viewer = $this->createMember($org, 'Media Viewer', 'education.student');
+        $outsider = $this->createMember($otherOrg, 'Outside Viewer', 'education.student');
+        $bytes = '0123456789';
+        $asset = (string) $this->db->createCommand(
+            "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind,
+                original_name, original_mime, size_bytes, sha256, storage_key, status)
+            VALUES (:org::uuid, :person::uuid, :account::uuid, 'voice', 'clip.ogg', 'audio/ogg', :size, :hash, uuidv7(), 'READY')
+            RETURNING id::text",
+            [':org' => $org, ':person' => $owner['personId'], ':account' => $owner['accountId'],
+                ':size' => strlen($bytes), ':hash' => hash('sha256', $bytes)],
+        )->queryScalar();
+        $variantKey = (string) $this->db->createCommand(
+            "INSERT INTO media.variants (asset_id, variant_key, storage_key, mime_type, size_bytes)
+             VALUES (:asset::uuid, 'opus', uuidv7(), 'audio/opus', :size) RETURNING storage_key::text",
+            [':asset' => $asset, ':size' => strlen($bytes)],
+        )->queryScalar();
+        $room = (string) $this->db->createCommand(
+            "INSERT INTO chat.rooms (organization_id, title) VALUES (:org::uuid, 'Range test') RETURNING id::text",
+            [':org' => $org],
+        )->queryScalar();
+        $this->db->createCommand(
+            'INSERT INTO chat.members (room_id, organization_id, person_id) VALUES (:room::uuid, :org::uuid, :person::uuid)',
+            [':room' => $room, ':org' => $org, ':person' => $viewer['personId']],
+        )->execute();
+        $this->db->createCommand(
+            "INSERT INTO chat.messages (room_id, organization_id, sender_person_id, kind, media_asset_id)
+             VALUES (:room::uuid, :org::uuid, :person::uuid, 'voice', :asset::uuid)",
+            [':room' => $room, ':org' => $org, ':person' => $owner['personId'], ':asset' => $asset],
+        )->execute();
+
+        $data = fopen('php://temp', 'w+b');
+        self::assertIsResource($data);
+        $this->createdStorageKeys[] = $variantKey;
+        try {
+            fwrite($data, $bytes);
+            rewind($data);
+            $this->storageAdapter->write($variantKey, $data);
+        } finally {
+            fclose($data);
+        }
+        $authorizer = new ChatMediaAccessAuthorizer($this->db);
+        $action = function (string $operation, ServerRequest $request) use ($asset, $authorizer): ResponseInterface {
+            $route = new CurrentRoute();
+            $route->setRouteWithArguments(Route::get('/test'), ['operation' => $operation, 'id' => $asset]);
+            return (new MediaAction())($request, $route, $this->media, $this->responses, $this->storageAdapter, $this->db, $authorizer);
+        };
+        $playback = static fn(string $organization, AuthenticatedIdentity $identity): ServerRequest =>
+            (new ServerRequest(queryParams: ['variant' => 'opus'], headers: ['X-Education-Organization' => $organization]))
+                ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $identity);
+        self::assertSame(403, $action('playback', $playback($otherOrg, $outsider['identity']))->getStatusCode());
+
+        $response = $action('playback', $playback($org, $viewer['identity']));
+        self::assertSame(200, $response->getStatusCode());
+        $data = $response->getBody();
+        self::assertInstanceOf(DataStream::class, $data);
+        $payload = $data->getData();
+        parse_str((string) parse_url($payload['data']['url'], PHP_URL_QUERY), $query);
+        self::assertSame('audio/opus', $payload['data']['mime']);
+
+        $get = static fn(string $range, string $method = 'GET'): ServerRequest =>
+            new ServerRequest(queryParams: $query, method: $method, headers: ['Range' => $range]);
+        foreach ([
+            ['bytes=2-5', 'bytes 2-5/10', '2345'],
+            ['bytes=6-', 'bytes 6-9/10', '6789'],
+            ['bytes=-2', 'bytes 8-9/10', '89'],
+        ] as [$header, $range, $body]) {
+            $response = $action('stream', $get($header));
+            self::assertSame(206, $response->getStatusCode());
+            self::assertSame($range, $response->getHeaderLine('Content-Range'));
+            self::assertSame((string) strlen($body), $response->getHeaderLine('Content-Length'));
+            self::assertSame($body, (string) $response->getBody());
+        }
+        $full = $action('stream', $get('bytes=0-1')->withHeader('If-Range', '"different-etag"'));
+        self::assertSame(200, $full->getStatusCode());
+        self::assertSame($bytes, (string) $full->getBody());
+        $head = $action('stream', $get('bytes=2-5', 'HEAD'));
+        self::assertSame(200, $head->getStatusCode());
+        self::assertSame('10', $head->getHeaderLine('Content-Length'));
+        self::assertSame('', (string) $head->getBody());
+        self::assertSame('nosniff', $head->getHeaderLine('X-Content-Type-Options'));
+        self::assertSame('same-origin', $head->getHeaderLine('Cross-Origin-Resource-Policy'));
+        $download = $action('stream', new ServerRequest(queryParams: $query + ['download' => '1']));
+        self::assertSame("attachment; filename*=UTF-8''clip.ogg", $download->getHeaderLine('Content-Disposition'));
+        $this->db->createCommand(
+            "UPDATE media.variants SET mime_type = 'text/html' WHERE asset_id = :asset::uuid AND variant_key = 'opus'",
+            [':asset' => $asset],
+        )->execute();
+        $activeMime = $action('stream', $get('bytes=0-1'));
+        self::assertSame(206, $activeMime->getStatusCode());
+        self::assertStringStartsWith('attachment', $activeMime->getHeaderLine('Content-Disposition'));
+        self::assertStringContainsString("frame-ancestors 'none'; sandbox", $activeMime->getHeaderLine('Content-Security-Policy'));
+        self::assertSame('01', (string) $activeMime->getBody());
+        $unsatisfiable = $action('stream', $get('bytes=25-'));
+        self::assertSame(416, $unsatisfiable->getStatusCode());
+        self::assertSame('bytes */10', $unsatisfiable->getHeaderLine('Content-Range'));
+
+        $expired = MediaService::generateTicket($asset, $org, $viewer['personId'], -1);
+        self::assertSame(401, $action('stream', new ServerRequest(queryParams: ['ticket' => $expired]))->getStatusCode());
+
+        $this->db->createCommand('UPDATE chat.members SET left_at = now() WHERE room_id = :room::uuid', [':room' => $room])->execute();
+        self::assertSame(403, $action('stream', $get('bytes=0-'))->getStatusCode());
+        self::assertSame(403, $action('playback', $playback($org, $viewer['identity']))->getStatusCode());
     }
 
     public function testMediaUploadCancelPurgesS3AndRejectsLateConfirm(): void

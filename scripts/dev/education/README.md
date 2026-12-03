@@ -78,4 +78,4 @@ node scripts/dev/education/parent-contract-smoke.mjs
 
 Run the native contract test from the repository root: it reads `contracts/` outside the backend container mount. The HTTP smoke preserves its fictional login only in ignored `runtime/education05/local-parent-access.json`; evidence files contain check names and IDs. The two-process lock check restores its fictional sibling link after proving concurrent revocation. These commands do not run a browser or the full E2E suite. After explicitly removing the disposable test volume, `start` recreates the fixtures; the HTTP smoke replaces credentials associated with the old fictional Person.
 
-The Windows VM scripts, native provider, HTTPS guest trust and recovery matrix are documented in `apps/agent/VM_ACCEPTANCE.md`. Builds and a test-session adapter do not prove real Windows sign-in.
+The Windows VM scripts, native provider, HTTPS guest trust and recovery matrix are documented in `apps/agent/VM_DEPLOYMENT.md`. Builds and a test-session adapter do not prove real Windows sign-in.

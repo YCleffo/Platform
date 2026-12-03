@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Chat\Application\ChatContextPolicyInterface;
+use App\Chat\Infrastructure\DefaultChatContextPolicy;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -21,6 +22,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
     public function __construct(
         private ConnectionInterface $db,
         private OrganizationRepository $organizations,
+        private DefaultChatContextPolicy $fallback,
     ) {}
 
     public function canCreateRoomWith(
@@ -37,7 +39,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         }
         $cleanTargetIds = [];
         foreach ($memberPersonIds as $pid) {
-            if (!is_string($pid) || !$this->organizations->activeMember($pid, $organizationId)) {
+            if (!is_string($pid)) {
                 return false;
             }
             if (strcasecmp($pid, $actorPerson) !== 0) {
@@ -47,7 +49,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         $cleanTargetIds = array_values(array_unique($cleanTargetIds));
 
         if (!$this->isEducationModuleEnabled()) {
-            return true;
+            return $this->fallback->canCreateRoomWith($identity, $organizationId, $roomType, $memberPersonIds, $contextType, $contextId);
         }
 
         $roles = $this->actorRoles($identity->accountId, $actorPerson, $organizationId);
@@ -55,19 +57,26 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
             return false;
         }
         if ($roles['admin'] && !$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
-            return true;
+            return $this->fallback->canCreateRoomWith($identity, $organizationId, $roomType, $memberPersonIds, $contextType, $contextId);
         }
         if (!$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
+            return !$roles['educationRole']
+                && $this->fallback->canCreateRoomWith($identity, $organizationId, $roomType, $memberPersonIds, $contextType, $contextId);
+        }
+        if ($roles['parent'] && !$roles['teacher'] && !$roles['admin']
+            && ($contextType !== 'student' || $contextId === null)) {
             return false;
         }
         if ($cleanTargetIds === []) {
             return true;
         }
 
-        $allowed = $this->queryAllowedContacts($organizationId, $actorPerson, $roles, null, null);
+        $allowed = $this->queryAllowedContacts($organizationId, $actorPerson, $roles, null, null, $contextType, $contextId);
         $allowedSet = [];
         foreach ($allowed as $contact) {
-            $allowedSet[strtolower($contact['personId'])] = true;
+            if ($contact['role'] !== 'parent' || $contextType === 'student') {
+                $allowedSet[strtolower($contact['personId'])] = true;
+            }
         }
         foreach ($cleanTargetIds as $targetPid) {
             if (!isset($allowedSet[$targetPid])) {
@@ -81,6 +90,8 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         AuthenticatedIdentity $identity,
         string $organizationId,
         ?string $query = null,
+        ?string $contextType = null,
+        ?string $contextId = null,
     ): array {
         $actorPerson = $identity->personId;
         if ($actorPerson === null || !$this->organizations->activeMember($actorPerson, $organizationId)) {
@@ -88,18 +99,19 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         }
 
         if (!$this->isEducationModuleEnabled()) {
-            return $this->queryAllOrgMembers($organizationId, $actorPerson, $query);
+            return $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId);
         }
 
         $roles = $this->actorRoles($identity->accountId, $actorPerson, $organizationId);
         if ($roles['admin'] && !$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
-            return $this->queryAllOrgMembers($organizationId, $actorPerson, $query);
+            return $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId);
         }
         if (!$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
-            return [];
+            return $roles['educationRole'] ? []
+                : $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId);
         }
 
-        return $this->queryAllowedContacts($organizationId, $actorPerson, $roles, $query, 100);
+        return $this->queryAllowedContacts($organizationId, $actorPerson, $roles, $query, 100, $contextType, $contextId);
     }
 
     private function isEducationModuleEnabled(): bool
@@ -110,7 +122,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         return (bool) $enabled;
     }
 
-    /** @return array{teacher: bool, student: bool, parent: bool, admin: bool} */
+    /** @return array{teacher: bool, student: bool, parent: bool, admin: bool, educationRole: bool} */
     private function actorRoles(string $accountId, string $personId, string $organizationId): array
     {
         $row = $this->db->createCommand(
@@ -137,23 +149,29 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
                     JOIN core.roles r ON r.id = ar.role_id
                     WHERE ar.account_id = CAST(:acc AS uuid)
                       AND r.code IN ('core.admin', 'core.superadmin')
-                ) AS is_admin",
+                ) AS is_admin,
+                EXISTS (
+                    SELECT 1 FROM core.account_roles ar JOIN core.roles r ON r.id = ar.role_id
+                    WHERE ar.account_id = CAST(:acc AS uuid)
+                      AND r.code IN ('education.teacher', 'education.student', 'education.parent')
+                ) AS has_education_role",
             [':org' => $organizationId, ':person' => $personId, ':acc' => $accountId],
         )->queryOne();
 
         if (!is_array($row)) {
-            return ['teacher' => false, 'student' => false, 'parent' => false, 'admin' => false];
+            return ['teacher' => false, 'student' => false, 'parent' => false, 'admin' => false, 'educationRole' => true];
         }
         return [
             'teacher' => (bool) ($row['is_teacher'] ?? false),
             'student' => (bool) ($row['is_student'] ?? false),
             'parent' => (bool) ($row['is_parent'] ?? false),
             'admin' => (bool) ($row['is_admin'] ?? false),
+            'educationRole' => (bool) ($row['has_education_role'] ?? true),
         ];
     }
 
     /**
-     * @param array{teacher: bool, student: bool, parent: bool, admin: bool} $roles
+     * @param array{teacher: bool, student: bool, parent: bool, admin: bool, educationRole: bool} $roles
      * @return list<array{id: string, personId: string, name: string, role: string, contextType: ?string, contextId: ?string, contextName: ?string}>
      */
     private function queryAllowedContacts(
@@ -162,6 +180,8 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         array $roles,
         ?string $query,
         ?int $limit,
+        ?string $contextType = null,
+        ?string $contextId = null,
     ): array {
         $unions = [];
 
@@ -302,6 +322,12 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         }
 
         $params = [':org' => $organizationId, ':self' => $actorPerson];
+        $contextSql = '';
+        if ($contextType !== null && $contextId !== null) {
+            $contextSql = " AND c.context_type = :contextType AND c.context_id = :contextId";
+            $params[':contextType'] = $contextType;
+            $params[':contextId'] = $contextId;
+        }
         $searchSql = '';
         if ($query !== null && trim($query) !== '') {
             $searchSql = ' AND (p.display_name ILIKE :q OR p.given_name ILIKE :q OR p.family_name ILIKE :q OR c.context_name ILIKE :q)';
@@ -323,7 +349,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
                      AND om.person_id = CAST(c.person_id AS uuid)
                      AND om.status = 'active'
                     JOIN core.persons p ON p.id = om.person_id AND p.status = 'active'
-                    WHERE p.id <> CAST(:self AS uuid)
+                    WHERE p.id <> CAST(:self AS uuid) {$contextSql}
                     ORDER BY c.person_id, c.priority ASC
                 )
                 SELECT
@@ -358,51 +384,4 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         return $out;
     }
 
-    /** @return list<array{id: string, personId: string, name: string, role: string}> */
-    private function queryAllOrgMembers(string $organizationId, string $actorPerson, ?string $query): array
-    {
-        $searchSql = '';
-        $params = [':org' => $organizationId, ':self' => $actorPerson];
-        if ($query !== null && trim($query) !== '') {
-            $searchSql = ' AND (p.display_name ILIKE :q OR p.given_name ILIKE :q OR p.family_name ILIKE :q)';
-            $params[':q'] = '%' . trim($query) . '%';
-        }
-
-        $rows = $this->db->createCommand(
-            "SELECT DISTINCT
-                p.id::text AS id,
-                p.id::text AS \"personId\",
-                COALESCE(NULLIF(p.display_name, ''), NULLIF(CONCAT_WS(' ', p.given_name, p.family_name), ''), 'Member') AS name,
-                COALESCE(
-                    (SELECT r.code FROM core.accounts a
-                     JOIN core.account_roles ar ON ar.account_id = a.id
-                     JOIN core.roles r ON r.id = ar.role_id
-                     WHERE a.person_id = p.id
-                     ORDER BY r.code LIMIT 1),
-                    'member'
-                ) AS role
-             FROM core.organization_memberships om
-             JOIN core.persons p ON p.id = om.person_id
-             WHERE om.organization_id = CAST(:org AS uuid)
-               AND om.status = 'active'
-               AND p.status = 'active'
-               AND p.id <> CAST(:self AS uuid)
-               {$searchSql}
-             ORDER BY name ASC
-             LIMIT 100",
-            $params,
-        )->queryAll();
-
-        $out = [];
-        /** @var array<string, mixed> $r */
-        foreach ($rows as $r) {
-            $out[] = [
-                'id' => (string) $r['id'],
-                'personId' => (string) $r['personId'],
-                'name' => (string) $r['name'],
-                'role' => (string) $r['role'],
-            ];
-        }
-        return $out;
-    }
 }

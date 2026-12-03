@@ -1033,7 +1033,7 @@ final readonly class WorkspaceOperationService
             : null;
 
         $member = $this->db->createCommand(
-            'SELECT 1 FROM chat.members
+            'SELECT 1 FROM chat.active_members
              WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
                AND person_id = CAST(:person AS uuid) AND left_at IS NULL',
             [':room' => $roomId, ':org' => $orgId, ':person' => $personId],

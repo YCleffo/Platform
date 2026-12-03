@@ -110,6 +110,11 @@ export function clearMediaSessionHandlers(): void {
       // Ignore
     }
   }
+  try {
+    navigator.mediaSession.setPositionState?.();
+  } catch {
+    // Position state may be unavailable.
+  }
   updateMediaSessionMetadata(null);
   updateMediaSessionPlaybackState('none');
 }

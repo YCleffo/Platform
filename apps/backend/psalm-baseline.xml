@@ -103,8 +103,6 @@
       <code><![CDATA[$input['config'] ?? []]]></code>
       <code><![CDATA[$lesson['id']]]></code>
       <code><![CDATA[$lesson['id']]]></code>
-      <code><![CDATA[$peerId]]></code>
-      <code><![CDATA[$peerId]]></code>
       <code><![CDATA[$start]]></code>
       <code><![CDATA[$start]]></code>
       <code><![CDATA[isset($query['from']) || isset($query['to']) ? $end : null]]></code>
@@ -439,9 +437,6 @@
       <code><![CDATA[array]]></code>
       <code><![CDATA[array]]></code>
     </MoreSpecificReturnType>
-    <RedundantFunctionCall>
-      <code><![CDATA[array_values]]></code>
-    </RedundantFunctionCall>
   </file>
   <file src="src/Education/Infrastructure/PostgresHomeworkExtensions.php">
     <MixedArrayAccess>

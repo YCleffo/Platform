@@ -635,7 +635,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
 }
 .app-temporal td .app-temporal__selected {
   background: var(--accent);
-  color: var(--color-white);
+  color: var(--on-accent);
 }
 .app-temporal td button.app-temporal__selected:hover:not(:disabled) {
   background: var(--accent-hover);

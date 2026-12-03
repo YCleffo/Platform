@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
       class="edu-login-card"
       padding="large"
     >
-      <p class="edu-brand">Education</p>
+      <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
       <h1>
         {{
           t(

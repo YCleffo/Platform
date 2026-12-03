@@ -165,7 +165,7 @@ watch(
           id="role-assign-search-account"
           v-model="searchAccountId"
           :label="$t('admin.searchAccountIdLabel')"
-          placeholder="UUID аккаунта (e.g. 01a204bc-f94d-7bac-...)"
+          :placeholder="$t('rbac.accountIdExample')"
           required
         />
         <AppButton

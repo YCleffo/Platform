@@ -12,6 +12,7 @@ import {
 } from '@/app/appearance';
 import {
   PALETTE_PRESETS,
+  accentControlColors,
   contrastRatio,
   normalizeHex,
   type PalettePreset,
@@ -66,33 +67,26 @@ const spinning = ref(false);
 const previewSelected = ref(true);
 const motionOff = computed(() => !appearance.animations || systemReduced.value);
 
-const accentHexDraft = computed({
-  get: () => appearance.accentColor,
-  set: (value: string) => {
-    const clean = normalizeHex(value, '');
-    if (clean) updateAppearance({ accentColor: clean });
-  },
-});
-
-const backgroundHexDraft = computed({
-  get: () => appearance.backgroundColor,
-  set: (value: string) => {
-    const clean = normalizeHex(value, '');
-    if (clean) updateAppearance({ backgroundColor: clean });
-  },
-});
+function commitHex(key: 'accentColor' | 'backgroundColor', event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const value = normalizeHex(input.value, appearance[key]);
+  input.value = value;
+  updateAppearance({ [key]: value });
+}
 
 const liveContrast = computed(() => {
-  const bg =
-    appearance.colorMode === 'custom'
-      ? appearance.backgroundColor
-      : resolved.value === 'dark'
-        ? '#0E1422'
-        : '#FFFFFF';
-  const ratio = contrastRatio(appearance.accentColor, bg);
+  const { text, fill, hover, pressed } = accentControlColors(
+    appearance.accentColor,
+    resolved.value === 'dark',
+  );
+  const ratio = Math.min(
+    contrastRatio(text, fill),
+    contrastRatio(text, hover),
+    contrastRatio(text, pressed),
+  );
   return {
     ratio: ratio.toFixed(1),
-    level: ratio >= 7 ? 'AAA' : ratio >= 4.5 ? 'AA' : 'AA Large',
+    level: ratio >= 7 ? 'AAA' : 'AA',
   };
 });
 
@@ -252,9 +246,10 @@ function chooseTheme(value: Theme): void {
               />
               <AppInput
                 id="appearance-accent-hex"
-                v-model="accentHexDraft"
+                :model-value="appearance.accentColor"
                 :label="$t('appearance.accentColor')"
                 maxlength="7"
+                @change="commitHex('accentColor', $event)"
               />
             </div>
           </div>
@@ -283,9 +278,10 @@ function chooseTheme(value: Theme): void {
               />
               <AppInput
                 id="appearance-bg-hex"
-                v-model="backgroundHexDraft"
+                :model-value="appearance.backgroundColor"
                 :label="$t('appearance.backgroundColor')"
                 maxlength="7"
+                @change="commitHex('backgroundColor', $event)"
               />
             </div>
           </div>

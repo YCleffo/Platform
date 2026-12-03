@@ -294,8 +294,8 @@ onMounted(() => {
               <th>{{ $t('platformAdmin.orgName') }}</th>
               <th>{{ $t('platformAdmin.orgSlug') }}</th>
               <th>{{ $t('developer.status') }}</th>
-              <th>Members / Accounts</th>
-              <th>Created</th>
+              <th>{{ $t('platformAdmin.orgCountsHeading') }}</th>
+              <th>{{ $t('platformAdmin.createdAt') }}</th>
               <th class="superadmin__align-right">
                 {{ $t('admin.actions') }}
               </th>
@@ -327,7 +327,12 @@ onMounted(() => {
                 </AppBadge>
               </td>
               <td class="superadmin__muted-cell">
-                {{ org.memberCount }} members ({{ org.accountCount }} accounts)
+                {{
+                  $t('platformAdmin.orgCounts', {
+                    members: org.memberCount,
+                    accounts: org.accountCount,
+                  })
+                }}
               </td>
               <td class="superadmin__muted-cell">
                 {{ formatDateTime(org.createdAt) }}
@@ -384,7 +389,7 @@ onMounted(() => {
           <thead>
             <tr>
               <th>{{ $t('platformAdmin.accountEmail') }}</th>
-              <th>Organization</th>
+              <th>{{ $t('platformAdmin.organization') }}</th>
               <th>{{ $t('developer.status') }}</th>
               <th>{{ $t('platformAdmin.reason') }}</th>
               <th class="superadmin__align-right">
@@ -483,11 +488,11 @@ onMounted(() => {
         <table class="superadmin__table">
           <thead>
             <tr>
-              <th>User / Email</th>
-              <th>IP & Location</th>
-              <th>Device / Agent</th>
+              <th>{{ $t('platformAdmin.sessionUser') }}</th>
+              <th>{{ $t('platformAdmin.sessionLocation') }}</th>
+              <th>{{ $t('platformAdmin.sessionAgent') }}</th>
               <th>{{ $t('platformAdmin.riskScore') }}</th>
-              <th>Reason</th>
+              <th>{{ $t('platformAdmin.reason') }}</th>
               <th class="superadmin__align-right">
                 {{ $t('admin.actions') }}
               </th>
@@ -609,7 +614,7 @@ onMounted(() => {
               {{ $t('platformAdmin.latency', { ms: svc.latencyMs }) }}
             </span>
             <span class="superadmin__muted-cell">
-              Checked: {{ formatDateTime(svc.lastCheckedAt) }}
+              {{ $t('platformAdmin.checkedAt', { date: formatDateTime(svc.lastCheckedAt) }) }}
             </span>
           </div>
         </AppCard>
@@ -629,7 +634,7 @@ onMounted(() => {
           id="superadmin-new-org-name"
           v-model="newOrg.name"
           :label="$t('platformAdmin.orgName')"
-          placeholder="Acme Global Inc"
+          :placeholder="$t('platformAdmin.orgNameExample')"
           required
         />
         <AppInput
@@ -668,7 +673,7 @@ onMounted(() => {
         class="superadmin__dialog-form"
       >
         <p>
-          <strong>Organization:</strong>
+          <strong>{{ $t('platformAdmin.organization') }}</strong>
           {{ editingOrg.name }}
         </p>
         <div class="superadmin__field">
@@ -677,9 +682,9 @@ onMounted(() => {
             v-model="selectedStatus"
             class="superadmin__select"
           >
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="archived">Archived</option>
+            <option value="active">{{ $t('platformAdmin.orgStatus_active') }}</option>
+            <option value="suspended">{{ $t('platformAdmin.orgStatus_suspended') }}</option>
+            <option value="archived">{{ $t('platformAdmin.orgStatus_archived') }}</option>
           </select>
         </div>
         <div class="superadmin__form-actions">
@@ -710,14 +715,14 @@ onMounted(() => {
         class="superadmin__dialog-form"
       >
         <p>
-          <strong>Account:</strong>
+          <strong>{{ $t('platformAdmin.accountEmail') }}</strong>
           {{ moderatingAccount.email }}
         </p>
         <AppInput
           id="superadmin-moderate-reason"
           v-model="moderationReason"
           :label="$t('platformAdmin.reasonPrompt')"
-          placeholder="e.g. Terms of Service violation / Verified ID"
+          :placeholder="$t('platformAdmin.reasonExample')"
         />
         <div class="superadmin__form-actions">
           <AppButton

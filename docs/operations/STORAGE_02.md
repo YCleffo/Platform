@@ -1,13 +1,8 @@
-# STORAGE_02: эксплуатация и приёмка
-
-Срез: 15 ноября 2026. Код перенесён в основной `C:\Platform`, без коммитов.
-Фактические результаты и ограничения: [STORAGE_02_ACCEPTANCE.md](STORAGE_02_ACCEPTANCE.md).
+# Объектное хранилище S3
 
 ## Локальный запуск
 
-На этой машине Docker Desktop запущен. В `.env` сохранены три Compose-файла:
-`compose.yaml`, `compose.s3.yaml`, `compose.storage.yaml`. Основной S3 использует
-отдельный том `platform_seaweedfs_data`; удалять его вместе с тестовыми томами нельзя.
+Для локального SeaweedFS подключите `compose.yaml`, `compose.s3.yaml` и `compose.storage.yaml`. Сохраните том `platform_seaweedfs_data` между запусками.
 
 ```powershell
 docker compose up -d --no-build --pull never
@@ -18,22 +13,7 @@ docker compose ps
 `postgres` имеет `pull_policy: build`; `--no-build --pull never` при обычном
 перезапуске сохраняет уже собранный образ и не запускает лишнюю сборку PostgreSQL.
 
-Education: <http://localhost:5174/education/login>.
-Админка: <http://localhost:5174/admin/settings>, вкладка оформления платформы.
-Изменение названия и favicon требует `core.settings.manage`, просмотр вкладки —
-`core.settings.read`. PNG/ICO: до 512 КиБ, до 1024×1024. Название меняет общий
-бренд интерфейса RU/EN и заголовок вкладки; названия учебных активностей остаются
-`Platform Typing` и `Platform Logic`.
-
-Core API: 8083; собранный Core fast: 8082; Commercial: 8090. S3: 127.0.0.1:8333.
-Порт 8080 на этой машине занят OSPanel. Проверки:
-
-```powershell
-curl.exe http://localhost:8083/health/ready
-curl.exe http://localhost:8083/health/storage
-curl.exe http://localhost:8082/health/storage
-curl.exe http://localhost:5174/api/branding
-```
+Проверьте готовность API по `/health/storage` на настроенном порту Core. Веб-интерфейс использует адрес API из конфигурации Vite.
 
 SeaweedFS 4.53 закреплён digest. Каталог `runtime/s3` содержит закрытые credentials;
 генератор `scripts/dev/storage02/s3-config.py` не перезаписывает существующую пару
@@ -56,14 +36,13 @@ host, подмена host после подписи запрещена. Публ
 
 До выпуска нужно проверить реальные DNS/TLS, CORS, выдачу URL с внешнего Windows
 компьютера, доступность bucket, место на диске и вынос резервных копий с VPS.
-Эта локальная проверка не подтверждает внешний production или native Windows.
+
 
 ## Резервная копия и восстановление
 
 Исполняемый runner: `scripts/storage/backup.py`. Нужны Docker, Python и PHP с sodium.
 Закрытый ключ — отдельный файл ровно 32 байта вне каталога копии. Не класть ключ
-рядом с архивом и не отправлять его в Git. На этой Windows машине ACL ключа и S3
-конфигураций ограничены текущим пользователем и SYSTEM.
+рядом с архивом и не отправлять его в Git. Ограничьте доступ к файлу ключа учётной записью оператора резервного копирования.
 
 ```powershell
 python scripts/storage/backup.py backup --backend platform-backend --postgres platform-postgres --database platform --user platform_app --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key
@@ -112,27 +91,5 @@ docker exec platform-backend php yii education:cleanup-objects
 backend-хранилищем.
 
 Cleanup повторно проверяет ссылки metadata и блокировку backup перед физическим
-удалением. Эти команды нужно поставить в расписание оператора; отдельный автоматический
-S3 cleanup worker на этой машине не включён. Размещение копий, privacy retention,
+удалением. Эти команды нужно поставить в расписание оператора; периодичность зависит от политики установки. Размещение копий, privacy retention,
 legal holds и аварийное восстановление требуют политики конкретной установки.
-
-В основной БД на момент перехода: 0 `storage.versions`, 0 `education.files`,
-0 `education.homework_files`. Старые локальные 62 файла (21 034 427 байт) сохранены
-с SHA-256 в `backups/storage02-legacy-20261114T192326`; они не имели ссылок из основной
-БД. Их нельзя объявлять успешно сопоставленными пользовательскими объектами или
-удалять до классификации владельцем. Основные исходные каталоги сохранены.
-
-## Совместимость бренда и документация
-
-Активный код, проекты Agent, настройки сервиса, frontend, контракты и текущая
-документация используют Platform. Education 016 переименовала activity identifiers,
-FK-ссылки и поля событий достижений. Snapshot завершённых упражнений не переписывается.
-Старые имена оставлены только в применённых исторических SQL и явных upgrade maps
-`ActivityCode`, `LegacyInstallation`/native compatibility. Архивы не переписываются.
-Старые ignored Agent `bin/obj` не удалены: автоматическая проверка запретила действие.
-
-Схемы PostgreSQL обновлены из реального каталога: Education 53 таблицы, Storage 15.
-Контракты: `contracts/openapi/storage.yaml`, `education.yaml`, `branding.yaml`.
-В исходниках вне миграций остались только четыре целевых SQL: каталог схемы,
-CI maintenance probe, CI load catalog и dev demo catalog. Это рабочие инструменты,
-локальных SQL-дампов среди файлов проекта не найдено; их удаления не требовалось.

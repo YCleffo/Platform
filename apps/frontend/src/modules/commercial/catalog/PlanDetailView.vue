@@ -227,7 +227,7 @@ function priceText(price: PlanPrice): string {
   padding: var(--space-10) var(--space-16);
   border-radius: var(--radius-control-m);
   background: var(--accent);
-  color: var(--color-white);
+  color: var(--on-accent);
   font-size: var(--type-body-medium-emphasis-size);
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
@@ -237,7 +237,7 @@ function priceText(price: PlanPrice): string {
 
 .plan-detail__cta:hover,
 .plan-detail__link:hover {
-  background: var(--accent-strong);
+  background: var(--accent-hover);
 }
 
 .plan-detail__section {

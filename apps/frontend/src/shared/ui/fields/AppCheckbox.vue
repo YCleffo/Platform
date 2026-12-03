@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
   border: 2px solid var(--text-2);
   border-radius: var(--checkbox-radius);
   background: var(--surface);
-  color: var(--color-white);
+  color: var(--on-accent);
   box-shadow: var(--shadow-soft);
   transition:
     var(--theme-transition),

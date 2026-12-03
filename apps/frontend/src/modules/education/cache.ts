@@ -43,7 +43,7 @@ export function educationTags(path: string): string[] {
   if (/^\/(programs|curriculum)/.test(path)) return ['programs'];
   if (/^\/groups/.test(path)) return ['groups', 'lessons', 'programs', 'students'];
   if (/^\/(students|people)/.test(path)) return ['students', 'groups', 'lessons'];
-  if (/^\/(threads|notifications)/.test(path)) return ['messages', 'header', 'homework'];
+  if (/^\/notifications/.test(path)) return ['messages', 'header', 'homework'];
   return [path.split('/')[1] ?? 'context'];
 }
 export async function educationRead<T>(org: string | null, path: string, load: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {

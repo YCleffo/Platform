@@ -33,7 +33,7 @@ final readonly class ChatDashboardProvider implements DashboardProviderInterface
             'SELECT r.id::text, r.title, r.room_type AS "roomType", r.last_activity_at::text AS "lastActivityAt",
                     (
                         SELECT count(*)::int
-                        FROM chat.messages msg
+                        FROM chat.visible_messages msg
                         WHERE msg.room_id = r.id
                           AND msg.organization_id = r.organization_id
                           AND msg.deleted_at IS NULL
@@ -46,7 +46,7 @@ final readonly class ChatDashboardProvider implements DashboardProviderInterface
                           )
                     ) AS "unreadCount"
              FROM chat.rooms r
-             JOIN chat.members cm
+             JOIN chat.active_members cm
                ON cm.room_id = r.id
               AND cm.organization_id = r.organization_id
               AND cm.person_id = CAST(:person AS uuid)

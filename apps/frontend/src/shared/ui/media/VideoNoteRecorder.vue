@@ -392,10 +392,10 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 16px;
   padding: 16px;
-  background-color: var(--surface-primary, #1e222b);
-  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.1));
+  background-color: var(--overlay-surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius-card-m, 16px);
-  box-shadow: var(--shadow-soft, 0 4px 16px rgba(0, 0, 0, 0.25));
+  box-shadow: var(--shadow-soft);
   max-width: 320px;
   margin: 0 auto;
 }
@@ -405,7 +405,7 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   overflow: hidden;
   background-color: #000;
-  box-shadow: 0 0 0 2px var(--border-default, rgba(255, 255, 255, 0.2));
+  box-shadow: 0 0 0 2px var(--border);
   flex-shrink: 0;
 }
 
@@ -420,12 +420,12 @@ onBeforeUnmount(() => {
 
 .app-video-note-recorder__ring-bg {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.2);
+  stroke: var(--border-strong);
 }
 
 .app-video-note-recorder__ring-progress {
   fill: none;
-  stroke: var(--accent, #00d2ff);
+  stroke: var(--accent);
   stroke-linecap: round;
   transition:
     stroke-dashoffset var(--motion-control-duration) var(--motion-linear),
@@ -468,7 +468,7 @@ onBeforeUnmount(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background-color: var(--danger, #ff4d4f);
+  background-color: var(--danger);
   animation: app-vn-pulse var(--motion-caret-duration) infinite alternate;
 }
 
@@ -507,7 +507,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   padding: 20px;
   text-align: center;
-  color: var(--danger, #ff4d4f);
+  color: var(--danger);
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
@@ -549,15 +549,15 @@ onBeforeUnmount(() => {
 .app-video-note-recorder__btn--cancel {
   width: 40px;
   height: 40px;
-  background: var(--surface-secondary, rgba(255, 255, 255, 0.1));
-  color: var(--text-secondary, #aaa);
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
 .app-video-note-recorder__btn--record {
   width: 52px;
   height: 52px;
   background: transparent;
-  border: 3px solid var(--danger, #ff4d4f);
+  border: 3px solid var(--danger);
   padding: 3px;
 }
 
@@ -566,14 +566,14 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: var(--danger, #ff4d4f);
+  background: var(--danger);
 }
 
 .app-video-note-recorder__btn--stop {
   width: 52px;
   height: 52px;
-  background: var(--danger, #ff4d4f);
-  color: #fff;
+  background: var(--danger-solid);
+  color: var(--color-white);
 }
 
 .app-video-note-recorder__stop-core {
@@ -581,14 +581,14 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 3px;
-  background: #fff;
+  background: currentColor;
 }
 
 .app-video-note-recorder__btn--retake {
   width: 44px;
   height: 44px;
-  background: var(--surface-secondary, rgba(255, 255, 255, 0.15));
-  color: #fff;
+  background: var(--surface-hover);
+  color: var(--text-1);
   font-size: var(--type-h2-size);
   line-height: var(--type-h2-line);
   font-weight: var(--type-h2-weight);
@@ -597,8 +597,8 @@ onBeforeUnmount(() => {
 .app-video-note-recorder__btn--send {
   width: 52px;
   height: 52px;
-  background: var(--accent, #00d2ff);
-  color: #000;
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: var(--type-h1-size);
   line-height: var(--type-h1-line);
   font-weight: var(--type-h1-weight);

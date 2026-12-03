@@ -337,15 +337,13 @@ function revokeOtherSessions(): void {
                 </AppBadge>
               </div>
               <p class="security-view__muted">
-                {{ methodLabel(session.authentication_method) }} Р’В· {{ $t('security.issuedAt') }}
+                {{ methodLabel(session.authentication_method) }} · {{ $t('security.issuedAt') }}
                 {{ formatDateTime(session.issued_at, locale) }}
               </p>
               <p class="security-view__muted">
                 {{ $t('security.lastUsedAt') }}:
-                {{
-                  session.last_used_at ? formatDateTime(session.last_used_at, locale) : 'РІР‚вЂќ'
-                }}
-                Р’В· {{ $t('security.expiresAt') }}:
+                {{ session.last_used_at ? formatDateTime(session.last_used_at, locale) : '—' }}
+                · {{ $t('security.expiresAt') }}:
                 {{ formatDateTime(session.expires_at, locale) }}
               </p>
             </div>

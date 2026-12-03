@@ -14,7 +14,7 @@ withDefaults(defineProps<{ page: Page<Material>; deletable?: boolean }>(), {
 const emit = defineEmits<{ more: [offset: number]; refresh: [] }>();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const { busy, error, download } = useEducationDownload(
+const { busy, error, download, preview } = useEducationDownload(
   () => workspace.organizationId,
   () => workspace.revision,
 );
@@ -80,6 +80,13 @@ function close(): void {
         </p>
       </div>
       <div class="edu-form-actions">
+        <button
+          type="button"
+          class="edu-button"
+          @click="preview(file, page.items)"
+        >
+          {{ t('media.preview') }}
+        </button>
         <button
           type="button"
           class="edu-button"

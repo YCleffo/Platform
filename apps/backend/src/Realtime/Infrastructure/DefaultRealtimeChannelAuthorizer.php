@@ -44,7 +44,8 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         return match ($prefix) {
             'org' => strcasecmp($targetId, $organizationId) === 0,
             'user' => strcasecmp($targetId, $personId) === 0,
-            'room' => $this->isRoomMember($organizationId, $personId, $targetId),
+            'room' => $this->permissions->hasPermission($accountId, 'chat.use')
+                && $this->isRoomMember($organizationId, $personId, $targetId),
             'assessment' => $this->canAccessAssessment($accountId, $organizationId, $personId, $targetId),
             'activity' => $this->canAccessActivity($accountId, $organizationId, $personId, $targetId) ?? false,
             default => false,
@@ -54,7 +55,7 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
     private function isRoomMember(string $organizationId, string $personId, string $roomId): bool
     {
         $exists = $this->db->createCommand(
-            'SELECT 1 FROM chat.members m
+            'SELECT 1 FROM chat.active_members m
              JOIN chat.rooms r ON r.id = m.room_id AND r.organization_id = m.organization_id
              WHERE m.room_id = CAST(:room AS uuid)
                AND m.organization_id = CAST(:org AS uuid)

@@ -344,6 +344,11 @@ async function verifyStudent(teacher, first) {
   await file.waitFor();
   await student.reopen();
   await file.waitFor();
+  await file.getByRole('button', { name: 'Просмотр' }).click();
+  const preview = page.getByRole('dialog', { name });
+  await preview.getByText('Disposable student document').waitFor();
+  await page.keyboard.press('Escape');
+  await preview.waitFor({ state: 'hidden' });
   const downloaded = page.waitForEvent('download');
   await file.getByRole('button', { name: 'Скачать' }).click();
   const download = await downloaded;

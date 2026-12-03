@@ -1,3 +1,4 @@
+import { i18n } from '@/shared/i18n';
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import UniversalMessenger from './UniversalMessenger.vue';
@@ -12,7 +13,9 @@ vi.mock('./chatApi', () => ({
     editMessage: vi.fn(),
     deleteMessage: vi.fn(),
     toggleReaction: vi.fn(),
-    markRead: vi.fn(),
+    markRead: vi.fn().mockResolvedValue({ read: true }),
+    acknowledgeDelivery: vi.fn().mockResolvedValue({ acknowledged: true }),
+    updateMember: vi.fn(),
     pinMessage: vi.fn(),
     saveDraft: vi.fn(),
     updatePreferences: vi.fn(),
@@ -172,6 +175,7 @@ describe('UniversalMessenger', () => {
         initialRoomId: 'room-1',
       },
       global: {
+        plugins: [i18n],
         stubs: { RouterLink: true },
       },
     });
@@ -208,7 +212,7 @@ describe('UniversalMessenger', () => {
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
-      global: { stubs: { RouterLink: true } },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
     });
 
     try {

@@ -30,7 +30,7 @@ function latest(code: string): string {
     ?.slice()
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   return entry
-    ? `${code === 'platform-logic' ? `${entry.correctAnswers} / ${entry.totalRounds}` : `${entry.wpm} WPM`} · ${entry.accuracy}%`
+    ? `${code === 'platform-logic' ? `${entry.correctAnswers} / ${entry.totalRounds}` : `${entry.wpm} ${t('education.wpm')}`} · ${entry.accuracy}%`
     : '—';
 }
 </script>
@@ -93,7 +93,7 @@ function latest(code: string): string {
           {{
             activity.code === 'platform-logic'
               ? (progress.data.value.logic.bestScore ?? '—')
-              : `${progress.data.value.typing.bestWpm ?? '—'} WPM`
+              : `${progress.data.value.typing.bestWpm ?? '—'} ${t('education.wpm')}`
           }}
         </p>
         <RouterLink

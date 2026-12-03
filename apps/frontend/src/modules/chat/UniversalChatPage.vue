@@ -1,44 +1,73 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import { useEducationWorkspace } from '@/modules/education/workspace';
+import { studentSession } from '@/modules/education/student/session';
 import UniversalMessenger from './UniversalMessenger.vue';
+import { chatApi } from './chatApi';
+import { chatT } from './chatI18n';
+
+const props = withDefaults(
+  defineProps<{
+    surface?: 'workspace' | 'teacher' | 'student';
+    startNew?: boolean;
+  }>(),
+  { surface: 'workspace' },
+);
 
 const route = useRoute();
 const router = useRouter();
+const education = props.surface === 'teacher' ? useEducationWorkspace() : null;
 const organizations = ref<Array<{ id: string; name: string }>>([]);
 const selectedOrgId = ref('');
 const personId = ref('');
-const loading = ref(true);
+const unavailable = ref(false);
+const workspace = computed(() => {
+  if (education)
+    return {
+      organizationId: education.organizationId,
+      personId: education.header?.personId,
+      timezone: education.header?.timezone,
+    };
+  if (props.surface === 'student') return studentSession;
+  return { organizationId: selectedOrgId.value, personId: personId.value, timezone: undefined };
+});
 
+const path = computed(() =>
+  props.surface === 'teacher'
+    ? '/messages'
+    : props.surface === 'student'
+      ? '/student/messages'
+      : '/chat',
+);
 const initialRoomId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
-
-async function loadContext(): Promise<void> {
-  loading.value = true;
-  try {
-    const res = await coreAdminHttp.request<{
-      items: Array<{ id: string; name: string }>;
-      personId: string;
-    }>('/chat/organizations', { method: 'GET' });
-    organizations.value = res.items;
-    personId.value = res.personId;
-    if (!selectedOrgId.value && res.items[0]) {
-      selectedOrgId.value = res.items[0].id;
-    }
-  } finally {
-    loading.value = false;
-  }
-}
+const initialMessageId = computed(() =>
+  typeof route.query.messageId === 'string' ? route.query.messageId : '',
+);
+const initialRecipientId = computed(() =>
+  typeof route.query.recipient === 'string' ? route.query.recipient : '',
+);
 
 function onSelectRoom(id: string): void {
-  if (route.params.id !== id) {
-    void router.push(`/chat/${id}`);
-  }
+  if (route.params.id !== id) void router.push(`${path.value}/${id}`);
 }
 
-onMounted(() => {
-  void loadContext();
+function onCloseRoom(): void {
+  if (route.path !== path.value) void router.push(path.value);
+}
+
+onMounted(async () => {
+  if (props.surface !== 'workspace') return;
+  try {
+    const result = await chatApi.listOrganizations(initialRoomId.value);
+    organizations.value = result.items;
+    personId.value = result.personId;
+    selectedOrgId.value = result.items[0]?.id ?? '';
+    unavailable.value = !selectedOrgId.value;
+  } catch {
+    unavailable.value = true;
+  }
 });
 </script>
 
@@ -50,16 +79,32 @@ onMounted(() => {
     >
       <AppDropdown
         v-model="selectedOrgId"
-        label="Organization"
-        :options="organizations.map((o) => ({ value: o.id, label: o.name }))"
+        :label="chatT('organization')"
+        :options="
+          organizations.map((organization) => ({
+            value: organization.id,
+            label: organization.name,
+          }))
+        "
       />
     </div>
     <UniversalMessenger
-      v-if="!loading && selectedOrgId && personId"
-      :organization-id="selectedOrgId"
-      :current-person-id="personId"
+      v-if="workspace.organizationId && workspace.personId"
+      :organization-id="workspace.organizationId"
+      :current-person-id="workspace.personId"
       :initial-room-id="initialRoomId"
+      :initial-message-id="initialMessageId"
+      :initial-recipient-id="initialRecipientId"
+      :start-new="startNew"
+      :timezone="workspace.timezone"
       @select-room="onSelectRoom"
+      @close-room="onCloseRoom"
     />
+    <p
+      v-else-if="unavailable"
+      role="status"
+    >
+      {{ chatT('roomUnavailable') }}
+    </p>
   </section>
 </template>

@@ -2,6 +2,7 @@ import { i18n } from '@/shared/i18n';
 
 const dict = {
   ru: {
+    questionNavigator: 'Навигация по вопросам',
     studioTitle: 'Студия активностей',
     catalogTitle: 'Каталог активностей и тренажёров',
     runnerTitle: 'Выполнение активности',
@@ -29,12 +30,13 @@ const dict = {
     recallHint: 'Выберите клетки по памяти',
     checkRound: 'Следующий раунд',
     typingPlaceholder: 'Начинайте печатать текст здесь...',
-    typingWpm: 'WPM',
-    typingRaw: 'Raw WPM',
-    typingCpm: 'CPM',
+    typingWpm: 'Слов/мин',
+    typingRaw: 'Скорость без учёта ошибок',
+    typingCpm: 'Знаков/мин',
     typingAccuracy: 'Точность',
     typingConsistency: 'Стабильность',
     typingErrors: 'Ошибки',
+    typingSeconds: 'с',
     typingCorrections: 'Исправления',
     typingTime: 'Время',
     typingWords: 'Слова',
@@ -74,6 +76,7 @@ const dict = {
     loadingText: 'Загрузка...',
   },
   en: {
+    questionNavigator: 'Question navigation',
     studioTitle: 'Activity Studio',
     catalogTitle: 'Universal Activity Catalog',
     runnerTitle: 'Activity Runner',
@@ -107,6 +110,7 @@ const dict = {
     typingAccuracy: 'Accuracy',
     typingConsistency: 'Consistency',
     typingErrors: 'Errors',
+    typingSeconds: 's',
     typingCorrections: 'Corrections',
     typingTime: 'Time',
     typingWords: 'Words',

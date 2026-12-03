@@ -359,7 +359,7 @@
 .uchat__modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -381,6 +381,9 @@
 }
 
 @media (max-width: 767px) {
+  .uchat {
+    height: max(290px, calc(100dvh - 155px - var(--uchat-keyboard-offset, 0px)));
+  }
   .uchat__sidebar {
     width: 100%;
   }
@@ -389,6 +392,12 @@
   }
   .uchat:not(.uchat--has-active) .uchat__main {
     display: none;
+  }
+  .uchat__header {
+    flex-wrap: wrap;
+  }
+  .uchat__messages {
+    overscroll-behavior: contain;
   }
 }
 
@@ -408,7 +417,7 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-m);
-  box-shadow: var(--shadow-medium, 0 8px 24px rgba(0, 0, 0, 0.2));
+  box-shadow: var(--shadow-popover);
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -434,7 +443,7 @@
 }
 
 .uchat__context-item--danger {
-  color: var(--danger, #ef4444);
+  color: var(--danger-text);
 }
 
 .uchat__member-row {
@@ -452,4 +461,12 @@
   max-height: 70dvh;
   border-radius: var(--radius-control-m);
   object-fit: contain;
+}
+
+.uchat__read { color: var(--accent); }
+
+.uchat__error {
+  padding: 8px 12px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }

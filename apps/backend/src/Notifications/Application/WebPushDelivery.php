@@ -80,7 +80,7 @@ final readonly class WebPushDelivery
                    AND n.parent_student_id IS NULL AND n.archived_at IS NULL AND n.read_at IS NULL
                    AND n.created_at >= now() - interval '1 day'
                    AND (n.account_id IS NULL OR n.account_id = s.account_id)
-                   AND (n.room_id IS NULL OR EXISTS (SELECT 1 FROM chat.members c
+                   AND (n.room_id IS NULL OR EXISTS (SELECT 1 FROM chat.active_members c
                        WHERE c.room_id = n.room_id AND c.organization_id = n.organization_id
                          AND c.person_id = n.person_id AND c.left_at IS NULL))
                    AND COALESCE((SELECT p.web_push FROM notifications.preferences p

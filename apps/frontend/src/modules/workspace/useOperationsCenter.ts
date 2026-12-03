@@ -1,8 +1,8 @@
+import { chatApi } from '@/modules/chat/chatApi';
 import { computed, getCurrentInstance, reactive, ref, watch } from 'vue';
 import { defineStore, getActivePinia } from 'pinia';
 import { i18n } from '@/shared/i18n';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
-import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { mediaApi, type UploadProgressInfo } from '@/shared/api/mediaApi';
 import {
   isUndoWindowExpiredError,
@@ -213,10 +213,7 @@ function createOperationsCenterState() {
     }
     const revision = scopeRevision;
     try {
-      const res = await coreAdminHttp.request<{
-        items: Array<{ id: string; name: string }>;
-        personId: string;
-      }>('/chat/organizations', { method: 'GET' });
+      const res = await chatApi.listOrganizations();
       if (revision !== scopeRevision) return null;
       organizations.value = Array.isArray(res?.items) ? res.items : [];
       if (!organizations.value.some((org) => org.id === organizationId.value)) {

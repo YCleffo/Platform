@@ -770,7 +770,7 @@ const canSubmit = computed(() => {
 
 .app-quiz__btn--submit {
   background-color: var(--accent);
-  color: var(--color-white);
+  color: var(--on-accent);
 }
 
 .app-quiz__btn--submit:hover:not(:disabled) {

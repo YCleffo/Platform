@@ -495,7 +495,7 @@ function handleCreateCustom(): void {
 
 .app-quiz-builder__btn--primary {
   background: var(--accent);
-  color: var(--color-white);
+  color: var(--on-accent);
 }
 
 .app-quiz-builder__btn--primary:hover:not(:disabled) {

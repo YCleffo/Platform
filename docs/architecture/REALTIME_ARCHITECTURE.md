@@ -1,7 +1,5 @@
 # PLATFORM — REALTIME ARCHITECTURE
 
-**Status:** Target Architectural Specification & Transport Baseline  
-**Milestone:** PLATFORM_08_A / PLATFORM_08_B  
 **Author:** Principal Software Architect & Media Systems Engineer  
 
 ---

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { MediaAsset } from './types';
-import type { MediaSessionPolicy } from '@/shared/media/types';
+import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
 import AudioPlayer from './AudioPlayer.vue';
 
 withDefaults(
   defineProps<{
     src?: string;
+    trackKey?: string;
+    resolveSource?: ResolveMediaSource;
+    title?: string;
     asset?: MediaAsset | null;
     waveformBars?: number[];
     autoplay?: boolean;
@@ -23,6 +26,7 @@ withDefaults(
 );
 
 const emit = defineEmits<{
+  (e: 'start'): void;
   (e: 'play'): void;
   (e: 'pause'): void;
   (e: 'ended'): void;
@@ -35,6 +39,9 @@ const emit = defineEmits<{
   <AudioPlayer
     class="app-voice-message-player"
     :src="src"
+    :track-key="trackKey"
+    :resolve-source="resolveSource"
+    :title="title"
     :asset="asset"
     :waveform-bars="waveformBars"
     :autoplay="autoplay"
@@ -43,6 +50,7 @@ const emit = defineEmits<{
     :show-volume="false"
     :compact="true"
     :policy="policy"
+    @start="emit('start')"
     @play="emit('play')"
     @pause="emit('pause')"
     @ended="emit('ended')"

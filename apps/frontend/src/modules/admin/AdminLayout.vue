@@ -810,7 +810,7 @@ onBeforeUnmount(() => {
   height: 34px;
   border-radius: 10px;
   background: var(--accent);
-  color: var(--color-white);
+  color: var(--on-accent);
   flex: 0 0 auto;
 }
 .admin__nav {

@@ -171,7 +171,7 @@ function detailTarget(plan: Plan) {
                 class="plans__na"
                 :aria-label="$t('plans.notIncluded')"
               >
-                вЂ”
+                —
               </span>
             </td>
           </tr>
@@ -318,7 +318,7 @@ function detailTarget(plan: Plan) {
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--accent);
-  color: var(--color-white);
+  color: var(--on-accent);
   font-size: var(--type-body-medium-emphasis-size);
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
@@ -328,7 +328,7 @@ function detailTarget(plan: Plan) {
 }
 
 .plans__cta:hover {
-  background: var(--accent-strong);
+  background: var(--accent-hover);
 }
 
 .plans__table tbody th,

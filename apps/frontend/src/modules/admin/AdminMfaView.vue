@@ -378,7 +378,7 @@ onMounted(load);
 }
 .core-mfa__qr {
   padding: var(--space-12);
-  background: white;
+  background: var(--color-white);
   width: fit-content;
   border-radius: var(--radius-control-m);
 }

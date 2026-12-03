@@ -25,7 +25,6 @@ Core DBML описывает схему `core`; общий JSON Core содер�
 Источник: [миграции Education](../../apps/backend/migrations/education/),
 [инструкция модуля](../architecture/EDUCATION_BACKEND.md),
 [покрытие Education](../education-database-coverage.md).
-Следующий шаг: [этап 3 плана масштабирования](../roadmap/SCALING_PLAN.md).
 
 [Справочник таблиц и полей](SCHEMA_REFERENCE.md) · [Модель данных](../core-data-model.md) · [Бизнес-процессы](../processes/README.md)
 

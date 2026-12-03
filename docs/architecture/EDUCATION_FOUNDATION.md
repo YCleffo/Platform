@@ -47,4 +47,4 @@ The old blanket blue background, swallowed API errors and manually completed pro
 
 ## Local verification
 
-See the [local acceptance report](../operations/EDUCATION_FOUNDATION_LOCAL.md), [Windows acceptance matrix](../../apps/agent/VM_ACCEPTANCE.md) and [isolated environment instructions](../../scripts/dev/education/README.md). This foundation is not a release audit or proof of native Windows/prelogin behavior.
+See the [Windows deployment guide](../../apps/agent/VM_DEPLOYMENT.md) and [isolated environment instructions](../../scripts/dev/education/README.md).

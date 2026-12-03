@@ -22,6 +22,7 @@ const {
   busy: downloading,
   error: downloadError,
   download,
+  preview,
 } = useEducationDownload(
   () => org.value,
   () => id.value,
@@ -113,6 +114,13 @@ function date(value: string): string {
           >
             <strong>{{ material.name }}</strong>
             <span>{{ material.sizeBytes }}</span>
+            <button
+              type="button"
+              class="edu-button"
+              @click="preview(material, data.materials)"
+            >
+              {{ t('media.preview') }}
+            </button>
             <button
               type="button"
               class="edu-button"

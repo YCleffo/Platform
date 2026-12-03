@@ -17,7 +17,10 @@ const { t } = useEducationI18n();
     <div class="edu-card">
       <strong>Platform Typing</strong>
       <p>{{ t('education.completedAttempts') }}: {{ progress.typing.attempts }}</p>
-      <p>{{ t('education.bestTyping') }}: {{ progress.typing.bestWpm ?? '—' }} WPM</p>
+      <p>
+        {{ t('education.bestTyping') }}: {{ progress.typing.bestWpm ?? '—' }}
+        {{ t('education.wpm') }}
+      </p>
       <p>{{ t('education.averageAccuracy') }}: {{ progress.typing.averageAccuracy ?? '—' }}%</p>
     </div>
     <div class="edu-card">
@@ -46,7 +49,7 @@ const { t } = useEducationI18n();
       :entries="progress.typing.history"
       metric="wpm"
       :label="t('education.wpmTrend')"
-      unit="WPM"
+      :unit="t('education.wpm')"
     />
     <ActivityTrendChart
       :entries="progress.typing.history"

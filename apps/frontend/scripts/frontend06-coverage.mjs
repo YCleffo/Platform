@@ -7,7 +7,7 @@ import ts from 'typescript';
 const directory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(directory, '../../..');
 const frontend = join(root, 'apps/frontend/src');
-const output = join(root, 'docs/audits/frontend06-coverage.json');
+const output = join(root, 'apps/frontend/scripts/fixtures/frontend06-coverage.json');
 const { contracts, core, commercial } = JSON.parse(execFileSync(
   'php', [join(directory, 'frontend06-backend-inventory.php')], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
 ));

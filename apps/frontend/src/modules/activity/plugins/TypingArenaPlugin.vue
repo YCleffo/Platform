@@ -790,8 +790,9 @@ onBeforeUnmount(() => {
             v-if="hoveredSample"
             class="uact-arena__chart-tooltip"
           >
-            {{ hoveredSample.second }}s · {{ hoveredSample.wpm }} WPM ·
-            {{ hoveredSample.rawWpm }} Raw · {{ hoveredSample.errors }} err
+            {{ hoveredSample.second }} {{ actT('typingSeconds') }} · {{ hoveredSample.wpm }}
+            {{ actT('typingWpm') }} · {{ actT('typingRaw') }} {{ hoveredSample.rawWpm }} ·
+            {{ actT('typingErrors') }} {{ hoveredSample.errors }}
           </span>
         </div>
         <svg
@@ -875,9 +876,9 @@ onBeforeUnmount(() => {
           :key="row.id"
           class="uact-arena__history-row"
         >
-          <strong>{{ row.wpm }} WPM</strong>
+          <strong>{{ row.wpm }} {{ actT('typingWpm') }}</strong>
           <span>{{ row.accuracy }}%</span>
-          <span>{{ row.cpm }} CPM</span>
+          <span>{{ row.cpm }} {{ actT('typingCpm') }}</span>
           <span class="uact-arena__history-meta">{{ row.language }} · {{ row.submode }}</span>
           <span class="uact-arena__history-meta">
             {{ row.completedAt }}

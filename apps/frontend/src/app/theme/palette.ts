@@ -114,13 +114,15 @@ export function contrastRatio(hexA: string, hexB: string): number {
 export function accessibleOnColor(backgroundHex: string): string {
   const whiteContrast = contrastRatio(backgroundHex, '#FFFFFF');
   const darkContrast = contrastRatio(backgroundHex, '#0B1020');
+  if (whiteContrast < 4.5 && darkContrast < 4.5) return '#000000';
   return whiteContrast >= darkContrast ? '#FFFFFF' : '#0B1020';
 }
 
 function ensureTextContrast(foregroundHex: string, backgroundHex: string, minRatio = 4.6): string {
   if (contrastRatio(foregroundHex, backgroundHex) >= minRatio) return foregroundHex;
-  const bgLum = relativeLuminance(backgroundHex);
-  const target = bgLum > 0.45 ? '#0B1020' : '#FFFFFF';
+  const target = contrastRatio('#FFFFFF', backgroundHex) >= contrastRatio('#000000', backgroundHex)
+    ? '#FFFFFF'
+    : '#000000';
   let candidate = foregroundHex;
   for (let step = 1; step <= 16; step++) {
     candidate = mix(target, foregroundHex, step / 16);
@@ -131,6 +133,31 @@ function ensureTextContrast(foregroundHex: string, backgroundHex: string, minRat
 
 function ensureUiContrast(foregroundHex: string, backgroundHex: string, minRatio = 3.1): string {
   return ensureTextContrast(foregroundHex, backgroundHex, minRatio);
+}
+
+function constrainLuminance(color: string, target: string, limit: number): string {
+  const darken = target === '#000000';
+  for (let step = 0; step < 32; step++) {
+    const candidate = mix(color, target, 1 - step / 32);
+    const luminance = relativeLuminance(candidate);
+    if (darken ? luminance <= limit : luminance >= limit) return candidate;
+  }
+  return target;
+}
+
+export function accentControlColors(accent: string, isDark: boolean) {
+  const fill = isDark
+    ? constrainLuminance(mix(accent, '#FFFFFF', 0.76), '#000000', 0.29)
+    : accent;
+  const text = accessibleOnColor(fill);
+  const hover = isDark ? mix(fill, '#FFFFFF', 0.93) : mix(fill, '#000000', 0.86);
+  const pressed = mix(fill, '#000000', isDark ? 0.88 : 0.72);
+  return {
+    fill,
+    text,
+    hover: ensureTextContrast(hover, text, 4.5),
+    pressed: ensureTextContrast(pressed, text, 4.5),
+  };
 }
 
 const PALETTE_VAR_KEYS = [
@@ -154,7 +181,6 @@ const PALETTE_VAR_KEYS = [
   '--color-link-hover',
   '--color-app-background',
   '--color-surface',
-  '--color-white',
   '--color-surface-secondary',
   '--color-surface-hover',
   '--color-card',
@@ -221,10 +247,8 @@ export function applyPaletteToRoot(
 
   root.dataset.colorMode = colorMode;
   const accent = normalizeHex(options.accentColor, '#2260FF');
-  const isDark =
-    colorMode === 'custom'
-      ? relativeLuminance(normalizeHex(options.backgroundColor, '#F6F8FC')) < 0.32
-      : resolvedTheme === 'dark';
+  const isDark = resolvedTheme === 'dark';
+  const control = accentControlColors(accent, isDark);
 
   // Build accent ramp
   const p50 = mix(accent, '#FFFFFF', 0.08);
@@ -249,17 +273,17 @@ export function applyPaletteToRoot(
     '--color-primary-700': p700,
     '--color-primary-800': p800,
     '--color-primary-900': p900,
-    '--accent': isDark ? p400 : p500,
-    '--accent-hover': isDark ? p300 : p600,
-    '--accent-pressed': isDark ? p500 : p700,
-    '--color-hover-primary': isDark ? p300 : p600,
-    '--color-pressed-primary': isDark ? p500 : p700,
-    '--on-accent': accessibleOnColor(isDark ? p400 : p500),
+    '--accent': control.fill,
+    '--accent-hover': control.hover,
+    '--accent-pressed': control.pressed,
+    '--color-hover-primary': control.hover,
+    '--color-pressed-primary': control.pressed,
+    '--on-accent': control.text,
     '--shadow-focus-ring': `0px 0px 0px 1px ${withAlpha(isDark ? p300 : p500, 0.32)}`,
     '--color-focus-ring': withAlpha(isDark ? p300 : p500, 0.32),
   };
 
-  let surfaceRef = isDark ? '#111827' : '#F6F8FC';
+  let surfaceRef = isDark ? '#111827' : '#FFFFFF';
 
   if (colorMode === 'monochrome') {
     const bg = isDark ? mix(accent, '#070B14', 0.22) : mix(accent, '#FFFFFF', 0.08);
@@ -278,7 +302,7 @@ export function applyPaletteToRoot(
     const text3 = ensureTextContrast(isDark ? mix(accent, '#94A3B8', 0.16) : mix(accent, '#475569', 0.22), surface, 4.6);
     const disabledSurface = surface2;
     const disabledBorder = border;
-    const disabledText = ensureTextContrast(isDark ? '#64748B' : '#64748B', disabledSurface, 3.0);
+    const disabledText = ensureTextContrast('#64748B', disabledSurface, 3.0);
     surfaceRef = surface;
 
     Object.assign(vars, {
@@ -315,11 +339,14 @@ export function applyPaletteToRoot(
       '--disabled-surface': disabledSurface,
     });
   } else if (colorMode === 'custom') {
-    const bg = normalizeHex(options.backgroundColor, '#F6F8FC');
-    const surface = isDark ? mix(bg, '#FFFFFF', 0.94) : mix(bg, '#FFFFFF', 0.25);
+    const chosenBackground = normalizeHex(options.backgroundColor, '#F6F8FC');
+    const bg = isDark
+      ? constrainLuminance(chosenBackground, '#000000', 0.045)
+      : constrainLuminance(chosenBackground, '#FFFFFF', 0.68);
+    const surface = isDark ? mix(bg, '#FFFFFF', 0.94) : mix(bg, '#FFFFFF', 0.45);
     const surface2 = isDark ? mix(bg, '#FFFFFF', 0.88) : mix(bg, '#0B1020', 0.95);
     const surfaceHover = isDark ? mix(bg, '#FFFFFF', 0.82) : mix(bg, '#0B1020', 0.91);
-    const card = isDark ? mix(bg, '#FFFFFF', 0.92) : mix(bg, '#FFFFFF', 0.15);
+    const card = isDark ? mix(bg, '#FFFFFF', 0.92) : mix(bg, '#FFFFFF', 0.35);
     const border = isDark ? mix(bg, '#FFFFFF', 0.8) : mix(bg, '#0B1020', 0.86);
     const borderStrong = ensureUiContrast(
       isDark ? mix(bg, '#FFFFFF', 0.68) : mix(bg, '#0B1020', 0.74),
@@ -409,13 +436,13 @@ export function applyPaletteToRoot(
 
   const softSurface = isDark ? mix(accent, surfaceRef, 0.22) : p50;
   const softSurface2 = isDark ? mix(accent, surfaceRef, 0.34) : p100;
-  const accentText = ensureTextContrast(isDark ? p300 : p600, surfaceRef, 4.6);
+  const accentText = ensureTextContrast(isDark ? p300 : p600, softSurface2, 4.6);
   const focusBorder = ensureUiContrast(isDark ? p300 : p500, surfaceRef, 3.2);
 
   Object.assign(vars, {
     '--accent-soft': softSurface,
     '--accent-soft-2': softSurface2,
-    '--accent-strong': isDark ? p300 : p600,
+    '--accent-strong': accentText,
     '--accent-text': accentText,
     '--link': accentText,
     '--link-hover': ensureTextContrast(isDark ? p200 : p700, surfaceRef, 4.6),
