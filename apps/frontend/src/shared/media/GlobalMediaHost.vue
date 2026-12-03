@@ -1,196 +1,190 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { readMediaPosition } from './mediaElement';
 import { mediaController } from './mediaController';
-import type { MediaControllerTrack } from './types';
+import { isVideoKind } from './types';
+import MediaPreviewDialog from '@/shared/ui/media/MediaPreviewDialog.vue';
 
-const audioRef = ref<HTMLAudioElement | null>(null);
-let pendingSeekTime: number | null = null;
-let currentSrc = '';
-let unregisterHost: (() => void) | null = null;
+const audio = ref<HTMLAudioElement | null>(null);
+const video = ref<HTMLVideoElement | null>(null);
+const videoTarget = mediaController.videoTarget;
+const artwork = computed(() => mediaController.state.activeTrack?.artwork);
+let active: HTMLMediaElement | null = null;
+let pendingSeek: number | null = null;
+let unregister: (() => void) | undefined;
 
-function applyPrefs(el: HTMLAudioElement): void {
-  el.volume = mediaController.state.volume;
-  el.muted = mediaController.state.muted;
-  el.playbackRate = mediaController.state.playbackRate;
+function seek(seconds: number): void {
+  if (active && active.readyState >= HTMLMediaElement.HAVE_METADATA) {
+    active.currentTime = Number.isFinite(active.duration)
+      ? Math.min(seconds, active.duration)
+      : seconds;
+    pendingSeek = null;
+  } else {
+    pendingSeek = seconds;
+  }
+}
+
+function stop(): void {
+  const previous = active;
+  active = null;
+  pendingSeek = null;
+  if (!previous) return;
+  if (document.pictureInPictureElement === previous)
+    void document.exitPictureInPicture().catch(() => undefined);
+  if (document.fullscreenElement?.contains(previous))
+    void document.exitFullscreen().catch(() => undefined);
+  previous.pause();
+  previous.removeAttribute('src');
+  previous.load();
 }
 
 onMounted(() => {
-  unregisterHost = mediaController.registerGlobalAudioHost({
-    loadAndPlay: async (track: MediaControllerTrack, startTime = 0, shouldPlay = true) => {
-      const el = audioRef.value;
-      if (!el) return;
-      pendingSeekTime = startTime > 0 ? startTime : null;
-      if (currentSrc !== track.src) {
-        currentSrc = track.src;
-        el.src = track.src;
-        el.load();
-      }
-      applyPrefs(el);
-      if (pendingSeekTime !== null && el.readyState >= 1) {
-        el.currentTime = pendingSeekTime;
-        pendingSeekTime = null;
-      }
-      if (shouldPlay) {
-        await el.play();
-      }
+  const audioElement = audio.value!;
+  const videoElement = video.value!;
+  unregister = mediaController.registerHost({
+    video: videoElement,
+    load(track, url, startTime) {
+      const element = isVideoKind(track.kind) ? videoElement : audioElement;
+      if (active && active !== element) stop();
+      active = element;
+      pendingSeek = startTime;
+      element.src = url;
+      // load() also restarts a failed request for an unchanged URL.
+      element.load();
+      element.playbackRate = mediaController.state.playbackRate;
     },
     play: async () => {
-      const el = audioRef.value;
-      if (!el) return;
-      applyPrefs(el);
-      await el.play();
+      if (active) await active.play();
     },
-    pause: () => {
-      const el = audioRef.value;
-      if (el && !el.paused) {
-        el.pause();
-      }
+    pause: () => active?.pause(),
+    stop,
+    seek,
+    setVolume: (volume) => {
+      audioElement.volume = videoElement.volume = volume;
     },
-    stop: () => {
-      const el = audioRef.value;
-      pendingSeekTime = null;
-      currentSrc = '';
-      if (el) {
-        el.pause();
-        el.removeAttribute('src');
-        el.load();
-      }
+    setMuted: (muted) => {
+      audioElement.muted = videoElement.muted = muted;
     },
-    seek: (seconds: number) => {
-      const el = audioRef.value;
-      if (!el) return;
-      if (el.readyState >= 1) {
-        el.currentTime = seconds;
-        pendingSeekTime = null;
-      } else {
-        pendingSeekTime = seconds;
-      }
-    },
-    setVolume: (volume: number) => {
-      if (audioRef.value) audioRef.value.volume = volume;
-    },
-    setMuted: (muted: boolean) => {
-      if (audioRef.value) audioRef.value.muted = muted;
-    },
-    setPlaybackRate: (rate: number) => {
-      if (audioRef.value) audioRef.value.playbackRate = rate;
-    },
-    retry: async () => {
-      const el = audioRef.value;
-      if (!el) return;
-      el.load();
-      applyPrefs(el);
-      await el.play();
+    setPlaybackRate: (rate) => {
+      audioElement.playbackRate = videoElement.playbackRate = rate;
     },
   });
 });
 
 onBeforeUnmount(() => {
-  unregisterHost?.();
-  unregisterHost = null;
-  const el = audioRef.value;
-  if (el) {
-    el.pause();
-    el.removeAttribute('src');
-    el.load();
-  }
+  unregister?.();
+  stop();
 });
 
-function handleLoadStart(): void {
-  mediaController.reportGlobalHostState({ loading: true, error: null });
-}
-
-function handleCanPlay(): void {
-  mediaController.reportGlobalHostState({ loading: false, buffering: false });
-}
-
-function handleWaiting(): void {
-  mediaController.reportGlobalHostState({ buffering: true });
-}
-
-function handlePlaying(): void {
+function position(element: HTMLMediaElement): void {
+  const position = readMediaPosition(element, mediaController.state.duration);
   mediaController.reportGlobalHostState({
-    playing: true,
-    loading: false,
-    buffering: false,
-    error: null,
+    ...position,
+    currentTime: pendingSeek ?? position.currentTime,
   });
 }
 
-function handlePlay(): void {
-  mediaController.reportGlobalHostState({ playing: true, error: null });
-}
+function mediaEvent(event: Event): void {
+  const element = active;
+  if (!element || event.currentTarget !== element) return;
 
-function handlePause(): void {
-  mediaController.reportGlobalHostState({ playing: false });
-}
-
-function handleLoadedMetadata(): void {
-  const el = audioRef.value;
-  if (!el) return;
-  applyPrefs(el);
-  if (pendingSeekTime !== null) {
-    el.currentTime = pendingSeekTime;
-    pendingSeekTime = null;
+  switch (event.type) {
+    case 'loadedmetadata':
+      if (element.readyState < HTMLMediaElement.HAVE_METADATA) return;
+      if (pendingSeek !== null) seek(pendingSeek);
+      position(element);
+      break;
+    case 'durationchange':
+    case 'timeupdate':
+    case 'progress':
+      if (element.readyState >= HTMLMediaElement.HAVE_METADATA) position(element);
+      break;
+    case 'waiting':
+    case 'stalled':
+      if (!element.paused && element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+        mediaController.reportGlobalHostState({ buffering: true });
+      }
+      break;
+    case 'canplay':
+      if (element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+        mediaController.reportGlobalHostState({ buffering: false });
+      }
+      break;
+    case 'playing':
+      if (!element.paused && element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+        mediaController.reportGlobalHostState({
+          playing: true,
+          loading: false,
+          buffering: false,
+          error: null,
+        });
+      }
+      break;
+    case 'pause':
+      if (element.paused && element.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        mediaController.reportGlobalHostState({ playing: false, buffering: false });
+      }
+      break;
+    case 'ended':
+      if (element.ended) mediaController.reportGlobalHostState({ ended: true });
+      break;
+    case 'error':
+      if (element.error) mediaController.recover(new Error(`Media error (${element.error.code})`));
+      break;
   }
-  const patch: { loading: boolean; duration?: number } = { loading: false };
-  if (Number.isFinite(el.duration) && el.duration > 0) {
-    patch.duration = el.duration;
-  }
-  mediaController.reportGlobalHostState(patch);
 }
 
-function handleTimeUpdate(): void {
-  const el = audioRef.value;
-  if (!el) return;
-  let buffered = 0;
-  if (el.buffered && el.buffered.length > 0 && Number.isFinite(el.duration) && el.duration > 0) {
-    buffered = Math.min(1, Math.max(0, el.buffered.end(el.buffered.length - 1) / el.duration));
-  }
-  mediaController.reportGlobalHostState({
-    currentTime: el.currentTime,
-    buffered,
-  });
-}
-
-function handleEnded(): void {
-  mediaController.reportGlobalHostState({ ended: true });
-}
-
-function handleError(): void {
-  const el = audioRef.value;
-  const code = el?.error?.code;
-  const msg = code ? `Media error (${code})` : 'Failed to play media file';
-  mediaController.reportGlobalHostState({
-    playing: false,
-    loading: false,
-    buffering: false,
-    error: msg,
-  });
-}
+const listeners = Object.fromEntries(
+  [
+    'loadedmetadata',
+    'durationchange',
+    'progress',
+    'timeupdate',
+    'waiting',
+    'stalled',
+    'canplay',
+    'playing',
+    'pause',
+    'ended',
+    'error',
+  ].map((name) => [name, mediaEvent]),
+);
 </script>
 
 <template>
+  <MediaPreviewDialog />
   <audio
-    ref="audioRef"
-    preload="metadata"
-    class="app-global-media-host"
-    aria-hidden="true"
-    @loadstart="handleLoadStart"
-    @canplay="handleCanPlay"
-    @waiting="handleWaiting"
-    @playing="handlePlaying"
-    @play="handlePlay"
-    @pause="handlePause"
-    @loadedmetadata="handleLoadedMetadata"
-    @timeupdate="handleTimeUpdate"
-    @ended="handleEnded"
-    @error="handleError"
+    ref="audio"
+    preload="none"
+    hidden
+    v-on="listeners"
   />
+  <Teleport
+    :to="videoTarget ?? 'body'"
+    :disabled="!videoTarget"
+  >
+    <video
+      ref="video"
+      class="app-global-media-video"
+      :hidden="!videoTarget"
+      :poster="artwork"
+      playsinline
+      preload="none"
+      v-on="listeners"
+    />
+  </Teleport>
 </template>
 
-<style scoped>
-.app-global-media-host {
+<style>
+.app-global-media-video {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.app-global-media-video[hidden] {
   display: none;
 }
 </style>

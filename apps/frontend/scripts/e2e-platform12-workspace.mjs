@@ -116,7 +116,7 @@ async function runScenario(id, title, fn) {
 async function apiReq(urlPath, { token, orgId, method = 'GET', jsonBody, rawBody, headers = {} } = {}) {
   const hdrs = { ...headers };
   if (token) hdrs.Authorization = `Bearer ${token}`;
-  if (orgId) hdrs['X-Education-Organization'] = orgId;
+  if (orgId) hdrs[urlPath.startsWith('/api/chat/') ? 'X-Platform-Organization' : 'X-Education-Organization'] = orgId;
   const opts = { method, headers: hdrs };
   if (jsonBody !== undefined) {
     hdrs['Content-Type'] = 'application/json';
@@ -1177,11 +1177,10 @@ try {
     const deletableMsgId = msg2.json.data.id;
 
     // Delete msg2 for_all so its notification becomes resourceAvailable === false (tested in SC-17)
-    const delForAll = await apiReq(`/api/chat/rooms/${nrId}/messages/${deletableMsgId}/delete`, {
+    const delForAll = await apiReq(`/api/chat/rooms/${nrId}/messages/${deletableMsgId}?mode=for_all`, {
       token: teacher.token,
       orgId: orgA,
-      method: 'POST',
-      jsonBody: { mode: 'for_all' },
+      method: 'DELETE',
     });
     assert.equal(delForAll.status, 200);
 

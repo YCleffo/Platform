@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Chat\Application\ChatService;
+use App\Shared\Application\HttpError;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
@@ -312,53 +314,34 @@ final class StudentPortalTest extends TestCase
         $invite = $this->service->write('invite_student', $this->teacherScope, [], $student['id']);
         $this->service->activateInvite($identity, $person, ['code' => $invite['code']]);
 
-        $studentScope = $this->access->studentScope($identity, $this->organization, 'education.student.use');
+        $chat = $this->container->get(ChatService::class);
+        self::assertContains($this->teacherScope->personId, array_column($chat->contacts($identity, $this->organization)['items'], 'personId'));
+        self::assertContains($person, array_column($chat->contacts($this->teacher, $this->organization)['items'], 'personId'));
 
-        // Check contacts
-        $contacts = $this->service->read('student_contacts', $studentScope, []);
-        self::assertNotEmpty($contacts['items']);
-        self::assertContains($this->teacherScope->personId, array_column($contacts['items'], 'personId'));
-
-        // Teacher contacts include student
-        $teacherContacts = $this->service->read('contacts', $this->teacherScope, []);
-        self::assertContains($person, array_column($teacherContacts['items'], 'personId'));
-
-        // Student starts thread with teacher
-        $thread = $this->service->write('student_start_thread', $studentScope, [
+        $thread = $chat->createRoom($identity, $this->organization, [
             'recipientPersonId' => $this->teacherScope->personId,
-            'subject' => 'Need help',
+            'title' => 'Need help',
             'body' => 'I have a question',
         ]);
-        self::assertSame('Need help', $thread['subject']);
+        self::assertSame('Need help', $thread['title']);
+        $roomId = $thread['id'];
+        $messages = $chat->listMessages($this->teacher, $this->organization, $roomId);
+        self::assertSame('I have a question', $messages['items'][0]['body']);
+        $reply = $chat->sendMessage($this->teacher, $this->organization, $roomId, ['body' => 'What is your question?']);
+        self::assertCount(2, $chat->listMessages($identity, $this->organization, $roomId)['items']);
+        $chat->markRead($identity, $this->organization, $roomId, $reply['id']);
+        self::assertTrue($chat->listMessages($this->teacher, $this->organization, $roomId)['items'][0]['isReadByPeer']);
 
-        // Teacher reads and replies
-        $teacherMsgs = $this->service->read('messages', $this->teacherScope, [], $thread['id']);
-        self::assertSame('I have a question', $teacherMsgs['items'][0]['body']);
-        $reply = $this->service->write('send_message', $this->teacherScope, ['body' => 'What is your question?'], $thread['id']);
+        $payload = ['body' => 'Still need help', 'clientKey' => 'idem-student-12345678'];
+        $sent = $chat->sendMessage($identity, $this->organization, $roomId, $payload);
+        self::assertSame($sent['id'], $chat->sendMessage($identity, $this->organization, $roomId, $payload)['id']);
 
-        // Student reads messages and marks read
-        $studentMsgs = $this->service->read('student_messages', $studentScope, [], $thread['id']);
-        self::assertCount(2, $studentMsgs['items']);
-        $this->service->write('student_read_thread', $studentScope, ['lastSeenMessageId' => $reply['id']], $thread['id']);
-
-        // Idempotency: repeated send with same clientKey returns identical message
-        $studentMsg1 = $this->service->write('student_send_message', $studentScope, [
-            'body' => 'Still need help',
-            'clientKey' => 'idem-student-12345678',
-        ], $thread['id']);
-        $studentMsg2 = $this->service->write('student_send_message', $studentScope, [
-            'body' => 'Still need help',
-            'clientKey' => 'idem-student-12345678',
-        ], $thread['id']);
-        self::assertSame($studentMsg1['id'], $studentMsg2['id']);
-
-        // Security boundaries: student cannot message a stranger
-        $stranger = $this->person('Stranger');
-        $this->assertError(403, fn() => $this->service->write('student_start_thread', $studentScope, [
-            'recipientPersonId' => $stranger,
-            'subject' => 'Spam',
-            'body' => 'Hello',
-        ]));
+        try {
+            $chat->createRoom($identity, $this->organization, ['recipientPersonId' => $this->person('Stranger')]);
+            self::fail('A stranger could be added to the student messenger.');
+        } catch (HttpError $error) {
+            self::assertSame(403, $error->status);
+        }
     }
 
     private function fixedClock(): ClockInterface

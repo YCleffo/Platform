@@ -7,7 +7,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 beforeEach(() => { coreAdminSession.set(tokens); clearEducationCache(); scopeEducationCache('org'); });
 describe('Education private request cache', () => {
  it('refreshes related material, unread-header and own-progress projections after mutations', async () => {
-  for (const [readPath, writePath] of [['/lessons/id/materials', '/files'], ['/today/header', '/threads/id/read'], ['/student/curriculum-progress', '/lessons/id/results/student']] as const) {
+  for (const [readPath, writePath] of [['/lessons/id/materials', '/files'], ['/today/header', '/notifications/id/read'], ['/student/curriculum-progress', '/lessons/id/results/student']] as const) {
    await educationRead('org', readPath, async () => 'before');
    invalidateEducationCache(educationTags(writePath));
    expect(await educationRead('org', readPath, async () => 'after')).toBe('after');

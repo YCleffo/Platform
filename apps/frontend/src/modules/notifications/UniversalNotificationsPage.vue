@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { chatApi } from '@/modules/chat/chatApi';
 import { computed, onMounted, ref, watch } from 'vue';
-import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import NotificationsCenterView from './NotificationsCenterView.vue';
@@ -31,10 +31,7 @@ watch(selectedOrgId, (next) => {
 onMounted(async () => {
   try {
     await operations.ensureOrganization();
-    const res = await coreAdminHttp.request<{
-      items: Array<{ id: string; name: string }>;
-      personId: string;
-    }>('/chat/organizations', { method: 'GET' });
+    const res = await chatApi.listOrganizations();
     organizations.value = res.items;
     personId.value = res.personId;
     if (operations.organizationId && res.items.some((o) => o.id === operations.organizationId)) {

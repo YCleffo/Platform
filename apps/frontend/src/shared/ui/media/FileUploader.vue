@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { computeBlobSha256, mediaApi } from '@/shared/api/mediaApi';
+import { mediaApi } from '@/shared/api/mediaApi';
 import {
   useOperationsCenter,
   type UploadTrackerHandle,
@@ -97,30 +97,18 @@ async function onFilesSelected(files: File[]): Promise<void> {
 
   try {
     const kind = inferMediaKind(file);
-    const sha256 = await computeBlobSha256(file);
-    if (abort.signal.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    const reserved = await mediaApi.reserveUpload(props.organizationId, {
-      kind,
-      name: file.name,
-      mime: file.type || 'application/octet-stream',
-      sizeBytes: file.size,
-      sha256,
-    });
-    tracker.setMediaId(reserved.id);
-
-    await mediaApi.uploadBinary(props.organizationId, reserved.id, file, sha256, {
+    const assetId = await mediaApi.uploadAsset(props.organizationId, file, { kind, name: file.name }, {
       signal: abort.signal,
+      onReserved: (reserved) => tracker.setMediaId(reserved.id),
       onProgress: (info) => {
         progress.value = info.percent;
         tracker.updateProgress(info);
       },
     });
-    const playback = await mediaApi.getPlaybackUrl(props.organizationId, reserved.id);
+    const playback = await mediaApi.getPlaybackUrl(props.organizationId, assetId);
     tracker.markCompleted();
     emit('uploaded', {
-      id: reserved.id,
+      id: assetId,
       url: playback.url,
       mimeType: playback.mime,
       file,

@@ -19,8 +19,8 @@
 - **Компонент:** [UniversalMessenger.vue](../../apps/frontend/src/modules/chat/UniversalMessenger.vue) + [chatApi.ts](../../apps/frontend/src/modules/chat/chatApi.ts) + [chatI18n.ts](../../apps/frontend/src/modules/chat/chatI18n.ts) + [chat.css](../../apps/frontend/src/modules/chat/chat.css).
 - **Подключён во всех кабинетах:**
   - Universal Chat: [UniversalChatPage.vue](../../apps/frontend/src/modules/chat/UniversalChatPage.vue)
-  - Преподаватель: [MessagesView.vue](../../apps/frontend/src/modules/education/MessagesView.vue), [ThreadView.vue](../../apps/frontend/src/modules/education/ThreadView.vue)
-  - Ученик: [StudentMessagesView.vue](../../apps/frontend/src/modules/education/student/StudentMessagesView.vue)
+  - Преподаватель: `MessagesView.vue`, `ThreadView.vue`
+  - Ученик: `StudentMessagesView.vue`
   - Родитель: [ParentSectionView.vue](../../apps/frontend/src/modules/education/parent/ParentSectionView.vue) (с поддержкой `context-type="student"` и `context-id`)
 - **Удалено:** `EducationMessenger.vue`, `messenger.css`, `EducationMessenger.spec.ts`.
 - **Media Foundation (из PLATFORM_15_A):** используются `MediaPlayer`, `VoiceMessagePlayer`, `AudioPlayer`, `AudioRecorder`, `VideoPlayer`, `VideoNotePlayer`, `VideoNoteRecorder`, `FileAttachment`, `AppFileDropzone` без дубликатов.
@@ -28,7 +28,7 @@
 
 ## 3. Состояние `EducationChatBridge` и legacy-хранилищ
 
-- **Зеркалирование отключено:** из [EducationChatBridge.php](../../apps/backend/src/Education/Infrastructure/EducationChatBridge.php) удалены методы `mirrorRoom`, `mirrorMessage`, `mirrorReaction`, `mirrorRead`, `flushRealtime`. В классе оставлены только `syncRoomMembership` и `revokeMemberAccess` для синхронизации членства в `chat.members` при изменении связей в Education (например, отзыв опекуна в [ParentFamily.php](../../apps/backend/src/Education/Application/ParentFamily.php)).
+- **Зеркалирование отключено:** из `EducationChatBridge.php` удалены методы `mirrorRoom`, `mirrorMessage`, `mirrorReaction`, `mirrorRead`, `flushRealtime`. В классе оставлены только `syncRoomMembership` и `revokeMemberAccess` для синхронизации членства в `chat.members` при изменении связей в Education (например, отзыв опекуна в [ParentFamily.php](../../apps/backend/src/Education/Application/ParentFamily.php)).
 - **Независимая запись в старое хранилище отключена:** [PostgresEducationStore.php](../../apps/backend/src/Education/Infrastructure/PostgresEducationStore.php) и [ParentReadService.php](../../apps/backend/src/Education/Application/ParentReadService.php) в методах `startThread`, `sendMessage`, `toggleReaction`, `readThread` больше не пишут в `education.threads`, `education.thread_members`, `education.messages` и чат-записи `education.notifications`; все операции идут напрямую в `chat.*`, `notifications.items` и `RealtimeService`.
 - **Исправлена изоляция медиа-доступа:** из [EducationMediaAccessAuthorizer.php](../../apps/backend/src/Education/Infrastructure/EducationMediaAccessAuthorizer.php) удалена проверка `education.messages`/`education.thread_members`, чтобы доступ к медиа в чатах контролировался исключительно через [ChatMediaAccessAuthorizer.php](../../apps/backend/src/Chat/Infrastructure/ChatMediaAccessAuthorizer.php) (`chat.members.left_at IS NULL`).
 - **Legacy-таблицы:** `education.threads`, `education.thread_members`, `education.messages`, `education.message_reactions` сохранены в схеме (физически не удалены, так как используются для GDPR-экспорта/удаления в `WorkspaceErasureHandler`, `PersonalDataContributor`, `RetentionCandidateContributor` и проверки идемпотентности миграции `002_chat_consolidation.sql`).

@@ -63,11 +63,6 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(ChatAction::class)
         ->name('chat/delete_message'),
-    Route::post('/api/chat/rooms/{id}/messages/{messageId}/delete')
-        ->defaults(['operation' => 'delete_message'])
-        ->middleware(PrivateResponse::class, RequireAuthentication::class)
-        ->action(ChatAction::class)
-        ->name('chat/delete_message_post'),
     Route::post('/api/chat/rooms/{id}/reactions')
         ->defaults(['operation' => 'react_message'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
@@ -78,6 +73,11 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(ChatAction::class)
         ->name('chat/read_room'),
+    Route::put('/api/chat/rooms/{id}/delivery')
+        ->defaults(['operation' => 'ack_delivery'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/ack_delivery'),
     Route::post('/api/chat/rooms/{id}/pin')
         ->defaults(['operation' => 'pin_message'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
@@ -98,6 +98,11 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(ChatAction::class)
         ->name('chat/remove_member'),
+    Route::put('/api/chat/rooms/{id}/members/{personId}')
+        ->defaults(['operation' => 'update_member'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/update_member'),
     Route::post('/api/chat/rooms/{id}/leave')
         ->defaults(['operation' => 'leave_room'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

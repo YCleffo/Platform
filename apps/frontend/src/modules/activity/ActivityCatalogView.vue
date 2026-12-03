@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { chatApi } from '@/modules/chat/chatApi';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -27,12 +27,7 @@ async function loadAll(): Promise<void> {
   loading.value = true;
   loadError.value = '';
   try {
-    const ctx = await coreAdminHttp.request<{ items: Array<{ id: string }> }>(
-      '/chat/organizations',
-      {
-        method: 'GET',
-      },
-    );
+    const ctx = await chatApi.listOrganizations();
     if (!ctx.items[0]) {
       items.value = [];
       analytics.value = null;

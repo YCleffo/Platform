@@ -116,7 +116,7 @@ final readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicy
                 'SELECT EXISTS(
                     SELECT 1 FROM chat.rooms r WHERE r.organization_id = CAST(:org AS uuid) AND r.id = CAST(:rid AS uuid)
                     AND (CAST(:admin AS boolean) OR EXISTS (
-                        SELECT 1 FROM chat.members m WHERE m.organization_id = r.organization_id AND m.room_id = r.id
+                        SELECT 1 FROM chat.active_members m WHERE m.organization_id = r.organization_id AND m.room_id = r.id
                           AND m.person_id = CAST(:pid AS uuid) AND m.left_at IS NULL
                     ))
                 )',
@@ -138,7 +138,7 @@ final readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicy
         }
         if ($targetType === 'room') {
             $rows = $this->db->createCommand(
-                'SELECT person_id::text FROM chat.members
+                'SELECT person_id::text FROM chat.active_members
                  WHERE organization_id = CAST(:org AS uuid) AND room_id = CAST(:tid AS uuid)
                    AND left_at IS NULL AND person_id <> CAST(:by AS uuid)',
                 [':org' => $organizationId, ':tid' => $targetId, ':by' => $assignerPersonId],
@@ -174,7 +174,7 @@ final readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicy
             'organization' => true,
             'room' => (bool) $this->db->createCommand(
                 'SELECT EXISTS(
-                    SELECT 1 FROM chat.members
+                    SELECT 1 FROM chat.active_members
                     WHERE organization_id = CAST(:org AS uuid) AND room_id = CAST(:tid AS uuid)
                       AND person_id = CAST(:pid AS uuid) AND left_at IS NULL
                 )',

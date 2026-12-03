@@ -20,9 +20,17 @@ final readonly class NotificationsService
     private const ZERO_ORG = '00000000-0000-0000-0000-000000000000';
     public const CATEGORIES = ['message', 'homework', 'assessment', 'activity', 'schedule', 'family', 'security', 'system', 'general'];
     public const PERSONAL_VISIBILITY = 'parent_student_id IS NULL AND (room_id IS NULL OR EXISTS (
-        SELECT 1 FROM chat.members cm
+        SELECT 1 FROM chat.active_members cm
         WHERE cm.room_id = items.room_id AND cm.organization_id = items.organization_id
           AND cm.person_id = items.person_id AND cm.left_at IS NULL
+    )) AND (room_id IS NULL OR message_id IS NULL OR EXISTS (
+        SELECT 1 FROM chat.visible_messages message
+        WHERE message.id = items.message_id AND message.room_id = items.room_id
+          AND message.organization_id = items.organization_id AND message.deleted_at IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM chat.message_deletions hidden
+              WHERE hidden.message_id = message.id AND hidden.person_id = items.person_id
+          )
     ))';
 
     public function __construct(

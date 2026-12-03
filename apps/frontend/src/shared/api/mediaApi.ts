@@ -319,11 +319,13 @@ export const mediaApi = {
     organizationId: string,
     assetId: string,
     variant?: string,
+    signal?: AbortSignal,
   ): Promise<PlaybackInfo> {
     return coreAdminHttp.request<PlaybackInfo>(`/media/${assetId}/playback`, {
       method: 'GET',
       headers: { 'X-Education-Organization': organizationId },
       query: variant ? { variant } : undefined,
+      signal,
     });
   },
 
@@ -336,10 +338,11 @@ export const mediaApi = {
 
   async listAssets(
     organizationId: string,
-    options?: { kind?: string; offset?: number },
+    options?: { kind?: string; offset?: number; signal?: AbortSignal },
   ): Promise<{ items: MediaAsset[]; limit: number; offset: number }> {
     return coreAdminHttp.request<{ items: MediaAsset[]; limit: number; offset: number }>('/media', {
       method: 'GET',
+      signal: options?.signal,
       headers: { 'X-Education-Organization': organizationId },
       query: {
         ...(options?.kind ? { kind: options.kind } : {}),
@@ -386,6 +389,52 @@ export const mediaApi = {
     return `${playback.url}${sep}download=1`;
   },
 
+  async uploadAsset(
+    organizationId: string,
+    blob: Blob,
+    input: {
+      kind: 'voice' | 'video_note' | 'audio' | 'video' | 'image' | 'document';
+      name: string;
+      durationSeconds?: number;
+    },
+    options?: {
+      signal?: AbortSignal;
+      onProgress?: (info: UploadProgressInfo) => void;
+      onReserved?: (reservation: ReservedMediaUpload) => void;
+    },
+  ): Promise<string> {
+    const sha256 = await computeBlobSha256(blob);
+    options?.signal?.throwIfAborted();
+    const mime = blob.type || (input.kind === 'voice' ? 'audio/webm' :
+      input.kind === 'video_note' ? 'video/webm' : 'application/octet-stream');
+    const reserved = await this.reserveUpload(organizationId, {
+      kind: input.kind,
+      name: input.name,
+      mime,
+      sizeBytes: blob.size,
+      sha256,
+    });
+    options?.onReserved?.(reserved);
+    try {
+      options?.signal?.throwIfAborted();
+      await this.uploadBinary(organizationId, reserved.id, blob, sha256, {
+        signal: options?.signal,
+        onProgress: options?.onProgress,
+      });
+      options?.signal?.throwIfAborted();
+      if (input.durationSeconds !== undefined) {
+        await this.confirmUpload(organizationId, reserved.id, { durationSeconds: input.durationSeconds });
+      }
+      options?.signal?.throwIfAborted();
+      return reserved.id;
+    } catch (error) {
+      if (options?.signal?.aborted) {
+        await this.cancelUpload(reserved.id, organizationId).catch(() => undefined);
+      }
+      throw error;
+    }
+  },
+
   /**
    * Complete end-to-end media upload flow:
    * Blob -> SHA-256 -> Reserve -> Binary Upload -> Confirm -> READY media asset.
@@ -401,48 +450,13 @@ export const mediaApi = {
       onReserved?: (reservation: ReservedMediaUpload) => void;
     },
   ): Promise<{ id: string; url: string; mimeType: string; durationSeconds?: number }> {
-    const sha256 = await computeBlobSha256(blob);
-    const mime =
-      blob.type ||
-      (kind === 'voice'
-        ? 'audio/webm'
-        : kind === 'video_note'
-          ? 'video/webm'
-          : 'application/octet-stream');
-    const ext = mime.includes('ogg')
-      ? 'ogg'
-      : mime.includes('mp4')
-        ? 'mp4'
-        : mime.includes('webm')
-          ? 'webm'
-          : 'bin';
-    const name = `${kind}_${Date.now()}.${ext}`;
-
-    const reservation = await this.reserveUpload(organizationId, {
-      kind,
-      name,
-      mime,
-      sizeBytes: blob.size,
-      sha256,
-    });
-    options?.onReserved?.(reservation);
-
-    await this.uploadBinary(organizationId, reservation.id, blob, sha256, {
-      signal: options?.signal,
-      onProgress: options?.onProgress,
-    });
-
-    const confirmed = await this.confirmUpload(organizationId, reservation.id, {
-      durationSeconds: durationSeconds ?? null,
-      mimeType: mime,
-      sizeBytes: blob.size,
-      sha256,
-    });
-
-    const playback = await this.getPlaybackUrl(organizationId, confirmed.id);
+    const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'mp4' :
+      blob.type.includes('webm') || kind === 'voice' || kind === 'video_note' ? 'webm' : 'bin';
+    const id = await this.uploadAsset(organizationId, blob, { kind, name: `${kind}_${Date.now()}.${ext}`, durationSeconds }, options);
+    const playback = await this.getPlaybackUrl(organizationId, id);
 
     return {
-      id: confirmed.id,
+      id: id,
       url: playback.url,
       mimeType: playback.mime,
       durationSeconds: durationSeconds ?? playback.durationSeconds ?? undefined,

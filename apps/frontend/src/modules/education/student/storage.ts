@@ -5,7 +5,7 @@ import { ApiError, ApiResponseError, NetworkError } from '@/shared/api/errors';
 import type { Page } from '../../education/api';
 import {
   assertTransferCurrent, hashBlob, uploadSigned, downloadStorageObject, signedRequestGuard,
-  signedRequestRejected, type SignedRequest, type TransferOptions,
+  signedRequestRejected, signedPreviewSource, type SignedRequest, type TransferOptions,
 } from '../fileTransfer';
 
 export interface StorageSpace { id: string; studentId: string; maxFiles: number; maxBytes: number; fileCount: number; totalBytes: number; createdAt: string }
@@ -232,6 +232,27 @@ export const storageApi = {
   },
   ticket: (org: string, purpose: 'upload' | 'download', path: string, expected: { expectedSize?: number; expectedSha256?: string } = {}, signal?: AbortSignal) => post(`${storagePath}/tickets`, org, { purpose, path, ...expected }, ticketGuard, signal),
   uploadFile: uploadStorageFile,
+  previewSource: (org: string, file: StorageFile) => {
+    const epoch = coreAdminSession.epoch();
+    let transfer: ObjectTransfer | undefined;
+    return async (signal: AbortSignal) => {
+      assertTransferCurrent(epoch, signal);
+      if (transfer) {
+        transfer = await transferPost(org, `${storagePath}/transfers/${encodeURIComponent(transfer.id)}/refresh`, {}, signal);
+      } else {
+        const ticket = await storageApi.ticket(org, 'download', file.path, {}, signal);
+        assertTransferCurrent(epoch, signal);
+        transfer = await transferPost(org, `${storagePath}/transfers`, { ticketId: ticket.id, token: ticket.token }, signal);
+      }
+      assertTransferCurrent(epoch, signal);
+      if (!transfer.request || transfer.direction !== 'download'
+        || (file.sha256 && file.sha256 !== transfer.expectedSha256)
+        || (file.sizeBytes !== null && file.sizeBytes !== transfer.expectedSize)) {
+        throw new ApiResponseError('Storage file changed');
+      }
+      return signedPreviewSource(transfer.request);
+    };
+  },
   downloadFile: async (org: string, path: string, signal?: AbortSignal, progress?: TransferOptions['progress']): Promise<'verified' | 'browser'> => {
     const epoch = coreAdminSession.epoch();
     const ticket = await storageApi.ticket(org, 'download', path, {}, signal);

@@ -152,10 +152,7 @@ final class HomeworkWorkflowTest extends HomeworkFixture
         foreach ($events as $event) {
             self::assertSame(1, (int) $event['total'], 'A replay must not send the same event twice to one person.');
         }
-        self::assertSame(0, (int) $this->db->createCommand(
-            'SELECT count(*) FROM education.notifications WHERE organization_id=CAST(:org AS uuid) AND resource_id=CAST(:id AS uuid)',
-            $params,
-        )->queryScalar());
+        self::assertNull($this->db->createCommand("SELECT to_regclass('education.notifications')::text")->queryScalar());
     }
 
     public function testStaleAssignmentAndAnswerEditorsCannotOverwriteNewerChanges(): void

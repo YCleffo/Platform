@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import MediaPreviewDialog from './MediaPreviewDialog.vue';
+import { downloadViewerFile, useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
 import type { MediaAsset } from './types';
 
 const props = withDefaults(
@@ -12,6 +12,8 @@ const props = withDefaults(
     url?: string;
     asset?: MediaAsset | null;
     previewable?: boolean;
+    file?: ViewerFile;
+    collection?: ViewerFile[];
   }>(),
   {
     name: undefined,
@@ -28,9 +30,15 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const previewOpen = ref(false);
+const viewer = useFileViewer();
+const downloadError = ref(false);
+const downloading = ref(false);
+let request: AbortController | undefined;
+onScopeDispose(() => request?.abort());
 
-const displayName = computed(() => props.name || props.asset?.originalName || 'file');
+const displayName = computed(
+  () => props.file?.name || props.name || props.asset?.originalName || 'file',
+);
 
 const resolvedMime = computed(
   () =>
@@ -41,7 +49,7 @@ const resolvedMime = computed(
 );
 
 const displaySize = computed(() => {
-  const bytes = props.sizeBytes ?? props.asset?.sizeBytes ?? 0;
+  const bytes = props.file?.sizeBytes ?? props.sizeBytes ?? props.asset?.sizeBytes ?? 0;
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -51,7 +59,7 @@ const downloadUrl = computed(() => props.url || props.asset?.playbackUrl || '');
 
 const isUnavailable = computed(
   () =>
-    !downloadUrl.value ||
+    (!downloadUrl.value && !props.file?.resolveSource && !props.file?.src) ||
     props.asset?.status === 'EXPIRED' ||
     props.asset?.status === 'FAILED' ||
     props.asset?.status === 'CANCELLED',
@@ -60,7 +68,33 @@ const isUnavailable = computed(
 function openPreview(): void {
   if (isUnavailable.value || !props.previewable) return;
   emit('preview');
-  previewOpen.value = true;
+  viewer.open(descriptor.value, props.collection);
+}
+const descriptor = computed<ViewerFile>(
+  () =>
+    props.file ?? {
+      id: props.asset?.id ?? downloadUrl.value,
+      src: downloadUrl.value,
+      name: displayName.value,
+      mime: resolvedMime.value,
+      sizeBytes: props.sizeBytes ?? props.asset?.sizeBytes,
+    },
+);
+
+async function download() {
+  if (request) return;
+  const controller = new AbortController();
+  request = controller;
+  downloading.value = true;
+  downloadError.value = false;
+  try {
+    await downloadViewerFile(descriptor.value, controller.signal);
+  } catch {
+    if (!controller.signal.aborted) downloadError.value = true;
+  } finally {
+    request = undefined;
+    downloading.value = false;
+  }
 }
 </script>
 
@@ -135,10 +169,11 @@ function openPreview(): void {
         </svg>
       </button>
 
-      <a
+      <button
         v-if="!isUnavailable"
-        :href="downloadUrl"
-        :download="displayName"
+        type="button"
+        :disabled="downloading"
+        @click="download"
         class="app-file-attachment__download"
         :aria-label="`${t('media.download')} ${displayName}`"
       >
@@ -160,18 +195,15 @@ function openPreview(): void {
             y2="3"
           />
         </svg>
-      </a>
+      </button>
     </div>
 
-    <MediaPreviewDialog
-      v-if="previewOpen"
-      v-model:open="previewOpen"
-      :src="downloadUrl"
-      :name="displayName"
-      :mime="resolvedMime"
-      :size-bytes="sizeBytes ?? asset?.sizeBytes"
-      :asset="asset"
-    />
+    <span
+      v-if="downloadError"
+      role="alert"
+    >
+      {{ t('media.unavailable') }}
+    </span>
   </div>
 </template>
 

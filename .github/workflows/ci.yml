@@ -807,6 +807,10 @@ jobs:
           RESPONSIVE_CONCURRENCY: "3"
           PLAYWRIGHT_DOCKER_NETWORK: bridge
         run: bash ../../scripts/ci/playwright-run.sh bash ../../scripts/ci/verify-browser-suite.sh
+      - name: Verify universal media playback and file preview in Chromium
+        env:
+          PLAYWRIGHT_DOCKER_NETWORK: bridge
+        run: bash ../../scripts/ci/playwright-run.sh node scripts/e2e-media.mjs
       - name: Verify and seal required frontend evidence
         run: node ../../scripts/ci/frontend09-artifacts.mjs seal frontend
       - name: Upload browser verification evidence
@@ -1122,6 +1126,11 @@ jobs:
           npm run test:e2e:education:student
           npm run test:e2e:education:parent
           npm run test:e2e:education:device
+      - name: Verify Universal Messenger with two authenticated browsers
+        working-directory: apps/frontend
+        run: |
+          docker exec -d "$CORE_TEST_CONTAINER" php yii realtime:serve --host=127.0.0.1 --port=8084
+          node scripts/e2e-platform15-b-messenger.mjs
       - name: Verify and seal required Education evidence
         working-directory: apps/frontend
         run: node ../../scripts/ci/frontend09-artifacts.mjs seal education

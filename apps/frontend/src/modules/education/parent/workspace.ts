@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { defineStore } from 'pinia';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
+import { mediaController } from '@/shared/media/mediaController';
 import { applyContextLocale } from '@/shared/i18n';
 import { parentApi, type ParentChild, type ParentContext } from './api';
 
@@ -30,6 +31,12 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
     error.value = null;
   }
   watch(coreAdminSessionEpoch, reset, { flush: 'sync' });
+  let lastChild = '';
+  watch(selectedKey, (next) => {
+    if (!next) return;
+    if (lastChild && next !== lastChild) mediaController.reset();
+    lastChild = next;
+  }, { flush: 'sync' });
 
   function chooseChild(key: string): void {
     if (
@@ -42,6 +49,7 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
   }
   function denyChild(): void {
     const denied = selectedKey.value;
+    if (denied) mediaController.reset();
     revision.value++;
     selectedKey.value = '';
     if (context.value)

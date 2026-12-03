@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { clearEducationCache, invalidateEducationCache, scopeEducationCache } from './cache';
+import { mediaController } from '@/shared/media/mediaController';
 import { applyContextLocale } from '@/shared/i18n';
 import { educationApi, type EducationContext, type Header } from './api';
 
@@ -45,7 +46,10 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
       header.value = result; applyContextLocale(result.locale);
     } catch (caught) { if (!controller.signal.aborted && version === revision.value && epoch === coreAdminSession.epoch()) { headerError.value = caught; } }
   }
-  watch(organizationId, () => { void refreshHeader(); }, { flush: 'sync' });
+  watch(organizationId, (next, previous) => {
+    if (previous && next !== previous) mediaController.reset();
+    void refreshHeader();
+  }, { flush: 'sync' });
   async function loadContext(): Promise<void> {
     contextController?.abort(); const controller = new AbortController(); contextController = controller;
     const epoch = coreAdminSession.epoch(); loading.value = true; error.value = null; context.value = null; header.value = null;

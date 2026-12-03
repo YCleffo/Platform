@@ -102,7 +102,7 @@ async function reconcileAccount(): Promise<void> {
       <h1>{{ data?.card.name ?? t('education.studentCard') }}</h1>
       <div class="edu-form-actions">
         <RouterLink
-          to="/messages/new"
+          :to="{ name: 'education-create-message', query: { recipient: data?.card.personId } }"
           class="edu-button"
         >
           {{ t('education.writeMessage') }}

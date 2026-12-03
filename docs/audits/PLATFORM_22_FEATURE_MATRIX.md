@@ -2,6 +2,12 @@
 
 | Area | Feature / Capability | Status | Evidence / Notes |
 | --- | --- | --- | --- |
+| R3 | Global file viewer | **TESTED** | One `MediaPreviewDialog` in `GlobalMediaHost`. Messenger, Cloud Drive, Education materials, Homework, Student Documents and Assessment use the shared file entry point. |
+| R3 | Image gallery | **TESTED** | Fullscreen dialog, lazy thumbnails, adjacent preloading, zoom, reset, rotate, pan, touch gestures and keyboard navigation. |
+| R3 | PDF | **TESTED** | Local PDF.js worker, bounded byte-range reads, page navigation, zoom, text search and copy. Chromium verified ticket renewal and download. |
+| R3 | Office and text | **TESTED** | Inert previews for supported DOCX, XLSX and PPTX parts, plus text, Markdown, JSON, CSV and source code. |
+| R3 | Private file access | **TESTED** | Live Media ACL checks, private Education transfers, real signed URL expiry and renewal, byte limits, cancellation, and upload recovery after a SeaweedFS restart. |
+| R3 | Release criterion | **PENDING CI** | [Acceptance and verification evidence](PLATFORM_22_R3_ACCEPTANCE.md). |
 | CI / Security | `FRONTEND_07` static API coverage inventory | **PASS** | Regenerated `docs/audits/frontend07-coverage.json`; `--check` exits `0`. |
 | CI / Security | `apps/frontend` & `scripts/documentation` `npm audit` | **PASS** | Updated `ws` (`8.23.1`) and `minimatch` (`11.0.10`); `0` high/critical vulnerabilities; `security-dependencies.test.mjs` `2/2` passed. |
 | CI / Security | Redis & Mailpit `CVE-2026-107494` / `CVE-2026-124709` | **PASS** | Added `infra/redis/Dockerfile` & `infra/mailpit/Dockerfile` upgrading `libcrypto3` & `libssl3` to `>= 3.5.10-r0`; wired into `compose.yaml`, `compose.ci.yaml`, `.github/workflows/ci.yml`. |
@@ -17,3 +23,7 @@
 | Notifications | `inApp` & `realtime` preference enforcement & UI states | **PARTIAL** | `NotificationsService.php` & `NotificationsCenterView.vue` updated; external browser Web Push delivery is `BLOCKED_ENVIRONMENT`. |
 | Windows Agent | Managed build & tests (`Tests`, `Regression`, `Storage`) | **PASS** | `69/69` passed (`34` + `20` + `15`). |
 | Windows Agent | Credential Provider v143 & Hyper-V VM Logon | **BLOCKED_ENVIRONMENT** | Local environment lacks Hyper-V VM logon target & v143 build toolset. |
+| R4 | Chat Engine and one Messenger | **IMPLEMENTED** | Core and Education use `/api/chat/*` and `UniversalMessenger`. The Commercial cabinet opens Messenger with Core authorization. |
+| R4 | Historical data reconciliation | **TESTED** | PostgreSQL upgrade and replay preserved rooms, members, read cursors, messages, attachments, reactions and notifications. A seeded UUID conflict rolled back. |
+| R4 | Legacy runtime and schema | **TESTED** | Education chat routes and implementations removed. Five historical tables are dropped after the migration reconciles their rows. [Inventory](PLATFORM_22_R4_LEGACY_INVENTORY.md) |
+| R4 | Platform CI on one SHA | **PENDING** | [Acceptance](PLATFORM_22_R4_ACCEPTANCE.md) |

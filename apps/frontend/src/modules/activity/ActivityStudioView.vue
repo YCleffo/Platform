@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { chatApi } from '@/modules/chat/chatApi';
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -25,9 +25,7 @@ const statusText = ref('');
 
 async function ensureOrgContext(): Promise<string> {
   if (orgId.value) return orgId.value;
-  const ctx = await coreAdminHttp.request<{ items: Array<{ id: string }> }>('/chat/organizations', {
-    method: 'GET',
-  });
+  const ctx = await chatApi.listOrganizations();
   if (ctx.items[0]) {
     orgId.value = ctx.items[0].id;
   }

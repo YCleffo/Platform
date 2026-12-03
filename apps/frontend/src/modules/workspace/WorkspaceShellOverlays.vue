@@ -16,10 +16,7 @@ const operations = useOperationsCenter();
 
 watch(
   [() => adminAuth.isAuthenticated, coreAdminSessionEpoch],
-  async ([authed], [prevAuthed, prevEpoch], onCleanup) => {
-    if (prevAuthed && (!authed || coreAdminSessionEpoch.value !== prevEpoch)) {
-      mediaController.reset();
-    }
+  async ([authed], _previous, onCleanup) => {
     if (authed) {
       const unsubscribe = operations.initRealtime();
       let active = true;
@@ -34,7 +31,6 @@ watch(
       }
       void operations.syncOperations().catch(() => undefined);
     } else {
-      mediaController.reset();
       operations.reset();
     }
   },
@@ -44,10 +40,11 @@ watch(
 watch(
   () => operations.organizationId,
   (nextOrg, prevOrg) => {
-    if (prevOrg && nextOrg !== prevOrg) {
+    if (nextOrg && prevOrg && nextOrg !== prevOrg) {
       mediaController.reset();
     }
   },
+  { flush: 'sync' },
 );
 </script>
 

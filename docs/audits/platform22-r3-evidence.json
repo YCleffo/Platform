@@ -1,0 +1,141 @@
+{
+  "release": "PLATFORM_22_R3",
+  "date": "2026-12-02",
+  "updated": "2026-12-03",
+  "baseCommit": "95210b748f4c9e307abe5c24fc86d1738ad92486",
+  "source": "local working tree with PLATFORM_22_R2",
+  "verdict": "PENDING_REMOTE_CI",
+  "checks": {
+    "frontendVitest": {
+      "status": "PASS",
+      "files": 135,
+      "tests": 659
+    },
+    "frontendContracts": {
+      "status": "PASS",
+      "tests": 22
+    },
+    "frontendStatic": {
+      "status": "PASS",
+      "checks": [
+        "production build",
+        "TypeScript",
+        "ESLint",
+        "Prettier",
+        "design tokens",
+        "style policy",
+        "icons",
+        "RU/EN parity",
+        "FRONTEND_07 inventory",
+        "npm audit"
+      ]
+    },
+    "backendUnit": {
+      "status": "PASS",
+      "tests": 393,
+      "assertions": 12827
+    },
+    "backendIntegration": {
+      "status": "PASS",
+      "suites": [
+        "Education",
+        "Foundation",
+        "Storage02"
+      ],
+      "tests": 191,
+      "assertions": 3987,
+      "database": "disposable PostgreSQL 18",
+      "storage": "private SeaweedFS 4.53"
+    },
+    "mediaAclAndRange": {
+      "status": "PASS",
+      "assertions": 34,
+      "httpStatuses": [
+        200,
+        206,
+        401,
+        403,
+        416
+      ]
+    },
+    "mediaAndFileViewerChromium": {
+      "status": "passed",
+      "pdfRanges": [
+        "bytes=0-65535",
+        "bytes=0-65535",
+        "bytes=131072-164708",
+        "bytes=65536-131071"
+      ],
+      "viewer": [
+        "Messenger gallery with keyboard, swipe and pinch",
+        "Activity media",
+        "Storage PDF/DOCX/XLSX/PPTX/JSON",
+        "invalid PDF",
+        "unsupported and empty documents",
+        "clipboard and download",
+        "RU dark theme"
+      ],
+      "screenshotsSha256": {
+        "file-viewer-e2e/dark-ru.png": "43a5c3f6af0b890af3afc378612002f443fce7f1cf146d65da4df22d206a5f71",
+        "file-viewer-e2e/pdf-mobile.png": "9bbf28bfff5d369afff482032493ba87661cefeecc4b440435a6dd2a2a30795c"
+      },
+      "rerun": "2026-12-03",
+      "officeChecks": [
+        "XLSX shared rich text reused across cells",
+        "XLSX cached formula value"
+      ]
+    },
+    "remotePlatformCi": {
+      "status": "NOT_RUN",
+      "requiredJobs": 19
+    },
+    "baselinePlatformCi": {
+      "status": "PASS",
+      "passedJobs": 19,
+      "requiredJobs": 19,
+      "run": "https://github.com/YCleffo/Platform/actions/runs/46834479845"
+    },
+    "browserRegression": {
+      "status": "PASS",
+      "date": "2026-12-03",
+      "tests": 21,
+      "passed": 21,
+      "runner": "Chromium against the production preview with isolated proxy targets"
+    },
+    "backendStyle": {
+      "status": "PASS",
+      "changedPhpFiles": 5
+    },
+    "educationViewerChromium": {
+      "status": "PASS",
+      "runtime": "disposable Core, PostgreSQL and private SeaweedFS",
+      "scenarios": [
+        "student storage upload, reopen, preview, and download",
+        "private Homework material preview as teacher, student, and guardian"
+      ],
+      "passingRoleSuites": [
+        "student",
+        "parent",
+        "teacher"
+      ]
+    },
+    "educationStorageChromium": {
+      "status": "PASS",
+      "date": "2026-12-03",
+      "viewports": 4,
+      "scenarios": [
+        "upload and download integrity, cancellations and network retry",
+        "SeaweedFS outage, restart, and successful upload retry",
+        "exhausted quota and actual signed S3 URL expiry",
+        "ambiguous and repeated completion, restore, stale version conflict, interrupted reload and foreign scope denial"
+      ],
+      "runtime": "Isolated Compose, with a temporary host directory for restart persistence and no Docker-managed volumes"
+    },
+    "backendStaticAnalysis": {
+      "status": "PASS",
+      "tool": "Psalm 6.17.2",
+      "errors": 0,
+      "runtime": "Linux PHP 8.3"
+    }
+  }
+}

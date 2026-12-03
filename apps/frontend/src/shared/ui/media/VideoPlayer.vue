@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { mediaController } from '@/shared/media/mediaController';
+import { useVideoPresentation } from '@/shared/media/useVideoPresentation';
+import { formatMediaTime } from '@/shared/media/mediaElement';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
-import type { MediaSessionPolicy } from '@/shared/media/types';
+import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
 import type { MediaAsset } from './types';
 
 const props = withDefaults(
   defineProps<{
     src?: string;
+    trackKey?: string;
+    resolveSource?: ResolveMediaSource;
     asset?: MediaAsset | null;
     poster?: string;
     title?: string;
@@ -27,6 +32,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  (e: 'start'): void;
   (e: 'play'): void;
   (e: 'pause'): void;
   (e: 'ended'): void;
@@ -37,17 +43,20 @@ const { t } = useI18n();
 
 const containerRef = ref<HTMLElement | null>(null);
 const videoRef = ref<HTMLVideoElement | null>(null);
-const isFullscreen = ref(false);
-const isPipActive = ref(false);
+const videoSlot = ref<HTMLElement | null>(null);
 const seekHintText = ref<string | null>(null);
 let seekHintTimer: number | null = null;
 let lastTapTime = 0;
 let lastTapSide: 'left' | 'right' | null = null;
 
 const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
-const displayTitle = computed(() => props.title || props.asset?.originalName || 'Video');
+const displayTitle = computed(() => props.title || props.asset?.originalName || t('media.video'));
+
+const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
 
 const {
+  hosted,
+  isHostedMatch,
   isPlaying,
   isLoading,
   isBuffering,
@@ -69,38 +78,40 @@ const {
   mediaEvents,
 } = useControlledMediaElement({
   elementRef: videoRef,
+  videoSlot,
   policy: props.policy,
   durationHint: () => props.asset?.durationSeconds ?? null,
   getTrack: () => ({
     kind: 'video',
+    trackKey: props.trackKey ?? (props.asset?.id ? 'asset:' + props.asset.id : undefined),
+    resolveSource: props.resolveSource,
     src: effectiveSrc.value,
     title: displayTitle.value,
     artwork: props.poster,
     durationHint: props.asset?.durationSeconds ?? undefined,
     asset: props.asset,
   }),
+  beforePlay: () => emit('start'),
   onPlay: () => emit('play'),
   onPause: () => emit('pause'),
   onEnded: () => emit('ended'),
   onError: (msg) => emit('error', msg),
 });
 
-const canPictureInPicture = computed(() => {
-  if (typeof document === 'undefined') return false;
-  return Boolean(document.pictureInPictureEnabled && !videoRef.value?.disablePictureInPicture);
-});
-
-const canFullscreen = computed(() => {
-  if (typeof document === 'undefined') return false;
-  return Boolean(document.fullscreenEnabled);
-});
-
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
-}
+const {
+  canFullscreen,
+  canPictureInPicture,
+  isFullscreen,
+  isPipActive,
+  toggleFullscreen,
+  togglePip,
+} = useVideoPresentation(
+  () =>
+    isHostedMatch.value && mediaController.inlineVideoTarget.value === videoSlot.value
+      ? mediaController.activeVideo.value
+      : videoRef.value,
+  () => containerRef.value,
+);
 
 function showSeekFeedback(label: string): void {
   seekHintText.value = label;
@@ -124,34 +135,6 @@ function handleVolumeInput(event: Event): void {
   }
 }
 
-async function toggleFullscreen(): Promise<void> {
-  const el = containerRef.value;
-  if (!el || !canFullscreen.value) return;
-  try {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen();
-    } else if (el.requestFullscreen) {
-      await el.requestFullscreen();
-    }
-  } catch {
-    // Ignore browser fullscreen rejection
-  }
-}
-
-async function togglePip(): Promise<void> {
-  const video = videoRef.value;
-  if (!video || !canPictureInPicture.value) return;
-  try {
-    if (document.pictureInPictureElement === video) {
-      await document.exitPictureInPicture();
-    } else if (video.requestPictureInPicture) {
-      await video.requestPictureInPicture();
-    }
-  } catch {
-    // Ignore PiP rejection
-  }
-}
-
 function handleVideoTap(event: MouseEvent): void {
   const now = Date.now();
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -172,7 +155,7 @@ function handleVideoTap(event: MouseEvent): void {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (event.target instanceof HTMLInputElement) return;
+  if (event.target !== event.currentTarget) return;
   switch (event.key.toLowerCase()) {
     case ' ':
     case 'k':
@@ -200,39 +183,12 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
-function onFullscreenChange(): void {
-  isFullscreen.value = Boolean(document.fullscreenElement === containerRef.value);
-}
-
-function onEnterPip(): void {
-  isPipActive.value = true;
-}
-
-function onLeavePip(): void {
-  isPipActive.value = false;
-}
-
 onMounted(() => {
-  if (typeof document !== 'undefined') {
-    document.addEventListener('fullscreenchange', onFullscreenChange);
-  }
-  const v = videoRef.value;
-  if (v) {
-    v.addEventListener('enterpictureinpicture', onEnterPip);
-    v.addEventListener('leavepictureinpicture', onLeavePip);
-  }
+  if (props.autoplay && hosted.value && hasSource.value && !isPlaying.value) togglePlay();
 });
 
 onBeforeUnmount(() => {
   if (seekHintTimer) window.clearTimeout(seekHintTimer);
-  if (typeof document !== 'undefined') {
-    document.removeEventListener('fullscreenchange', onFullscreenChange);
-  }
-  const v = videoRef.value;
-  if (v) {
-    v.removeEventListener('enterpictureinpicture', onEnterPip);
-    v.removeEventListener('leavepictureinpicture', onLeavePip);
-  }
 });
 </script>
 
@@ -246,41 +202,40 @@ onBeforeUnmount(() => {
     @keydown="handleKeydown"
   >
     <div
+      ref="videoSlot"
       class="app-video-player__stage"
       @click="handleVideoTap"
     >
+      <img
+        v-if="hosted && !isHostedMatch && poster"
+        :src="poster"
+        alt=""
+        class="app-video-player__video"
+      />
       <video
-        v-if="effectiveSrc"
+        v-if="effectiveSrc && !hosted"
         ref="videoRef"
         :src="effectiveSrc"
         :poster="poster"
         :autoplay="autoplay"
+        :muted="muted"
         playsinline
-        preload="metadata"
+        preload="none"
         class="app-video-player__video"
-        @loadstart="mediaEvents.loadstart"
-        @canplay="mediaEvents.canplay"
-        @waiting="mediaEvents.waiting"
-        @playing="mediaEvents.playing"
-        @play="mediaEvents.play"
-        @pause="mediaEvents.pause"
-        @timeupdate="mediaEvents.timeupdate"
-        @loadedmetadata="mediaEvents.loadedmetadata"
-        @ended="mediaEvents.ended"
-        @error="mediaEvents.error"
+        v-on="mediaEvents"
       />
 
       <div
-        v-if="!effectiveSrc || errorMessage"
+        v-if="!hasSource || errorMessage"
         class="app-video-player__state"
         role="alert"
       >
         <span>{{ errorMessage ? t('media.playbackError') : t('media.unavailable') }}</span>
         <button
-          v-if="errorMessage && effectiveSrc"
+          v-if="errorMessage && hasSource"
           type="button"
           class="app-video-player__btn"
-          @click="void retry()"
+          @click.stop="void retry()"
         >
           {{ t('common.retry') }}
         </button>
@@ -307,14 +262,14 @@ onBeforeUnmount(() => {
         type="button"
         class="app-video-player__btn"
         :aria-label="isPlaying ? t('media.pause') : t('media.play')"
-        :disabled="!effectiveSrc || Boolean(errorMessage)"
+        :disabled="!hasSource || Boolean(errorMessage)"
         @click="togglePlay"
       >
         {{ isPlaying ? '❚❚' : '▶' }}
       </button>
 
       <span class="app-video-player__time">
-        {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+        {{ formatMediaTime(currentTime) }} / {{ formatMediaTime(duration) }}
       </span>
 
       <div class="app-video-player__progress-wrap">
@@ -420,13 +375,15 @@ onBeforeUnmount(() => {
   background: var(--color-black);
 }
 
-.app-video-player__video {
+.app-video-player__video,
+.app-video-player__stage :deep(.app-global-media-video) {
   width: 100%;
   max-height: 460px;
   display: block;
 }
 
-.app-video-player--fullscreen .app-video-player__video {
+.app-video-player--fullscreen .app-video-player__video,
+.app-video-player--fullscreen .app-video-player__stage :deep(.app-global-media-video) {
   max-height: calc(100vh - 52px);
 }
 
@@ -534,7 +491,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 560px) {
   .app-video-player__volume {
-    display: none;
+    width: 52px;
   }
 }
 </style>

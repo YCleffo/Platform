@@ -381,6 +381,9 @@
 }
 
 @media (max-width: 767px) {
+  .uchat {
+    height: max(290px, calc(100dvh - 155px - var(--uchat-keyboard-offset, 0px)));
+  }
   .uchat__sidebar {
     width: 100%;
   }
@@ -389,6 +392,12 @@
   }
   .uchat:not(.uchat--has-active) .uchat__main {
     display: none;
+  }
+  .uchat__header {
+    flex-wrap: wrap;
+  }
+  .uchat__messages {
+    overscroll-behavior: contain;
   }
 }
 
@@ -452,4 +461,12 @@
   max-height: 70dvh;
   border-radius: var(--radius-control-m);
   object-fit: contain;
+}
+
+.uchat__read { color: var(--accent); }
+
+.uchat__error {
+  padding: 8px 12px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }

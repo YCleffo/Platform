@@ -103,7 +103,6 @@
 .edu-form input[type='file'] { max-width: 100%; }
 .edu-form-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .edu-message { white-space: pre-wrap; overflow-wrap: anywhere; }
-.edu-message--own { background: var(--accent-soft); }
 .edu-organization { margin-bottom: 14px; max-width: 480px; }
 .edu-language { display: flex; gap: 16px; margin-top: 22px; }
 .edu-language button { background: none; border: 0; color: var(--accent-text); cursor: pointer; }

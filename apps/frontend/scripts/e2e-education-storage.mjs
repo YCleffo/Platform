@@ -61,17 +61,27 @@ async function withObjectStoreOffline(check) {
     const deadline = Date.now() + 45000;
     while (Date.now() < deadline && health() !== 'healthy') await delay(500);
     assert.equal(health(), 'healthy', 'SeaweedFS test service did not recover');
-    // SeaweedFS reports master health before the Core S3 client can access its buckets.
+    // Bucket reads can recover before the restarted volume server can accept writes.
     const endpoint = new URL('/health/storage', process.env.CORE_API_URL);
     const storageDeadline = Date.now() + 45000;
     let ready = false;
     while (!ready && Date.now() < storageDeadline) {
-      const response = await fetch(endpoint, { signal: AbortSignal.timeout(3000) }).catch(() => null);
-      ready = response?.status === 200;
-      await response?.body?.cancel();
+      let volumeRegistered = false;
+      try {
+        const status = JSON.parse(docker('exec', storage, 'wget', '-q', '-O', '-', 'http://127.0.0.1:9333/dir/status'));
+        volumeRegistered = status.Topology?.DataCenters?.some(({ Racks }) =>
+          Racks?.some(({ DataNodes }) => DataNodes?.length > 0)) === true;
+      } catch {
+        // The master can be temporarily unavailable while it elects a leader.
+      }
+      if (volumeRegistered) {
+        const response = await fetch(endpoint, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+        ready = response?.status === 200;
+        await response?.body?.cancel();
+      }
       if (!ready) await delay(500);
     }
-    assert.ok(ready, 'Core S3 readiness did not recover after SeaweedFS restart');
+    assert.ok(ready, 'Core S3 readiness and volume-server registration did not recover after SeaweedFS restart');
   }
 }
 
@@ -189,7 +199,11 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
     assert.equal((await files()).find((file) => file.path === name).sha256, digest(original));
   });
   await retry(outageName).click();
-  await row(outageName).waitFor();
+  await row(outageName).waitFor().catch(async (error) => {
+    const message = await page.locator('main .edu-error[role="alert"]').first()
+      .textContent({ timeout: 1500 }).catch(() => '');
+    throw new Error(`Upload did not recover after the S3 restart${message ? ` (${message})` : ''}.`, { cause: error });
+  });
   await download(outageName, replacement);
 
   const space = await api('/space', { resource });

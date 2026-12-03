@@ -1,0 +1,162 @@
+openapi: 3.0.3
+info:
+  title: Platform Media Playback API
+  version: 1.0.0
+paths:
+  /api/media/{id}/playback:
+    parameters:
+      - $ref: '#/components/parameters/AssetId'
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: media_playback
+      summary: Issue a signed playback URL for an authorized ready asset
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: variant
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A private playback URL and its expiration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: object
+                    required: [url, mime, durationSeconds, expiresAt]
+                    properties:
+                      url:
+                        type: string
+                        format: uri-reference
+                      mime:
+                        type: string
+                      durationSeconds:
+                        type: number
+                        nullable: true
+                      expiresAt:
+                        type: string
+                        format: date-time
+        '401':
+          description: Authentication required
+        '403':
+          description: The viewer cannot read the asset
+        '404':
+          description: Asset or requested variant unavailable
+  /api/media/stream/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AssetId'
+      - in: header
+        name: X-Education-Organization
+        description: Required for Bearer authentication unless the org query parameter is supplied
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: org
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: media_stream
+      summary: Stream the full representation or one byte range with a live access check
+      security:
+        - playbackTicket: []
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: Range
+          schema:
+            type: string
+        - in: query
+          name: download
+          schema:
+            type: string
+            enum: ['1']
+      responses:
+        '200':
+          description: Full representation with the verified media type. Document responses are attachments and can be fetched by the application viewer.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+        '206':
+          description: Single byte range with Content-Range and Content-Length
+          headers:
+            Content-Range:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+        '401':
+          description: Missing authentication or invalid or expired ticket
+        '403':
+          description: Access denied or revoked
+        '404':
+          description: Asset or requested variant unavailable
+        '416':
+          description: Unsatisfiable range with Content-Range giving the full size
+          headers:
+            Content-Range:
+              schema:
+                type: string
+    head:
+      operationId: media_stream_headers
+      summary: Return the permitted representation metadata without a body
+      security:
+        - playbackTicket: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Representation headers
+          headers:
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+            Accept-Ranges:
+              schema:
+                type: string
+                enum: [bytes]
+        '401':
+          description: Missing authentication or invalid or expired ticket
+        '403':
+          description: Access denied or revoked
+        '404':
+          description: Asset or requested variant unavailable
+components:
+  parameters:
+    AssetId:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Organization:
+      in: header
+      name: X-Education-Organization
+      required: true
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    playbackTicket:
+      type: apiKey
+      in: query
+      name: ticket

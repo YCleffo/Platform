@@ -399,6 +399,19 @@ final class AssessmentActivityPlugin implements ActivityPluginInterface
             }
 
             $qContent = ActivityPayload::assoc($q['content'] ?? null);
+            if (array_key_exists('media', $qContent)) {
+                $media = ActivityPayload::assoc($qContent['media']);
+                $url = $media['url'] ?? null;
+                $parts = is_string($url) && strlen($url) <= 2048 && filter_var($url, FILTER_VALIDATE_URL) !== false
+                    ? parse_url($url)
+                    : false;
+                if (!in_array($media['kind'] ?? null, ['audio', 'video'], true)
+                    || $parts === false || strtolower($parts['scheme'] ?? '') !== 'https'
+                    || !isset($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+                    throw new HttpError(422, 'invalid_question_media');
+                }
+            }
+
             $rawPrompt = $qContent['prompt'] ?? $q['prompt'] ?? '';
             $prompt = is_string($rawPrompt) ? trim($rawPrompt) : '';
             if ($prompt === '' || mb_strlen($prompt, 'UTF-8') > 4000) {

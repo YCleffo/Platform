@@ -246,6 +246,8 @@ function markEntering(element: Element): void {
 }
 
 .app-dialog__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--type-h2-size);
   line-height: var(--type-h2-line);
   font-weight: var(--type-h2-weight);

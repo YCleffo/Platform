@@ -108,13 +108,13 @@ async function session(actor, width = 393) {
     assert.ok(access, 'A real Core access token was not observed.');
     const result = await page.evaluate(
       async ({ path, method, body, organization, access, headers }) => {
-        const response = await fetch('/api/education' + path, {
+        const response = await fetch((path.startsWith('/chat/') ? '/api' : '/api/education') + path, {
           method,
           credentials: 'omit',
           headers: {
             ...headers,
             Authorization: `Bearer ${access}`,
-            'X-Education-Organization': organization,
+            [path.startsWith('/chat/') ? 'X-Platform-Organization' : 'X-Education-Organization']: organization,
             ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
@@ -557,10 +557,10 @@ try {
 
   await today(page);
   await page.locator('[data-action="writeMessage"]').click();
-  await selectDropdown(page, 'education-create-recipient', seeded.accounts.colleague.personId);
-  await page.locator('#education-create-title').fill('После занятия');
-  await page.locator('#education-message-body').fill('Встречаемся после занятия.');
-  await page.locator('form button[type=submit]').click();
+  await page.locator(`.uchat__modal input[value="${seeded.accounts.colleague.personId}"]`).check();
+  await page.locator('#uchat-new-title').fill('После занятия');
+  await page.locator('#uchat-new-body').fill('Встречаемся после занятия.');
+  await page.locator('.uchat__modal').getByRole('button', { name: /\u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0447\u0430\u0442|create chat/i }).click();
   await page.waitForURL((url) => /^\/messages\/[a-f0-9-]+$/.test(url.pathname));
   const threadPath = new URL(page.url()).pathname;
   const threadId = threadPath.split('/').at(-1);
@@ -593,7 +593,7 @@ try {
     .waitFor();
   const outsider = await session(seeded.accounts.outsider);
   await outsider.page.locator('.edu-greeting').waitFor();
-  await outsider.api(`/threads/${threadId}/messages`, {
+  await outsider.api(`/chat/rooms/${threadId}/messages`, {
     organization: seeded.organizationId,
     status: 403,
   });

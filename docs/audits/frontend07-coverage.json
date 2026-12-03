@@ -50,6 +50,7 @@
     "activity.yaml",
     "auth-passkeys.yaml",
     "branding.yaml",
+    "chat.yaml",
     "control-plane.yaml",
     "core-configuration.yaml",
     "core-organizations-accounts.yaml",
@@ -61,6 +62,7 @@
     "education-parent.yaml",
     "education.yaml",
     "homework.yaml",
+    "media.yaml",
     "notifications.yaml",
     "service-credentials.yaml",
     "storage.yaml",
@@ -79,13 +81,13 @@
     },
     "Core": {
       "FULL": 0,
-      "PARTIAL": 226,
+      "PARTIAL": 228,
       "MISSING": 6,
       "NOT_UI_REQUIRED": 0,
       "ALTERNATIVE_VERIFIED": 0,
       "INTERNAL": 8,
       "DEPRECATED": 0,
-      "withoutContract": 94
+      "withoutContract": 73
     },
     "DeviceManagement": {
       "FULL": 0,
@@ -99,7 +101,7 @@
     },
     "Education": {
       "FULL": 0,
-      "PARTIAL": 156,
+      "PARTIAL": 131,
       "MISSING": 17,
       "NOT_UI_REQUIRED": 8,
       "ALTERNATIVE_VERIFIED": 0,
@@ -120,9 +122,9 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 567,
-    "hasContract": 473,
-    "hasClient": 495,
+    "registered": 544,
+    "hasContract": 471,
+    "hasClient": 472,
     "hasRoutedConsumer": 431
   },
   "provenance": null,
@@ -152,32 +154,6 @@
       },
       "source": "apps/backend/src/Core/Auth/Api/RevokeSessionAction.php",
       "action": "App\\Core\\Auth\\Api\\RevokeSessionAction"
-    },
-    {
-      "endpoint": "DELETE /api/chat/rooms/{id}/members/{personId}",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "DELETE /api/chat/rooms/{id}/messages/{messageId}",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
     },
     {
       "endpoint": "GET /",
@@ -250,84 +226,6 @@
       },
       "source": "apps/backend/src/Core/Auth/Api/ListSessionsAction.php",
       "action": "App\\Core\\Auth\\Api\\ListSessionsAction"
-    },
-    {
-      "endpoint": "GET /api/chat/contacts",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "GET /api/chat/organizations",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "GET /api/chat/rooms",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "GET /api/chat/rooms/{id}",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "GET /api/chat/rooms/{id}/messages",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "GET /api/chat/search",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
     },
     {
       "endpoint": "GET /api/core/audit-events",
@@ -493,30 +391,6 @@
         "context": [
           "RequireAuthentication"
         ],
-        "permissions": [],
-        "source": "apps/backend/src/Media/Api/MediaAction.php"
-      },
-      "source": "apps/backend/src/Media/Api/MediaAction.php",
-      "action": "App\\Media\\Api\\MediaAction"
-    },
-    {
-      "endpoint": "GET /api/media/{id}/playback",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Media/Api/MediaAction.php"
-      },
-      "source": "apps/backend/src/Media/Api/MediaAction.php",
-      "action": "App\\Media\\Api\\MediaAction"
-    },
-    {
-      "endpoint": "GET /api/media/stream/{id}",
-      "category": "public",
-      "permission": {
-        "context": [],
         "permissions": [],
         "source": "apps/backend/src/Media/Api/MediaAction.php"
       },
@@ -817,110 +691,6 @@
       },
       "source": "apps/backend/src/Core/Auth/Api/RevokeOtherSessionsAction.php",
       "action": "App\\Core\\Auth\\Api\\RevokeOtherSessionsAction"
-    },
-    {
-      "endpoint": "POST /api/chat/rooms",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "POST /api/chat/rooms/{id}/leave",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "POST /api/chat/rooms/{id}/members",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "POST /api/chat/rooms/{id}/messages",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "POST /api/chat/rooms/{id}/messages/{messageId}/delete",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "POST /api/chat/rooms/{id}/pin",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "POST /api/chat/rooms/{id}/reactions",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "POST /api/chat/rooms/{id}/read",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
     },
     {
       "endpoint": "POST /api/core/accounts",
@@ -1315,45 +1085,6 @@
       },
       "source": "apps/backend/src/Realtime/Api/RealtimeAction.php",
       "action": "App\\Realtime\\Api\\RealtimeAction"
-    },
-    {
-      "endpoint": "PUT /api/chat/rooms/{id}/draft",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "PUT /api/chat/rooms/{id}/messages/{messageId}",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
-    },
-    {
-      "endpoint": "PUT /api/chat/rooms/{id}/preferences",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "source": "apps/backend/src/Chat/Api/ChatAction.php",
-      "action": "App\\Chat\\Api\\ChatAction"
     }
   ],
   "operations": [
@@ -3747,17 +3478,20 @@
         },
         {
           "file": "apps/frontend/src/shared/media/useControlledMediaElement.ts",
-          "line": 116,
+          "line": 195,
           "routes": [
-            "drive",
-            "education-homework-detail",
-            "education-homework-review",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
-            "education-student-homework-detail",
             "education-student-messages",
             "education-student-thread",
             "education-thread",
+            "universal-activity-attempt",
+            "universal-activity-run",
+            "universal-activity-studio",
+            "universal-activity-studio-edit",
             "universal-chat",
             "universal-chat-room"
           ]
@@ -3890,17 +3624,20 @@
         },
         {
           "file": "apps/frontend/src/shared/media/useControlledMediaElement.ts",
-          "line": 116,
+          "line": 195,
           "routes": [
-            "drive",
-            "education-homework-detail",
-            "education-homework-review",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
-            "education-student-homework-detail",
             "education-student-messages",
             "education-student-thread",
             "education-thread",
+            "universal-activity-attempt",
+            "universal-activity-run",
+            "universal-activity-studio",
+            "universal-activity-studio-edit",
             "universal-chat",
             "universal-chat-room"
           ]
@@ -9486,11 +9223,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/members/{personId}",
+          "operationId": "removeChatMember",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 344,
+          "line": 389,
           "action": "removeMember",
           "owner": "chatApi"
         }
@@ -9498,8 +9247,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 825,
+          "line": 986,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -9520,7 +9270,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -9548,11 +9298,51 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
-      "frontendApi": [],
-      "ui": [],
-      "coverage": "MISSING",
-      "reason": "No matching client call in the static scan; dynamic paths and intentional workflow alternatives require review.",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/messages/{messageId}",
+          "operationId": "deleteChatMessage",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 236,
+          "action": "deleteMessage",
+          "owner": "chatApi"
+        },
+        {
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 236,
+          "action": "deleteMessage",
+          "owner": "chatApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
+          "line": 880,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-${section}",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
       "test": [],
       "priority": {
         "level": "P1",
@@ -9561,9 +9351,9 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
-        "clientCallExists": false,
-        "routedUiConsumerExists": false,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
         "realBrowserE2ePassed": "NOT_VERIFIED",
         "persistentBackendResultVerified": "NOT_VERIFIED",
@@ -10218,14 +10008,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 44,
+          "line": 39,
           "routes": [
             "universal-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 646,
+          "line": 643,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -10443,7 +10233,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 43,
+          "line": 38,
           "routes": [
             "universal-activities"
           ]
@@ -10511,7 +10301,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityStudioView.vue",
-          "line": 46,
+          "line": 44,
           "routes": [
             "universal-activity-studio",
             "universal-activity-studio-edit"
@@ -10519,7 +10309,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 583,
+          "line": 598,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -10673,7 +10463,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 756,
+          "line": 771,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -10744,7 +10534,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityStudioView.vue",
-          "line": 42,
+          "line": 40,
           "routes": [
             "universal-activity-studio",
             "universal-activity-studio-edit"
@@ -12282,17 +12072,29 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/contacts",
+          "operationId": "listChatContacts",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 321,
+          "line": 353,
           "action": "listContacts",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 321,
+          "line": 353,
           "action": "listContacts",
           "owner": "chatApi"
         }
@@ -12300,8 +12102,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 774,
+          "line": 914,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -12322,7 +12125,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -12350,36 +12153,31 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/organizations",
+          "operationId": "listChatOrganizations",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
-          "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 30,
-          "action": "loadAll"
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 106,
+          "action": "listOrganizations",
+          "owner": "chatApi"
         },
         {
-          "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 310,
-          "action": "initAttempt"
-        },
-        {
-          "file": "apps/frontend/src/modules/activity/ActivityStudioView.vue",
-          "line": 28,
-          "action": "ensureOrgContext"
-        },
-        {
-          "file": "apps/frontend/src/modules/chat/UniversalChatPage.vue",
-          "line": 20,
-          "action": "loadContext"
-        },
-        {
-          "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 34
-        },
-        {
-          "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 216,
-          "action": "ensureOrganization"
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 106,
+          "action": "listOrganizations",
+          "owner": "chatApi"
         }
       ],
       "ui": [
@@ -12408,24 +12206,15 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/UniversalChatPage.vue",
-          "line": 20,
+          "line": 49,
           "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
             "universal-chat",
             "universal-chat-room"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 99,
-          "routes": [
-            "/education"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/parent/ParentLayout.vue",
-          "line": 88,
-          "routes": [
-            "/parent"
           ]
         },
         {
@@ -12436,37 +12225,28 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 33,
+          "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
+          "line": 216,
           "routes": [
-            "universal-notifications"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 228,
-          "routes": [
-            "drive"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/workspace/GlobalSearchView.vue",
-          "line": 131,
-          "routes": [
-            "search"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 92,
-          "routes": [
-            "trash"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/workspace/WorkspaceDashboardView.vue",
-          "line": 60,
-          "routes": [
+            "/admin",
+            "/education",
+            "/parent",
+            "/student",
+            "drive",
+            "education-create-message",
+            "education-homework-detail",
+            "education-homework-review",
+            "education-messages",
+            "education-parent-${section}",
+            "education-student-homework-detail",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
+            "search",
+            "trash",
+            "universal-chat",
+            "universal-chat-room",
+            "universal-notifications",
             "workspace"
           ]
         }
@@ -12481,7 +12261,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -12509,17 +12289,29 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms",
+          "operationId": "listChatRooms",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 118,
+          "line": 128,
           "action": "listRooms",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 118,
+          "line": 128,
           "action": "listRooms",
           "owner": "chatApi"
         }
@@ -12527,8 +12319,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 164,
+          "line": 209,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -12549,7 +12342,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -12577,11 +12370,29 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}",
+          "operationId": "getChatRoom",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 130,
+          "line": 142,
+          "action": "getRoom",
+          "owner": "chatApi"
+        },
+        {
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 142,
           "action": "getRoom",
           "owner": "chatApi"
         }
@@ -12589,8 +12400,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 209,
+          "line": 273,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -12611,7 +12423,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -12639,17 +12451,29 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/messages",
+          "operationId": "listChatMessages",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 169,
+          "line": 185,
           "action": "listMessages",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 169,
+          "line": 185,
           "action": "listMessages",
           "owner": "chatApi"
         }
@@ -12657,8 +12481,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 210,
+          "line": 285,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -12679,7 +12504,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -12707,11 +12532,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/search",
+          "operationId": "searchChatMessages",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 311,
+          "line": 339,
           "action": "searchMessages",
           "owner": "chatApi"
         }
@@ -12719,8 +12556,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 899,
+          "line": 1126,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -12741,7 +12579,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -15721,7 +15559,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 341,
+          "line": 343,
           "action": "listAssets",
           "owner": "mediaApi"
         }
@@ -15729,7 +15567,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 235,
+          "line": 239,
           "routes": [
             "drive"
           ]
@@ -15777,7 +15615,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 331,
+          "line": 333,
           "action": "getAsset",
           "owner": "mediaApi"
         }
@@ -15821,34 +15659,51 @@
         "source": "apps/backend/src/Media/Api/MediaAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "media.yaml",
+          "path": "/api/media/{id}/playback",
+          "operationId": "media_playback",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 323,
+          "line": 324,
           "action": "getPlaybackUrl",
           "owner": "mediaApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 152,
+          "file": "apps/frontend/src/shared/media/assetPlayback.ts",
+          "line": 9,
           "routes": [
+            "drive",
+            "education-create-message",
+            "education-current-lesson",
+            "education-homework-detail",
+            "education-homework-review",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
+            "education-materials",
             "education-messages",
             "education-parent-${section}",
+            "education-participants",
+            "education-student-homework-detail",
+            "education-student-lesson",
             "education-student-messages",
             "education-student-thread",
             "education-thread",
             "universal-chat",
             "universal-chat-room"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 399,
-          "routes": [
-            "drive"
           ]
         }
       ],
@@ -15862,7 +15717,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -15888,7 +15743,22 @@
         "source": "apps/backend/src/Media/Api/MediaAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "media.yaml",
+          "path": "/api/media/stream/{id}",
+          "operationId": "media_stream",
+          "security": [
+            {
+              "playbackTicket": []
+            },
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [],
       "ui": [],
       "coverage": "MISSING",
@@ -15901,7 +15771,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": false,
         "routedUiConsumerExists": false,
         "userActionReachable": "NOT_VERIFIED",
@@ -16446,13 +16316,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 238,
+          "line": 235,
           "routes": [
             "/admin",
             "/education",
             "/parent",
             "/student",
             "drive",
+            "education-create-message",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -16887,6 +16758,60 @@
       "expectedScenarios": [],
       "evidence": [],
       "internalAccess": "Operations metrics. Application handler checks configured network restrictions; audit deployment exposure separately."
+    },
+    {
+      "plane": "Core",
+      "endpoint": "HEAD /api/media/stream/{id}",
+      "backend": {
+        "name": "media/stream",
+        "action": "App\\Media\\Api\\MediaAction",
+        "operation": "stream",
+        "source": "apps/backend/src/Media/Api/MediaAction.php"
+      },
+      "permission": {
+        "context": [],
+        "permissions": [],
+        "source": "apps/backend/src/Media/Api/MediaAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "media.yaml",
+          "path": "/api/media/stream/{id}",
+          "operationId": "media_stream_headers",
+          "security": [
+            {
+              "playbackTicket": []
+            },
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "MISSING",
+      "reason": "No matching client call in the static scan; dynamic paths and intentional workflow alternatives require review.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
     },
     {
       "plane": "Core",
@@ -17527,7 +17452,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 581,
+          "line": 578,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -17596,7 +17521,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityStudioView.vue",
-          "line": 78,
+          "line": 76,
           "routes": [
             "universal-activity-studio",
             "universal-activity-studio-edit"
@@ -17604,7 +17529,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 648,
+          "line": 663,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -17743,7 +17668,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 342,
+          "line": 339,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -17812,14 +17737,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 61,
+          "line": 56,
           "routes": [
             "universal-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 723,
+          "line": 738,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -17958,7 +17883,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 426,
+          "line": 436,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -20210,11 +20135,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms",
+          "operationId": "createChatRoom",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 151,
+          "line": 163,
           "action": "createRoom",
           "owner": "chatApi"
         }
@@ -20222,8 +20159,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 780,
+          "line": 934,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -20244,7 +20182,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -20272,11 +20210,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/leave",
+          "operationId": "leaveChatRoom",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 357,
+          "line": 402,
           "action": "leaveRoom",
           "owner": "chatApi"
         }
@@ -20284,8 +20234,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 833,
+          "line": 1035,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -20306,7 +20257,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -20334,11 +20285,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/members",
+          "operationId": "addChatMember",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 332,
+          "line": 364,
           "action": "addMember",
           "owner": "chatApi"
         }
@@ -20346,8 +20309,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 817,
+          "line": 978,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -20368,7 +20332,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -20396,11 +20360,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/messages",
+          "operationId": "sendChatMessage",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 191,
+          "line": 207,
           "action": "sendMessage",
           "owner": "chatApi"
         }
@@ -20408,8 +20384,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 590,
+          "line": 718,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -20430,69 +20407,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
-        "clientCallExists": true,
-        "routedUiConsumerExists": true,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Core",
-      "endpoint": "POST /api/chat/rooms/{id}/messages/{messageId}/delete",
-      "backend": {
-        "name": "chat/delete_message_post",
-        "action": "App\\Chat\\Api\\ChatAction",
-        "operation": "delete_message",
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Chat/Api/ChatAction.php"
-      },
-      "audience": "Core account user / Admin",
-      "contracts": [],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 220,
-          "action": "deleteMessage",
-          "owner": "chatApi"
-        }
-      ],
-      "ui": [
-        {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 743,
-          "routes": [
-            "education-messages",
-            "education-parent-${section}",
-            "education-student-messages",
-            "education-student-thread",
-            "education-thread",
-            "universal-chat",
-            "universal-chat-room"
-          ]
-        }
-      ],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -20520,11 +20435,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/pin",
+          "operationId": "pinChatMessage",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 263,
+          "line": 286,
           "action": "pinMessage",
           "owner": "chatApi"
         }
@@ -20532,8 +20459,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 755,
+          "line": 892,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -20554,7 +20482,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -20582,11 +20510,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/reactions",
+          "operationId": "toggleChatReaction",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 239,
+          "line": 254,
           "action": "toggleReaction",
           "owner": "chatApi"
         }
@@ -20594,8 +20534,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 737,
+          "line": 874,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -20616,7 +20557,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -20644,11 +20585,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/read",
+          "operationId": "markChatRead",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 251,
+          "line": 266,
           "action": "markRead",
           "owner": "chatApi"
         }
@@ -20656,8 +20609,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 238,
+          "line": 442,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -20678,7 +20632,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -23785,27 +23739,15 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 674,
-          "routes": [
-            "education-messages",
-            "education-parent-${section}",
-            "education-student-messages",
-            "education-student-thread",
-            "education-thread",
-            "universal-chat",
-            "universal-chat-room"
-          ]
-        },
-        {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 349,
+          "line": 346,
           "routes": [
             "/admin",
             "/education",
             "/parent",
             "/student",
             "drive",
+            "education-create-message",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -23878,21 +23820,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 685,
-          "routes": [
-            "education-messages",
-            "education-parent-${section}",
-            "education-student-messages",
-            "education-student-thread",
-            "education-thread",
-            "universal-chat",
-            "universal-chat-room"
-          ]
-        },
-        {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 368,
+          "line": 376,
           "routes": [
             "drive"
           ]
@@ -23940,7 +23869,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 376,
+          "line": 379,
           "action": "copyAsset",
           "owner": "mediaApi"
         }
@@ -23948,7 +23877,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 485,
+          "line": 525,
           "routes": [
             "drive"
           ]
@@ -23996,7 +23925,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 364,
+          "line": 367,
           "action": "moveAsset",
           "owner": "mediaApi"
         }
@@ -24004,7 +23933,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 465,
+          "line": 505,
           "routes": [
             "drive"
           ]
@@ -24052,7 +23981,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 352,
+          "line": 355,
           "action": "renameAsset",
           "owner": "mediaApi"
         }
@@ -24060,7 +23989,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 437,
+          "line": 477,
           "routes": [
             "drive"
           ]
@@ -24115,21 +24044,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 665,
-          "routes": [
-            "education-messages",
-            "education-parent-${section}",
-            "education-student-messages",
-            "education-student-thread",
-            "education-thread",
-            "universal-chat",
-            "universal-chat-room"
-          ]
-        },
-        {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 333,
+          "line": 341,
           "routes": [
             "drive"
           ]
@@ -24184,21 +24100,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 677,
-          "routes": [
-            "education-messages",
-            "education-parent-${section}",
-            "education-student-messages",
-            "education-student-thread",
-            "education-thread",
-            "universal-chat",
-            "universal-chat-room"
-          ]
-        },
-        {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 342,
+          "line": 350,
           "routes": [
             "drive"
           ]
@@ -24781,13 +24684,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 438,
+          "line": 435,
           "routes": [
             "/admin",
             "/education",
             "/parent",
             "/student",
             "drive",
+            "education-create-message",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -24926,13 +24830,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 421,
+          "line": 418,
           "routes": [
             "/admin",
             "/education",
             "/parent",
             "/student",
             "drive",
+            "education-create-message",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -25018,13 +24923,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 428,
+          "line": 425,
           "routes": [
             "/admin",
             "/education",
             "/parent",
             "/student",
             "drive",
+            "education-create-message",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -25110,13 +25016,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 385,
+          "line": 382,
           "routes": [
             "/admin",
             "/education",
             "/parent",
             "/student",
             "drive",
+            "education-create-message",
             "education-homework-detail",
             "education-homework-review",
             "education-messages",
@@ -25202,7 +25109,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 506,
+          "line": 546,
           "routes": [
             "drive"
           ]
@@ -25418,7 +25325,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 493,
+          "line": 490,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -25487,7 +25394,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityStudioView.vue",
-          "line": 77,
+          "line": 75,
           "routes": [
             "universal-activity-studio",
             "universal-activity-studio-edit"
@@ -25495,7 +25402,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 647,
+          "line": 662,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -25597,11 +25504,11 @@
     },
     {
       "plane": "Core",
-      "endpoint": "PUT /api/chat/rooms/{id}/draft",
+      "endpoint": "PUT /api/chat/rooms/{id}/delivery",
       "backend": {
-        "name": "chat/save_draft",
+        "name": "chat/ack_delivery",
         "action": "App\\Chat\\Api\\ChatAction",
-        "operation": "save_draft",
+        "operation": "ack_delivery",
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "permission": {
@@ -25612,20 +25519,33 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/delivery",
+          "operationId": "acknowledgeChatDelivery",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 276,
-          "action": "saveDraft",
+          "line": 274,
+          "action": "acknowledgeDelivery",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 524,
+          "line": 439,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -25646,7 +25566,157 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "PUT /api/chat/rooms/{id}/draft",
+      "backend": {
+        "name": "chat/save_draft",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "save_draft",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/draft",
+          "operationId": "saveChatDraft",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 299,
+          "action": "saveDraft",
+          "owner": "chatApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
+          "line": 250,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-${section}",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "PUT /api/chat/rooms/{id}/members/{personId}",
+      "backend": {
+        "name": "chat/update_member",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "update_member",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/members/{personId}",
+          "operationId": "updateChatMember",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 377,
+          "action": "updateMember",
+          "owner": "chatApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
+          "line": 998,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-${section}",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -25674,11 +25744,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/messages/{messageId}",
+          "operationId": "editChatMessage",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 204,
+          "line": 220,
           "action": "editMessage",
           "owner": "chatApi"
         }
@@ -25686,8 +25768,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 545,
+          "line": 658,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -25708,7 +25791,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -25736,11 +25819,23 @@
         "source": "apps/backend/src/Chat/Api/ChatAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/preferences",
+          "operationId": "updateChatRoomPreferences",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 288,
+          "line": 311,
           "action": "updatePreferences",
           "owner": "chatApi"
         }
@@ -25748,8 +25843,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 875,
+          "line": 1088,
           "routes": [
+            "education-create-message",
             "education-messages",
             "education-parent-${section}",
             "education-student-messages",
@@ -25770,7 +25866,7 @@
       "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -28278,7 +28374,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 338,
+          "line": 231,
           "action": "deleteFile",
           "owner": "educationApi"
         }
@@ -28365,7 +28461,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 311,
+          "line": 208,
           "action": "removeGroupStudent",
           "owner": "educationApi"
         }
@@ -28520,7 +28616,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 218,
+          "line": 198,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -28662,7 +28758,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 277,
+          "line": 194,
           "action": "activityAssignments",
           "owner": "educationApi"
         }
@@ -28960,7 +29056,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 238,
+          "line": 156,
           "action": "attention",
           "owner": "educationApi"
         }
@@ -29012,157 +29108,6 @@
     },
     {
       "plane": "Education",
-      "endpoint": "GET /api/education/colleagues",
-      "backend": {
-        "name": "education/colleagues",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "colleagues",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/colleagues",
-          "operationId": "education_colleagues",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 244,
-          "action": "colleagues",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [
-        {
-          "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 66,
-          "routes": [
-            "education-create-event",
-            "education-create-group",
-            "education-create-lesson",
-            "education-create-message",
-            "education-enroll-student",
-            "education-upload-material"
-          ]
-        }
-      ],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": "PARTIAL",
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": true,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/contacts",
-      "backend": {
-        "name": "education/contacts",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "contacts",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/contacts",
-          "operationId": "education_contacts",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 285,
-          "action": "contacts",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
       "endpoint": "GET /api/education/context",
       "backend": {
         "name": "education/context",
@@ -29195,7 +29140,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 231,
+          "line": 149,
           "action": "context",
           "owner": "educationApi"
         }
@@ -29224,7 +29169,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/workspace.ts",
-          "line": 53,
+          "line": 57,
           "routes": [
             "/education",
             "/parent",
@@ -29279,15 +29224,19 @@
             "education-student-homework-detail",
             "education-student-lesson",
             "education-student-logic",
+            "education-student-messages",
             "education-student-notifications",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-thread",
             "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
             "universal-activity-studio",
-            "universal-activity-studio-edit"
+            "universal-activity-studio-edit",
+            "universal-chat",
+            "universal-chat-room"
           ]
         }
       ],
@@ -29486,7 +29435,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 534,
+          "line": 420,
           "action": "candidates",
           "owner": "parentApi"
         }
@@ -29559,7 +29508,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/fileTransfer.ts",
-          "line": 213,
+          "line": 221,
           "action": "educationUpload"
         }
       ],
@@ -29632,7 +29581,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 245,
+          "line": 162,
           "action": "files",
           "owner": "educationApi"
         }
@@ -29787,7 +29736,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 339,
+          "line": 232,
           "action": "download",
           "owner": "educationApi"
         }
@@ -29803,7 +29752,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/downloads.ts",
-          "line": 27,
+          "line": 26,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -29888,7 +29837,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 239,
+          "line": 157,
           "action": "groups",
           "owner": "educationApi"
         }
@@ -29896,12 +29845,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 61,
+          "line": 59,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -30021,7 +29969,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 240,
+          "line": 158,
           "action": "group",
           "owner": "educationApi"
         }
@@ -30036,12 +29984,11 @@
         },
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 63,
+          "line": 61,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -30225,13 +30172,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 279,
+          "line": 196,
           "action": "groupActivityResults",
           "owner": "educationApi"
         },
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 279,
+          "line": 196,
           "action": "groupActivityResults",
           "owner": "educationApi"
         }
@@ -30308,7 +30255,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 257,
+          "line": 174,
           "action": "journal",
           "owner": "educationApi"
         }
@@ -30397,7 +30344,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 225,
+          "line": 143,
           "action": "groupPrograms",
           "owner": "educationApi"
         }
@@ -30405,12 +30352,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 75,
+          "line": 72,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -30503,7 +30449,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 227,
+          "line": 145,
           "action": "groupProgress",
           "owner": "educationApi"
         }
@@ -30580,7 +30526,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 241,
+          "line": 159,
           "action": "groupStudents",
           "owner": "educationApi"
         }
@@ -30684,7 +30630,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 228,
+          "line": 146,
           "action": "groupTeachers",
           "owner": "educationApi"
         }
@@ -31192,7 +31138,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 94,
+          "line": 95,
           "action": "download",
           "owner": "homeworkApi"
         }
@@ -31200,7 +31146,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 83,
+          "line": 66,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -31456,7 +31402,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 246,
+          "line": 163,
           "action": "lesson",
           "owner": "educationApi"
         }
@@ -31567,7 +31513,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 245,
+          "line": 162,
           "action": "files",
           "owner": "educationApi"
         }
@@ -31660,7 +31606,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 247,
+          "line": 164,
           "action": "participants",
           "owner": "educationApi"
         }
@@ -31748,7 +31694,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 248,
+          "line": 165,
           "action": "lessonResults",
           "owner": "educationApi"
         }
@@ -31834,7 +31780,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 237,
+          "line": 155,
           "action": "current",
           "owner": "educationApi"
         }
@@ -31915,7 +31861,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 236,
+          "line": 154,
           "action": "next",
           "owner": "educationApi"
         }
@@ -31976,7 +31922,7 @@
           "Operation-specific Education policy and organization/relationship scope"
         ],
         "permissions": [
-          "education.messages.use"
+          "education.access"
         ],
         "source": "apps/backend/src/Education/Api/EducationAction.php"
       },
@@ -31997,7 +31943,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 305,
+          "line": 202,
           "action": "notifications",
           "owner": "educationApi"
         }
@@ -32093,70 +32039,6 @@
     },
     {
       "plane": "Education",
-      "endpoint": "GET /api/education/parent/children/{studentId}/contacts",
-      "backend": {
-        "name": "education/parent/contacts",
-        "action": "App\\Education\\Api\\ParentAction",
-        "operation": "contacts",
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Confirmed child relationship in the selected organization",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.parent.use"
-        ],
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "audience": "Parent",
-      "contracts": [
-        {
-          "file": "education-parent.yaml",
-          "path": "/parent/children/{studentId}/contacts",
-          "operationId": "education_parent_contacts",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 439,
-          "action": "contacts",
-          "owner": "parentApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
       "endpoint": "GET /api/education/parent/children/{studentId}/diary",
       "backend": {
         "name": "education/parent/diary",
@@ -32192,7 +32074,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 387,
+          "line": 364,
           "action": "diary",
           "owner": "parentApi"
         }
@@ -32270,7 +32152,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 373,
+          "line": 350,
           "action": "home",
           "owner": "parentApi"
         }
@@ -32348,7 +32230,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 394,
+          "line": 371,
           "action": "homework",
           "owner": "parentApi"
         }
@@ -32483,7 +32365,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 414,
+          "line": 391,
           "action": "notifications",
           "owner": "parentApi"
         }
@@ -32561,13 +32443,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 407,
+          "line": 384,
           "action": "progress",
           "owner": "parentApi"
         },
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 407,
+          "line": 384,
           "action": "progress",
           "owner": "parentApi"
         }
@@ -32645,7 +32527,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 375,
+          "line": 352,
           "action": "schedule",
           "owner": "parentApi"
         }
@@ -32688,198 +32570,6 @@
     },
     {
       "plane": "Education",
-      "endpoint": "GET /api/education/parent/children/{studentId}/threads",
-      "backend": {
-        "name": "education/parent/threads",
-        "action": "App\\Education\\Api\\ParentAction",
-        "operation": "threads",
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Confirmed child relationship in the selected organization",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.parent.use"
-        ],
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "audience": "Parent",
-      "contracts": [
-        {
-          "file": "education-parent.yaml",
-          "path": "/parent/children/{studentId}/threads",
-          "operationId": "education_parent_threads",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 446,
-          "action": "threads",
-          "owner": "parentApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/parent/children/{studentId}/threads/{id}",
-      "backend": {
-        "name": "education/parent/parent_thread",
-        "action": "App\\Education\\Api\\ParentAction",
-        "operation": "parent_thread",
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Confirmed child relationship in the selected organization",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.parent.use"
-        ],
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "audience": "Parent",
-      "contracts": [
-        {
-          "file": "education-parent.yaml",
-          "path": "/parent/children/{studentId}/threads/{id}",
-          "operationId": "education_parent_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 453,
-          "action": "thread",
-          "owner": "parentApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/parent/children/{studentId}/threads/{id}/messages",
-      "backend": {
-        "name": "education/parent/parent_messages",
-        "action": "App\\Education\\Api\\ParentAction",
-        "operation": "parent_messages",
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Confirmed child relationship in the selected organization",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.parent.use"
-        ],
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "audience": "Parent",
-      "contracts": [
-        {
-          "file": "education-parent.yaml",
-          "path": "/parent/children/{studentId}/threads/{id}/messages",
-          "operationId": "education_parent_messages",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 462,
-          "action": "messages",
-          "owner": "parentApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
       "endpoint": "GET /api/education/parent/context",
       "backend": {
         "name": "education/parent/context",
@@ -32912,7 +32602,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 367,
+          "line": 344,
           "action": "context",
           "owner": "parentApi"
         }
@@ -32920,7 +32610,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/workspace.ts",
-          "line": 74,
+          "line": 82,
           "routes": [
             "/parent",
             "education-parent-${section}"
@@ -32990,7 +32680,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 243,
+          "line": 161,
           "action": "candidates",
           "owner": "educationApi"
         }
@@ -32998,12 +32688,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 65,
+          "line": 63,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -33072,7 +32761,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 233,
+          "line": 151,
           "action": "profile",
           "owner": "educationApi"
         }
@@ -33141,7 +32830,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 217,
+          "line": 135,
           "action": "programs",
           "owner": "educationApi"
         }
@@ -33242,7 +32931,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 218,
+          "line": 136,
           "action": "program",
           "owner": "educationApi"
         }
@@ -33379,7 +33068,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 234,
+          "line": 152,
           "action": "schedule",
           "owner": "educationApi"
         }
@@ -34031,75 +33720,6 @@
     },
     {
       "plane": "Education",
-      "endpoint": "GET /api/education/student/contacts",
-      "backend": {
-        "name": "education/student_contacts",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "student_contacts",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.student.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Student",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/student/contacts",
-          "operationId": "education_student_contacts",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 286,
-          "action": "studentContacts",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
       "endpoint": "GET /api/education/student/curriculum-progress",
       "backend": {
         "name": "education/curriculum/own_curriculum_progress",
@@ -34134,7 +33754,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 260,
+          "line": 177,
           "action": "myCurriculumProgress",
           "owner": "educationApi"
         }
@@ -34667,7 +34287,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentLessonView.vue",
-          "line": 31,
+          "line": 32,
           "routes": [
             "education-student-lesson"
           ]
@@ -34752,7 +34372,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 306,
+          "line": 203,
           "action": "studentNotifications",
           "owner": "educationApi"
         }
@@ -34855,213 +34475,6 @@
         "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/student/threads",
-      "backend": {
-        "name": "education/student_threads",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "student_threads",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.student.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Student",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/student/threads",
-          "operationId": "education_student_threads",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 287,
-          "action": "studentThreads",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/student/threads/{id}",
-      "backend": {
-        "name": "education/student_thread",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "student_thread",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.student.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Student",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/student/threads/{id}",
-          "operationId": "education_student_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 288,
-          "action": "studentThread",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/student/threads/{id}/messages",
-      "backend": {
-        "name": "education/student_messages",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "student_messages",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.student.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Student",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/student/threads/{id}/messages",
-          "operationId": "education_student_messages",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 292,
-          "action": "studentMessages",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
         "userActionReachable": "NOT_VERIFIED",
         "realBrowserE2ePassed": "NOT_VERIFIED",
         "persistentBackendResultVerified": "NOT_VERIFIED",
@@ -35175,7 +34588,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 242,
+          "line": 160,
           "action": "students",
           "owner": "educationApi"
         }
@@ -35296,7 +34709,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 261,
+          "line": 178,
           "action": "student",
           "owner": "educationApi"
         }
@@ -35380,7 +34793,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 262,
+          "line": 179,
           "action": "studentAttendance",
           "owner": "educationApi"
         }
@@ -35462,7 +34875,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 259,
+          "line": 176,
           "action": "studentCurriculumProgress",
           "owner": "educationApi"
         }
@@ -35540,7 +34953,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 269,
+          "line": 186,
           "action": "studentProgress",
           "owner": "educationApi"
         }
@@ -35622,7 +35035,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 268,
+          "line": 185,
           "action": "studentResults",
           "owner": "educationApi"
         }
@@ -35704,7 +35117,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 530,
+          "line": 416,
           "action": "guardians",
           "owner": "parentApi"
         }
@@ -35775,7 +35188,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 532,
+          "line": 418,
           "action": "history",
           "owner": "parentApi"
         }
@@ -35802,213 +35215,6 @@
         "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/threads",
-      "backend": {
-        "name": "education/threads",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "threads",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/threads",
-          "operationId": "education_threads",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 298,
-          "action": "threads",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": "PARTIAL",
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/threads/{id}",
-      "backend": {
-        "name": "education/thread",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "thread",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/threads/{id}",
-          "operationId": "education_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 299,
-          "action": "thread",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": "PARTIAL",
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "GET /api/education/threads/{id}/messages",
-      "backend": {
-        "name": "education/messages",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "messages",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/threads/{id}/messages",
-          "operationId": "education_messages",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 303,
-          "action": "messages",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": "PARTIAL",
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
         "userActionReachable": "NOT_VERIFIED",
         "realBrowserE2ePassed": "NOT_VERIFIED",
         "persistentBackendResultVerified": "NOT_VERIFIED",
@@ -36053,7 +35259,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 235,
+          "line": 153,
           "action": "timeline",
           "owner": "educationApi"
         }
@@ -36133,7 +35339,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 232,
+          "line": 150,
           "action": "header",
           "owner": "educationApi"
         }
@@ -36141,7 +35347,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/workspace.ts",
-          "line": 43,
+          "line": 44,
           "routes": [
             "/education",
             "/parent",
@@ -36196,15 +35402,19 @@
             "education-student-homework-detail",
             "education-student-lesson",
             "education-student-logic",
+            "education-student-messages",
             "education-student-notifications",
             "education-student-progress",
             "education-student-schedule",
+            "education-student-thread",
             "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
             "universal-activity-studio",
-            "universal-activity-studio-edit"
+            "universal-activity-studio-edit",
+            "universal-chat",
+            "universal-chat-room"
           ]
         }
       ],
@@ -36287,7 +35497,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 278,
+          "line": 195,
           "action": "assignActivity",
           "owner": "educationApi"
         }
@@ -36531,7 +35741,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 223,
+          "line": 141,
           "action": "createCurriculumLesson",
           "owner": "educationApi"
         }
@@ -36614,7 +35824,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 323,
+          "line": 220,
           "action": "createEvent",
           "owner": "educationApi"
         }
@@ -36622,12 +35832,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 191,
+          "line": 184,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -36701,7 +35910,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 333,
+          "line": 226,
           "action": "upload",
           "owner": "educationApi"
         }
@@ -36709,12 +35918,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 201,
+          "line": 192,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -36802,7 +36010,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/fileTransfer.ts",
-          "line": 226,
+          "line": 234,
           "action": "educationUpload"
         }
       ],
@@ -36877,7 +36085,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/fileTransfer.ts",
-          "line": 221,
+          "line": 229,
           "action": "educationUpload"
         }
       ],
@@ -37026,7 +36234,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 308,
+          "line": 205,
           "action": "createGroup",
           "owner": "educationApi"
         }
@@ -37034,12 +36242,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 170,
+          "line": 163,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -37113,7 +36320,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 310,
+          "line": 207,
           "action": "archiveGroup",
           "owner": "educationApi"
         }
@@ -37195,7 +36402,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 226,
+          "line": 144,
           "action": "assignProgram",
           "owner": "educationApi"
         }
@@ -37277,7 +36484,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 312,
+          "line": 209,
           "action": "transferStudent",
           "owner": "educationApi"
         }
@@ -37637,7 +36844,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 145,
+          "line": 132,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -38052,7 +37259,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 319,
+          "line": 216,
           "action": "createLesson",
           "owner": "educationApi"
         }
@@ -38060,12 +37267,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 182,
+          "line": 175,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -38144,7 +37350,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 322,
+          "line": 219,
           "action": "cancelLesson",
           "owner": "educationApi"
         }
@@ -38225,7 +37431,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 321,
+          "line": 218,
           "action": "completeLesson",
           "owner": "educationApi"
         }
@@ -38300,7 +37506,7 @@
           "Operation-specific Education policy and organization/relationship scope"
         ],
         "permissions": [
-          "education.messages.use"
+          "education.access"
         ],
         "source": "apps/backend/src/Education/Api/EducationAction.php"
       },
@@ -38321,7 +37527,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 330,
+          "line": 223,
           "action": "readNotification",
           "owner": "educationApi"
         }
@@ -38388,7 +37594,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 369,
+          "line": 346,
           "action": "activate",
           "owner": "parentApi"
         }
@@ -38466,7 +37672,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 430,
+          "line": 407,
           "action": "mutateNotifications",
           "owner": "parentApi"
         }
@@ -38538,7 +37744,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 421,
+          "line": 398,
           "action": "readNotification",
           "owner": "parentApi"
         }
@@ -38565,262 +37771,6 @@
         "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/parent/children/{studentId}/threads",
-      "backend": {
-        "name": "education/parent/parent_start_thread",
-        "action": "App\\Education\\Api\\ParentAction",
-        "operation": "parent_start_thread",
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Confirmed child relationship in the selected organization",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.parent.use"
-        ],
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "audience": "Parent",
-      "contracts": [
-        {
-          "file": "education-parent.yaml",
-          "path": "/parent/children/{studentId}/threads",
-          "operationId": "education_parent_start_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 470,
-          "action": "startThread",
-          "owner": "parentApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/parent/children/{studentId}/threads/{id}/messages",
-      "backend": {
-        "name": "education/parent/parent_send_message",
-        "action": "App\\Education\\Api\\ParentAction",
-        "operation": "parent_send_message",
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Confirmed child relationship in the selected organization",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.parent.use"
-        ],
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "audience": "Parent",
-      "contracts": [
-        {
-          "file": "education-parent.yaml",
-          "path": "/parent/children/{studentId}/threads/{id}/messages",
-          "operationId": "education_parent_send_message",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 489,
-          "action": "sendMessage",
-          "owner": "parentApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/parent/children/{studentId}/threads/{id}/reactions",
-      "backend": {
-        "name": "education/parent/parent_react_message",
-        "action": "App\\Education\\Api\\ParentAction",
-        "operation": "parent_react_message",
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Confirmed child relationship in the selected organization",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.parent.use"
-        ],
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "audience": "Parent",
-      "contracts": [
-        {
-          "file": "education-parent.yaml",
-          "path": "/parent/children/{studentId}/threads/{id}/reactions",
-          "operationId": "education_parent_react_message",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 511,
-          "action": "toggleReaction",
-          "owner": "parentApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/parent/children/{studentId}/threads/{id}/read",
-      "backend": {
-        "name": "education/parent/parent_read_thread",
-        "action": "App\\Education\\Api\\ParentAction",
-        "operation": "parent_read_thread",
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Confirmed child relationship in the selected organization",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.parent.use"
-        ],
-        "source": "apps/backend/src/Education/Api/ParentAction.php"
-      },
-      "audience": "Parent",
-      "contracts": [
-        {
-          "file": "education-parent.yaml",
-          "path": "/parent/children/{studentId}/threads/{id}/read",
-          "operationId": "education_parent_read_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 521,
-          "action": "readThread",
-          "owner": "parentApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
         "userActionReachable": "NOT_VERIFIED",
         "realBrowserE2ePassed": "NOT_VERIFIED",
         "persistentBackendResultVerified": "NOT_VERIFIED",
@@ -38858,7 +37808,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 371,
+          "line": 348,
           "action": "register",
           "owner": "parentApi"
         }
@@ -38929,7 +37879,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 219,
+          "line": 137,
           "action": "createProgram",
           "owner": "educationApi"
         }
@@ -39011,7 +37961,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 221,
+          "line": 139,
           "action": "createCurriculumModule",
           "owner": "educationApi"
         }
@@ -39146,7 +38096,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 210,
+          "line": 128,
           "action": "activateStudent",
           "owner": "educationApi"
         }
@@ -39432,7 +38382,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 96,
+          "line": 97,
           "action": "attachActivity",
           "owner": "homeworkApi"
         }
@@ -39528,7 +38478,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 95,
+          "line": 96,
           "action": "startActivity",
           "owner": "homeworkApi"
         }
@@ -39599,7 +38549,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 145,
+          "line": 132,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -39855,7 +38805,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 307,
+          "line": 204,
           "action": "readStudentNotification",
           "owner": "educationApi"
         }
@@ -39875,282 +38825,6 @@
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
       },
       "previousCoverage": "PARTIAL",
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/student/threads",
-      "backend": {
-        "name": "education/student_start_thread",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "student_start_thread",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.student.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Student",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/student/threads",
-          "operationId": "education_student_start_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 294,
-          "action": "studentStartThread",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/student/threads/{id}/messages",
-      "backend": {
-        "name": "education/student_send_message",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "student_send_message",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.student.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Student",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/student/threads/{id}/messages",
-          "operationId": "education_student_send_message",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 295,
-          "action": "studentSendMessage",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/student/threads/{id}/reactions",
-      "backend": {
-        "name": "education/student_react_message",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "student_react_message",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.student.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Student",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/student/threads/{id}/reactions",
-          "operationId": "education_student_react_message",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 296,
-          "action": "studentToggleReaction",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/student/threads/{id}/read",
-      "backend": {
-        "name": "education/student_read_thread",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "student_read_thread",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.student.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Student",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/student/threads/{id}/read",
-          "operationId": "education_student_read_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 297,
-          "action": "studentReadThread",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
         "contractDocumented": true,
@@ -40200,7 +38874,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 318,
+          "line": 215,
           "action": "enroll",
           "owner": "educationApi"
         }
@@ -40208,12 +38882,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 180,
+          "line": 173,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -40282,7 +38955,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 275,
+          "line": 192,
           "action": "inviteStudent",
           "owner": "educationApi"
         }
@@ -40364,7 +39037,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 276,
+          "line": 193,
           "action": "revokeStudentAccount",
           "owner": "educationApi"
         }
@@ -40441,7 +39114,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 546,
+          "line": 432,
           "action": "addGuardian",
           "owner": "parentApi"
         }
@@ -40518,7 +39191,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 560,
+          "line": 446,
           "action": "familyAction",
           "owner": "parentApi"
         }
@@ -40595,7 +39268,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 562,
+          "line": 448,
           "action": "invite",
           "owner": "parentApi"
         }
@@ -40672,7 +39345,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 560,
+          "line": 446,
           "action": "familyAction",
           "owner": "parentApi"
         }
@@ -40743,7 +39416,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 560,
+          "line": 446,
           "action": "familyAction",
           "owner": "parentApi"
         }
@@ -40820,7 +39493,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 230,
+          "line": 148,
           "action": "createStudent",
           "owner": "educationApi"
         }
@@ -40828,12 +39501,11 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 173,
+          "line": 166,
           "routes": [
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
-            "education-create-message",
             "education-enroll-student",
             "education-upload-material"
           ]
@@ -40866,295 +39538,6 @@
       "expectedScenarios": [
         "teacher-enrollment-journal"
       ],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/threads",
-      "backend": {
-        "name": "education/start_thread",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "start_thread",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/threads",
-          "operationId": "education_start_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 326,
-          "action": "startThread",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [
-        {
-          "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 199,
-          "routes": [
-            "education-create-event",
-            "education-create-group",
-            "education-create-lesson",
-            "education-create-message",
-            "education-enroll-student",
-            "education-upload-material"
-          ]
-        }
-      ],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": "PARTIAL",
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": true,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/threads/{id}/messages",
-      "backend": {
-        "name": "education/send_message",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "send_message",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/threads/{id}/messages",
-          "operationId": "education_send_message",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 327,
-          "action": "sendMessage",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": "PARTIAL",
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/threads/{id}/reactions",
-      "backend": {
-        "name": "education/react_message",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "react_message",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/threads/{id}/reactions",
-          "operationId": "education_react_message",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 328,
-          "action": "toggleReaction",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": null,
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
-      "evidence": []
-    },
-    {
-      "plane": "Education",
-      "endpoint": "POST /api/education/threads/{id}/read",
-      "backend": {
-        "name": "education/read_thread",
-        "action": "App\\Education\\Api\\EducationAction",
-        "operation": "read_thread",
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "permission": {
-        "context": [
-          "RequireAuthentication",
-          "Operation-specific Education policy and organization/relationship scope"
-        ],
-        "permissions": [
-          "education.messages.use"
-        ],
-        "source": "apps/backend/src/Education/Api/EducationAction.php"
-      },
-      "audience": "Teacher",
-      "contracts": [
-        {
-          "file": "education.yaml",
-          "path": "/threads/{id}/read",
-          "operationId": "education_read_thread",
-          "security": [
-            {
-              "CoreBearer": []
-            }
-          ],
-          "deprecated": false
-        }
-      ],
-      "frontendApi": [
-        {
-          "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 329,
-          "action": "readThread",
-          "owner": "educationApi"
-        }
-      ],
-      "ui": [],
-      "coverage": "PARTIAL",
-      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [
-        {
-          "type": "Contract",
-          "file": "apps/frontend/scripts/education-contract.test.mjs",
-          "scope": "Route parity for Education and transfer route definitions"
-        }
-      ],
-      "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
-      },
-      "previousCoverage": "PARTIAL",
-      "evidenceStages": {
-        "backendRouteExists": true,
-        "contractDocumented": true,
-        "clientCallExists": true,
-        "routedUiConsumerExists": false,
-        "userActionReachable": "NOT_VERIFIED",
-        "realBrowserE2ePassed": "NOT_VERIFIED",
-        "persistentBackendResultVerified": "NOT_VERIFIED",
-        "securityBoundaryVerified": "NOT_VERIFIED"
-      },
-      "expectedScenarios": [],
       "evidence": []
     },
     {
@@ -41247,7 +39630,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 204,
+          "line": 122,
           "action": "revokeActivityAttempt",
           "owner": "educationApi"
         }
@@ -41324,7 +39707,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 224,
+          "line": 142,
           "action": "updateCurriculumLesson",
           "owner": "educationApi"
         }
@@ -41402,7 +39785,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 222,
+          "line": 140,
           "action": "updateCurriculumModule",
           "owner": "educationApi"
         }
@@ -41480,7 +39863,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 309,
+          "line": 206,
           "action": "updateGroup",
           "owner": "educationApi"
         }
@@ -41567,7 +39950,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 229,
+          "line": 147,
           "action": "assignTeachers",
           "owner": "educationApi"
         }
@@ -41732,7 +40115,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 320,
+          "line": 217,
           "action": "updateLesson",
           "owner": "educationApi"
         }
@@ -41819,7 +40202,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 324,
+          "line": 221,
           "action": "attendance",
           "owner": "educationApi"
         }
@@ -41912,7 +40295,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 249,
+          "line": 166,
           "action": "saveLessonReport",
           "owner": "educationApi"
         }
@@ -41998,7 +40381,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 250,
+          "line": 167,
           "action": "saveLessonResult",
           "owner": "educationApi"
         }
@@ -42086,7 +40469,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 325,
+          "line": 222,
           "action": "saveProfile",
           "owner": "educationApi"
         }
@@ -42168,7 +40551,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 220,
+          "line": 138,
           "action": "updateProgram",
           "owner": "educationApi"
         }
@@ -42552,7 +40935,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 553,
+          "line": 439,
           "action": "relationship",
           "owner": "parentApi"
         }
@@ -42627,7 +41010,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 232,
+          "line": 235,
           "routes": [
             "education-student-documents"
           ]
@@ -42940,7 +41323,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 79,
+          "line": 81,
           "routes": [
             "education-student-documents"
           ]
@@ -43085,14 +41468,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 78,
+          "line": 80,
           "action": "List documents through the paginated Storage API"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 78,
+          "line": 80,
           "routes": [
             "education-student-documents"
           ]
@@ -43183,7 +41566,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 176,
+          "line": 179,
           "routes": [
             "education-student-documents"
           ]
@@ -43267,7 +41650,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 77,
+          "line": 79,
           "routes": [
             "education-student-documents"
           ]
@@ -43954,7 +42337,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 248,
+          "line": 251,
           "routes": [
             "education-student-documents"
           ]
@@ -44038,7 +42421,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 238,
+          "line": 241,
           "routes": [
             "education-student-documents"
           ]
@@ -44122,7 +42505,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 195,
+          "line": 198,
           "routes": [
             "education-student-documents"
           ]
@@ -44201,14 +42584,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 284,
+          "line": 287,
           "action": "Acquire the scoped upload ticket for a student document"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 284,
+          "line": 287,
           "routes": [
             "education-student-documents"
           ]
@@ -44288,7 +42671,13 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 239,
+          "line": 245,
+          "action": "previewSource",
+          "owner": "storageApi"
+        },
+        {
+          "file": "apps/frontend/src/modules/education/student/storage.ts",
+          "line": 260,
           "action": "downloadFile",
           "owner": "storageApi"
         }
@@ -44297,6 +42686,13 @@
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
           "line": 325,
+          "routes": [
+            "education-student-documents"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
+          "line": 327,
           "routes": [
             "education-student-documents"
           ]
@@ -44452,14 +42848,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 284,
+          "line": 287,
           "action": "Confirm the signed transfer before refreshing the list"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 284,
+          "line": 287,
           "routes": [
             "education-student-documents"
           ]
@@ -44610,11 +43006,24 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 242,
+          "line": 241,
+          "action": "previewSource",
+          "owner": "storageApi"
+        },
+        {
+          "file": "apps/frontend/src/modules/education/student/storage.ts",
+          "line": 263,
           "action": "refresh"
         }
       ],
       "ui": [
+        {
+          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
+          "line": 325,
+          "routes": [
+            "education-student-documents"
+          ]
+        },
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
           "line": 152,

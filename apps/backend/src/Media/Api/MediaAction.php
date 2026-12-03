@@ -49,15 +49,19 @@ final readonly class MediaAction
                 $organizationId = isset($query['org']) && is_string($query['org']) ? $query['org'] : '';
             }
 
+            $variant = null;
             // Ticket-based playback auth or Bearer fallback for stream
             if ($operation === 'stream' && $id !== null) {
                 $ticket = $request->getQueryParams()['ticket'] ?? null;
                 if (is_string($ticket) && $ticket !== '') {
                     $verified = MediaService::verifyTicket($ticket);
-                    if ($verified !== null && $verified['assetId'] === $id) {
-                        $personId = $verified['personId'];
-                        $organizationId = $verified['org'];
+                    if ($verified === null || $verified['assetId'] !== $id
+                        || ($personId !== null && $personId !== $verified['personId'])) {
+                        throw new MediaError(401, 'invalid_playback_ticket');
                     }
+                    $personId = $verified['personId'];
+                    $organizationId = $verified['org'];
+                    $variant = $verified['variant'];
                 } elseif ($personId === null && $authentication !== null) {
                     $authHeader = $request->getHeaderLine('Authorization');
                     if (preg_match('/\ABearer ([A-Za-z0-9_-]+)\z/', $authHeader, $matches) === 1) {
@@ -238,95 +242,65 @@ final readonly class MediaAction
                     throw new MediaError(503, 'database_unavailable');
                 }
 
-                $asset = $service->assertReadAccess($organizationId, $personId, $id, $authorizer);
-                if ($asset['status'] !== 'READY') {
-                    throw new MediaError(404, 'media_not_ready');
-                }
+                $asset = $service->playableAsset($scope, $id, $variant, $authorizer);
 
                 if ($storage === null) {
                     throw new MediaError(503, 'storage_unavailable');
                 }
 
                 $storageKey = (string) $asset['storageKey'];
-                $mime = (string) ($asset['verifiedMime'] ?? $asset['originalMime']);
+                $mime = MediaService::baseMimeType((string) ($asset['verifiedMime'] ?? $asset['originalMime']));
+                if (!preg_match('~\A[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+\z~D', $mime)) {
+                    $mime = 'application/octet-stream';
+                }
                 $fileSize = (int) $asset['sizeBytes'];
 
-                $rangeHeader = $request->getHeaderLine('Range');
-                if ($rangeHeader !== '' && preg_match('/bytes=(?:(\d+)-(\d+)?|-(\d+))/', $rangeHeader, $matches)) {
-                    if (isset($matches[3]) && $matches[3] !== '') {
-                        // Suffix range: bytes=-N
-                        $suffix = (int) $matches[3];
-                        $start = max(0, $fileSize - $suffix);
-                        $end = $fileSize - 1;
-                    } else {
-                        $start = (int) $matches[1];
-                        $end = isset($matches[2]) && $matches[2] !== '' ? min((int) $matches[2], $fileSize - 1) : ($fileSize - 1);
-                    }
-
-                    if ($start >= $fileSize || $start > $end || $fileSize === 0) {
-                        $resp = (new Response(Status::RANGE_UNSATISFIABLE))
-                            ->withHeader('Content-Range', "bytes */$fileSize")
-                            ->withHeader('Accept-Ranges', 'bytes')
-                            ->withHeader('Cache-Control', 'no-store, no-transform');
-                        return $responses->withLocaleHeaders($resp);
-                    }
-
-                    $length = $end - $start + 1;
-                    if (method_exists($storage, 'openRange')) {
-                        /** @var resource $rangeStream */
-                        $rangeStream = $storage->openRange($storageKey, $start, $end);
-                    } else {
-                        $fullStream = $storage->open($storageKey);
-                        $meta = stream_get_meta_data($fullStream);
-                        if (!empty($meta['seekable'])) {
-                            fseek($fullStream, $start);
-                        } else {
-                            $remainingSkip = $start;
-                            while ($remainingSkip > 0 && !feof($fullStream)) {
-                                $discard = fread($fullStream, min(65536, $remainingSkip));
-                                if ($discard === false || $discard === '') {
-                                    break;
-                                }
-                                $remainingSkip -= strlen($discard);
-                            }
-                        }
-                        $rangeStream = fopen('php://temp', 'w+b');
-                        if ($rangeStream === false) {
-                            fclose($fullStream);
-                            throw new MediaError(503, 'temporary_storage_unavailable');
-                        }
-                        if ($length > 0) {
-                            stream_copy_to_stream($fullStream, $rangeStream, $length);
-                            rewind($rangeStream);
-                        }
-                        fclose($fullStream);
-                    }
-
-                    $response = (new Response(Status::PARTIAL_CONTENT))
-                        ->withHeader('Content-Type', $mime)
-                        ->withHeader('Content-Range', "bytes $start-$end/$fileSize")
-                        ->withHeader('Content-Length', (string) $length)
-                        ->withHeader('Accept-Ranges', 'bytes')
-                        ->withHeader('X-Content-Type-Options', 'nosniff')
-                        ->withHeader('Cache-Control', 'no-store, no-transform')
-                        ->withBody(new Stream($rangeStream));
-                    return $responses->withLocaleHeaders($response);
-                }
-
-                $stream = $storage->open($storageKey);
                 $response = (new Response(Status::OK))
                     ->withHeader('Content-Type', $mime)
                     ->withHeader('Content-Length', (string) $fileSize)
                     ->withHeader('Accept-Ranges', 'bytes')
                     ->withHeader('X-Content-Type-Options', 'nosniff')
                     ->withHeader('Cache-Control', 'no-store, no-transform')
-                    ->withBody(new Stream($stream));
-                if (($request->getQueryParams()['download'] ?? '') === '1') {
-                    $fileName = (string) ($asset['originalName'] ?? 'download');
+                    ->withHeader('Cross-Origin-Resource-Policy', 'same-origin')
+                    ->withHeader('Referrer-Policy', 'no-referrer')
+                    ->withHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox");
+
+                if (($request->getQueryParams()['download'] ?? '') === '1'
+                    || preg_match('~\A(?:audio/|video/|image/(?:jpeg|png|gif|webp|avif|bmp)\z)~D', $mime) !== 1) {
                     $response = $response->withHeader(
                         'Content-Disposition',
-                        "attachment; filename*=UTF-8''" . rawurlencode($fileName),
+                        "attachment; filename*=UTF-8''" . rawurlencode((string) ($asset['originalName'] ?? 'download')),
                     );
+                }
+
+                if ($request->getMethod() !== 'HEAD') {
+                    // Without a representation validator, If-Range falls back to the full response.
+                    $rangeHeader = $request->hasHeader('If-Range') ? '' : $request->getHeaderLine('Range');
+                    try {
+                        $range = MediaByteRange::parse($rangeHeader, $fileSize);
+                    } catch (\RangeException) {
+                        return $responses->withLocaleHeaders(
+                            $response->withStatus(Status::RANGE_UNSATISFIABLE)
+                                ->withHeader('Content-Range', "bytes */$fileSize")
+                                ->withHeader('Content-Length', '0'),
+                        );
+                    }
+                    if ($range !== null) {
+                        [$start, $end] = $range;
+                        $length = $end - $start + 1;
+                        $rangeStream = method_exists($storage, 'openRange')
+                            ? $storage->openRange($storageKey, $start, $end)
+                            : self::copyRange($storage, $storageKey, $start, $length);
+                        if (!is_resource($rangeStream)) {
+                            throw new MediaError(503, 'stream_read_failed');
+                        }
+                        $response = $response->withStatus(Status::PARTIAL_CONTENT)
+                            ->withHeader('Content-Range', "bytes $start-$end/$fileSize")
+                            ->withHeader('Content-Length', (string) $length)
+                            ->withBody(new Stream($rangeStream));
+                    } else {
+                        $response = $response->withBody(new Stream($storage->open($storageKey)));
+                    }
                 }
                 return $responses->withLocaleHeaders($response);
             }
@@ -376,15 +350,12 @@ final readonly class MediaAction
                     $service->assertReadAccess($organizationId, $personId, $targetId, $authorizer);
                     return $service->asset($scope, $targetId) ?? throw new MediaError(404, 'not_found');
                 })(),
-                'playback' => (static function () use ($service, $scope, $id, $query, $organizationId, $personId, $authorizer): array {
-                    $targetId = $id ?? throw new MediaError(404, 'not_found');
-                    $service->assertReadAccess($organizationId, $personId, $targetId, $authorizer);
-                    return $service->playbackUrl(
-                        $scope,
-                        $targetId,
-                        isset($query['variant']) && is_string($query['variant']) ? $query['variant'] : null,
-                    );
-                })(),
+                'playback' => $service->playbackUrl(
+                    $scope,
+                    $id ?? throw new MediaError(404, 'not_found'),
+                    isset($query['variant']) && is_string($query['variant']) ? $query['variant'] : null,
+                    $authorizer,
+                ),
                 'list' => $service->listAssets(
                     $scope,
                     isset($query['kind']) && is_string($query['kind']) ? $query['kind'] : null,
@@ -396,6 +367,42 @@ final readonly class MediaAction
             return $responses->success($result);
         } catch (MediaError $error) {
             return $responses->error($error->reason, $error->status);
+        }
+    }
+
+    /** @return resource */
+    private static function copyRange(StorageFileAdapter $storage, string $key, int $start, int $length)
+    {
+        $full = $storage->open($key);
+        $slice = fopen('php://temp', 'w+b');
+        try {
+            if ($slice === false) {
+                throw new MediaError(503, 'temporary_storage_unavailable');
+            }
+            if (stream_get_meta_data($full)['seekable']) {
+                if (fseek($full, $start) !== 0) {
+                    throw new MediaError(503, 'stream_read_failed');
+                }
+            } else {
+                for ($remaining = $start; $remaining > 0; $remaining -= strlen($chunk)) {
+                    $chunk = fread($full, min(65536, $remaining));
+                    if ($chunk === false || $chunk === '') {
+                        throw new MediaError(503, 'stream_read_failed');
+                    }
+                }
+            }
+            if (stream_copy_to_stream($full, $slice, $length) !== $length) {
+                throw new MediaError(503, 'stream_read_failed');
+            }
+            rewind($slice);
+            return $slice;
+        } catch (\Throwable $error) {
+            if ($slice !== false) {
+                fclose($slice);
+            }
+            throw $error;
+        } finally {
+            fclose($full);
         }
     }
 }

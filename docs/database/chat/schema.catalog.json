@@ -1,6 +1,17 @@
 {
   "enums": [],
-  "views": [],
+  "views": [
+    {
+      "name": "active_members",
+      "schema": "chat",
+      "definition": " SELECT member.room_id,\n    member.organization_id,\n    member.person_id,\n    member.account_id,\n    member.role,\n    member.can_write,\n    member.last_read_at,\n    member.last_read_message_id,\n    member.muted_until,\n    member.archived_at,\n    member.pinned_order,\n    member.draft_text,\n    member.draft_reply_to_id,\n    member.draft_updated_at,\n    member.joined_at,\n    member.left_at,\n    member.last_delivered_at,\n    member.last_delivered_message_id\n   FROM chat.members member\n     JOIN core.organization_memberships org_member ON org_member.person_id = member.person_id AND org_member.organization_id = member.organization_id\n     JOIN core.organizations org ON org.id = member.organization_id\n     JOIN core.persons person ON person.id = member.person_id\n  WHERE member.left_at IS NULL AND org.status::text = 'active'::text AND org_member.status::text = 'active'::text AND person.status = 'active'::core.person_status AND NOT (EXISTS ( SELECT 1\n           FROM core.privacy_processing_blocks block\n          WHERE block.subject_person_id = member.person_id AND block.released_at IS NULL AND block.started_at <= now() AND (block.expires_at IS NULL OR block.expires_at > now()) AND (block.scope_type::text = 'subject'::text OR block.scope_type::text = 'resource'::text AND (block.resource_type::text = ANY (ARRAY['chat.room'::character varying, 'education.thread'::character varying]::text[])) AND block.resource_id = member.room_id AND block.purpose_code IS NULL)));"
+    },
+    {
+      "name": "visible_messages",
+      "schema": "chat",
+      "definition": " SELECT id,\n    room_id,\n    organization_id,\n    sender_person_id,\n    sender_account_id,\n    seq,\n    kind,\n    body,\n    media_asset_id,\n    reply_to_id,\n    forwarded_from_message_id,\n    forwarded_from_room_id,\n    metadata,\n    client_key,\n    edited_at,\n    deleted_at,\n    deleted_for_all,\n    pinned_at,\n    pinned_by_person_id,\n    created_at,\n    updated_at\n   FROM chat.messages message\n  WHERE NOT (EXISTS ( SELECT 1\n           FROM core.privacy_processing_blocks block\n          WHERE block.subject_person_id = message.sender_person_id AND block.released_at IS NULL AND block.started_at <= now() AND (block.expires_at IS NULL OR block.expires_at > now()) AND (block.scope_type::text = 'subject'::text OR block.scope_type::text = 'resource'::text AND (block.resource_type::text = ANY (ARRAY['chat.message'::character varying, 'education.message'::character varying]::text[])) AND block.resource_id = message.id AND block.purpose_code IS NULL)));"
+    }
+  ],
   "tables": [
     {
       "rls": false,
@@ -408,6 +419,30 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_delivered_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_delivered_message_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -440,6 +475,19 @@
           "predicate": "(left_at IS NULL)",
           "definition": "CREATE INDEX chat_members_person_org_active_idx ON chat.members USING btree (person_id, organization_id) WHERE (left_at IS NULL)",
           "attribute_count": 2
+        },
+        {
+          "keys": [
+            "person_id"
+          ],
+          "name": "chat_members_privacy_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX chat_members_privacy_idx ON chat.members USING btree (person_id)",
+          "attribute_count": 1
         },
         {
           "keys": [
@@ -1313,14 +1361,14 @@
             "room_id",
             "seq"
           ],
-          "name": "chat_messages_room_seq_idx",
+          "name": "chat_messages_room_sequence_lookup",
           "method": "btree",
           "unique": false,
           "primary": false,
           "key_count": 2,
           "predicate": null,
-          "definition": "CREATE INDEX chat_messages_room_seq_idx ON chat.messages USING btree (room_id, seq DESC)",
-          "attribute_count": 2
+          "definition": "CREATE INDEX chat_messages_room_sequence_lookup ON chat.messages USING btree (room_id, seq) INCLUDE (created_at, id)",
+          "attribute_count": 4
         },
         {
           "keys": [
@@ -1336,6 +1384,19 @@
           "predicate": null,
           "definition": "CREATE INDEX chat_messages_room_time_idx ON chat.messages USING btree (room_id, created_at DESC, id DESC)",
           "attribute_count": 3
+        },
+        {
+          "keys": [
+            "sender_person_id"
+          ],
+          "name": "chat_messages_sender_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX chat_messages_sender_idx ON chat.messages USING btree (sender_person_id)",
+          "attribute_count": 1
         },
         {
           "keys": [
@@ -2192,6 +2253,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "client_key",
+          "type": "character varying(128)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -2223,6 +2296,21 @@
           "predicate": null,
           "definition": "CREATE INDEX chat_rooms_fts_ru_idx ON chat.rooms USING gin (to_tsvector('russian'::regconfig, (((COALESCE(title, ''::character varying))::text || ' '::text) || COALESCE(description, ''::text))))",
           "attribute_count": 1
+        },
+        {
+          "keys": [
+            "organization_id",
+            "created_by_person_id",
+            "client_key"
+          ],
+          "name": "chat_rooms_idempotency",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 3,
+          "predicate": "(client_key IS NOT NULL)",
+          "definition": "CREATE UNIQUE INDEX chat_rooms_idempotency ON chat.rooms USING btree (organization_id, created_by_person_id, client_key) WHERE (client_key IS NOT NULL)",
+          "attribute_count": 3
         },
         {
           "keys": [
@@ -2503,10 +2591,13 @@
     "chat"
   ],
   "functions": [],
-  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+  "server_version": "18.3",
   "applied_migrations": [
     "001_chat_foundation.sql",
-    "002_chat_consolidation.sql"
+    "002_chat_consolidation.sql",
+    "003_messenger_delivery.sql",
+    "004_active_membership.sql",
+    "005_message_processing_acl.sql"
   ],
   "migration_sources": [
     {
@@ -2516,6 +2607,18 @@
     {
       "path": "apps/backend/migrations/chat/002_chat_consolidation.sql",
       "sha256": "172fb81c0c693376fa75f4a17610971b132b8ed4412e10628daf873d4996a8b0"
+    },
+    {
+      "path": "apps/backend/migrations/chat/003_messenger_delivery.sql",
+      "sha256": "97ec1c4508c0e88f0fa835743ebfa52efcd9fdda86bccdf5a927da5ff79158c8"
+    },
+    {
+      "path": "apps/backend/migrations/chat/004_active_membership.sql",
+      "sha256": "7566ac2576080ca747a9adc92d87eb3eb4d0865af3da186bf2364868f22dc375"
+    },
+    {
+      "path": "apps/backend/migrations/chat/005_message_processing_acl.sql",
+      "sha256": "36f09e9b06040bbc688a23acfa8a44b9a6f2bb22a109c1f771d7e8ed5b35dd46"
     }
   ]
 }

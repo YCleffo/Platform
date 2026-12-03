@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Notifications\Application\NotificationsService;
+use App\Chat\Application\ChatService;
 use App\Education\Application\EducationError;
 use App\Education\Application\EducationStore;
 use App\Education\Application\Scope;
-use App\Notifications\Application\NotificationsService;
-use App\Realtime\Application\RealtimeService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -25,9 +25,8 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function __construct(
         private ConnectionInterface $db,
+        private ChatService $chat,
         private ParentNotifications $parentNotifications,
-        private NotificationsService $notificationsService,
-        private ?RealtimeService $realtime = null,
     ) {}
 
     public function teacherOrganizations(string $accountId, string $personId): array
@@ -192,8 +191,8 @@ final readonly class PostgresEducationStore implements EducationStore
             if ($group['archivedAt'] !== null) {
                 throw new EducationError(409, 'group_archived');
             }
-            $this->required(
-                'SELECT s.id::text FROM education.students s WHERE ' . self::where('s') . ' AND s.id=CAST(:student AS uuid)',
+            $student = $this->required(
+                'SELECT s.person_id::text AS "personId" FROM education.students s WHERE ' . self::where('s') . ' AND s.id=CAST(:student AS uuid)',
                 [...self::owner($scope), ':student' => $studentId],
             );
             $this->db->createCommand(
@@ -203,6 +202,14 @@ final readonly class PostgresEducationStore implements EducationStore
                 [...self::owner($scope), ':group' => $groupId, ':student' => $studentId],
             )->execute();
             $this->deleteFutureAttendance($scope, $studentId, $groupId);
+            $this->chat->revokeContextAccess(
+                $scope->organizationId,
+                'group',
+                $groupId,
+                (string) $student['personId'],
+                $scope->actor(),
+                $scope->personId,
+            );
         });
     }
 
@@ -221,8 +228,8 @@ final readonly class PostgresEducationStore implements EducationStore
             if ($source['archivedAt'] !== null || $target['archivedAt'] !== null) {
                 throw new EducationError(409, 'group_archived');
             }
-            $this->required(
-                'SELECT s.id::text FROM education.students s WHERE ' . self::where('s') . ' AND s.id=CAST(:student AS uuid)',
+            $student = $this->required(
+                'SELECT s.person_id::text AS "personId" FROM education.students s WHERE ' . self::where('s') . ' AND s.id=CAST(:student AS uuid)',
                 [...self::owner($scope), ':student' => $studentId],
             );
             $this->required(
@@ -243,6 +250,14 @@ final readonly class PostgresEducationStore implements EducationStore
                 [...self::owner($scope), ':source' => $sourceGroupId, ':student' => $studentId],
             )->execute();
             $this->deleteFutureAttendance($scope, $studentId, $sourceGroupId);
+            $this->chat->revokeContextAccess(
+                $scope->organizationId,
+                'group',
+                $sourceGroupId,
+                (string) $student['personId'],
+                $scope->actor(),
+                $scope->personId,
+            );
             $this->addFutureAttendance($scope, $studentId, $targetGroupId);
         });
     }
@@ -547,538 +562,6 @@ final readonly class PostgresEducationStore implements EducationStore
             ON CONFLICT(account_id) DO UPDATE SET display_name=EXCLUDED.display_name,avatar_file_id=EXCLUDED.avatar_file_id',
             [':actor' => $scope->accountId, ':person' => $scope->personId, ':name' => $displayName, ':file' => $avatarFileId],
         )->execute();
-    }
-
-    public function colleagues(Scope $scope): array
-    {
-        return $this->all('SELECT person_id::text AS "personId" FROM education.teachers
-            WHERE organization_id=CAST(:org AS uuid) AND account_id<>CAST(:actor AS uuid) ORDER BY person_id LIMIT 501', self::owner($scope));
-    }
-
-    /** @return list<array<string,mixed>> */
-    public function allowedRecipients(Scope $scope): array
-    {
-        if ($scope->studentId !== null) {
-            return $this->all(
-                'SELECT DISTINCT t.person_id::text AS "personId", \'teacher\' AS role,
-                    g.id::text AS "contextId", g.name AS "contextName"
-                FROM education.group_students gs
-                JOIN education.groups g ON g.id=gs.group_id AND g.organization_id=gs.organization_id
-                JOIN education.teachers t ON t.person_id=g.owner_person_id AND t.organization_id=g.organization_id
-                WHERE gs.organization_id=CAST(:org AS uuid) AND gs.student_id=CAST(:student AS uuid)
-                AND g.archived_at IS NULL ORDER BY "personId"',
-                [':org' => $scope->organizationId, ':student' => $scope->studentId],
-            );
-        }
-
-        $teachers = $this->all(
-            'SELECT t.person_id::text AS "personId", \'teacher\' AS role,
-                NULL::text AS "contextId", NULL::text AS "contextName"
-            FROM education.teachers t
-            WHERE t.organization_id=CAST(:org AS uuid) AND t.person_id<>CAST(:person AS uuid)
-            ORDER BY t.person_id LIMIT 200',
-            self::recipient($scope),
-        );
-
-        $students = $this->all(
-            'SELECT DISTINCT s.person_id::text AS "personId", \'student\' AS role,
-                g.id::text AS "contextId", g.name AS "contextName"
-            FROM education.groups g
-            JOIN education.group_students gs ON gs.group_id=g.id AND gs.organization_id=g.organization_id
-            JOIN education.students s ON s.id=gs.student_id AND s.organization_id=g.organization_id
-            WHERE g.organization_id=CAST(:org AS uuid) AND g.owner_person_id=CAST(:person AS uuid)
-            AND g.archived_at IS NULL ORDER BY "personId" LIMIT 200',
-            self::recipient($scope),
-        );
-
-        $parents = $this->all(
-            'SELECT DISTINCT sg.guardian_person_id::text AS "personId", \'parent\' AS role,
-                s.id::text AS "contextId", s.person_id::text AS "contextName"
-            FROM education.groups g
-            JOIN education.group_students gs ON gs.group_id=g.id AND gs.organization_id=g.organization_id
-            JOIN education.students s ON s.id=gs.student_id AND s.organization_id=g.organization_id
-            JOIN education.student_guardians sg ON sg.student_id=s.id AND sg.organization_id=g.organization_id
-            JOIN education.parent_accounts pa ON pa.organization_id=g.organization_id AND pa.guardian_person_id=sg.guardian_person_id
-            WHERE g.organization_id=CAST(:org AS uuid) AND g.owner_person_id=CAST(:person AS uuid)
-            AND g.archived_at IS NULL AND sg.status=\'confirmed\' AND pa.revoked_at IS NULL
-            ORDER BY "personId" LIMIT 200',
-            self::recipient($scope),
-        );
-
-        return [...$teachers, ...$students, ...$parents];
-    }
-
-    public function threads(Scope $scope, int $offset): array
-    {
-        return $this->all('SELECT r.id::text,r.title AS subject,r.created_at::text AS "createdAt",
-            COALESCE(r.last_activity_at, r.created_at)::text AS "lastActivityAt",
-            r.context_type AS "contextType", r.context_id::text AS "contextId",
-            (SELECT peer.person_id::text FROM chat.members peer
-                WHERE peer.room_id=r.id AND peer.left_at IS NULL AND peer.person_id<>CAST(:person AS uuid)
-                ORDER BY peer.joined_at ASC LIMIT 1) AS "peerPersonId",
-            lm.body AS "lastMessageBody",
-            lm."createdAt" AS "lastMessageAt",
-            lm."senderPersonId" AS "lastMessageSenderId",
-            (SELECT count(*) FROM chat.messages m WHERE m.room_id=r.id AND m.deleted_at IS NULL
-                AND m.sender_person_id<>CAST(:person AS uuid)
-                AND NOT EXISTS (SELECT 1 FROM chat.message_deletions md WHERE md.message_id=m.id AND md.person_id=CAST(:person AS uuid))
-                AND (me.last_read_at IS NULL OR (m.created_at,m.id)>(me.last_read_at,COALESCE(me.last_read_message_id,\'ffffffff-ffff-ffff-ffff-ffffffffffff\'::uuid)))) AS "unreadCount"
-            FROM chat.rooms r
-            JOIN chat.members me ON me.room_id=r.id AND me.organization_id=r.organization_id
-            LEFT JOIN LATERAL (
-                SELECT CASE WHEN m.deleted_at IS NOT NULL THEN NULL ELSE m.body END AS body,
-                       m.created_at::text AS "createdAt",
-                       m.sender_person_id::text AS "senderPersonId"
-                FROM chat.messages m
-                WHERE m.room_id=r.id AND m.deleted_at IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM chat.message_deletions md WHERE md.message_id=m.id AND md.person_id=CAST(:person AS uuid))
-                ORDER BY m.created_at DESC, m.id DESC LIMIT 1
-            ) lm ON true
-            WHERE r.organization_id=CAST(:org AS uuid) AND me.person_id=CAST(:person AS uuid) AND me.left_at IS NULL
-              AND r.archived_at IS NULL AND me.archived_at IS NULL
-            ORDER BY COALESCE(r.last_activity_at, r.created_at) DESC,r.id DESC LIMIT 51 OFFSET :offset', [...self::recipient($scope), ':offset' => $offset]);
-    }
-
-    public function thread(Scope $scope, string $id): ?array
-    {
-        return $this->one(
-            'SELECT r.id::text,r.title AS subject,r.created_at::text AS "createdAt",
-            COALESCE(r.last_activity_at, r.created_at)::text AS "lastActivityAt",
-            r.context_type AS "contextType", r.context_id::text AS "contextId",
-            (SELECT peer.person_id::text FROM chat.members peer
-                WHERE peer.room_id=r.id AND peer.left_at IS NULL AND peer.person_id<>CAST(:person AS uuid)
-                ORDER BY peer.joined_at ASC LIMIT 1) AS "peerPersonId"
-            FROM chat.rooms r JOIN chat.members me ON me.room_id=r.id AND me.organization_id=r.organization_id
-            WHERE r.organization_id=CAST(:org AS uuid) AND me.person_id=CAST(:person AS uuid) AND me.left_at IS NULL AND r.id=CAST(:id AS uuid)',
-            [...self::recipient($scope), ':id' => $id],
-        );
-    }
-
-    public function messages(Scope $scope, string $threadId, int $offset): array
-    {
-        $rows = $this->all(
-            'SELECT m.id::text,m.sender_person_id::text AS "senderPersonId",
-                    CASE WHEN m.deleted_at IS NOT NULL THEN NULL ELSE m.body END AS body,
-                    m.created_at::text AS "createdAt",
-                    COALESCE(m.kind, \'text\') AS "kind",
-                    m.media_asset_id::text AS "mediaAssetId",
-                    m.reply_to_id::text AS "replyToId",
-                    m.metadata::text AS "metadataJson",
-                    ma.kind AS "mediaKind", ma.original_name AS "mediaName", COALESCE(ma.verified_mime, ma.original_mime) AS "mediaMime",
-                    ma.size_bytes AS "mediaSize", ma.duration_seconds AS "mediaDuration", ma.status AS "mediaStatus",
-                    rm.body AS "replyBody", rm.sender_person_id::text AS "replySenderPersonId"
-            FROM chat.messages m
-            JOIN chat.members me ON me.room_id=m.room_id AND me.organization_id=m.organization_id
-            LEFT JOIN media.assets ma ON ma.id = m.media_asset_id
-            LEFT JOIN chat.messages rm ON rm.id = m.reply_to_id
-            WHERE m.organization_id=CAST(:org AS uuid) AND me.person_id=CAST(:person AS uuid) AND me.left_at IS NULL
-              AND m.room_id=CAST(:id AS uuid)
-              AND NOT EXISTS (SELECT 1 FROM chat.message_deletions md WHERE md.message_id=m.id AND md.person_id=CAST(:person AS uuid))
-            ORDER BY m.created_at DESC,m.id DESC LIMIT 51 OFFSET :offset',
-            [...self::recipient($scope), ':id' => $threadId, ':offset' => $offset],
-        );
-
-        if ($rows === []) {
-            return [];
-        }
-
-        $reactionsRows = $this->all(
-            'SELECT r.message_id::text AS "messageId", r.emoji, count(*)::int AS count,
-                    bool_or(r.person_id=CAST(:person AS uuid)) AS reacted
-             FROM chat.reactions r
-             JOIN chat.messages m ON m.id = r.message_id
-             WHERE m.organization_id=CAST(:org AS uuid) AND m.room_id=CAST(:id AS uuid)
-             GROUP BY r.message_id, r.emoji
-             ORDER BY count DESC, r.emoji',
-            [...self::recipient($scope), ':id' => $threadId],
-        );
-
-        /** @var array<string, list<array{emoji: string, count: int, reacted: bool}>> $reactionsByMessage */
-        $reactionsByMessage = [];
-        /** @var array<string, mixed> $rr */
-        foreach ($reactionsRows as $rr) {
-            $msgId = is_scalar($rr['messageId'] ?? null) ? (string) $rr['messageId'] : '';
-            if ($msgId !== '') {
-                $reactionsByMessage[$msgId][] = [
-                    'emoji' => is_scalar($rr['emoji'] ?? null) ? (string) $rr['emoji'] : '',
-                    'count' => (int) ($rr['count'] ?? 0),
-                    'reacted' => (bool) ($rr['reacted'] ?? false),
-                ];
-            }
-        }
-
-        foreach ($rows as &$row) {
-            $rowId = is_scalar($row['id'] ?? null) ? (string) $row['id'] : '';
-            $row['reactions'] = $reactionsByMessage[$rowId] ?? [];
-            if ($row['mediaAssetId'] !== null) {
-                $row['media'] = [
-                    'id' => $row['mediaAssetId'],
-                    'kind' => $row['mediaKind'] ?? $row['kind'],
-                    'name' => $row['mediaName'] ?? '',
-                    'mime' => $row['mediaMime'] ?? '',
-                    'size' => (int) ($row['mediaSize'] ?? 0),
-                    'duration' => $row['mediaDuration'] !== null ? (float) $row['mediaDuration'] : null,
-                    'status' => $row['mediaStatus'] ?? 'READY',
-                ];
-            } else {
-                $row['media'] = null;
-            }
-            if ($row['replyToId'] !== null) {
-                $row['replyTo'] = [
-                    'id' => $row['replyToId'],
-                    'body' => $row['replyBody'],
-                    'senderPersonId' => $row['replySenderPersonId'],
-                ];
-            } else {
-                $row['replyTo'] = null;
-            }
-            $row['metadata'] = json_decode((string) ($row['metadataJson'] ?? '{}'), true) ?: [];
-            unset($row['metadataJson'], $row['mediaKind'], $row['mediaName'], $row['mediaMime'], $row['mediaSize'], $row['mediaStatus'], $row['replyBody'], $row['replySenderPersonId']);
-        }
-        unset($row);
-
-        return $rows;
-    }
-
-    public function threadPeers(Scope $scope, string $id): array
-    {
-        $rows = $this->all(
-            'SELECT peer.person_id::text AS id FROM chat.members peer
-            JOIN chat.members self ON self.room_id=peer.room_id AND self.organization_id=peer.organization_id
-            WHERE peer.organization_id=CAST(:org AS uuid) AND self.person_id=CAST(:person AS uuid)
-            AND self.left_at IS NULL AND peer.left_at IS NULL
-            AND peer.person_id<>CAST(:person AS uuid) AND peer.room_id=CAST(:id AS uuid) ORDER BY peer.person_id',
-            [...self::recipient($scope), ':id' => $id],
-        );
-        return array_map(static fn(array $row): string => (string) $row['id'], $rows);
-    }
-
-    public function startThread(
-        Scope $scope,
-        string $recipientPersonId,
-        string $subject,
-        string $body,
-        ?string $contextType = null,
-        ?string $contextId = null,
-    ): array {
-        $roomType = $contextType !== null ? 'context' : 'direct';
-        $events = [];
-        $thread = $this->db->transaction(function () use ($scope, $recipientPersonId, $subject, $contextType, $contextId, $roomType, &$events): array {
-            $thread = $this->required(
-                'INSERT INTO chat.rooms(
-                    organization_id, room_type, title, context_type, context_id,
-                    created_by_person_id, created_by_account_id, last_activity_at
-                 ) VALUES (
-                    CAST(:org AS uuid), :roomType, :subject, :contextType, CAST(:contextId AS uuid),
-                    CAST(:creatorPerson AS uuid), CAST(:creatorAccount AS uuid), now()
-                 ) RETURNING id::text, title AS subject, context_type AS "contextType", context_id::text AS "contextId"',
-                [
-                    ':org' => $scope->organizationId,
-                    ':roomType' => $roomType,
-                    ':subject' => mb_substr($subject, 0, 180),
-                    ':contextType' => $contextType,
-                    ':contextId' => $contextId,
-                    ':creatorPerson' => $scope->personId,
-                    ':creatorAccount' => $scope->accountId,
-                ],
-            );
-            $id = (string) $thread['id'];
-            foreach ([$scope->personId, $recipientPersonId] as $personId) {
-                $role = $personId === $scope->personId ? 'owner' : 'member';
-                $this->db->createCommand(
-                    'INSERT INTO chat.members(room_id, organization_id, person_id, role, can_write)
-                     VALUES (CAST(:id AS uuid), CAST(:org AS uuid), CAST(:person AS uuid), :role, true)
-                     ON CONFLICT (room_id, person_id) DO UPDATE SET left_at = NULL',
-                    [':id' => $id, ':org' => $scope->organizationId, ':person' => $personId, ':role' => $role],
-                )->execute();
-            }
-            if ($this->realtime !== null) {
-                $specs = [];
-                foreach ([$scope->personId, $recipientPersonId] as $memberPid) {
-                    $specs[] = [
-                        'organizationId' => $scope->organizationId,
-                        'channel' => 'user:' . $memberPid,
-                        'eventType' => 'chat.room.created',
-                        'payload' => [
-                            'roomId' => $id,
-                            'roomType' => $roomType,
-                            'title' => mb_substr($subject, 0, 180),
-                            'contextType' => $contextType,
-                            'contextId' => $contextId,
-                        ],
-                        'actorAccountId' => $scope->accountId,
-                        'actorPersonId' => $scope->personId,
-                        'targetPersonIds' => [$memberPid],
-                        'aggregateType' => 'chat_room',
-                        'aggregateId' => $id,
-                    ];
-                }
-                $events = $this->realtime->publishBatch($specs);
-            }
-            return $thread;
-        });
-        if ($this->realtime !== null && $events !== []) {
-            $this->realtime->tryPushEvents($events);
-        }
-        $this->sendMessage($scope, (string) $thread['id'], $body);
-        return $thread;
-    }
-
-    public function sendMessage(
-        Scope $scope,
-        string $threadId,
-        ?string $body,
-        ?string $clientKey = null,
-        string $kind = 'text',
-        ?string $mediaAssetId = null,
-        ?string $replyToId = null,
-        array $metadata = [],
-    ): array {
-        $dispatchedEvents = [];
-        $result = $this->db->transaction(function () use ($scope, $threadId, $body, $clientKey, $kind, $mediaAssetId, $replyToId, $metadata, &$dispatchedEvents): array {
-            $room = $this->thread($scope, $threadId);
-            if ($room === null) {
-                throw new EducationError(404, 'not_found');
-            }
-            // Verify media asset ownership and state to prevent spoofing
-            if ($mediaAssetId !== null) {
-                $mediaValid = $this->db->createCommand(
-                    'SELECT 1 FROM media.assets
-                     WHERE id = CAST(:mId AS uuid)
-                       AND organization_id = CAST(:org AS uuid)
-                       AND owner_person_id = CAST(:person AS uuid)
-                       AND status = \'READY\'',
-                    [':mId' => $mediaAssetId, ':org' => $scope->organizationId, ':person' => $scope->personId],
-                )->queryScalar();
-                if ($mediaValid === false) {
-                    throw new EducationError(403, 'media_asset_unavailable');
-                }
-            }
-            $params = [...self::recipient($scope), ':thread' => $threadId];
-            // Idempotency: if client_key provided, return existing message on duplicate send (HTTP retry safety)
-            if ($clientKey !== null) {
-                $existing = $this->one(
-                    'SELECT id::text,sender_person_id::text AS "senderPersonId",body,created_at::text AS "createdAt",
-                            kind,media_asset_id::text AS "mediaAssetId",reply_to_id::text AS "replyToId",metadata::text AS "metadataJson"
-                     FROM chat.messages WHERE room_id=CAST(:thread AS uuid)
-                     AND organization_id=CAST(:org AS uuid) AND sender_person_id=CAST(:person AS uuid)
-                     AND client_key=:key',
-                    [...$params, ':key' => $clientKey],
-                );
-                if ($existing !== null) {
-                    $existing['metadata'] = json_decode((string) ($existing['metadataJson'] ?? '{}'), true) ?: [];
-                    unset($existing['metadataJson']);
-                    $existing['reactions'] = [];
-                    return $existing;
-                }
-            }
-            $message = $this->required(
-                'INSERT INTO chat.messages(
-                    room_id, organization_id, sender_person_id, sender_account_id, kind, body,
-                    media_asset_id, reply_to_id, metadata, client_key
-                 ) VALUES (
-                    CAST(:thread AS uuid), CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), :kind, :body,
-                    CAST(:media AS uuid), CAST(:reply AS uuid), CAST(:meta AS jsonb), :key
-                 )
-                 RETURNING id::text,sender_person_id::text AS "senderPersonId",body,created_at::text AS "createdAt",kind,media_asset_id::text AS "mediaAssetId",reply_to_id::text AS "replyToId",metadata::text AS "metadataJson"',
-                [
-                    ...$params,
-                    ':account' => $scope->accountId,
-                    ':body' => $body,
-                    ':key' => $clientKey,
-                    ':kind' => $kind,
-                    ':media' => $mediaAssetId,
-                    ':reply' => $replyToId,
-                    ':meta' => json_encode($metadata === [] ? new \stdClass() : $metadata, JSON_THROW_ON_ERROR),
-                ],
-            );
-            $msgId = (string) $message['id'];
-            $this->db->createCommand(
-                'UPDATE chat.rooms SET last_activity_at=now(), last_message_id=CAST(:mid AS uuid), updated_at=now()
-                 WHERE id=CAST(:thread AS uuid) AND organization_id=CAST(:org AS uuid)',
-                [':mid' => $msgId, ':thread' => $threadId, ':org' => $scope->organizationId],
-            )->execute();
-
-            $subject = $room['subject'] ?? null;
-            $roomTitle = is_string($subject) && $subject !== '' ? $subject : 'New message';
-            $preview = is_string($body) ? mb_substr($body, 0, 140) : '[' . $kind . ']';
-            $peers = $this->db->createCommand(
-                'SELECT person_id::text FROM chat.members
-                 WHERE room_id=CAST(:thread AS uuid) AND organization_id=CAST(:org AS uuid)
-                   AND left_at IS NULL AND person_id<>CAST(:person AS uuid)',
-                $params,
-            )->queryColumn();
-            $dispatchedEvents = $this->notificationsService->notifyRoomMessage(
-                $scope->organizationId,
-                $peers,
-                $threadId,
-                $msgId,
-                $scope->personId,
-                $roomTitle,
-                $preview,
-            );
-
-            $message['metadata'] = json_decode((string) ($message['metadataJson'] ?? '{}'), true) ?: [];
-            unset($message['metadataJson']);
-            $message['reactions'] = [];
-            if ($this->realtime !== null) {
-                $specs = [
-                    [
-                        'organizationId' => $scope->organizationId,
-                        'channel' => 'room:' . $threadId,
-                        'eventType' => 'chat.message.created',
-                        'payload' => ['roomId' => $threadId, 'message' => [...$message, 'roomId' => $threadId]],
-                        'actorAccountId' => $scope->accountId,
-                        'actorPersonId' => $scope->personId,
-                        'targetPersonIds' => null,
-                        'aggregateType' => 'chat_message',
-                        'aggregateId' => $msgId,
-                    ],
-                ];
-                foreach ($peers as $peerPid) {
-                    if (!is_string($peerPid) || $peerPid === '') {
-                        continue;
-                    }
-                    $specs[] = [
-                        'organizationId' => $scope->organizationId,
-                        'channel' => 'user:' . $peerPid,
-                        'eventType' => 'chat.room.updated',
-                        'payload' => ['roomId' => $threadId, 'lastMessage' => [...$message, 'roomId' => $threadId], 'unreadIncrement' => 1],
-                        'actorAccountId' => $scope->accountId,
-                        'actorPersonId' => $scope->personId,
-                        'targetPersonIds' => [$peerPid],
-                        'aggregateType' => 'chat_room',
-                        'aggregateId' => $threadId,
-                    ];
-                }
-                $dispatchedEvents = [...$dispatchedEvents, ...$this->realtime->publishBatch($specs)];
-            }
-            return $message;
-        });
-        if ($this->realtime !== null && $dispatchedEvents !== []) {
-            $this->realtime->tryPushEvents($dispatchedEvents);
-        }
-        return $result;
-    }
-
-    /** @return array{reacted:bool,reactions:list<array{emoji:string,count:int,reacted:bool}>} */
-    public function toggleReaction(Scope $scope, string $threadId, string $messageId, string $emoji): array
-    {
-        $result = $this->db->transaction(function () use ($scope, $threadId, $messageId, $emoji): array {
-            if ($this->thread($scope, $threadId) === null) {
-                throw new EducationError(404, 'not_found');
-            }
-            $msg = $this->one(
-                'SELECT id FROM chat.messages WHERE id=CAST(:id AS uuid) AND room_id=CAST(:thread AS uuid) AND organization_id=CAST(:org AS uuid) AND deleted_at IS NULL',
-                [':id' => $messageId, ':thread' => $threadId, ':org' => $scope->organizationId],
-            );
-            if ($msg === null) {
-                throw new EducationError(404, 'not_found');
-            }
-            $existing = $this->one(
-                'SELECT id FROM chat.reactions WHERE message_id=CAST(:msg AS uuid) AND person_id=CAST(:person AS uuid) AND emoji=:emoji',
-                [':msg' => $messageId, ':person' => $scope->personId, ':emoji' => $emoji],
-            );
-            if ($existing !== null) {
-                $this->db->createCommand(
-                    'DELETE FROM chat.reactions WHERE id=CAST(:id AS uuid)',
-                    [':id' => (string) $existing['id']],
-                )->execute();
-                $reacted = false;
-            } else {
-                $this->db->createCommand(
-                    'INSERT INTO chat.reactions(message_id, organization_id, person_id, emoji)
-                     VALUES(CAST(:msg AS uuid), CAST(:org AS uuid), CAST(:person AS uuid), :emoji)
-                     ON CONFLICT (message_id, person_id, emoji) DO NOTHING',
-                    [':msg' => $messageId, ':org' => $scope->organizationId, ':person' => $scope->personId, ':emoji' => $emoji],
-                )->execute();
-                $reacted = true;
-            }
-
-            $reactionsRows = $this->all(
-                'SELECT emoji, count(*)::int AS count, bool_or(person_id=CAST(:person AS uuid)) AS reacted
-                 FROM chat.reactions
-                 WHERE message_id=CAST(:msg AS uuid)
-                 GROUP BY emoji ORDER BY count DESC, emoji',
-                [':msg' => $messageId, ':person' => $scope->personId],
-            );
-
-            /** @var list<array{emoji:string,count:int,reacted:bool}> $reactions */
-            $reactions = array_values(array_map(static fn(array $r): array => [
-                'emoji' => (string) $r['emoji'],
-                'count' => (int) $r['count'],
-                'reacted' => (bool) $r['reacted'],
-            ], $reactionsRows));
-
-            $events = [];
-            if ($this->realtime !== null) {
-                $events[] = $this->realtime->publish(
-                    organizationId: $scope->organizationId,
-                    channel: 'room:' . $threadId,
-                    eventType: 'chat.reaction.updated',
-                    payload: ['roomId' => $threadId, 'messageId' => $messageId, 'reactions' => $reactions, 'actorPersonId' => $scope->personId],
-                    actorAccountId: $scope->accountId,
-                    actorPersonId: $scope->personId,
-                    aggregateType: 'chat_message',
-                    aggregateId: $messageId,
-                );
-            }
-            return [
-                'reacted' => $reacted,
-                'reactions' => $reactions,
-                '_events' => $events,
-            ];
-        });
-        if ($this->realtime !== null && !empty($result['_events'])) {
-            $this->realtime->tryPushEvents($result['_events']);
-        }
-        unset($result['_events']);
-        return $result;
-    }
-
-    public function readThread(Scope $scope, string $threadId, string $lastSeenMessageId): void
-    {
-        $events = [];
-        $this->db->transaction(function () use ($scope, $threadId, $lastSeenMessageId, &$events): void {
-            $params = [...self::recipient($scope), ':id' => $threadId, ':message' => $lastSeenMessageId];
-            $target = $this->required('SELECT m.id::text,m.created_at::text AS "createdAt" FROM chat.messages m
-                JOIN chat.members tm ON tm.room_id=m.room_id AND tm.organization_id=m.organization_id WHERE m.organization_id=CAST(:org AS uuid)
-                AND tm.person_id=CAST(:person AS uuid) AND tm.left_at IS NULL AND m.room_id=CAST(:id AS uuid) AND m.id=CAST(:message AS uuid)', $params);
-            $params[':at'] = (string) $target['createdAt'];
-            $this->db->createCommand("UPDATE chat.members SET
-                last_read_message_id=CASE WHEN last_read_at IS NULL OR (last_read_at,COALESCE(last_read_message_id,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))<(CAST(:at AS timestamptz),CAST(:message AS uuid)) THEN CAST(:message AS uuid) ELSE last_read_message_id END,
-                last_read_at=GREATEST(last_read_at,CAST(:at AS timestamptz))
-                WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid) AND room_id=CAST(:id AS uuid)", $params)->execute();
-            $this->db->createCommand(
-                "INSERT INTO chat.delivery_receipts (message_id, person_id, status, delivered_at, read_at)
-                 SELECT m.id, CAST(:person AS uuid), 'read', now(), now()
-                 FROM chat.messages m
-                 WHERE m.room_id = CAST(:id AS uuid)
-                   AND m.sender_person_id <> CAST(:person AS uuid)
-                   AND (m.created_at, m.id) <= (CAST(:at AS timestamptz), CAST(:message AS uuid))
-                 ON CONFLICT (message_id, person_id) DO UPDATE SET status = 'read', read_at = COALESCE(chat.delivery_receipts.read_at, now())",
-                [':id' => $threadId, ':person' => $scope->personId, ':at' => (string) $target['createdAt'], ':message' => $lastSeenMessageId],
-            )->execute();
-            $invalidation = $this->notificationsService->markRoomRead($scope->organizationId, $scope->personId, $threadId, $lastSeenMessageId, (string) $target['createdAt']);
-            if ($invalidation !== null) {
-                $events[] = $invalidation;
-            }
-            if ($this->realtime !== null) {
-                $events[] = $this->realtime->publish(
-                    organizationId: $scope->organizationId,
-                    channel: 'room:' . $threadId,
-                    eventType: 'chat.read',
-                    payload: ['roomId' => $threadId, 'personId' => $scope->personId, 'lastReadMessageId' => $lastSeenMessageId, 'lastReadAt' => (string) $target['createdAt']],
-                    actorAccountId: $scope->accountId,
-                    actorPersonId: $scope->personId,
-                    aggregateType: 'chat_room',
-                    aggregateId: $threadId,
-                );
-            }
-        });
-        if ($this->realtime !== null && $events !== []) {
-            $this->realtime->tryPushEvents($events);
-        }
     }
 
     public function notifications(Scope $scope, int $offset): array
@@ -2111,10 +1594,6 @@ final readonly class PostgresEducationStore implements EducationStore
         return $this->one($sql, $params) ?? throw new EducationError(404, 'not_found');
     }
 
-    private function bridge(): EducationChatBridge
-    {
-        return new EducationChatBridge($this->db, $this->realtime);
-    }
 
     /**
      * @param array<string,mixed> $row

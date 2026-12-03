@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
+import { fileViewerSession } from '@/shared/media/fileViewer';
 import CloudDriveView from './CloudDriveView.vue';
 import { mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
 import { workspaceApi } from '@/shared/api/workspaceApi';
@@ -119,7 +120,14 @@ describe('CloudDriveView (Universal File Manager)', () => {
     await buttons[0]?.trigger('click');
     await flushPromises();
 
-    expect(mediaApi.getPlaybackUrl).toHaveBeenCalledWith('org-1', 'asset-doc-1');
+    const file = fileViewerSession.value?.files[fileViewerSession.value.index];
+    const request = new AbortController();
+    expect(file?.name).toBe('financial_summary.pdf');
+    expect(mediaApi.getPlaybackUrl).not.toHaveBeenCalled();
+    await expect(file?.resolveSource?.(request.signal)).resolves.toMatchObject({ url: '/api/media/stream/asset-doc-1?ticket=abc' });
+    expect(mediaApi.getPlaybackUrl).toHaveBeenCalledWith('org-1', 'asset-doc-1', undefined, request.signal);
+    wrapper.unmount();
+    expect(fileViewerSession.value).toBeNull();
   });
 
   it('copies a file and moves a file to Trash', async () => {

@@ -43,7 +43,7 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(MediaAction::class)
         ->name('media/copy'),
-    Route::get('/api/media/stream/{id}')
+    Route::methods(['GET', 'HEAD'], '/api/media/stream/{id}')
         ->defaults(['operation' => 'stream'])
         ->middleware(PrivateResponse::class)
         ->action(MediaAction::class)

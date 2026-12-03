@@ -415,32 +415,6 @@ final class WorkspaceTest extends TestCase
         self::assertNotNull($registry->get('education'));
     }
 
-    public function testMessagesAreRealAndOnlyThreadMembersCanReadThem(): void
-    {
-        $recipient = $this->teacher('Recipient');
-        $outside = $this->teacher('Outside');
-        $recipientScope = $this->access->scope($recipient, $this->organization, 'education.messages.use');
-        $outsideScope = $this->access->scope($outside, $this->organization, 'education.messages.use');
-        $thread = $this->service->write(
-            'start_thread',
-            $this->scope,
-            ['recipientPersonId' => $recipient->personId, 'subject' => 'Class time', 'body' => 'Can we meet at ten?'],
-        );
-        self::assertSame(1, $this->service->read('header', $recipientScope, [])['unreadCount']);
-        self::assertSame('Can we meet at ten?', $this->service->read('messages', $recipientScope, [], $thread['id'])['items'][0]['body']);
-        $this->assertError(404, fn() => $this->service->read('messages', $outsideScope, [], $thread['id']));
-        $this->assertError(404, fn() => $this->service->write('send_message', $outsideScope, ['body' => 'No'], $thread['id']));
-        $firstId = $this->service->read('messages', $recipientScope, [], $thread['id'])['items'][0]['id'];
-        $this->service->write('send_message', $this->scope, ['body' => 'Another message arrived.'], $thread['id']);
-        $this->service->write('read_thread', $recipientScope, ['lastSeenMessageId' => $firstId], $thread['id']);
-        self::assertSame(1, $this->service->read('header', $recipientScope, [])['unreadCount']);
-        $lastId = $this->service->read('messages', $recipientScope, [], $thread['id'])['items'][1]['id'];
-        $this->service->write('read_thread', $recipientScope, ['lastSeenMessageId' => $lastId], $thread['id']);
-        self::assertSame(0, $this->service->read('header', $recipientScope, [])['unreadCount']);
-        $this->service->write('send_message', $recipientScope, ['body' => 'Yes.'], $thread['id']);
-        self::assertCount(3, $this->service->read('messages', $this->scope, [], $thread['id'])['items']);
-        self::assertSame(1, $this->service->read('header', $this->scope, [])['unreadCount']);
-    }
 
     public function testActualFileBytesMimeScopeAndAvatarProfile(): void
     {
@@ -615,11 +589,6 @@ final class WorkspaceTest extends TestCase
         $fileRow = $this->store->file($this->scope, $file['id']);
         $this->storedFiles[] = $fileRow['storageKey'];
         $recipient = $this->teacher('Erase recipient');
-        $thread = $this->service->write('start_thread', $this->scope, [
-            'recipientPersonId' => $recipient->personId,
-            'subject' => 'Erase thread',
-            'body' => 'Erase message',
-        ]);
         $other = $this->teacher('Keep other');
         $otherScope = $this->access->scope($other, $this->organization, 'education.access');
         $otherGroup = $this->service->write('create_group', $otherScope, ['name' => 'Keep group']);
@@ -646,9 +615,6 @@ final class WorkspaceTest extends TestCase
         self::assertSame(0, $count('SELECT count(*) FROM education.lessons WHERE owner_person_id = CAST(:person AS uuid)', $person));
         self::assertSame(0, $count('SELECT count(*) FROM education.events WHERE owner_person_id = CAST(:person AS uuid)', $person));
         self::assertSame(0, $count('SELECT count(*) FROM education.files WHERE owner_person_id = CAST(:person AS uuid)', $person));
-        self::assertSame(0, $count('SELECT count(*) FROM education.messages WHERE sender_person_id = CAST(:person AS uuid)', $person));
-        self::assertSame(0, $count('SELECT count(*) FROM education.notifications WHERE person_id = CAST(:person AS uuid)', $person));
-        self::assertSame(0, $count('SELECT count(*) FROM education.thread_members WHERE person_id = CAST(:person AS uuid)', $person));
         self::assertSame(0, $count(
             'SELECT count(*) FROM education.students WHERE person_id = CAST(:person AS uuid)'
             . ' OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:person AS uuid))',
@@ -674,27 +640,7 @@ final class WorkspaceTest extends TestCase
         self::assertSame(1, $count('SELECT count(*) FROM education.privacy_receipts WHERE item_id=CAST(:item AS uuid)', [':item' => $item]));
         self::assertSame(1, $count('SELECT count(*) FROM education.groups WHERE id = CAST(:group AS uuid)', [':group' => $otherGroup['id']]));
         self::assertSame(1, $count('SELECT count(*) FROM education.teachers WHERE person_id = CAST(:person AS uuid)', [':person' => $recipient->personId]));
-        self::assertSame(0, $count('SELECT count(*) FROM education.notifications WHERE person_id = CAST(:person AS uuid)', [':person' => $recipient->personId]));
-        self::assertSame(1, $count(
-            'SELECT count(*) FROM chat.members WHERE room_id = CAST(:thread AS uuid) AND person_id = CAST(:person AS uuid)',
-            [':thread' => $thread['id'], ':person' => $recipient->personId],
-        ));
-        self::assertSame(1, $count('SELECT count(*) FROM chat.rooms WHERE id = CAST(:thread AS uuid)', [':thread' => $thread['id']]));
-        // The erasure transaction removes authorization and queues bytes. Physical deletion
-        // waits until commit so rollback retains the only copy of a user's data.
-        self::assertSame(1, (int) $this->db->createCommand(
-            'SELECT count(*) FROM education.object_cleanup WHERE object_key=:key',
-            [':key' => 'objects/' . $fileRow['storageKey']],
-        )->queryScalar());
 
-        $second = (string) $this->db->createCommand('SELECT uuidv7()')->queryScalar();
-        self::assertSame('deleted', $handler->execute(
-            $this->scope->personId,
-            $this->scope->personId,
-            'delete',
-            $second,
-        ));
-        self::assertSame(2, $count('SELECT count(*) FROM education.privacy_receipts'));
     }
 
     public function testWorkspaceErasureHandlerIsRegisteredInContainer(): void

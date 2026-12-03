@@ -473,11 +473,11 @@ try {
   assert.equal(confirmVoiceRes.json?.data?.durationSeconds, 6.5);
 
   // Send voice chat message (verify NO playbackUrl leaked into metadata)
-  const sendVoiceMsgRes = await request(`/api/education/student/threads/${threadId}/messages`, {
+  const sendVoiceMsgRes = await request(`/api/chat/rooms/${threadId}/messages`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${student.token}`,
-      'X-Education-Organization': organizationId,
+      'X-Platform-Organization': organizationId,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -620,11 +620,11 @@ try {
   });
   assert.equal(confirmVideoRes.status, 200);
 
-  const sendVideoMsgRes = await request(`/api/education/threads/${threadId}/messages`, {
+  const sendVideoMsgRes = await request(`/api/chat/rooms/${threadId}/messages`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${teacher.token}`,
-      'X-Education-Organization': organizationId,
+      'X-Platform-Organization': organizationId,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -710,11 +710,11 @@ try {
   assert.equal(wrongAssetRes.status, 401, 'Cross-asset ticket was not rejected with 401');
 
   // Message attachment spoofing blocked (403)
-  const spoofMsgRes = await request(`/api/education/student/threads/${threadId}/messages`, {
+  const spoofMsgRes = await request(`/api/chat/rooms/${threadId}/messages`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${student.token}`,
-      'X-Education-Organization': organizationId,
+      'X-Platform-Organization': organizationId,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({

@@ -7,6 +7,8 @@ namespace App\Chat\Api;
 use App\Api\Shared\ResponseFactory;
 use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Security\Application\RateLimiterInterface;
+use App\Core\Security\Application\RateLimiterUnavailableException;
 use App\Shared\Application\HttpError;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -20,12 +22,23 @@ final readonly class ChatAction
         CurrentRoute $route,
         ChatService $chat,
         ResponseFactory $responses,
+        RateLimiterInterface $rateLimiter,
     ): ResponseInterface {
         try {
             $identity = AuthenticatedIdentity::fromRequest($request);
             $operation = (string) $route->getArgument('operation');
+            $write = $request->getMethod() !== 'GET';
+            if (!$rateLimiter->consume(
+                $write ? 'chat-write' : 'chat-read',
+                hash('sha256', $identity->accountId),
+                $write ? 180 : 360,
+                60,
+            )) {
+                return $responses->error('chat_rate_limited', 429)->withHeader('Retry-After', '60');
+            }
             if ($operation === 'my_organizations') {
-                return $responses->success($chat->myOrganizations($identity));
+                $room = $request->getQueryParams()['roomId'] ?? null;
+                return $responses->success($chat->myOrganizations($identity, is_string($room) && $room !== '' ? $room : null));
             }
             $id = $route->getArgument('id');
             $roomId = is_string($id) ? $id : '';
@@ -38,17 +51,14 @@ final readonly class ChatAction
             /** @var array<string, mixed> $query */
             $query = $request->getQueryParams();
 
-            $orgId = $request->getHeaderLine('X-Education-Organization');
-            if ($orgId === '') {
-                $orgId = (string) ($request->getHeaderLine('X-Platform-Organization') ?: ($body['organizationId'] ?? $query['organizationId'] ?? ''));
-            }
+            $orgId = $request->getHeaderLine('X-Platform-Organization');
             if ($orgId === '') {
                 throw new HttpError(400, 'missing_organization_header');
             }
 
             $result = match ($operation) {
                 'rooms' => $chat->listRooms($identity, $orgId, $query),
-                'room' => $chat->getRoom($identity, $orgId, $roomId),
+                'room' => $chat->getRoom($identity, $orgId, $roomId, $query),
                 'create_room' => $chat->createRoom($identity, $orgId, $body),
                 'messages' => $chat->listMessages($identity, $orgId, $roomId, $query),
                 'send_message' => $chat->sendMessage($identity, $orgId, $roomId, $body),
@@ -73,6 +83,7 @@ final readonly class ChatAction
                     $roomId,
                     isset($body['lastSeenMessageId']) && is_string($body['lastSeenMessageId']) ? $body['lastSeenMessageId'] : null,
                 ),
+                'ack_delivery' => $chat->acknowledgeDelivery($identity, $orgId, $roomId, (string) ($body['messageId'] ?? '')),
                 'pin_message' => $chat->pinMessage(
                     $identity,
                     $orgId,
@@ -86,11 +97,13 @@ final readonly class ChatAction
                     $orgId,
                     (string) ($query['q'] ?? ''),
                     isset($query['roomId']) && is_string($query['roomId']) ? $query['roomId'] : null,
+                    $query,
                 ),
                 'contacts' => $chat->contacts(
                     $identity,
                     $orgId,
                     isset($query['q']) && is_string($query['q']) ? $query['q'] : null,
+                    $query,
                 ),
                 'add_member' => $chat->addMember(
                     $identity,
@@ -104,6 +117,13 @@ final readonly class ChatAction
                     $roomId,
                     (string) ($body['personId'] ?? $route->getArgument('personId') ?? ''),
                 ),
+                'update_member' => $chat->updateMember(
+                    $identity,
+                    $orgId,
+                    $roomId,
+                    ($route->getArgument('personId') ?? ''),
+                    (string) ($body['role'] ?? ''),
+                ),
                 'leave_room' => $chat->leaveRoom($identity, $orgId, $roomId),
                 default => throw new HttpError(404, 'not_found'),
             };
@@ -115,6 +135,8 @@ final readonly class ChatAction
             return $response;
         } catch (HttpError $error) {
             return $responses->error($error->reason, $error->status);
+        } catch (RateLimiterUnavailableException) {
+            return $responses->error('chat_rate_limit_unavailable', 503);
         }
     }
 }

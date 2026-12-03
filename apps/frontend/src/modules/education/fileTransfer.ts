@@ -3,6 +3,7 @@ import { watch } from 'vue';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError, ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
+import type { MediaSource, ResolveMediaSource } from '@/shared/media/types';
 
 export interface SignedRequest {
   url: string;
@@ -12,6 +13,8 @@ export interface SignedRequest {
 }
 export interface TransferProgress { loaded: number; total: number; phase: 'hashing' | 'uploading' | 'downloading' | 'verifying' }
 export interface TransferOptions { signal?: AbortSignal; progress?: (value: TransferProgress) => void }
+export const educationFileAccept = '.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.json,.csv,.tsv,.log,.js,.ts,.jsx,.tsx,.vue,.css,.html,.xml,.py,.php,.sql,.sh,.yaml,.yml,.java,.c,.cpp,.cs,.go,.rs,.rb,.kt,.swift,.ps1,.toml,.ini,.mp3,.wav,.ogg,.m4a,.mp4,.webm';
+export const educationFileLimit = 10 * 1024 * 1024;
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export function signedRequestGuard(value: unknown): value is SignedRequest {
   return record(value) && typeof value.url === 'string' && ['GET', 'PUT'].includes(String(value.method))
@@ -48,6 +51,11 @@ function safeRequest(request: SignedRequest, method: 'GET' | 'PUT'): void {
     || Object.keys(request.headers).some(name => /^(authorization|cookie|proxy-authorization)$/i.test(name))) {
     throw new ApiResponseError('Object transfer');
   }
+}
+
+export function signedPreviewSource(request: SignedRequest): MediaSource {
+  safeRequest(request, 'GET');
+  return { url: request.url, headers: request.headers, expiresAt: request.expiresAt, allowCrossOrigin: true };
 }
 
 /** Hashing retains one four-MiB chunk regardless of the source file size. */
@@ -102,7 +110,7 @@ export function uploadSigned(request: SignedRequest, blob: Blob, options: Transf
 }
 
 export async function downloadVerified(request: SignedRequest, size: number, sha256: string, mime: string, signal?: AbortSignal): Promise<Blob> {
-  return downloadObject(request, size, sha256, mime, 10 * 1024 * 1024, { signal });
+  return downloadObject(request, size, sha256, mime, educationFileLimit, { signal });
 }
 
 const bufferedDownloadLimit = 64 * 1024 * 1024;
@@ -229,14 +237,30 @@ export async function educationUpload(org: string, path: string, file: File, set
   }
 }
 
-export async function educationDownload(org: string, path: string, signal?: AbortSignal): Promise<Blob> {
+export async function educationDownloadRequest(org: string, path: string, signal?: AbortSignal) {
   const epoch = coreAdminSession.epoch();
+  const result = await coreAdminHttp.request<unknown>(path, { method: 'GET', headers: { 'X-Education-Organization': org }, signal });
+  assertTransferCurrent(epoch, signal);
+  if (!record(result) || typeof result.sizeBytes !== 'number' || typeof result.sha256 !== 'string'
+    || typeof result.mime !== 'string' || !signedRequestGuard(result.request)) throw new ApiResponseError(path);
+  return { request: result.request, sizeBytes: result.sizeBytes, sha256: result.sha256, mime: result.mime };
+}
+
+export function educationPreviewSource(org: string, path: string, sizeBytes: number): ResolveMediaSource {
+  let sha256: string | undefined;
+  return async (signal) => {
+    const result = await educationDownloadRequest(org, path, signal);
+    if (result.sizeBytes !== sizeBytes || (sha256 !== undefined && result.sha256 !== sha256)) {
+      throw new ApiResponseError(path);
+    }
+    sha256 = result.sha256;
+    return signedPreviewSource(result.request);
+  };
+}
+
+export async function educationDownload(org: string, path: string, signal?: AbortSignal): Promise<Blob> {
   const download = async (): Promise<Blob> => {
-    assertTransferCurrent(epoch, signal);
-    const result = await coreAdminHttp.request<unknown>(path, { method: 'GET', headers: { 'X-Education-Organization': org }, signal });
-    assertTransferCurrent(epoch, signal);
-    if (!record(result) || typeof result.sizeBytes !== 'number' || typeof result.sha256 !== 'string'
-      || typeof result.mime !== 'string' || !signedRequestGuard(result.request)) throw new ApiResponseError(path);
+    const result = await educationDownloadRequest(org, path, signal);
     return downloadVerified(result.request, result.sizeBytes, result.sha256, result.mime, signal);
   };
   try { return await download(); }

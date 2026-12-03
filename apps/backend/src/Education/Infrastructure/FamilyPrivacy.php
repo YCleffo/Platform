@@ -17,8 +17,6 @@ final readonly class FamilyPrivacy
             OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))';
         $accounts = 'SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid)';
         $params = [':subject' => $subject];
-        $this->db->createCommand('DELETE FROM education.notifications WHERE parent_student_id IN (' . $students . ')
-            OR (parent_student_id IS NOT NULL AND person_id=CAST(:subject AS uuid))', $params)->execute();
         $this->db->createCommand('DELETE FROM notifications.items WHERE parent_student_id IN (' . $students . ')
             OR (parent_student_id IS NOT NULL AND person_id=CAST(:subject AS uuid))', $params)->execute();
         $this->db->createCommand('DELETE FROM education.parent_invites WHERE guardian_person_id=CAST(:subject AS uuid)

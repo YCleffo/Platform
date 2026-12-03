@@ -1,4 +1,4 @@
-// PLATFORM_15_B Local Acceptance: Two-User Realtime Chat, Group Chat, Member Add/Remove,
+// Universal Messenger browser acceptance: Two-User Realtime Chat, Group Chat, Member Add/Remove,
 // Attachments, Voice Message, Edit, Delete, Reconnect & Retry without Duplicates, Historical Migration Check.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -12,7 +12,7 @@ const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture 
 async function apiReq(apiCtx, urlPath, { method = 'GET', token, orgId, jsonBody, rawBody, headers = {} } = {}) {
   const hdrs = { Accept: 'application/json', ...headers };
   if (token) hdrs.Authorization = `Bearer ${token}`;
-  if (orgId) hdrs['X-Education-Organization'] = orgId;
+  if (orgId) hdrs[urlPath.startsWith('/api/chat/') ? 'X-Platform-Organization' : 'X-Education-Organization'] = orgId;
   const opts = { method, headers: hdrs };
   if (jsonBody !== undefined) {
     hdrs['Content-Type'] = 'application/json';
@@ -81,6 +81,27 @@ async function uploadMedia(apiCtx, token, orgId, kind, name, mime, bytes) {
   return id;
 }
 
+function testVoice() {
+  const samples = 8_000;
+  const bytes = Buffer.alloc(44 + 2 * samples);
+  bytes.write('RIFF');
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8_000, 24);
+  bytes.writeUInt32LE(16_000, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write('data', 36);
+  bytes.writeUInt32LE(2 * samples, 40);
+  for (let index = 0; index < samples; index++) {
+    bytes.writeInt16LE(Math.round(1_000 * Math.sin(2 * Math.PI * 440 * index / 8_000)), 44 + 2 * index);
+  }
+  return bytes;
+}
+
 async function main() {
   const fixture = runFixture('seed');
   const { nonce, orgA: orgId, teacher, student1, student2 } = fixture;
@@ -121,6 +142,8 @@ async function main() {
 
     await teacherCtx.page.locator('.uchat__msg-body').getByText('Initial group message').waitFor({ timeout: 15_000 });
     await studentCtx.page.locator('.uchat__msg-body').getByText('Initial group message').waitFor({ timeout: 15_000 });
+    await teacherCtx.page.locator('.uchat__ws-pill .uchat__dot--online').waitFor();
+    await studentCtx.page.locator('.uchat__ws-pill .uchat__dot--online').waitFor();
 
     // 2. Real-time message from Teacher -> Student
     const liveMsgText = `Live P15B ${Date.now()}`;
@@ -128,20 +151,27 @@ async function main() {
     await teacherCtx.page.locator('.uchat__textarea').press('Enter');
     await studentCtx.page.locator('.uchat__msg-body').getByText(liveMsgText).waitFor({ timeout: 10_000 });
 
+    await teacherCtx.context.setOffline(true);
+    await teacherCtx.page.waitForFunction(() => navigator.onLine === false);
+    const queued = `Queued R4 ${Date.now()}`;
+    await teacherCtx.page.locator('.uchat__textarea').fill(queued);
+    await teacherCtx.page.locator('.uchat__textarea').press('Enter');
+    await teacherCtx.page.locator('.uchat__msg-body').getByText(queued, { exact: true }).waitFor();
+    await teacherCtx.context.setOffline(false);
+    await studentCtx.page.locator('.uchat__msg-body').getByText(queued, { exact: true }).waitFor();
+    assert.equal(await studentCtx.page.locator('.uchat__msg-body').getByText(queued, { exact: true }).count(), 1);
+
     // 3. Idempotent retry (clientKey) without duplicates
     const ck = `p15b-idem-${Date.now()}`;
-    const m1 = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages`, {
+    const sendRetry = () => apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages`, {
       method: 'POST',
       token: teacher.token,
       orgId,
       jsonBody: { body: 'Idempotent ping', clientKey: ck },
     });
-    const m2 = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages`, {
-      method: 'POST',
-      token: teacher.token,
-      orgId,
-      jsonBody: { body: 'Idempotent ping', clientKey: ck },
-    });
+    const [m1, m2] = await Promise.all([sendRetry(), sendRetry()]);
+    assert.equal(m1.status, 201, m1.text);
+    assert.equal(m2.status, 201, m2.text);
     assert.equal(m1.json.data.id, m2.json.data.id, 'Duplicate message created on retry');
 
     // 4. Attachment & Voice message via Media Foundation
@@ -167,9 +197,9 @@ async function main() {
       teacher.token,
       orgId,
       'voice',
-      'voice.webm',
-      'audio/webm',
-      Buffer.from('OggS\x00\x02dummy-voice-payload'),
+      'voice.wav',
+      'audio/wav',
+      testVoice(),
     );
     const voiceMsgRes = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages`, {
       method: 'POST',
@@ -180,6 +210,22 @@ async function main() {
     assert.equal(voiceMsgRes.status, 201, `voiceMsg failed: ${voiceMsgRes.text}`);
 
     await studentCtx.page.locator('.uchat__msg-body').getByText('Attached doc').waitFor({ timeout: 10_000 });
+
+    const composer = teacherCtx.page.locator('.uchat__composer');
+    await composer.evaluate((target) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(['R4 drag one'], 'r4-drag-one.txt', { type: 'text/plain' }));
+      transfer.items.add(new File(['R4 drag two'], 'r4-drag-two.txt', { type: 'text/plain' }));
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    });
+    await studentCtx.page.getByText('r4-drag-one.txt', { exact: true }).waitFor();
+    await studentCtx.page.getByText('r4-drag-two.txt', { exact: true }).waitFor();
+    await composer.getByRole('textbox').evaluate((target) => {
+      const clipboard = new DataTransfer();
+      clipboard.items.add(new File(['R4 clipboard'], 'r4-paste.txt', { type: 'text/plain' }));
+      target.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: clipboard }));
+    });
+    await studentCtx.page.getByText('r4-paste.txt', { exact: true }).waitFor();
 
     // 5. Edit & Delete message
     const sentId = m1.json.data.id;
@@ -192,11 +238,10 @@ async function main() {
     assert.equal(editRes.status, 200);
     await studentCtx.page.locator('.uchat__msg-body').getByText('Edited ping').waitFor({ timeout: 10_000 });
 
-    const delRes = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages/${sentId}/delete`, {
-      method: 'POST',
+    const delRes = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages/${sentId}?mode=for_all`, {
+      method: 'DELETE',
       token: teacher.token,
       orgId,
-      jsonBody: { mode: 'for_all' },
     });
     assert.equal(delRes.status, 200);
 
@@ -208,6 +253,21 @@ async function main() {
       jsonBody: { personId: student2.personId },
     });
     assert.equal(deniedAddRes.status, 403, `Expected 403 chat_context_denied for unlinked student2: ${deniedAddRes.text}`);
+
+    const grant = (role) => apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/members/${student1.personId}`, {
+      method: 'PUT', token: teacher.token, orgId, jsonBody: { role },
+    });
+    assert.equal((await grant('readonly')).status, 200);
+    const blockedWrite = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages`, {
+      method: 'POST', token: student1.token, orgId, jsonBody: { body: 'Readonly write' },
+    });
+    assert.equal(blockedWrite.status, 403);
+    assert.equal((await grant('member')).status, 200);
+
+    const ticket = await apiReq(apiCtx, `/api/media/${docId}/playback`, { token: student1.token, orgId });
+    assert.equal(ticket.status, 200, ticket.text);
+    const mediaUrl = new URL(ticket.json.data.url, BACKEND_URL);
+    assert.equal((await apiCtx.get(mediaUrl.href)).status(), 200);
 
     const rem1Res = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/members/${student1.personId}`, {
       method: 'DELETE',
@@ -237,6 +297,9 @@ async function main() {
     });
     assert.equal(forbiddenMsgs.status, 404, 'Removed member still had access to room messages');
 
+    const deniedStream = await apiCtx.get(mediaUrl.href);
+    assert.ok([403, 404].includes(deniedStream.status()), 'Revoked attachment ticket still worked');
+
     // 7. Reconnect check: reload student page / reconnect WS
     await studentCtx.page.reload({ waitUntil: 'domcontentloaded' });
     await studentCtx.page.waitForTimeout(800);
@@ -246,11 +309,10 @@ async function main() {
       'Removed member still sees revoked room after reconnect',
     );
 
-    // 8. Verify no new writes went to legacy education.messages
-    const legacy = runFixture('legacy-message-count', nonce, liveMsgText);
-    assert.equal(legacy.count, 0, 'New message was written to legacy education.messages');
+    const legacy = runFixture('legacy-message-count', nonce);
+    assert.equal(legacy.count, 0, 'Legacy message table remained in the schema');
 
-    console.log('PLATFORM_15_B_E2E_PASS');
+    console.log('PLATFORM_22_R4_MESSENGER_E2E_PASS');
   } finally {
     await teacherCtx?.context?.close().catch(() => undefined);
     await studentCtx?.context?.close().catch(() => undefined);

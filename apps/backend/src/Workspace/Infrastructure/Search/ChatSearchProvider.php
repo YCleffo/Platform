@@ -42,7 +42,7 @@ final readonly class ChatSearchProvider implements SearchProviderInterface
             $roomScore = SearchSqlHelper::scoreExpr($roomExpr);
 
             $baseRoomSql = 'FROM chat.rooms r
-                            JOIN chat.members cm
+                            JOIN chat.active_members cm
                               ON cm.room_id = r.id
                              AND cm.organization_id = r.organization_id
                              AND cm.person_id = CAST(:person AS uuid)
@@ -102,9 +102,9 @@ final readonly class ChatSearchProvider implements SearchProviderInterface
             $msgMatch = SearchSqlHelper::matchExpr($msgExpr);
             $msgScore = SearchSqlHelper::scoreExpr($msgExpr);
 
-            $baseMsgSql = "FROM chat.messages m
+            $baseMsgSql = "FROM chat.visible_messages m
                            JOIN chat.rooms r ON r.id = m.room_id AND r.organization_id = m.organization_id
-                           JOIN chat.members cm
+                           JOIN chat.active_members cm
                              ON cm.room_id = m.room_id
                             AND cm.organization_id = m.organization_id
                             AND cm.person_id = CAST(:person AS uuid)

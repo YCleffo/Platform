@@ -88,27 +88,47 @@ try {
         VALUES('$message','$org','$studentPerson','👍')");
     $notification = $db->query("INSERT INTO education.notifications(organization_id,person_id,thread_id,message_id)
         VALUES('$org','$studentPerson','$room','$message') RETURNING id::text")->fetchColumn();
+    $asset = $db->query("INSERT INTO media.assets(organization_id,owner_person_id,owner_account_id,kind,
+        original_name,original_mime,size_bytes,sha256,storage_key,status)
+        VALUES('$org','$teacher','$account','document','historical.pdf','application/pdf',23,repeat('a',64),uuidv7(),'READY')
+        RETURNING id::text")->fetchColumn();
+    $attachment = $db->query("INSERT INTO education.messages(thread_id,organization_id,sender_person_id,
+        kind,media_asset_id,reply_to_id,client_key,metadata)
+        VALUES('$room','$org','$teacher','file','$asset','$message','historic-key','[1,2]')
+        RETURNING id::text")->fetchColumn();
+    foreach (['threads', 'thread_members', 'messages', 'message_reactions', 'notifications'] as $table) {
+        $db->exec("CREATE TEMP TABLE history_$table AS SELECT * FROM education.$table");
+    }
     $db->commit();
 
     $auditSql = file_get_contents(__DIR__ . '/reconcile-history.sql');
     if ($auditSql === false) throw new RuntimeException('Missing reconciliation SQL.');
+    $auditSql = preg_replace('/education\.(threads|thread_members|messages|message_reactions|notifications)\b/',
+        'pg_temp.history_$1', $auditSql);
+    if ($auditSql === null) throw new RuntimeException('Invalid reconciliation SQL.');
     $audit = static fn (): array => $db->query($auditSql)->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+
+    $db->exec("INSERT INTO chat.rooms(id,organization_id,title,created_at)
+        SELECT id,organization_id,'Conflicting title',created_at FROM education.threads WHERE id='$room'");
+    $rejected = false;
+    try {
+        $timeline->apply(true);
+    } catch (RuntimeException $error) {
+        $rejected = str_contains($error->getPrevious()?->getMessage() ?? '', 'Chat history reconciliation failed');
+    }
+    $sourceIntact = (int) $db->query("SELECT count(*) FROM education.messages WHERE thread_id='$room'")->fetchColumn() === 2;
+    $db->exec("DELETE FROM chat.rooms WHERE id='$room'");
     $timeline->apply(true);
     $firstAudit = $audit();
     $timeline->apply(true);
     $secondAudit = $audit();
-    $cleanAudit = count($secondAudit) === 11 && array_reduce($secondAudit, static fn (bool $ok, array $entry): bool =>
-        $ok && (int) $entry['source_count'] === 1 && (int) $entry['matched_count'] === 1
-            && (int) $entry['missing_count'] === 0 && (int) $entry['difference_count'] === 0, true);
-
-    $db->beginTransaction();
-    try {
-        $db->exec("INSERT INTO education.threads(organization_id,subject) VALUES('$org','Unimported legacy room')");
-        $db->exec("UPDATE chat.messages SET body='Changed canonical body' WHERE id='$message'");
-        $partialAudit = $audit();
-    } finally {
-        $db->rollBack();
+    $cleanAudit = count($secondAudit) === 11;
+    foreach ($secondAudit as $entity => $entry) {
+        $expected = $entity === 'chat_message' ? 2 : 1;
+        $cleanAudit = $cleanAudit && (int) $entry['source_count'] === $expected && (int) $entry['matched_count'] === $expected
+            && (int) $entry['missing_count'] === 0 && (int) $entry['difference_count'] === 0;
     }
+
     $checks = [
         'historical identity and journal rows' => $before === $snapshot($db),
         'typing result and assignment' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.attempts WHERE id='$attempt'
@@ -123,8 +143,15 @@ try {
         'notification' => $db->query("SELECT EXISTS (SELECT 1 FROM notifications.items WHERE id='$notification' AND room_id='$room' AND message_id='$message')")->fetchColumn(),
         'historical semantic reconciliation' => $cleanAudit,
         'repeated upgrade does not change reconciliation' => $firstAudit === $secondAudit,
-        'partial imports and semantic differences are detected' => (int) $partialAudit['chat_room']['missing_count'] === 1
-            && (int) $partialAudit['chat_message']['difference_count'] === 1,
+        'conflict aborts cutover and keeps source rows' => $rejected && $sourceIntact,
+        'legacy messaging tables physically removed' => $db->query("SELECT
+            to_regclass('education.threads') IS NULL AND to_regclass('education.thread_members') IS NULL
+            AND to_regclass('education.messages') IS NULL AND to_regclass('education.message_reactions') IS NULL
+            AND to_regclass('education.notifications') IS NULL")->fetchColumn(),
+        'asset, reply, idempotency and non-object metadata' => $db->query("SELECT EXISTS (
+            SELECT 1 FROM chat.messages m JOIN media.assets a ON a.id=m.media_asset_id AND a.organization_id=m.organization_id
+            WHERE m.id='$attachment' AND m.reply_to_id='$message' AND a.id='$asset' AND m.client_key='historic-key'
+              AND m.metadata->'legacyMetadata' = '[1,2]'::jsonb)")->fetchColumn(),
         'canonical homework foreign keys' => (int) $db->query("SELECT count(*) FROM pg_constraint WHERE contype='f'
             AND conrelid IN ('education.homework_recipients'::regclass,'education.homework_submissions'::regclass,
                 'education.homework_submission_versions'::regclass,'education.homework_attempt_links'::regclass)
@@ -133,6 +160,7 @@ try {
     foreach ($checks as $label => $passed) {
         if ($passed !== true) throw new RuntimeException('Upgrade verification failed: ' . $label);
     }
+    echo json_encode($secondAudit, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n";
     echo 'PASS: ' . count($checks) . " checks after upgrading and repeating the canonical plan. Evidence database: $database\n";
 } catch (Throwable $error) {
     if ($db->inTransaction()) $db->rollBack();

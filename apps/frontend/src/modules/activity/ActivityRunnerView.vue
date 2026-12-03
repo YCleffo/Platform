@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import { chatApi } from '@/modules/chat/chatApi';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
-import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError } from '@/shared/api/errors';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -307,10 +307,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
     let organization = props.organizationId ?? '';
     let person = props.participantPersonId ?? '';
     if (!organization || !person) {
-      const context = await coreAdminHttp.request<{
-        items: Array<{ id: string }>;
-        personId: string;
-      }>('/chat/organizations', { method: 'GET' });
+      const context = await chatApi.listOrganizations();
       organization ||= context.items[0]?.id ?? '';
       person ||= context.personId;
     }

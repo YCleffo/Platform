@@ -92,9 +92,6 @@ final readonly class RetentionCandidateContributor implements Contributor
                 UNION SELECT owner_person_id FROM education.events
                 UNION SELECT owner_person_id FROM education.files
                 UNION SELECT owner_person_id FROM education.lesson_reports
-                UNION SELECT sender_person_id FROM education.messages
-                UNION SELECT person_id FROM education.thread_members
-                UNION SELECT person_id FROM education.notifications
                 UNION SELECT person_id FROM notifications.items WHERE category IN ('homework', 'assessment', 'activity', 'schedule', 'family')
                 UNION SELECT guardian_person_id FROM education.student_guardians
                 UNION SELECT guardian_person_id FROM education.parent_accounts
@@ -116,9 +113,6 @@ final readonly class RetentionCandidateContributor implements Contributor
             UNION ALL SELECT 1 FROM education.events WHERE owner_person_id = CAST(:subject AS uuid)
             UNION ALL SELECT 1 FROM education.files WHERE owner_person_id = CAST(:subject AS uuid)
             UNION ALL SELECT 1 FROM education.lesson_reports WHERE owner_person_id = CAST(:subject AS uuid)
-            UNION ALL SELECT 1 FROM education.messages WHERE sender_person_id = CAST(:subject AS uuid)
-            UNION ALL SELECT 1 FROM education.thread_members WHERE person_id = CAST(:subject AS uuid)
-            UNION ALL SELECT 1 FROM education.notifications WHERE person_id = CAST(:subject AS uuid)
             UNION ALL SELECT 1 FROM notifications.items WHERE person_id = CAST(:subject AS uuid)
                 AND category IN ('homework', 'assessment', 'activity', 'schedule', 'family')
             UNION ALL SELECT 1 FROM education.student_guardians WHERE guardian_person_id = CAST(:subject AS uuid)
@@ -152,8 +146,6 @@ final readonly class RetentionCandidateContributor implements Contributor
                     (SELECT max(created_at) FROM education.groups WHERE owner_person_id = CAST(:subject AS uuid)),
                     (SELECT max(created_at) FROM education.lessons WHERE owner_person_id = CAST(:subject AS uuid)),
                     (SELECT max(created_at) FROM education.files WHERE owner_person_id = CAST(:subject AS uuid)),
-                    (SELECT max(created_at) FROM education.messages WHERE sender_person_id = CAST(:subject AS uuid)),
-                    (SELECT max(created_at) FROM education.notifications WHERE person_id = CAST(:subject AS uuid)),
                     (SELECT max(created_at) FROM notifications.items WHERE person_id = CAST(:subject AS uuid)
                         AND category IN ('homework', 'assessment', 'activity', 'schedule', 'family')),
                     (SELECT max(updated_at) FROM education.student_guardians WHERE guardian_person_id = CAST(:subject AS uuid)),

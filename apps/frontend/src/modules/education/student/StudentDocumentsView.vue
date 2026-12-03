@@ -18,10 +18,12 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import EducationState from '../EducationState.vue';
 import type { Page } from '../api';
+import { useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
 import { ApiError } from '@/shared/api/errors';
 
 const { t, locale } = useEducationI18n(),
   issue = useEducationError();
+const viewer = useFileViewer();
 const org = computed(() => studentSession.organizationId);
 const data = shallowRef<{
   space: StorageSpace;
@@ -88,6 +90,7 @@ async function refresh(): Promise<void> {
 watch(
   [org, coreAdminSessionEpoch],
   () => {
+    viewer.close();
     generation++;
     versionGeneration++;
     controller?.abort();
@@ -312,6 +315,21 @@ async function uploadFile(file: File, path: string): Promise<void> {
     if (ctx.current()) uploadBusy.value = false;
   }
 }
+function openFile(file: StorageFile) {
+  const orgId = org.value;
+  if (!orgId) return;
+  const describe = (item: StorageFile): ViewerFile => ({
+    id: item.id,
+    name: item.path.split('/').pop() ?? item.path,
+    sizeBytes: item.sizeBytes ?? undefined,
+    resolveSource: storageApi.previewSource(orgId, item),
+    download: async (signal) => {
+      await storageApi.downloadFile(orgId, item.path, signal);
+    },
+  });
+  viewer.open(describe(file), matchingFiles.value.map(describe));
+}
+
 async function download(file: StorageFile): Promise<void> {
   if (uploadBusy.value || downloadController) return;
   const ctx = context();
@@ -527,6 +545,13 @@ function formatDate(value: string | null): string {
             </p>
           </div>
           <div class="edu-form-actions">
+            <button
+              type="button"
+              class="edu-button edu-button--small"
+              @click="openFile(file)"
+            >
+              {{ t('media.preview') }}
+            </button>
             <button
               type="button"
               class="edu-button edu-button--small"

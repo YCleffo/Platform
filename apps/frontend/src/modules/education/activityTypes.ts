@@ -25,6 +25,7 @@ export interface AssessmentQuestion {
   id: string;
   type: QuestionType;
   prompt: string;
+  media?: { kind: 'audio' | 'video'; url: string };
   points: number;
   options?: AssessmentOption[];
   pairs?: MatchingPair[];

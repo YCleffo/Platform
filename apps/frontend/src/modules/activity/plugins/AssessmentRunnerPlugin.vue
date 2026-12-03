@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
+import { assessmentMedia } from '../assessmentMedia';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { actT } from '../activityI18n';
 
@@ -9,6 +11,7 @@ interface QuestionView {
   points: number;
   content: {
     prompt?: string;
+    media?: unknown;
     options?: Array<string | { id?: string; value?: string; label?: string }>;
     pairs?: Array<{ left: string; right?: string }>;
     items?: string[];
@@ -78,6 +81,8 @@ watch(
 const currentQuestion = computed<QuestionView | null>(
   () => questions.value[currentIndex.value] ?? null,
 );
+
+const questionMedia = computed(() => assessmentMedia(currentQuestion.value?.content.media));
 
 function isAnswered(qid: string): boolean {
   const val = answers.value[qid];
@@ -334,6 +339,14 @@ function confirmSubmit(): void {
       <p class="uact-assess__prompt">
         {{ currentQuestion.content.prompt || currentQuestion.id }}
       </p>
+      <MediaPlayer
+        v-if="questionMedia"
+        :key="currentQuestion.id + questionMedia.url"
+        :kind="questionMedia.kind"
+        expandable
+        :src="questionMedia.url"
+        :name="currentQuestion.content.prompt"
+      />
 
       <!-- Single Choice / True-False -->
       <div

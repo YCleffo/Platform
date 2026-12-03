@@ -572,6 +572,18 @@ final class WebSocketServer
             }
         }
 
+        $roomRecipients = null;
+        if (str_starts_with($channel, 'room:')) {
+            $messageId = in_array($eventType, ['chat.message.created', 'chat.message.updated'], true)
+                ? (string) ($event['aggregateId'] ?? '') : null;
+            try {
+                $roomRecipients = $this->realtime->roomEventRecipients($org, substr($channel, 5), $messageId);
+            } catch (Throwable) {
+                return;
+            }
+        }
+        $event = RealtimeService::clientEvent($event);
+
         foreach (array_keys($this->clients) as $cid) {
             if (!isset($this->clients[$cid])) {
                 continue;
@@ -583,7 +595,8 @@ final class WebSocketServer
             if (!isset($client['channels'][$channel])) {
                 continue;
             }
-            if ($targets !== null && !in_array($client['personId'], $targets, true)) {
+            if (($roomRecipients !== null && !isset($roomRecipients[$client['personId']]))
+                || ($targets !== null && !in_array($client['personId'], $targets, true))) {
                 continue;
             }
             if ($isEphemeral && $actorPerson !== null && $eventType === 'chat.typing' && $actorPerson === $client['personId']) {

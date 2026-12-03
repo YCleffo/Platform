@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
+import { closeFileViewer, fileViewerSession } from '@/shared/media/fileViewer';
 import { mediaController } from '@/shared/media/mediaController';
 import MediaPlayer from './MediaPlayer.vue';
 import AudioPlayer from './AudioPlayer.vue';
@@ -13,7 +14,8 @@ import VideoNoteRecorder from './VideoNoteRecorder.vue';
 import FileAttachment from './FileAttachment.vue';
 import type { MediaAsset } from './types';
 
-vi.mock('vue-i18n', () => ({
+vi.mock('vue-i18n', async (importOriginal) => ({
+  ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({
     t: (key: string) => key,
   }),
@@ -21,6 +23,7 @@ vi.mock('vue-i18n', () => ({
 
 describe('Media UI Kit', () => {
   beforeEach(() => {
+    closeFileViewer();
     mediaController.reset();
     mediaController.setPlaybackRate(1);
     mediaController.setVolume(1);
@@ -81,7 +84,8 @@ describe('Media UI Kit', () => {
     });
 
     // Simulate play so speed button is visible
-    await wrapper.trigger('click');
+    await wrapper.find('.app-video-note-player__overlay').trigger('click');
+    await wrapper.find('video').trigger('play');
     const speedBtn = wrapper.find('.app-video-note-player__speed');
     expect(speedBtn.exists()).toBe(true);
     expect(speedBtn.text()).toBe('1x');
@@ -180,45 +184,45 @@ describe('Media UI Kit', () => {
     expect(wrapper.find('.app-video-player__controls').exists()).toBe(true);
   });
 
-  it('navigates and zooms in ImageViewer gallery', async () => {
+  it('navigates and zooms in the shared image gallery', async () => {
     const wrapper = mount(ImageViewer, {
       props: {
+        selectedId: '1',
         items: [
-          { id: '1', src: '/img1.png', alt: 'First' },
-          { id: '2', src: '/img2.png', alt: 'Second' },
+          { id: '1', src: '/img1.png', name: 'First' },
+          { id: '2', src: '/img2.png', name: 'Second' },
         ],
       },
     });
+    await flushPromises();
     expect(wrapper.text()).toContain('1 / 2');
-    expect(wrapper.find('.app-image-viewer__img').attributes('src')).toBe('/img1.png');
+    expect(wrapper.get('.app-image-viewer__stage img').attributes('src')).toMatch(/img1.png$/);
 
-    await wrapper.find('.app-image-viewer__nav--next').trigger('click');
+    await wrapper.get('button[aria-label="Second"]').trigger('click');
+    expect(wrapper.emitted('change')).toEqual([['2']]);
+    await wrapper.setProps({ selectedId: '2' });
     expect(wrapper.text()).toContain('2 / 2');
-    expect(wrapper.find('.app-image-viewer__img').attributes('src')).toBe('/img2.png');
+    expect(wrapper.get('.app-image-viewer__stage img').attributes('src')).toMatch(/img2.png$/);
 
-    await wrapper.find('[aria-label="media.zoomIn"]').trigger('click');
+    await wrapper.get('[aria-label="media.zoomIn"]').trigger('click');
     expect(wrapper.text()).toContain('125%');
+    wrapper.unmount();
   });
 
-  it('renders PDF iframe and unsupported document fallback in DocumentPreview', () => {
-    const pdfWrapper = mount(DocumentPreview, {
-      props: {
-        src: '/api/media/stream/pdf-1',
-        name: 'syllabus.pdf',
-        mime: 'application/pdf',
-      },
-    });
-    expect(pdfWrapper.find('iframe.app-document-preview__pdf').exists()).toBe(true);
+  it('sends an attachment to the global viewer', async () => {
+    const wrapper = mount(FileAttachment, { props: { name: 'report.pdf', url: '/report.pdf' } });
+    await wrapper.get('button[aria-label="media.preview report.pdf"]').trigger('click');
+    expect(fileViewerSession.value?.files[0]?.name).toBe('report.pdf');
+    wrapper.unmount();
+    expect(fileViewerSession.value).toBeNull();
+  });
 
-    const docxWrapper = mount(DocumentPreview, {
-      props: {
-        src: '/api/media/stream/doc-1',
-        name: 'report.docx',
-        mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      },
+  it('renders the unsupported state without embedding a native document frame', () => {
+    const wrapper = mount(DocumentPreview, {
+      props: { file: { id: 'doc', src: '/report.doc', name: 'report.doc', mime: 'application/msword' } },
     });
-    expect(docxWrapper.find('iframe').exists()).toBe(false);
-    expect(docxWrapper.text()).toContain('media.unsupportedPreview');
-    expect(docxWrapper.find('a[download="report.docx"]').exists()).toBe(true);
+    expect(wrapper.find('iframe').exists()).toBe(false);
+    expect(wrapper.text()).toContain('media.unsupportedPreview');
+    wrapper.unmount();
   });
 });

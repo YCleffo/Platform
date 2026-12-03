@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatMediaTime } from '@/shared/media/mediaElement';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
-import type { MediaSessionPolicy } from '@/shared/media/types';
+import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
 import AudioWaveform from './AudioWaveform.vue';
 import type { MediaAsset } from './types';
-
-const MAX_WAVEFORM_BYTES = 5 * 1024 * 1024; // 5 MiB cap so large audio files are never downloaded in full for waveform
 
 const props = withDefaults(
   defineProps<{
     src?: string;
+    trackKey?: string;
+    resolveSource?: ResolveMediaSource;
     asset?: MediaAsset | null;
     waveformBars?: number[];
     autoplay?: boolean;
@@ -36,6 +37,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  (e: 'start'): void;
   (e: 'play'): void;
   (e: 'pause'): void;
   (e: 'ended'): void;
@@ -46,25 +48,58 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const audioRef = ref<HTMLAudioElement | null>(null);
-const extractedBars = ref<number[] | null>(null);
-let waveformAbortController: AbortController | null = null;
+const downloadBusy = ref(false);
+const downloadError = ref(false);
+let downloadRequest: AbortController | null = null;
+
+async function download(): Promise<void> {
+  const resolveSource = props.resolveSource;
+  if (!resolveSource || downloadRequest) return;
+  const request = new AbortController();
+  downloadRequest = request;
+  downloadBusy.value = true;
+  downloadError.value = false;
+  try {
+    const source = await resolveSource(request.signal);
+    if (request.signal.aborted) {
+      source.release?.();
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = source.url;
+    link.download = props.title || props.asset?.originalName || '';
+    link.click();
+    if (source.release) setTimeout(source.release, 1000);
+  } catch {
+    if (!request.signal.aborted) downloadError.value = true;
+  } finally {
+    downloadBusy.value = false;
+    downloadRequest = null;
+  }
+}
+
+onBeforeUnmount(() => downloadRequest?.abort());
 
 const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
-const effectiveBars = computed(() => props.waveformBars || extractedBars.value || undefined);
+const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
 
 const {
+  hosted,
+  isHostedMatch,
   isPlaying,
   isLoading,
   isBuffering,
   currentTime,
   duration,
   progressRatio,
+  volume,
   muted,
   playbackRate,
   errorMessage,
   togglePlay,
   seekToRatio,
   seekBy,
+  setVolume,
   toggleMute,
   cycleSpeed,
   retry,
@@ -74,13 +109,18 @@ const {
   policy: props.policy,
   durationHint: () => props.durationHint ?? props.asset?.durationSeconds ?? null,
   getTrack: () => ({
-    trackKey: props.asset?.id ? `asset:${props.asset.id}` : effectiveSrc.value,
+    trackKey: props.trackKey ?? (props.asset?.id ? `asset:${props.asset.id}` : effectiveSrc.value),
+    resolveSource: props.resolveSource,
     kind: props.compact ? 'voice' : 'audio',
     src: effectiveSrc.value,
-    title: props.title || props.asset?.originalName || t('media.voiceMessage'),
+    title:
+      props.title ||
+      props.asset?.originalName ||
+      t(props.compact ? 'media.voiceMessage' : 'media.audio'),
     durationHint: props.durationHint ?? props.asset?.durationSeconds ?? undefined,
     asset: props.asset,
   }),
+  beforePlay: () => emit('start'),
   onPlay: () => emit('play'),
   onPause: () => emit('pause'),
   onEnded: () => emit('ended'),
@@ -88,91 +128,10 @@ const {
   onError: (msg) => emit('error', msg),
 });
 
-function buildDeterministicBars(seedText: string, barCount = 36): number[] {
-  let hash = 2166136261;
-  for (let i = 0; i < seedText.length; i++) {
-    hash ^= seedText.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const bars: number[] = [];
-  for (let i = 0; i < barCount; i++) {
-    hash ^= (i + 1) * 2654435761;
-    hash = Math.imul(hash, 16777619);
-    const norm = ((hash >>> 0) % 75) / 100 + 0.2;
-    bars.push(Number(norm.toFixed(2)));
-  }
-  return bars;
-}
-
-async function extractWaveformPeaks(url: string, barCount = 36): Promise<void> {
-  waveformAbortController?.abort();
-  waveformAbortController = null;
-  if (typeof window === 'undefined' || !url) return;
-  if (props.asset?.sizeBytes && props.asset.sizeBytes > MAX_WAVEFORM_BYTES) {
-    extractedBars.value = buildDeterministicBars(props.asset.id || url, barCount);
-    return;
-  }
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return;
-
-  const controller = new AbortController();
-  waveformAbortController = controller;
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return;
-    const contentLength = Number(res.headers.get('content-length') || '0');
-    if (Number.isFinite(contentLength) && contentLength > MAX_WAVEFORM_BYTES) {
-      controller.abort();
-      extractedBars.value = buildDeterministicBars(props.asset?.id || url, barCount);
-      return;
-    }
-    const arrayBuffer = await res.arrayBuffer();
-    if (controller.signal.aborted) return;
-    if (arrayBuffer.byteLength > MAX_WAVEFORM_BYTES) {
-      extractedBars.value = buildDeterministicBars(props.asset?.id || url, barCount);
-      return;
-    }
-    const ctx = new AudioCtx();
-    const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-    const channelData = audioBuffer.getChannelData(0);
-    const blockSize = Math.max(1, Math.floor(channelData.length / barCount));
-    const peaks: number[] = [];
-    for (let i = 0; i < barCount; i++) {
-      const start = i * blockSize;
-      let sum = 0;
-      for (let j = 0; j < blockSize && start + j < channelData.length; j++) {
-        sum += Math.abs(channelData[start + j] || 0);
-      }
-      peaks.push(sum / blockSize);
-    }
-    const max = Math.max(...peaks, 0.001);
-    await ctx.close();
-    if (!controller.signal.aborted) {
-      extractedBars.value = peaks.map((p) => Math.min(1, Math.max(0.12, p / max)));
-    }
-  } catch {
-    if (!controller.signal.aborted) {
-      extractedBars.value = null;
-    }
-  }
-}
-
-onBeforeUnmount(() => {
-  waveformAbortController?.abort();
-  waveformAbortController = null;
-});
-
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
-}
+const canPause = computed(() => isPlaying.value || (isHostedMatch.value && isLoading.value));
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (event.target instanceof HTMLInputElement) return;
+  if (event.target !== event.currentTarget) return;
   if (event.key === ' ') {
     event.preventDefault();
     togglePlay();
@@ -188,16 +147,9 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
-watch(
-  effectiveSrc,
-  (src) => {
-    extractedBars.value = null;
-    if (src && !props.waveformBars) {
-      void extractWaveformPeaks(src);
-    }
-  },
-  { immediate: true },
-);
+onMounted(() => {
+  if (props.autoplay && hosted.value && hasSource.value && !isPlaying.value) togglePlay();
+});
 </script>
 
 <template>
@@ -211,32 +163,23 @@ watch(
     @keydown="handleKeydown"
   >
     <audio
-      v-if="effectiveSrc"
+      v-if="effectiveSrc && !hosted"
       ref="audioRef"
       :src="effectiveSrc"
       :autoplay="autoplay"
-      preload="metadata"
-      @loadstart="mediaEvents.loadstart"
-      @canplay="mediaEvents.canplay"
-      @waiting="mediaEvents.waiting"
-      @playing="mediaEvents.playing"
-      @play="mediaEvents.play"
-      @pause="mediaEvents.pause"
-      @timeupdate="mediaEvents.timeupdate"
-      @loadedmetadata="mediaEvents.loadedmetadata"
-      @ended="mediaEvents.ended"
-      @error="mediaEvents.error"
+      preload="none"
+      v-on="mediaEvents"
     />
 
     <button
       type="button"
       class="app-audio-player__play-btn"
-      :aria-label="isPlaying ? t('media.pause') : t('media.play')"
-      :disabled="!effectiveSrc || Boolean(errorMessage)"
+      :aria-label="t(canPause ? 'media.pause' : 'media.play')"
+      :disabled="!hasSource || Boolean(errorMessage)"
       @click="togglePlay"
     >
       <svg
-        v-if="!isPlaying"
+        v-if="!canPause"
         class="app-audio-player__icon"
         viewBox="0 0 24 24"
         fill="currentColor"
@@ -258,7 +201,9 @@ watch(
     <div class="app-audio-player__content">
       <AudioWaveform
         :progress="progressRatio"
-        :bars="effectiveBars"
+        :bars="waveformBars"
+        :label="t('media.waveform')"
+        :interactive="duration > 0"
         @seek="seekToRatio"
       />
       <div class="app-audio-player__meta">
@@ -279,7 +224,9 @@ watch(
           <template v-else-if="isLoading && duration === 0">
             {{ t('media.loading') }}
           </template>
-          <template v-else>{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</template>
+          <template v-else>
+            {{ formatMediaTime(currentTime) }} / {{ formatMediaTime(duration) }}
+          </template>
         </span>
         <div class="app-audio-player__actions">
           <button
@@ -291,6 +238,17 @@ watch(
           >
             {{ muted ? '🔇' : '🔊' }}
           </button>
+          <input
+            v-if="showVolume"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            class="app-audio-player__volume"
+            :value="muted ? 0 : volume"
+            :aria-label="t('media.volume')"
+            @input="setVolume(Number(($event.target as HTMLInputElement).value))"
+          />
           <button
             type="button"
             class="app-audio-player__speed-btn"
@@ -303,8 +261,18 @@ watch(
       </div>
     </div>
 
+    <button
+      v-if="showDownload && resolveSource"
+      type="button"
+      class="app-audio-player__download-btn"
+      :aria-label="t('media.download')"
+      :disabled="downloadBusy"
+      @click="void download()"
+    >
+      <span aria-hidden="true">&#8595;</span>
+    </button>
     <a
-      v-if="showDownload && effectiveSrc"
+      v-else-if="showDownload && effectiveSrc"
       :href="effectiveSrc"
       download
       class="app-audio-player__download-btn"
@@ -330,6 +298,12 @@ watch(
         />
       </svg>
     </a>
+    <span
+      v-if="downloadError"
+      role="alert"
+    >
+      {{ t('media.unavailable') }}
+    </span>
   </div>
 </template>
 
@@ -409,6 +383,11 @@ watch(
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.app-audio-player__volume {
+  width: clamp(40px, 12vw, 72px);
+  accent-color: var(--accent);
 }
 
 .app-audio-player__time {

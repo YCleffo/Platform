@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { mediaController } from '@/shared/media/mediaController';
+import { useVideoPresentation } from '@/shared/media/useVideoPresentation';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
-import type { MediaSessionPolicy } from '@/shared/media/types';
+import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
 import type { MediaAsset } from './types';
 
 const props = withDefaults(
   defineProps<{
     src?: string;
+    trackKey?: string;
+    resolveSource?: ResolveMediaSource;
+    title?: string;
     asset?: MediaAsset | null;
     size?: number;
     autoplay?: boolean;
@@ -34,12 +39,19 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const videoRef = ref<HTMLVideoElement | null>(null);
-const localMuted = ref(props.muted);
+const videoSlot = ref<HTMLElement | null>(null);
 
 const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
 
+const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
+
 const {
+  hosted,
+  isHostedMatch,
   isPlaying,
+  isLoading,
+  isBuffering,
+  retry,
   currentTime,
   duration,
   playbackRate,
@@ -49,12 +61,15 @@ const {
   mediaEvents,
 } = useControlledMediaElement({
   elementRef: videoRef,
+  videoSlot,
   policy: props.policy,
   durationHint: () => props.asset?.durationSeconds ?? null,
   getTrack: () => ({
     kind: 'video_note',
+    trackKey: props.trackKey ?? (props.asset?.id ? 'asset:' + props.asset.id : undefined),
+    resolveSource: props.resolveSource,
     src: effectiveSrc.value,
-    title: props.asset?.originalName || 'Video note',
+    title: props.title || props.asset?.originalName || t('media.videoNote'),
     durationHint: props.asset?.durationSeconds ?? undefined,
     asset: props.asset,
   }),
@@ -78,31 +93,28 @@ const strokeDashoffset = computed(() => {
   return circumference.value * (1 - ratio);
 });
 
-function togglePlayback(): void {
-  if (!videoRef.value || errorMessage.value) return;
-  if (!isPlaying.value) {
-    // Unmute on explicit user interaction
-    localMuted.value = false;
-  }
-  controlledTogglePlay();
-}
+const { canFullscreen, canPictureInPicture, toggleFullscreen, togglePip } = useVideoPresentation(
+  () =>
+    isHostedMatch.value && mediaController.inlineVideoTarget.value === videoSlot.value
+      ? mediaController.activeVideo.value
+      : videoRef.value,
+  () => videoSlot.value,
+);
+
+onMounted(() => {
+  if (props.autoplay && hosted.value && hasSource.value && !isPlaying.value) controlledTogglePlay();
+});
 </script>
 
 <template>
   <div
     class="app-video-note-player"
-    :style="{ width: `${size}px`, height: `${size}px` }"
-    tabindex="0"
-    role="button"
-    :aria-label="isPlaying ? t('media.pause') : t('media.play')"
-    @click="togglePlayback"
-    @keydown.space.prevent="togglePlayback"
+    :style="{ width: `min(100%, ${size}px)` }"
   >
     <!-- SVG Circular Progress Ring -->
     <svg
       class="app-video-note-player__ring"
-      :width="size"
-      :height="size"
+      :viewBox="`0 0 ${size} ${size}`"
     >
       <circle
         class="app-video-note-player__ring-bg"
@@ -123,59 +135,82 @@ function togglePlayback(): void {
     </svg>
 
     <!-- Circular Cropped Video -->
-    <div class="app-video-note-player__media">
+    <div
+      ref="videoSlot"
+      class="app-video-note-player__media"
+    >
       <video
-        v-if="effectiveSrc"
+        v-if="effectiveSrc && !hosted"
         ref="videoRef"
         :src="effectiveSrc"
         playsinline
-        :muted="localMuted"
+        :muted="muted"
+        :autoplay="autoplay"
+        preload="none"
         class="app-video-note-player__video"
-        @loadstart="mediaEvents.loadstart"
-        @canplay="mediaEvents.canplay"
-        @waiting="mediaEvents.waiting"
-        @playing="mediaEvents.playing"
-        @play="mediaEvents.play"
-        @pause="mediaEvents.pause"
-        @timeupdate="mediaEvents.timeupdate"
-        @loadedmetadata="mediaEvents.loadedmetadata"
-        @ended="mediaEvents.ended"
-        @error="mediaEvents.error"
+        v-on="mediaEvents"
       />
     </div>
 
-    <!-- Play/Pause Overlay indicator when paused -->
-    <div
-      v-if="!isPlaying"
-      class="app-video-note-player__overlay"
-    >
-      <div class="app-video-note-player__play-badge">
-        <svg
-          class="app-video-note-player__icon"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-        >
-          <path d="M8 5v14l11-7z" />
-        </svg>
-      </div>
-    </div>
-
-    <!-- Speed cycle badge when playing -->
     <button
-      v-if="isPlaying"
       type="button"
-      class="app-video-note-player__speed"
-      :aria-label="`${t('media.speed')}: ${playbackRate}x`"
-      @click="cycleSpeed"
+      class="app-video-note-player__overlay"
+      :aria-label="
+        errorMessage ? t('common.retry') : isPlaying ? t('media.pause') : t('media.play')
+      "
+      :disabled="!hasSource"
+      @click="errorMessage ? void retry() : controlledTogglePlay()"
     >
-      {{ playbackRate }}x
+      <span v-if="errorMessage">{{ t('common.retry') }}</span>
+      <span v-else-if="isBuffering || isLoading">
+        {{ t(isBuffering ? 'media.buffering' : 'media.loading') }}
+      </span>
+      <span
+        v-else-if="!isPlaying"
+        class="app-video-note-player__play-badge"
+        aria-hidden="true"
+      >
+        &#9654;
+      </span>
     </button>
+    <div
+      v-if="isPlaying"
+      class="app-video-note-player__actions"
+    >
+      <button
+        type="button"
+        class="app-video-note-player__speed"
+        @click="cycleSpeed"
+        :aria-label="t('media.speed')"
+      >
+        {{ playbackRate }}x
+      </button>
+      <button
+        v-if="canPictureInPicture"
+        type="button"
+        class="app-video-note-player__speed"
+        :aria-label="t('media.pictureInPicture')"
+        @click="togglePip"
+      >
+        PiP
+      </button>
+      <button
+        v-if="canFullscreen"
+        type="button"
+        class="app-video-note-player__speed"
+        :aria-label="t('media.fullscreen')"
+        @click="toggleFullscreen"
+      >
+        &#x26F6;
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .app-video-note-player {
   position: relative;
+  aspect-ratio: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -202,6 +237,8 @@ function togglePlayback(): void {
   position: absolute;
   top: 0;
   left: 0;
+  width: 100%;
+  height: 100%;
   transform: rotate(-90deg);
   pointer-events: none;
   z-index: 2;
@@ -232,7 +269,8 @@ function togglePlayback(): void {
   background: #000;
 }
 
-.app-video-note-player__video {
+.app-video-note-player__video,
+.app-video-note-player__media :deep(.app-global-media-video) {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -245,8 +283,22 @@ function togglePlayback(): void {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.35);
   z-index: 3;
+  background: transparent;
+  color: var(--color-white);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.app-video-note-player__media:fullscreen {
+  border-radius: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.app-video-note-player__media:fullscreen :deep(video) {
+  object-fit: contain;
 }
 
 .app-video-note-player__play-badge {
@@ -261,16 +313,15 @@ function togglePlayback(): void {
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
-.app-video-note-player__icon {
-  width: 24px;
-  height: 24px;
-  margin-left: 2px;
+.app-video-note-player__actions {
+  position: absolute;
+  bottom: 8%;
+  display: flex;
+  gap: var(--space-4);
+  z-index: 4;
 }
 
 .app-video-note-player__speed {
-  position: absolute;
-  bottom: 8px;
-  z-index: 4;
   border: none;
   border-radius: var(--radius-card-s, 4px);
   padding: 2px 6px;

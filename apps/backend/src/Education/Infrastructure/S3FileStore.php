@@ -188,9 +188,10 @@ final readonly class S3FileStore implements FileStore
         if (!is_string($sample)) {
             throw new EducationError(503, 'file_store_unavailable');
         }
+        $name = Input::text(basename(str_replace('\\', '/', $name)), 240);
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($sample);
-        $allowed = $avatar ? ['image/png','image/jpeg','image/webp'] : ['image/png','image/jpeg','image/webp','application/pdf','text/plain'];
-        if (!is_string($mime) || !in_array($mime, $allowed, true)) {
+        $images = ['image/png', 'image/jpeg', 'image/webp'];
+        if (!is_string($mime) || ($avatar && !in_array($mime, $images, true))) {
             throw new EducationError(422, 'invalid_file');
         }
         if ($avatar) {
@@ -203,14 +204,48 @@ final readonly class S3FileStore implements FileStore
             if ($image === false || $image[0] < 1 || $image[1] < 1 || $image[0] * $image[1] > 20000000) {
                 throw new EducationError(422, 'invalid_file');
             }
+        } elseif (!in_array($mime, $images, true)) {
+            $mime = self::documentMime($mime, $name);
         }
         rewind($stream);
         $hash = hash_init('sha256');
         hash_update_stream($hash, $stream);
         $digest = hash_final($hash);
         rewind($stream);
-        $name = Input::text(basename(str_replace('\\', '/', $name)), 240);
         return new StoredFile($key, $name, $mime, $size, $digest);
+    }
+
+    private static function documentMime(string $mime, string $name): string
+    {
+        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $office = [
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        ];
+        if (isset($office[$extension])) {
+            if ($mime === 'application/zip' || $mime === $office[$extension]) {
+                return $mime;
+            }
+            throw new EducationError(422, 'invalid_file');
+        }
+        if ($extension === 'pdf' && $mime !== 'application/pdf') {
+            throw new EducationError(422, 'invalid_file');
+        }
+        if (in_array($mime, [
+            'application/pdf', 'application/json', 'image/gif', 'text/csv', 'text/markdown',
+            'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/mp4', 'audio/x-m4a',
+            'video/mp4', 'video/webm',
+        ], true)) {
+            return $mime;
+        }
+        if ($mime === 'application/ogg' && $extension === 'ogg') {
+            return 'audio/ogg';
+        }
+        if (str_starts_with($mime, 'text/') || in_array($mime, ['application/xml', 'application/javascript', 'application/yaml'], true)) {
+            return 'text/plain';
+        }
+        throw new EducationError(422, 'invalid_file');
     }
 
     /** @return resource */

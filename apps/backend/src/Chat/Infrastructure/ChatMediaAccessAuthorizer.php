@@ -22,8 +22,8 @@ final readonly class ChatMediaAccessAuthorizer implements MediaAccessAuthorizer
     {
         $inChat = $this->db->createCommand(
             'SELECT 1
-             FROM chat.messages m
-             JOIN chat.members mem
+             FROM chat.visible_messages m
+             JOIN chat.active_members mem
                ON mem.room_id = m.room_id
               AND mem.organization_id = m.organization_id
              WHERE m.media_asset_id = CAST(:id AS uuid)
@@ -31,6 +31,10 @@ final readonly class ChatMediaAccessAuthorizer implements MediaAccessAuthorizer
                AND m.deleted_at IS NULL
                AND mem.person_id = CAST(:person AS uuid)
                AND mem.left_at IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM chat.message_deletions d
+                   WHERE d.message_id = m.id AND d.person_id = mem.person_id
+               )
              LIMIT 1',
             [':id' => $assetId, ':org' => $organizationId, ':person' => $personId],
         )->queryScalar();
