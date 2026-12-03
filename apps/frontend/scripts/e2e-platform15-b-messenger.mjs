@@ -217,14 +217,14 @@ async function main() {
       transfer.items.add(new File(['R4 drag one'], 'r4-drag-one.txt', { type: 'text/plain' }));
       transfer.items.add(new File(['R4 drag two'], 'r4-drag-two.txt', { type: 'text/plain' }));
       target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      const clipboard = new DataTransfer();
+      clipboard.items.add(new File(['R4 clipboard'], 'r4-paste.txt', { type: 'text/plain' }));
+      target.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste', {
+        bubbles: true, cancelable: true, clipboardData: clipboard,
+      }));
     });
     await studentCtx.page.getByText('r4-drag-one.txt', { exact: true }).waitFor();
     await studentCtx.page.getByText('r4-drag-two.txt', { exact: true }).waitFor();
-    await composer.getByRole('textbox').evaluate((target) => {
-      const clipboard = new DataTransfer();
-      clipboard.items.add(new File(['R4 clipboard'], 'r4-paste.txt', { type: 'text/plain' }));
-      target.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: clipboard }));
-    });
     await studentCtx.page.getByText('r4-paste.txt', { exact: true }).waitFor();
 
     // 5. Edit & Delete message

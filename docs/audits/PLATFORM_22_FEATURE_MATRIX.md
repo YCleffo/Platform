@@ -26,4 +26,4 @@
 | R4 | Chat Engine and one Messenger | **IMPLEMENTED** | Core and Education use `/api/chat/*` and `UniversalMessenger`. The Commercial cabinet opens Messenger with Core authorization. |
 | R4 | Historical data reconciliation | **TESTED** | PostgreSQL upgrade and replay preserved rooms, members, read cursors, messages, attachments, reactions and notifications. A seeded UUID conflict rolled back. |
 | R4 | Legacy runtime and schema | **TESTED** | Education chat routes and implementations removed. Five historical tables are dropped after the migration reconciles their rows. [Inventory](PLATFORM_22_R4_LEGACY_INVENTORY.md) |
-| R4 | Platform CI on one SHA | **PENDING** | [Acceptance](PLATFORM_22_R4_ACCEPTANCE.md) |
+| R4 | Platform CI on one SHA | **19 checks required** | [Live check results for the R4 revision](https://github.com/YCleffo/Platform/pull/4/checks) · [Acceptance](PLATFORM_22_R4_ACCEPTANCE.md) |

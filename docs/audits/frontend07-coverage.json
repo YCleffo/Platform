@@ -9247,7 +9247,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 986,
+          "line": 1050,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -9328,7 +9328,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 880,
+          "line": 936,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12102,7 +12102,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 914,
+          "line": 970,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12206,7 +12206,7 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/UniversalChatPage.vue",
-          "line": 49,
+          "line": 63,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12319,7 +12319,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 209,
+          "line": 219,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12400,7 +12400,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 273,
+          "line": 287,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12481,7 +12481,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 285,
+          "line": 304,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12556,7 +12556,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1126,
+          "line": 1210,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20159,7 +20159,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 934,
+          "line": 998,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20234,7 +20234,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1035,
+          "line": 1103,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20309,7 +20309,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 978,
+          "line": 1042,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20384,7 +20384,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 718,
+          "line": 751,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20459,7 +20459,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 892,
+          "line": 948,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20534,7 +20534,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 874,
+          "line": 930,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20609,7 +20609,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 442,
+          "line": 473,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -25543,7 +25543,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 439,
+          "line": 466,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -25618,7 +25618,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 250,
+          "line": 261,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -25693,7 +25693,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 998,
+          "line": 1062,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -25768,7 +25768,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 658,
+          "line": 691,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -25843,7 +25843,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1088,
+          "line": 1170,
           "routes": [
             "education-create-message",
             "education-messages",

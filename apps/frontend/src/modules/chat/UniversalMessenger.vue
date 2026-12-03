@@ -94,7 +94,14 @@ const isAttachingFile = ref(false);
 const uploadMediaBusy = ref(false);
 const isNewChatOpen = ref(false);
 const creatingRoom = ref(false);
-const selectingFiles = ref(false);
+type PendingAttachment = {
+  kind: 'voice' | 'video_note' | 'audio' | 'video' | 'image' | 'document';
+  blob: Blob;
+  filename: string;
+  durationSec?: number;
+};
+const pendingAttachments: PendingAttachment[] = [];
+let drainingAttachments = false;
 const context = computed(() =>
   props.contextType && props.contextId
     ? { type: props.contextType, id: props.contextId }
@@ -792,6 +799,7 @@ async function flushOfflineQueue(): Promise<void> {
 }
 
 function cancelMediaUpload(): void {
+  pendingAttachments.length = 0;
   if (mediaUploadHandle) {
     void operations.cancelUpload(mediaUploadHandle.id);
   } else {
@@ -799,12 +807,12 @@ function cancelMediaUpload(): void {
   }
 }
 
-async function uploadAndSendMedia(
-  kind: 'voice' | 'video_note' | 'audio' | 'video' | 'image' | 'document',
-  blob: Blob,
-  filename: string,
-  durationSec?: number,
-): Promise<boolean> {
+async function uploadAndSendMedia({
+  kind,
+  blob,
+  filename,
+  durationSec,
+}: PendingAttachment): Promise<boolean> {
   const rid = activeRoomId.value;
   const org = props.organizationId;
   const replyToId = replyingTo.value?.id;
@@ -878,31 +886,33 @@ function inferChatMediaKind(file: File): 'image' | 'video' | 'audio' | 'document
   return 'document';
 }
 
-async function onFilesSelected(files: File[]): Promise<void> {
-  if (selectingFiles.value || uploadMediaBusy.value || roomDetails.value?.canWrite !== true) return;
-  const roomId = activeRoomId.value;
-  const org = props.organizationId;
-  selectingFiles.value = true;
+async function queueAttachments(attachments: PendingAttachment[]): Promise<void> {
+  if (roomDetails.value?.canWrite !== true) return;
+  pendingAttachments.push(...attachments);
+  if (drainingAttachments) return;
+  drainingAttachments = true;
   try {
-    for (const file of files) {
-      if (
-        roomId !== activeRoomId.value ||
-        org !== props.organizationId ||
-        !(await uploadAndSendMedia(inferChatMediaKind(file), file, file.name))
-      )
-        return;
+    let attachment: PendingAttachment | undefined;
+    while ((attachment = pendingAttachments.shift()) !== undefined) {
+      await uploadAndSendMedia(attachment);
     }
     isAttachingFile.value = false;
   } finally {
-    selectingFiles.value = false;
+    drainingAttachments = false;
   }
+}
+
+function onFilesSelected(files: File[]): void {
+  void queueAttachments(
+    files.map((file) => ({ kind: inferChatMediaKind(file), blob: file, filename: file.name })),
+  );
 }
 
 function onComposerPaste(event: ClipboardEvent): void {
   const files = Array.from(event.clipboardData?.files ?? []);
   if (files.length) {
     event.preventDefault();
-    void onFilesSelected(files);
+    onFilesSelected(files);
   }
 }
 
@@ -911,7 +921,7 @@ function onComposerDrop(event: DragEvent): void {
   const files = Array.from(event.dataTransfer?.files ?? []);
   if (files.length) {
     event.preventDefault();
-    void onFilesSelected(files);
+    onFilesSelected(files);
   }
 }
 
@@ -1821,14 +1831,30 @@ onBeforeUnmount(() => {
           <AudioRecorder
             v-if="isRecordingVoice"
             @record-complete="
-              (p) => uploadAndSendMedia('voice', p.blob, 'voice.webm', p.durationSeconds)
+              (p) =>
+                queueAttachments([
+                  {
+                    kind: 'voice',
+                    blob: p.blob,
+                    filename: 'voice.webm',
+                    durationSec: p.durationSeconds,
+                  },
+                ])
             "
             @cancel="isRecordingVoice = false"
           />
           <VideoNoteRecorder
             v-else-if="isRecordingVideo"
             @record-complete="
-              (p) => uploadAndSendMedia('video_note', p.blob, 'video-note.webm', p.durationSeconds)
+              (p) =>
+                queueAttachments([
+                  {
+                    kind: 'video_note',
+                    blob: p.blob,
+                    filename: 'video-note.webm',
+                    durationSec: p.durationSeconds,
+                  },
+                ])
             "
             @cancel="isRecordingVideo = false"
           />
