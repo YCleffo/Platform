@@ -32,14 +32,17 @@ export interface PresenceEntry {
   lastSeenAt: string | null;
 }
 
-interface BroadcastPayload {
-  kind: 'event';
-  scopeKey: string;
-  event: RealtimeEventEnvelope;
-}
+type BroadcastPayload = { scopeKey: string } & (
+  | { kind: 'event'; event: RealtimeEventEnvelope }
+  | { kind: 'state'; status: ConnectionStatus }
+  | { kind: 'subscriptions'; tabId: string; channels: string[] }
+  | { kind: 'leave'; tabId: string }
+);
+
+type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 
 type EventHandler = (event: RealtimeEventEnvelope) => void;
-type StatusHandler = (status: 'disconnected' | 'connecting' | 'connected') => void;
+type StatusHandler = (status: ConnectionStatus) => void;
 
 export const REALTIME_BROADCAST_CHANNEL = 'platform_realtime_sync_v1';
 
@@ -48,12 +51,13 @@ export class PlatformRealtimeClient {
   private accountId = '';
   private sessionId = '';
   private organizationId = '';
-  private status: 'disconnected' | 'connecting' | 'connected' = 'disconnected';
+  private status: ConnectionStatus = 'disconnected';
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private backoffMs = 500;
   private manualClose = false;
   private scopeVersion = 0;
+  private scopeAbort = new AbortController();
   private pendingConnection: Promise<void> | null = null;
 
   private readonly channelSubscribers = new Map<string, Set<EventHandler>>();
@@ -62,6 +66,14 @@ export class PlatformRealtimeClient {
   private readonly lastSeqByChannel = new Map<string, number>();
   private readonly seenEventIds = new Set<string>();
   private broadcast: BroadcastChannel | null = null;
+  private coordination: AbortController | null = null;
+  private coordinatorTimer: ReturnType<typeof setInterval> | null = null;
+  private isLeader = false;
+  private tabId = '';
+  private leaderSeenAt = 0;
+  private readonly peers = new Map<string, { channels: string[]; updatedAt: number }>();
+  private readonly wireChannels = new Set<string>();
+  private readonly replaying = new Map<string, RealtimeEventEnvelope[]>();
 
   getConnectionStatus(): 'disconnected' | 'connecting' | 'connected' {
     return this.status;
@@ -98,9 +110,7 @@ export class PlatformRealtimeClient {
     this.accountId = nextAccount;
     this.sessionId = nextSession;
 
-    if (this.organizationId !== '') {
-      this.recreateBroadcastChannel();
-    }
+    if (this.organizationId !== '' && !this.broadcast) this.recreateBroadcastChannel();
   }
 
   onStatusChange(handler: StatusHandler): () => void {
@@ -135,13 +145,17 @@ export class PlatformRealtimeClient {
     }
 
     this.manualClose = false;
+    if (this.coordinateTabs()) return;
     await this.openSocket();
   }
 
   disconnect(resetSession = true): void {
     this.manualClose = true;
     this.scopeVersion += 1;
+    this.scopeAbort.abort();
+    this.scopeAbort = new AbortController();
     this.pendingConnection = null;
+    this.stopCoordination();
     this.organizationId = '';
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -163,6 +177,8 @@ export class PlatformRealtimeClient {
 
     this.lastSeqByChannel.clear();
     this.seenEventIds.clear();
+    this.wireChannels.clear();
+    this.replaying.clear();
     this.backoffMs = 500;
     this.closeBroadcastChannel();
 
@@ -184,9 +200,7 @@ export class PlatformRealtimeClient {
     }
     set.add(handler);
 
-    if (isNew && this.ws?.readyState === WebSocket.OPEN) {
-      this.sendSubscribe(channel);
-    }
+    if (isNew) this.updateSubscriptions();
 
     return () => {
       const current = this.channelSubscribers.get(channel);
@@ -194,9 +208,7 @@ export class PlatformRealtimeClient {
       current.delete(handler);
       if (current.size === 0) {
         this.channelSubscribers.delete(channel);
-        if (this.ws?.readyState === WebSocket.OPEN) {
-          this.ws.send(JSON.stringify({ type: 'unsubscribe', channel }));
-        }
+        this.updateSubscriptions();
       }
     };
   }
@@ -215,17 +227,33 @@ export class PlatformRealtimeClient {
     }
   }
 
-  async replayChannel(channel: string): Promise<void> {
-    if (!this.organizationId) return;
+  private async replayChannel(channel: string, cursor: number): Promise<void> {
+    if (!this.organizationId || this.replaying.has(channel)) return;
     const scope = this.scopeVersion;
-    const sinceSeq = this.lastSeqByChannel.get(channel) ?? 0;
-    const res = await coreAdminHttp.request<{ items: RealtimeEventEnvelope[] }>(
-      `/realtime/events?channel=${encodeURIComponent(channel)}&sinceSeq=${sinceSeq}`,
-      { method: 'GET', headers: { 'X-Education-Organization': this.organizationId } },
-    );
-    if (scope !== this.scopeVersion) return;
-    for (const ev of res.items ?? []) {
-      this.dispatchEvent(ev, false);
+    const organizationId = this.organizationId;
+    const signal = this.scopeAbort.signal;
+    const buffered: RealtimeEventEnvelope[] = [];
+    const socket = this.ws;
+    this.replaying.set(channel, buffered);
+    try {
+      for (;;) {
+        const { items } = await coreAdminHttp.request<{ items: RealtimeEventEnvelope[] }>(
+          '/realtime/events?channel=' + encodeURIComponent(channel) + '&sinceSeq=' + cursor + '&limit=200',
+          { method: 'GET', headers: { 'X-Platform-Organization': organizationId }, signal },
+        );
+        if (scope !== this.scopeVersion || socket !== this.ws || this.replaying.get(channel) !== buffered) return;
+        for (const event of items) this.dispatchEvent(event, true);
+        if (items.length < 200) break;
+        const next = items.at(-1)?.seq;
+        if (next === undefined || next <= cursor) break;
+        cursor = next;
+      }
+      for (const event of buffered.sort((a, b) => a.seq - b.seq)) this.dispatchEvent(event, true);
+    } catch {
+      // Reconnect from the last delivered cursor if replay was interrupted.
+      if (scope === this.scopeVersion && socket === this.ws) socket?.close(4000, 'replay_interrupted');
+    } finally {
+      if (this.replaying.get(channel) === buffered) this.replaying.delete(channel);
     }
   }
 
@@ -236,6 +264,79 @@ export class PlatformRealtimeClient {
       { method: 'GET', headers: { 'X-Education-Organization': organizationId } },
     );
     return res.items ?? [];
+  }
+
+  private post(message: BroadcastPayload): void {
+    this.broadcast?.postMessage(message);
+  }
+
+  private coordinateTabs(): boolean {
+    const scopeKey = this.getScopeKey();
+    if (!scopeKey || !this.broadcast || typeof navigator === 'undefined' || !navigator.locks?.request
+        || typeof crypto.randomUUID !== 'function') return false;
+    if (this.coordination) return true;
+    const coordinator = new AbortController();
+    this.coordination = coordinator;
+    this.tabId = crypto.randomUUID();
+    this.leaderSeenAt = Date.now();
+    this.updateSubscriptions();
+    this.coordinatorTimer = setInterval(() => {
+      if (this.isLeader) {
+        for (const [id, peer] of this.peers) {
+          if (Date.now() - peer.updatedAt > 45_000) this.peers.delete(id);
+        }
+        this.updateSubscriptions();
+        this.post({ kind: 'state', scopeKey, status: this.status });
+      } else {
+        if (Date.now() - this.leaderSeenAt > 20_000) this.setStatus('disconnected');
+        this.updateSubscriptions();
+      }
+    }, 4000);
+    void navigator.locks.request('platform-realtime:' + scopeKey, { signal: coordinator.signal }, async () => {
+      if (coordinator.signal.aborted || this.getScopeKey() !== scopeKey) return;
+      this.isLeader = true;
+      await this.openSocket();
+      if (coordinator.signal.aborted) return;
+      await new Promise<void>((resolve) => coordinator.signal.addEventListener('abort', () => resolve(), { once: true }));
+    }).catch(() => {
+      if (coordinator.signal.aborted || this.coordination !== coordinator) return;
+      this.stopCoordination();
+      void this.openSocket();
+    });
+    return true;
+  }
+
+  private stopCoordination(): void {
+    const scopeKey = this.getScopeKey();
+    if (this.coordination && scopeKey) this.post({ kind: 'leave', scopeKey, tabId: this.tabId });
+    this.coordination?.abort();
+    this.coordination = null;
+    if (this.coordinatorTimer) clearInterval(this.coordinatorTimer);
+    this.coordinatorTimer = null;
+    this.isLeader = false;
+    this.peers.clear();
+  }
+
+  private updateSubscriptions(): void {
+    if (this.coordination && !this.isLeader) {
+      this.post({ kind: 'subscriptions', scopeKey: this.getScopeKey(), tabId: this.tabId,
+        channels: [...this.channelSubscribers.keys()] });
+      return;
+    }
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    const desired = new Set(this.channelSubscribers.keys());
+    for (const { channels } of this.peers.values()) for (const channel of channels) desired.add(channel);
+    for (const channel of desired) {
+      if (this.wireChannels.has(channel)) continue;
+      this.wireChannels.add(channel);
+      this.sendSubscribe(channel);
+    }
+    for (const channel of this.wireChannels) {
+      if (desired.has(channel)) continue;
+      this.wireChannels.delete(channel);
+      this.lastSeqByChannel.delete(channel);
+      this.ws.send(JSON.stringify({ type: 'unsubscribe', channel }));
+    }
   }
 
   private closeBroadcastChannel(): void {
@@ -261,18 +362,30 @@ export class PlatformRealtimeClient {
       if (!activeScope) {
         return;
       }
-      const msg = ev.data as Partial<BroadcastPayload> | undefined;
-      if (
-        msg?.kind !== 'event' ||
-        typeof msg.scopeKey !== 'string' ||
-        msg.scopeKey === '' ||
-        msg.scopeKey !== activeScope ||
-        !msg.event ||
-        msg.event.organizationId !== this.organizationId
-      ) {
-        return;
+      const msg = ev.data as BroadcastPayload | undefined;
+      if (!msg || msg.scopeKey !== activeScope) return;
+      switch (msg.kind) {
+        case 'event':
+          if (msg.event?.organizationId === this.organizationId) this.dispatchEvent(msg.event, false);
+          break;
+        case 'state':
+          if (!this.coordination || this.isLeader) return;
+          this.leaderSeenAt = Date.now();
+          this.setStatus(msg.status);
+          break;
+        case 'subscriptions':
+          if (!this.coordination || !Array.isArray(msg.channels) || typeof msg.tabId !== 'string') return;
+          this.peers.set(msg.tabId, {
+            channels: msg.channels.filter((channel) => typeof channel === 'string').slice(0, 200),
+            updatedAt: Date.now(),
+          });
+          if (this.isLeader) this.updateSubscriptions();
+          break;
+        case 'leave':
+          this.peers.delete(msg.tabId);
+          if (this.isLeader) this.updateSubscriptions();
+          break;
       }
-      this.dispatchEvent(msg.event, false);
     };
   }
 
@@ -304,6 +417,7 @@ export class PlatformRealtimeClient {
         method: 'POST',
         headers: { 'X-Education-Organization': orgId },
         body: { organizationId: orgId },
+        signal: this.scopeAbort.signal,
       });
       if (!current()) return;
 
@@ -328,39 +442,51 @@ export class PlatformRealtimeClient {
       const url = `${proto}//${window.location.host}${ticketRes.wsPath}?ticket=${encodeURIComponent(ticketRes.ticket)}`;
       const ws = new WebSocket(url);
       this.ws = ws;
+      let lastReceivedAt = Date.now();
 
       ws.onopen = () => {
         if (this.ws !== ws || !current()) return;
         this.backoffMs = 500;
         this.setStatus('connected');
-        for (const chan of this.channelSubscribers.keys()) {
-          this.sendSubscribe(chan);
-        }
+        this.updateSubscriptions();
         if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+        const heartbeatMs = ticketRes.heartbeatMs || 20000;
         this.heartbeatTimer = setInterval(() => {
-          if (this.ws === ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'ping' }));
-          }
-        }, ticketRes.heartbeatMs || 20000);
+          if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+          if (Date.now() - lastReceivedAt > heartbeatMs * 3) ws.close(4000, 'heartbeat_timeout');
+          else ws.send(JSON.stringify({ type: 'ping' }));
+        }, heartbeatMs);
       };
 
       ws.onmessage = (msg) => {
         if (this.ws !== ws || !current()) return;
+        lastReceivedAt = Date.now();
         try {
           const parsed = JSON.parse(String(msg.data)) as {
             type?: string;
             event?: RealtimeEventEnvelope;
             channel?: string;
             reason?: string;
+            sinceSeq?: number;
+            latestSeq?: number;
           };
           if (parsed.type === 'event' && parsed.event) {
-            this.dispatchEvent(parsed.event, true);
+            const waiting = this.replaying.get(parsed.event.channel);
+            if (waiting && !parsed.event.ephemeral) {
+              if (waiting.length >= 2000) ws.close(4000, 'replay_buffer_limit');
+              else waiting.push(parsed.event);
+            } else this.dispatchEvent(parsed.event, true);
+          } else if (parsed.type === 'replay_required' && parsed.channel && Number.isSafeInteger(parsed.sinceSeq)) {
+            void this.replayChannel(parsed.channel, parsed.sinceSeq!);
+          } else if (parsed.type === 'subscribed' && parsed.channel && Number.isSafeInteger(parsed.latestSeq)) {
+            if (!this.lastSeqByChannel.has(parsed.channel)) this.lastSeqByChannel.set(parsed.channel, parsed.latestSeq!);
           } else if (
             parsed.type === 'unsubscribed' &&
             parsed.channel &&
             (parsed.reason === 'member_removed' || parsed.reason === 'access_revoked')
           ) {
-            this.channelSubscribers.delete(parsed.channel);
+            this.wireChannels.delete(parsed.channel);
+            this.lastSeqByChannel.delete(parsed.channel);
           }
         } catch {
           // Ignore malformed frame
@@ -374,6 +500,8 @@ export class PlatformRealtimeClient {
           this.heartbeatTimer = null;
         }
         this.ws = null;
+        this.wireChannels.clear();
+        this.replaying.clear();
         if (ev.code === 4001) {
           this.manualClose = true;
         }
@@ -395,7 +523,7 @@ export class PlatformRealtimeClient {
 
   private scheduleReconnect(): void {
     if (this.reconnectTimer || this.manualClose) return;
-    const wait = this.backoffMs;
+    const wait = this.backoffMs * (0.8 + Math.random() * 0.4);
     this.backoffMs = Math.min(15000, Math.round(this.backoffMs * 1.8));
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
@@ -437,7 +565,7 @@ export class PlatformRealtimeClient {
     }
 
     const scopeKey = this.getScopeKey();
-    if (mirrorToTabs && this.broadcast && scopeKey !== '' && !event.ephemeral) {
+    if (mirrorToTabs && this.broadcast && scopeKey !== '' && (!event.ephemeral || this.isLeader)) {
       const payload: BroadcastPayload = { kind: 'event', scopeKey, event };
       this.broadcast.postMessage(payload);
     }
@@ -461,8 +589,10 @@ export class PlatformRealtimeClient {
     }
   }
 
-  private setStatus(next: 'disconnected' | 'connecting' | 'connected'): void {
+  private setStatus(next: ConnectionStatus): void {
+    if (next === this.status) return;
     this.status = next;
+    if (this.isLeader) this.post({ kind: 'state', scopeKey: this.getScopeKey(), status: next });
     for (const fn of this.statusSubscribers) {
       fn(next);
     }

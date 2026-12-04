@@ -7,6 +7,8 @@ namespace App\Notifications\Application;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
+use App\Education\Application\EducationAccess;
+use App\Education\Application\EducationError;
 use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -38,16 +40,19 @@ final readonly class NotificationsService
         private OrganizationRepository $organizations,
         private PermissionService $permissions,
         private RealtimeService $realtime,
+        // Resolve the optional module only for family inbox requests.
+        private ?\Closure $educationAccess = null,
     ) {}
 
     /**
      * @param array<string, mixed> $query
-     * @return array<string, mixed>
+     * @return array{items: list<array<string, mixed>>, hasMore: bool, offset: int, unreadCount: int, pushStatus: array<string, mixed>, groups?: list<array<string, mixed>>}
      */
-    public function listNotifications(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
+    public function listNotifications(AuthenticatedIdentity $identity, string $organizationId, array $query = [], ?string $studentId = null): array
     {
         $personId = $this->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        [$visibility, $recipient] = $this->recipientFilter($identity, $orgId, $personId, $studentId);
 
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
         $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
@@ -66,17 +71,22 @@ final readonly class NotificationsService
             $categoriesFilter = array_values(array_unique($categoriesFilter));
         }
 
-        $where = 'organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid) AND ' . self::PERSONAL_VISIBILITY;
+        $where = $visibility;
         if (!$includeArchived) {
             $where .= ' AND archived_at IS NULL';
         }
-        $params = [':org' => $orgId, ':person' => $personId, ':limit' => $limit + 1, ':offset' => $offset];
+        $params = [...$recipient, ':limit' => $limit + 1, ':offset' => $offset];
         if ($unreadOnly) {
             $where .= ' AND read_at IS NULL';
         }
         if ($categoriesFilter !== []) {
             $where .= ' AND category = ANY(CAST(:categories AS varchar[]))';
             $params[':categories'] = '{' . implode(',', $categoriesFilter) . '}';
+        }
+
+        if (isset($query['id']) && is_string($query['id'])) {
+            $where .= ' AND id = CAST(:notificationId AS uuid)';
+            $params[':notificationId'] = RealtimeService::assertUuid($query['id'], 'id');
         }
 
         $rows = $this->db->createCommand(
@@ -127,6 +137,13 @@ final readonly class NotificationsService
             if ($resAvail && $mid !== null) {
                 $resAvail = $availability['chat_message:' . strtolower($mid)] ?? true;
             }
+            if ($studentId !== null) {
+                // Family notices use localized event labels and omit publisher-supplied private text.
+                $r['title'] = '';
+                $r['body'] = '';
+                $r['payload'] = [];
+                $r['roomId'] = $r['messageId'] = null;
+            }
             $r['resourceAvailable'] = $resAvail;
             $items[] = $r;
         }
@@ -135,8 +152,12 @@ final readonly class NotificationsService
             'items' => $items,
             'hasMore' => $hasMore,
             'offset' => $offset,
-            'unreadCount' => $this->unreadCount($orgId, $personId),
-            'pushStatus' => $this->buildPushStatus($identity->accountId, $orgId),
+            'unreadCount' => $this->countUnread($visibility, $recipient),
+            'pushStatus' => $this->buildPushStatus(
+                $identity->accountId,
+                $orgId,
+                is_string($query['subscriptionId'] ?? null) ? (string) $query['subscriptionId'] : null,
+            ),
         ];
 
         if ($grouped) {
@@ -169,17 +190,83 @@ final readonly class NotificationsService
         return $response;
     }
 
-    public function unreadCount(string $organizationId, string $personId): int
+    public function unreadCount(string $organizationId, string $personId, ?string $accountId = null): int
     {
-        $cnt = $this->db->createCommand(
-            'SELECT count(*) FROM notifications.items
-             WHERE organization_id = CAST(:org AS uuid)
-               AND person_id = CAST(:person AS uuid)
-               AND read_at IS NULL
-               AND archived_at IS NULL AND ' . self::PERSONAL_VISIBILITY,
-            [':org' => $organizationId, ':person' => $personId],
+        return $this->countUnread(
+            'organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)
+             AND (account_id IS NULL OR account_id = CAST(:account AS uuid)) AND ' . self::PERSONAL_VISIBILITY,
+            [':org' => $organizationId, ':person' => $personId, ':account' => $accountId],
+        );
+    }
+
+    public function inboxUnreadCount(AuthenticatedIdentity $identity, string $organizationId, ?string $studentId = null): int
+    {
+        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $personId = $this->assertAccess($identity, $orgId);
+        [$visibility, $recipient] = $this->recipientFilter($identity, $orgId, $personId, $studentId);
+        return $this->countUnread($visibility, $recipient);
+    }
+
+    /** @param array<non-empty-string, string|null> $params */
+    private function countUnread(string $visibility, array $params): int
+    {
+        $count = $this->db->createCommand(
+            'SELECT count(*) FROM notifications.items WHERE ' . $visibility . ' AND read_at IS NULL AND archived_at IS NULL',
+            $params,
         )->queryScalar();
-        return is_numeric($cnt) ? (int) $cnt : 0;
+        return is_numeric($count) ? (int) $count : 0;
+    }
+
+    /** @return array{string, array<non-empty-string, string>} */
+    private function recipientFilter(AuthenticatedIdentity $identity, string $orgId, string $personId, ?string $studentId): array
+    {
+        $where = 'organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)
+                  AND (account_id IS NULL OR account_id = CAST(:account AS uuid))';
+        $params = [':org' => $orgId, ':person' => $personId, ':account' => $identity->accountId];
+        if ($studentId === null) {
+            return [$where . ' AND ' . self::PERSONAL_VISIBILITY, $params];
+        }
+        $education = $this->educationAccess?->__invoke();
+        if (!$education instanceof EducationAccess) {
+            throw new HttpError(404, 'not_found');
+        }
+        try {
+            $scope = $education->parentScope($identity, $orgId, $studentId);
+        } catch (EducationError $error) {
+            throw new HttpError($error->status, $error->reason);
+        }
+
+        $where .= ' AND parent_student_id = CAST(:student AS uuid)';
+        $params[':student'] = $scope->studentId;
+        $resourceTypes = [
+            'parent_activity_finished' => 'attempt',
+            'parent_achievement_unlocked' => 'achievement',
+            'parent_homework_published' => 'homework',
+            'parent_homework_reviewed' => 'homework',
+            'parent_homework_returned' => 'homework',
+            'parent_homework_deadline_changed' => 'homework',
+            'parent_schedule_changed' => 'lesson',
+        ];
+        $resources = $this->db->createCommand(
+            'SELECT DISTINCT kind, resource_id::text AS "resourceId" FROM notifications.items WHERE ' . $where
+            . ' AND kind = ANY(CAST(:kinds AS text[]))',
+            [...$params, ':kinds' => '{' . implode(',', array_keys($resourceTypes)) . '}'],
+        )->queryAll();
+        $blocked = [];
+        foreach ($resources as $row) {
+            $kind = (string) $row['kind'];
+            $id = $row['resourceId'];
+            $type = $resourceTypes[$kind];
+            if (!is_string($id) || !$education->resourceAllowed($personId, $type, $id)
+                || !$education->resourceAllowed($scope->studentPersonId, $type, $id)) {
+                $blocked[] = $kind . ':' . (is_string($id) ? $id : '');
+            }
+        }
+        if ($blocked !== []) {
+            $where .= " AND (kind || ':' || COALESCE(resource_id::text, '')) <> ALL(CAST(:blocked AS text[]))";
+            $params[':blocked'] = '{' . implode(',', $blocked) . '}';
+        }
+        return [$where, $params];
     }
 
     /**
@@ -216,64 +303,83 @@ final readonly class NotificationsService
             return null;
         }
 
-        $row = $this->db->createCommand(
-            'INSERT INTO notifications.items (
-                organization_id, person_id, account_id, category, kind, title, body,
-                room_id, message_id, resource_type, resource_id, resource_path,
-                event_key, group_key, parent_student_id, priority, payload
-            ) VALUES (
-                CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), :cat, :kind, :title, :body,
-                CAST(:room AS uuid), CAST(:msg AS uuid), :rtype, CAST(:rid AS uuid), :rpath,
-                :ek, :gkey, CAST(:parentStudent AS uuid), :prio, CAST(:payload AS jsonb)
-            )
-            ON CONFLICT (organization_id, person_id, event_key) WHERE event_key IS NOT NULL DO NOTHING
-            RETURNING
-                id::text, category, kind, title, body,
-                room_id::text AS "roomId", message_id::text AS "messageId",
-                resource_type AS "resourceType", resource_id::text AS "resourceId",
-                resource_path AS "resourcePath", group_key AS "groupKey",
-                priority, created_at::text AS "createdAt"',
-            [
-                ':org' => $organizationId,
-                ':person' => $personId,
-                ':account' => $accountId,
-                ':cat' => $cat,
-                ':kind' => $kind,
-                ':title' => mb_substr($title, 0, 255),
-                ':body' => $body,
-                ':room' => $roomId,
-                ':msg' => $messageId,
-                ':rtype' => $resourceType,
-                ':rid' => $resourceId,
-                ':rpath' => $resourcePath,
-                ':ek' => $eventKey,
-                ':gkey' => $resolvedGroupKey,
-                ':parentStudent' => $parentStudentId,
-                ':prio' => $prio,
-                ':payload' => $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR),
-            ],
-        )->queryOne();
+        return $this->db->transaction(function () use (
+            $organizationId,
+            $personId,
+            $accountId,
+            $cat,
+            $kind,
+            $title,
+            $body,
+            $roomId,
+            $messageId,
+            $resourceType,
+            $resourceId,
+            $resourcePath,
+            $eventKey,
+            $resolvedGroupKey,
+            $parentStudentId,
+            $prio,
+            $payload,
+            $personPref,
+        ): ?array {
+            $row = $this->db->createCommand(
+                'INSERT INTO notifications.items (
+                    organization_id, person_id, account_id, category, kind, title, body,
+                    room_id, message_id, resource_type, resource_id, resource_path,
+                    event_key, group_key, parent_student_id, priority, payload
+                ) VALUES (
+                    CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), :cat, :kind, :title, :body,
+                    CAST(:room AS uuid), CAST(:msg AS uuid), :rtype, CAST(:rid AS uuid), :rpath,
+                    :ek, :gkey, CAST(:parentStudent AS uuid), :prio, CAST(:payload AS jsonb)
+                )
+                ON CONFLICT (organization_id, person_id, event_key) WHERE event_key IS NOT NULL DO NOTHING
+                RETURNING
+                    id::text, category, kind, title, body,
+                    room_id::text AS "roomId", message_id::text AS "messageId",
+                    resource_type AS "resourceType", resource_id::text AS "resourceId",
+                    resource_path AS "resourcePath", group_key AS "groupKey",
+                    priority, created_at::text AS "createdAt"',
+                [
+                    ':org' => $organizationId,
+                    ':person' => $personId,
+                    ':account' => $accountId,
+                    ':cat' => $cat,
+                    ':kind' => $kind,
+                    ':title' => mb_substr($title, 0, 255),
+                    ':body' => $body,
+                    ':room' => $roomId,
+                    ':msg' => $messageId,
+                    ':rtype' => $resourceType,
+                    ':rid' => $resourceId,
+                    ':rpath' => $resourcePath,
+                    ':ek' => $eventKey,
+                    ':gkey' => $resolvedGroupKey,
+                    ':parentStudent' => $parentStudentId,
+                    ':prio' => $prio,
+                    ':payload' => $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR),
+                ],
+            )->queryOne();
 
-        if (!is_array($row)) {
-            return null;
-        }
+            if (!is_array($row)) {
+                return null;
+            }
 
-        $row['payload'] = $payload;
-        if ($personPref['realtime']) {
+            $row['payload'] = $payload;
             $this->realtime->publish(
                 organizationId: $organizationId,
                 channel: 'user:' . $personId,
                 eventType: 'notification.created',
-                payload: ['id' => $row['id']],
+                payload: ['priority' => $prio, 'family' => $parentStudentId !== null, 'category' => $cat, 'present' => $personPref['realtime'], 'targetAccountId' => $accountId],
                 actorAccountId: $accountId,
                 actorPersonId: null,
                 targetPersonIds: [$personId],
                 aggregateType: 'notification',
                 aggregateId: (string) $row['id'],
             );
-        }
 
-        return $row;
+            return $row;
+        });
     }
 
     /**
@@ -358,14 +464,14 @@ final readonly class NotificationsService
         /** @var array<string, mixed> $r */
         foreach ($rows as $r) {
             $pid = (string) ($r['personId'] ?? '');
-            if ($pid === '' || !($prefs[$pid]['realtime'] ?? true)) {
+            if ($pid === '') {
                 continue;
             }
             $eventSpecs[] = [
                 'organizationId' => $organizationId,
                 'channel' => 'user:' . $pid,
                 'eventType' => 'notification.created',
-                'payload' => ['id' => $r['id']],
+                'payload' => ['priority' => $prio, 'category' => $cat, 'present' => $prefs[$pid]['realtime'] ?? true],
                 'actorAccountId' => null,
                 'actorPersonId' => null,
                 'targetPersonIds' => [$pid],
@@ -501,29 +607,30 @@ final readonly class NotificationsService
     }
 
     /** @return array{read: true, unreadCount: int} */
-    public function markRead(AuthenticatedIdentity $identity, string $organizationId, string $id): array
+    public function markRead(AuthenticatedIdentity $identity, string $organizationId, string $id, ?string $studentId = null): array
     {
         $personId = $this->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        [$visibility, $recipient] = $this->recipientFilter($identity, $orgId, $personId, $studentId);
+        $params = $recipient;
         $notifId = RealtimeService::assertUuid($id, 'id');
 
         $updated = $this->db->createCommand(
             'UPDATE notifications.items SET read_at = COALESCE(read_at, now())
-             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)
-               AND ' . self::PERSONAL_VISIBILITY . '
+             WHERE id = CAST(:id AS uuid) AND archived_at IS NULL AND ' . $visibility . '
              RETURNING id::text',
-            [':id' => $notifId, ':org' => $orgId, ':person' => $personId],
+            [...$params, ':id' => $notifId],
         )->queryScalar();
         if (!is_string($updated)) {
             throw new HttpError(404, 'not_found');
         }
 
-        $unread = $this->unreadCount($orgId, $personId);
+        $unread = $this->countUnread($visibility, $recipient);
         $this->realtime->publish(
             organizationId: $orgId,
             channel: 'user:' . $personId,
             eventType: 'notification.read',
-            payload: ['id' => $notifId, 'unreadCount' => $unread],
+            payload: ['id' => $notifId, 'unreadCount' => $unread, 'family' => $studentId !== null],
             actorAccountId: $identity->accountId,
             actorPersonId: $personId,
             targetPersonIds: [$personId],
@@ -535,27 +642,27 @@ final readonly class NotificationsService
     }
 
     /** @return array{readAll: true, unreadCount: int} */
-    public function markAllRead(AuthenticatedIdentity $identity, string $organizationId, ?string $category = null): array
+    public function markAllRead(AuthenticatedIdentity $identity, string $organizationId, ?string $category = null, ?string $studentId = null): array
     {
         $personId = $this->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        [$visibility, $recipient] = $this->recipientFilter($identity, $orgId, $personId, $studentId);
+        $params = $recipient;
 
         $sql = 'UPDATE notifications.items SET read_at = now()
-                WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)
-                  AND read_at IS NULL AND archived_at IS NULL AND ' . self::PERSONAL_VISIBILITY;
-        $params = [':org' => $orgId, ':person' => $personId];
+                WHERE read_at IS NULL AND archived_at IS NULL AND ' . $visibility;
         if ($category !== null && in_array($category, self::CATEGORIES, true)) {
             $sql .= ' AND category = :category';
             $params[':category'] = $category;
         }
         $this->db->createCommand($sql, $params)->execute();
 
-        $unread = $this->unreadCount($orgId, $personId);
+        $unread = $this->countUnread($visibility, $recipient);
         $this->realtime->publish(
             organizationId: $orgId,
             channel: 'user:' . $personId,
             eventType: 'notification.read_all',
-            payload: ['category' => $category, 'unreadCount' => $unread],
+            payload: ['category' => $category, 'unreadCount' => $unread, 'family' => $studentId !== null],
             actorAccountId: $identity->accountId,
             actorPersonId: $personId,
             targetPersonIds: [$personId],
@@ -572,10 +679,12 @@ final readonly class NotificationsService
      * @param array<string, mixed> $input
      * @return array{updated: int, ids: list<string>, unreadCount: int}
      */
-    public function bulkRead(AuthenticatedIdentity $identity, string $organizationId, array $input): array
+    public function bulkRead(AuthenticatedIdentity $identity, string $organizationId, array $input, ?string $studentId = null): array
     {
         $personId = $this->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        [$visibility, $recipient] = $this->recipientFilter($identity, $orgId, $personId, $studentId);
+        $params = $recipient;
 
         $ids = $this->extractUuidList($input['ids'] ?? null);
         $category = is_string($input['category'] ?? null) && in_array($input['category'], self::CATEGORIES, true)
@@ -583,15 +692,13 @@ final readonly class NotificationsService
         $all = ($input['all'] ?? false) === true;
 
         if ($ids === [] && $category === null && !$all) {
-            return ['updated' => 0, 'ids' => [], 'unreadCount' => $this->unreadCount($orgId, $personId)];
+            return ['updated' => 0, 'ids' => [], 'unreadCount' => $this->countUnread($visibility, $recipient)];
         }
 
-        $sql = 'UPDATE notifications.items SET read_at = COALESCE(read_at, now())
-                WHERE organization_id = CAST(:org AS uuid)
-                  AND person_id = CAST(:person AS uuid)
-                  AND read_at IS NULL
-                  AND archived_at IS NULL AND ' . self::PERSONAL_VISIBILITY;
-        $params = [':org' => $orgId, ':person' => $personId];
+        $unreadState = ($input['read'] ?? true) === false;
+        $sql = $unreadState
+            ? 'UPDATE notifications.items SET read_at = NULL WHERE read_at IS NOT NULL AND archived_at IS NULL AND ' . $visibility
+            : 'UPDATE notifications.items SET read_at = now() WHERE read_at IS NULL AND archived_at IS NULL AND ' . $visibility;
         if ($ids !== []) {
             $sql .= ' AND id = ANY(CAST(:ids AS uuid[]))';
             $params[':ids'] = '{' . implode(',', $ids) . '}';
@@ -604,12 +711,12 @@ final readonly class NotificationsService
         /** @var list<string> $updatedIds */
         $updatedIds = $this->db->createCommand($sql, $params)->queryColumn();
 
-        $unread = $this->unreadCount($orgId, $personId);
+        $unread = $this->countUnread($visibility, $recipient);
         $this->realtime->publish(
             organizationId: $orgId,
             channel: 'user:' . $personId,
             eventType: 'notifications.updated',
-            payload: ['action' => 'bulk_read', 'updated' => count($updatedIds), 'ids' => $updatedIds, 'unreadCount' => $unread],
+            payload: ['action' => 'bulk_read', 'updated' => count($updatedIds), 'unreadCount' => $studentId === null ? $unread : null, 'family' => $studentId !== null],
             actorAccountId: $identity->accountId,
             actorPersonId: $personId,
             targetPersonIds: [$personId],
@@ -626,10 +733,12 @@ final readonly class NotificationsService
      * @param array<string, mixed> $input
      * @return array{archived: int, ids: list<string>, unreadCount: int}
      */
-    public function bulkArchive(AuthenticatedIdentity $identity, string $organizationId, array $input): array
+    public function bulkArchive(AuthenticatedIdentity $identity, string $organizationId, array $input, ?string $studentId = null): array
     {
         $personId = $this->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        [$visibility, $recipient] = $this->recipientFilter($identity, $orgId, $personId, $studentId);
+        $params = $recipient;
 
         $ids = $this->extractUuidList($input['ids'] ?? null);
         $category = is_string($input['category'] ?? null) && in_array($input['category'], self::CATEGORIES, true)
@@ -638,14 +747,13 @@ final readonly class NotificationsService
         $all = ($input['all'] ?? false) === true;
 
         if ($ids === [] && $category === null && !$readOnly && !$all) {
-            return ['archived' => 0, 'ids' => [], 'unreadCount' => $this->unreadCount($orgId, $personId)];
+            return ['archived' => 0, 'ids' => [], 'unreadCount' => $this->countUnread($visibility, $recipient)];
         }
 
-        $sql = 'UPDATE notifications.items SET archived_at = COALESCE(archived_at, now())
-                WHERE organization_id = CAST(:org AS uuid)
-                  AND person_id = CAST(:person AS uuid)
-                  AND archived_at IS NULL AND ' . self::PERSONAL_VISIBILITY;
-        $params = [':org' => $orgId, ':person' => $personId];
+        $restore = ($input['archived'] ?? true) === false;
+        $sql = $restore
+            ? 'UPDATE notifications.items SET archived_at = NULL WHERE archived_at IS NOT NULL AND ' . $visibility
+            : 'UPDATE notifications.items SET archived_at = now() WHERE archived_at IS NULL AND ' . $visibility;
         if ($ids !== []) {
             $sql .= ' AND id = ANY(CAST(:ids AS uuid[]))';
             $params[':ids'] = '{' . implode(',', $ids) . '}';
@@ -663,12 +771,12 @@ final readonly class NotificationsService
         /** @var list<string> $archivedIds */
         $archivedIds = $this->db->createCommand($sql, $params)->queryColumn();
 
-        $unread = $this->unreadCount($orgId, $personId);
+        $unread = $this->countUnread($visibility, $recipient);
         $this->realtime->publish(
             organizationId: $orgId,
             channel: 'user:' . $personId,
             eventType: 'notifications.updated',
-            payload: ['action' => 'bulk_archive', 'archived' => count($archivedIds), 'ids' => $archivedIds, 'unreadCount' => $unread],
+            payload: ['action' => 'bulk_archive', 'archived' => count($archivedIds), 'unreadCount' => $studentId === null ? $unread : null, 'family' => $studentId !== null],
             actorAccountId: $identity->accountId,
             actorPersonId: $personId,
             targetPersonIds: [$personId],
@@ -677,6 +785,92 @@ final readonly class NotificationsService
         );
 
         return ['archived' => count($archivedIds), 'ids' => $archivedIds, 'unreadCount' => $unread];
+    }
+
+    /** @return array<string, mixed> */
+    public function resolvePushClick(AuthenticatedIdentity $identity, string $token): array
+    {
+        $delivery = RealtimeService::assertUuid($token, 'delivery');
+        $row = $this->db->createCommand(
+            "SELECT n.organization_id::text AS org, n.id::text, n.parent_student_id::text AS student
+             FROM notifications.push_deliveries d
+             JOIN notifications.push_subscriptions s ON s.id = d.subscription_id
+             JOIN notifications.items n ON n.id = d.notification_id
+               AND n.organization_id = s.organization_id AND n.person_id = s.person_id
+             WHERE d.click_token = CAST(:token AS uuid)
+               AND s.account_id = CAST(:account AS uuid) AND s.person_id = CAST(:person AS uuid)
+               AND s.revoked_at IS NULL AND n.created_at >= now() - interval '7 days'",
+            [':token' => $delivery, ':account' => $identity->accountId, ':person' => $identity->personId],
+        )->queryOne();
+        if (!is_array($row)) {
+            throw new HttpError(404, 'not_found');
+        }
+        $org = (string) $row['org'];
+        $student = $row['student'];
+        $list = $this->listNotifications(
+            $identity,
+            $org,
+            ['id' => $row['id'], 'includeArchived' => true, 'limit' => 1],
+            is_string($student) ? $student : null,
+        );
+        if ($list['items'] === []) {
+            throw new HttpError(404, 'not_found');
+        }
+        return ['organizationId' => $org, 'item' => $list['items'][0]];
+    }
+
+    /** @return array<string, mixed> */
+    public function deliverySettings(AuthenticatedIdentity $identity, string $organizationId): array
+    {
+        $this->assertAccess($identity, $organizationId);
+        $row = $this->db->createCommand(
+            "SELECT to_char(quiet_start, 'HH24:MI') AS \"quietStart\", to_char(quiet_end, 'HH24:MI') AS \"quietEnd\",
+                    timezone, display_toasts AS \"displayToasts\", vibrate,
+                    COALESCE(notifications.quiet_until(delivery_settings, now()) > now(), false) AS quiet
+             FROM notifications.delivery_settings
+             WHERE account_id = CAST(:account AS uuid) AND organization_id = CAST(:org AS uuid)",
+            [':account' => $identity->accountId, ':org' => $organizationId],
+        )->queryOne();
+        return is_array($row) ? $row : [
+            'quietStart' => null, 'quietEnd' => null, 'timezone' => $identity->timezone ?? 'UTC',
+            'displayToasts' => true, 'vibrate' => false, 'quiet' => false,
+        ];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function updateDeliverySettings(AuthenticatedIdentity $identity, string $organizationId, array $input): array
+    {
+        $person = $this->assertAccess($identity, $organizationId);
+        $start = $input['quietStart'] ?? null;
+        $end = $input['quietEnd'] ?? null;
+        $timezone = $input['timezone'] ?? null;
+        $validTime = static fn(mixed $time): bool => is_string($time) && preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $time) === 1;
+        if ((($start !== null || $end !== null) && (!$validTime($start) || !$validTime($end) || $start === $end))
+            || !is_string($timezone) || !in_array($timezone, \DateTimeZone::listIdentifiers(), true)
+            || !is_bool($input['displayToasts'] ?? null) || !is_bool($input['vibrate'] ?? null)) {
+            throw new HttpError(422, 'invalid_notification_preference');
+        }
+        $this->db->createCommand(
+            'INSERT INTO notifications.delivery_settings
+                (account_id, organization_id, quiet_start, quiet_end, timezone, display_toasts, vibrate)
+             VALUES (CAST(:account AS uuid), CAST(:org AS uuid), CAST(:start AS time), CAST(:end AS time),
+                 :timezone, :displayToasts, :vibrate)
+             ON CONFLICT (account_id, organization_id) DO UPDATE SET quiet_start = EXCLUDED.quiet_start,
+                quiet_end = EXCLUDED.quiet_end, timezone = EXCLUDED.timezone, display_toasts = EXCLUDED.display_toasts,
+                vibrate = EXCLUDED.vibrate, updated_at = now()',
+            [
+                ':account' => $identity->accountId, ':org' => $organizationId, ':start' => $start, ':end' => $end,
+                ':timezone' => $timezone, ':displayToasts' => $input['displayToasts'], ':vibrate' => $input['vibrate'],
+            ],
+        )->execute();
+        $this->realtime->publish(
+            organizationId: $organizationId,
+            channel: 'user:' . $person,
+            eventType: 'notification.settings.updated',
+            payload: [],
+            targetPersonIds: [$person],
+        );
+        return $this->deliverySettings($identity, $organizationId);
     }
 
     /**
@@ -692,14 +886,17 @@ final readonly class NotificationsService
     }
 
     /** @return array{configured: bool, active: bool, status: string, vapidPublicKey: ?string, subscriptionCount: int, reason: ?string} */
-    private function buildPushStatus(string $accountId, string $orgId): array
+    private function buildPushStatus(string $accountId, string $orgId, ?string $subscriptionId = null): array
     {
+        $subscriptionId = $subscriptionId !== null
+            ? RealtimeService::assertUuid($subscriptionId, 'subscriptionId')
+            : null;
         $countRaw = $this->db->createCommand(
             'SELECT count(*) FROM notifications.push_subscriptions
              WHERE account_id = CAST(:account AS uuid)
                AND organization_id = CAST(:org AS uuid)
-               AND revoked_at IS NULL',
-            [':account' => $accountId, ':org' => $orgId],
+               AND revoked_at IS NULL AND (CAST(:device AS uuid) IS NULL OR id = CAST(:device AS uuid))',
+            [':account' => $accountId, ':org' => $orgId, ':device' => $subscriptionId],
         )->queryScalar();
         $subscriptionCount = is_numeric($countRaw) ? (int) $countRaw : 0;
 
@@ -718,7 +915,7 @@ final readonly class NotificationsService
         return [
             'configured' => $available,
             'active' => $available && $subscriptionCount > 0,
-            'status' => $available ? 'active' : 'delivery_unavailable',
+            'status' => !$available ? 'delivery_unavailable' : ($subscriptionCount > 0 ? 'active' : 'unsubscribed'),
             'vapidPublicKey' => $available ? WebPushDelivery::publicKey() : null,
             'subscriptionCount' => $subscriptionCount,
             'reason' => $available ? null : 'web_push_delivery_unavailable',
@@ -952,13 +1149,14 @@ final readonly class NotificationsService
     {
         $personId = $this->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $endpoint = trim((string) ($input['endpoint'] ?? ''));
+        $rawEndpoint = $input['endpoint'] ?? null;
+        $endpoint = is_string($rawEndpoint) ? trim($rawEndpoint) : '';
         if ($endpoint === '') {
             throw new HttpError(422, 'invalid_push_endpoint');
         }
 
         $key = $input['p256dh'] ?? null;
-        $auth = $input['authSecret'] ?? $input['auth'] ?? null;
+        $auth = $input['authSecret'] ?? null;
         if (!is_string($key) || !preg_match('/^[A-Za-z0-9_-]{87}$/D', $key)
             || !is_string($auth) || !preg_match('/^[A-Za-z0-9_-]{22}$/D', $auth)) {
             throw new HttpError(422, 'invalid_push_keys');
@@ -970,26 +1168,41 @@ final readonly class NotificationsService
             throw new HttpError(422, 'invalid_push_endpoint');
         }
 
-        $id = (string) $this->db->createCommand(
-            'INSERT INTO notifications.push_subscriptions (account_id, person_id, organization_id, endpoint, p256dh, auth_secret, device_label, revoked_at)
-             VALUES (CAST(:account AS uuid), CAST(:person AS uuid), CAST(:org AS uuid), :endpoint, :p256dh, :auth, :label, NULL)
-             ON CONFLICT (account_id, endpoint) DO UPDATE SET
-                organization_id = EXCLUDED.organization_id,
-                p256dh = EXCLUDED.p256dh,
-                auth_secret = EXCLUDED.auth_secret,
-                device_label = EXCLUDED.device_label,
-                revoked_at = NULL
-             RETURNING id::text',
-            [
-                ':account' => $identity->accountId,
-                ':person' => $personId,
-                ':org' => $orgId,
-                ':endpoint' => $endpoint,
-                ':p256dh' => $key,
-                ':auth' => $auth,
-                ':label' => mb_substr((string) ($input['deviceLabel'] ?? 'Browser'), 0, 120),
-            ],
-        )->queryScalar();
+        $rawLabel = $input['deviceLabel'] ?? null;
+        $label = is_string($rawLabel) ? mb_substr($rawLabel, 0, 120) : 'Browser';
+        $id = $this->db->transaction(function () use ($identity, $orgId, $personId, $endpoint, $key, $auth, $label): string {
+            // One browser endpoint can be enabled in several organizations of the same account.
+            // Serialize reassignment before revoking registrations from the previous account.
+            $this->db->createCommand(
+                'SELECT pg_advisory_xact_lock(hashtextextended(:endpoint, 4729))',
+                [':endpoint' => $endpoint],
+            )->queryScalar();
+            $this->db->createCommand(
+                'UPDATE notifications.push_subscriptions SET revoked_at = now()
+                 WHERE endpoint = :endpoint AND account_id <> CAST(:account AS uuid) AND revoked_at IS NULL',
+                [':endpoint' => $endpoint, ':account' => $identity->accountId],
+            )->execute();
+            return (string) $this->db->createCommand(
+                'INSERT INTO notifications.push_subscriptions (account_id, person_id, organization_id, endpoint, p256dh, auth_secret, device_label, revoked_at)
+                 VALUES (CAST(:account AS uuid), CAST(:person AS uuid), CAST(:org AS uuid), :endpoint, :p256dh, :auth, :label, NULL)
+                 ON CONFLICT (account_id, organization_id, endpoint) DO UPDATE SET
+                    person_id = EXCLUDED.person_id,
+                    p256dh = EXCLUDED.p256dh,
+                    auth_secret = EXCLUDED.auth_secret,
+                    device_label = EXCLUDED.device_label,
+                    revoked_at = NULL
+                 RETURNING id::text',
+                [
+                    ':account' => $identity->accountId,
+                    ':person' => $personId,
+                    ':org' => $orgId,
+                    ':endpoint' => $endpoint,
+                    ':p256dh' => $key,
+                    ':auth' => $auth,
+                    ':label' => $label,
+                ],
+            )->queryScalar();
+        });
 
         return ['id' => $id, 'registered' => true];
     }

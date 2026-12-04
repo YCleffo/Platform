@@ -50,15 +50,17 @@ final readonly class MigrationTimeline
             $this->applyDirectory('workspace');
 
             if ($education) {
-                $this->applyDirectory('education', before: '027_', from: '024_');
-                $legacyNotices = $this->db->query("SELECT to_regclass('education.notifications') IS NOT NULL");
-                if ($legacyNotices !== false && $legacyNotices->fetchColumn() === true) {
-                    $this->replayIfMissing('education/026_reconcile_notifications.sql', <<<'SQL'
-SELECT EXISTS (
-    SELECT 1 FROM education.notifications source LEFT JOIN notifications.items target USING (id)
-    WHERE target.id IS NULL OR (source.read_at IS NOT NULL AND (target.read_at IS NULL OR target.read_at > source.read_at))
-)
+                $resumeReconciliation = $this->db->query(<<<'SQL'
+SELECT to_regclass('education.notifications') IS NOT NULL
+    AND EXISTS (SELECT 1 FROM education.module_migrations WHERE name = '026_reconcile_notifications.sql')
+    AND NOT EXISTS (SELECT 1 FROM education.module_migrations WHERE name = '028_drop_reconciled_messaging.sql')
 SQL);
+                $this->applyDirectory('education', before: '027_', from: '024_');
+                if ($resumeReconciliation !== false && $resumeReconciliation->fetchColumn() === true) {
+                    // A database may have run the backfill before the old writers were retired.
+                    // Reacquire the legacy write locks and repeat every reconciliation before DROP.
+                    $this->replayIfMissing('education/025a_reconcile_chat_history.sql', 'SELECT true');
+                    $this->replayIfMissing('education/026_reconcile_notifications.sql', 'SELECT true');
                 }
                 $this->applyDirectory('education', from: '027_');
             }

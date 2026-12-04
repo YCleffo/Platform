@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Realtime\Api;
 
+use App\Api\Shared\ApiMessage;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Domain\ClientContext;
+use App\Core\Security\Application\RateLimiterInterface;
+use App\Core\Security\Application\RateLimiterUnavailableException;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use Psr\Http\Message\ResponseInterface;
@@ -20,6 +23,7 @@ final readonly class RealtimeAction
         CurrentRoute $route,
         RealtimeService $realtime,
         ResponseFactory $responses,
+        RateLimiterInterface $rateLimiter,
     ): ResponseInterface {
         try {
             $identity = AuthenticatedIdentity::fromRequest($request);
@@ -41,6 +45,14 @@ final readonly class RealtimeAction
             }
             if ($orgId === '') {
                 throw new HttpError(400, 'missing_organization_header');
+            }
+
+            if (in_array($operation, ['ticket', 'typing', 'presence_update'], true)
+                && !$rateLimiter->consume('realtime.' . $operation, hash('sha256', $identity->accountId), 120, 60)) {
+                throw new HttpError(429, ApiMessage::HTTP_TOO_MANY_REQUESTS);
+            }
+            if ($operation === 'presence_update' || $operation === 'presence_query') {
+                $realtime->assertOrganizationAccess($identity, $orgId);
             }
 
             $result = match ($operation) {
@@ -98,6 +110,8 @@ final readonly class RealtimeAction
             return $responses->success($result);
         } catch (HttpError $error) {
             return $responses->error($error->reason, $error->status);
+        } catch (RateLimiterUnavailableException) {
+            return $responses->error(ApiMessage::HTTP_SERVICE_UNAVAILABLE, 503);
         }
     }
 }

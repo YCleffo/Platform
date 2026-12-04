@@ -115,8 +115,7 @@ async function verifyHomework(teacher, student, parent, first) {
   const studentMaterial = studentPage.locator('.edu-homework-files li').filter({ hasText: materialName });
   await verifyMaterialViewer(studentPage,
     studentMaterial.getByTestId('homework-file-preview'), materialName, materialText);
-  const historicalEndpoint = await student.api('/student/notifications');
-  assert.ok(historicalEndpoint.items.find((notice) => notice.id === published.id)?.readAt);
+  await student.api('/student/notifications', { status: 404 });
   await studentPage.locator('textarea').fill(text);
   await afterMutation(
     studentPage,
@@ -205,15 +204,16 @@ async function verifyHomework(teacher, student, parent, first) {
   const parentMaterial = parentPage.getByTestId('parent-material-preview').filter({ hasText: materialName });
   await verifyMaterialViewer(parentPage, parentMaterial, materialName, materialText);
   console.log('Private homework material preview passed for teacher, student and guardian.');
-  const parentInbox = await parent.api(`${childPath}/notifications`);
+  const familyInbox = { resource: 'notifications', studentId: first.id };
+  const parentInbox = await parent.api('', familyInbox);
   const parentReview = parentInbox.items.find(
     (notice) => notice.resourceId === assignment && notice.kind === 'parent_homework_reviewed',
   );
   assert.ok(parentReview);
   assert.equal(parentReview.readAt, null);
   assert.equal((await personalInbox(parent)).items.some(({ id }) => id === parentReview.id), false);
-  await parent.api(`${childPath}/notifications/${parentReview.id}/read`, { method: 'POST' });
-  assert.ok((await parent.api(`${childPath}/notifications`)).items.find(({ id }) => id === parentReview.id)?.readAt);
+  await parent.api('/' + parentReview.id + '/read', { ...familyInbox, method: 'POST' });
+  assert.ok((await parent.api('', familyInbox)).items.find(({ id }) => id === parentReview.id)?.readAt);
   console.log('Teacher publication, canonical notification, student submission, journal review and guardian read state agree.');
 }
 

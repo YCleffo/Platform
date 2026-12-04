@@ -74,10 +74,6 @@ interface EducationStore
     public function profile(Scope $scope): ?array;
     public function saveProfile(Scope $scope, ?string $displayName, ?string $avatarFileId): void;
     /** @return list<array<string,mixed>> */
-    public function notifications(Scope $scope, int $offset): array;
-    public function unreadCount(Scope $scope): int;
-    public function readNotification(Scope $scope, string $id): void;
-    /** @return list<array<string,mixed>> */
     public function attention(Scope $scope, string $from, string $to): array;
     /** @return array<string,mixed>|null */
     public function lessonReport(Scope $scope, string $lessonId): ?array;

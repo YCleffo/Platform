@@ -53,14 +53,13 @@ final readonly class EducationAction
                 'create_lesson', 'update_lesson', 'complete_lesson', 'cancel_lesson', 'create_event',
                 'mark_attendance', 'save_lesson_report', 'save_lesson_result' => 'education.schedule.manage',
                 'upload_file', 'file_download', 'files', 'materials', 'delete_file' => 'education.files.manage',
-                'read_notification', 'notifications' => 'notifications.use',
                 'activities_assign', 'activity_assignments', 'group_activity_results', 'activity_catalog', 'group_activity_progress', 'revoke_activity_attempt' => 'education.activities.manage',
                 default => 'education.access',
             };
             $studentOperations = ['student_home', 'student_schedule', 'student_lessons', 'student_lesson',
                 'student_activity_catalog', 'student_activity_config', 'student_attempt_history',
                 'student_attempt','student_save_attempt_state','student_achievements','student_activity_progress',
-                'student_typing_history', 'student_start_attempt', 'student_finish_attempt', 'student_notifications', 'student_read_notification'];
+                'student_typing_history', 'student_start_attempt', 'student_finish_attempt'];
             $scope = in_array($operation, $studentOperations, true)
                 ? $access->studentScope(
                     $identity,
@@ -91,9 +90,6 @@ final readonly class EducationAction
             }
             /** @var array<string,mixed> $body */
             $body = $body ?? [];
-            if ($operation === 'student_read_notification') {
-                $operation = 'read_notification';
-            }
             if ($operation === 'upload_file') {
                 if (array_diff(array_keys($body), ['lessonId', 'purpose']) !== []) {
                     throw new EducationError(422, 'invalid_input');

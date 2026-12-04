@@ -52,7 +52,7 @@ final class ParentContractTest extends TestCase
         $this->assertReferencesResolve($document, $document);
     }
 
-    public function testParentWritesAreRestrictedToOwnInvitationsAndNotifications(): void
+    public function testParentWritesAreRestrictedToOwnInvitations(): void
     {
         $backend = dirname(__DIR__, 2);
         foreach (require $backend . '/config/common/parent-routes.php' as $route) {
@@ -65,9 +65,7 @@ final class ParentContractTest extends TestCase
                     continue;
                 }
                 self::assertSame('POST', $method);
-                self::assertTrue(in_array($path, ['/api/education/parent/activate', '/api/education/parent/register'], true)
-                    || $path === '/api/education/parent/children/{studentId}/notifications'
-                    || $path === '/api/education/parent/children/{studentId}/notifications/{id}/read', $method . ' ' . $path);
+                self::assertContains($path, ['/api/education/parent/activate', '/api/education/parent/register']);
             }
         }
     }

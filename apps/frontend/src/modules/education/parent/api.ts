@@ -1,9 +1,8 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
-import type { NotificationListOptions } from '@/shared/api/notificationsApi';
 import type { ActivityProgress, Achievement } from '../activityTypes';
 import { progressGuard as activityProgressGuard, achievementGuard } from '../activityApi';
-import type { Page, ProgramProgress, Notification, PersonChoice } from '../api';
+import type { Page, ProgramProgress, PersonChoice } from '../api';
 
 export interface ParentChild {
   id: string;
@@ -271,13 +270,6 @@ const progressGuard: Guard<ParentProgress> = (v): v is ParentProgress =>
   ) &&
   arrayOf(v.activities, (item): item is ParentProgress['activities'][number] => record(item)) &&
   arrayOf(v.achievements, achievementGuard) && activityProgressGuard(v.activityProgress);
-type ParentNotification = Notification & { category?: string };
-const notificationGuard: Guard<ParentNotification> = (v): v is ParentNotification =>
-  record(v) && uuid(v.id) && text(v.subject) && instant(v.createdAt) && nullableInstant(v.readAt) &&
-  (v.category === undefined || text(v.category));
-const notificationPage = page(notificationGuard);
-const notificationPageGuard: Guard<Page<ParentNotification> & { unreadCount?: number }> = (v): v is Page<ParentNotification> & { unreadCount?: number } =>
-  record(v) && (v.unreadCount === undefined || integer(v.unreadCount)) && notificationPage(v);
 const guardianGuard: Guard<Guardian> = (v): v is Guardian =>
   record(v) &&
   uuid(v.personId) &&
@@ -386,31 +378,6 @@ export const parentApi = {
       progressGuard,
       child.organizationId,
       signal,
-    ),
-  notifications: (child: ParentChild, offset = 0, signal?: AbortSignal, options?: NotificationListOptions) =>
-    request(
-      `${childPath(child, 'notifications')}?${new URLSearchParams({ offset: String(offset), ...(options?.category ? { category: options.category } : {}), ...(options?.unreadOnly ? { unreadOnly: '1' } : {}) })}`,
-      notificationPageGuard,
-      child.organizationId,
-      signal,
-    ),
-  readNotification: (child: ParentChild, id: string, signal?: AbortSignal) =>
-    request(
-      `${childPath(child, 'notifications')}/${encodeURIComponent(id)}/read`,
-      success,
-      child.organizationId,
-      signal,
-      'POST',
-      {},
-    ),
-  mutateNotifications: (child: ParentChild, payload: { action: 'read' | 'read_all' | 'archive' | 'archive_read'; ids?: string[]; category?: string }) =>
-    request(
-      childPath(child, 'notifications'),
-      (v): v is { count: number; unreadCount: number } => record(v) && integer(v.count) && integer(v.unreadCount),
-      child.organizationId,
-      undefined,
-      'POST',
-      payload,
     ),
   guardians: (org: string, student: string, signal?: AbortSignal) =>
     request(familyPath(student), familyGuard, org, signal),

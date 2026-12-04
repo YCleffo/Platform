@@ -119,7 +119,7 @@ async function login(actor, redirect) {
     }
   }
   async function api(path, {
-    method = 'GET', body, status = 200, resource = 'education', organizationId = organization,
+    method = 'GET', body, status = 200, resource = 'education', organizationId = organization, studentId,
   } = {}) {
     const result = await context.request.fetch(`${origin}/api/${resource}${path}`, {
       method,
@@ -127,6 +127,7 @@ async function login(actor, redirect) {
         ...headers,
         authorization: `Bearer ${accessToken}`,
         'x-education-organization': organizationId,
+        ...(studentId ? { 'x-platform-student': studentId } : {}),
       },
       ...(body === undefined ? {} : { data: body }),
     });

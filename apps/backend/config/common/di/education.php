@@ -44,6 +44,7 @@ return [
         'activityEngine' => \Yiisoft\Definitions\Reference::to(ActivityEngineService::class),
         'pluginRegistry' => \Yiisoft\Definitions\Reference::to(ActivityPluginRegistry::class),
         'achievements' => \Yiisoft\Definitions\Reference::to(\App\Education\Application\AchievementService::class),
+        'notificationEngine' => \Yiisoft\Definitions\Reference::to(\App\Notifications\Application\NotificationsService::class),
         'activityView' => \Yiisoft\Definitions\Reference::to(\App\Education\Application\ActivityResultView::class),
     ]],
     FileStore::class => ['class' => S3FileStore::class],

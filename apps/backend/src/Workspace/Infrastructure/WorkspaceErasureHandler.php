@@ -101,6 +101,11 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                 [':subject' => $subject],
             )->execute();
             $this->db->createCommand(
+                'DELETE FROM notifications.delivery_settings
+                 WHERE account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))',
+                [':subject' => $subject],
+            )->execute();
+            $this->db->createCommand(
                 'DELETE FROM notifications.push_subscriptions WHERE person_id = CAST(:subject AS uuid)',
                 [':subject' => $subject],
             )->execute();

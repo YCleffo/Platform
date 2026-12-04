@@ -1,61 +1,67 @@
 <script setup lang="ts">
-import { chatApi } from '@/modules/chat/chatApi';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { notificationsApi } from '@/shared/api/notificationsApi';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import NotificationsCenterView from './NotificationsCenterView.vue';
+import { notificationTarget } from './notificationTarget';
 
 const operations = useOperationsCenter();
-const organizations = ref<Array<{ id: string; name: string }>>([]);
-const selectedOrgId = ref(operations.organizationId ?? '');
-const personId = ref('');
-const loading = ref(true);
-
-const activeOrgId = computed(() => selectedOrgId.value || operations.organizationId || '');
+const auth = useAdminAuthStore();
+const route = useRoute();
+const router = useRouter();
+const personId = computed(() => auth.identity?.account.personId);
+const activeOrg = computed({
+  get: () => operations.organizationId ?? '',
+  set: (id: string) => operations.setOrganizationId(id),
+});
 
 watch(
-  () => operations.organizationId,
-  (next) => {
-    if (next && next !== selectedOrgId.value) {
-      selectedOrgId.value = next;
+  [() => route.query.delivery, coreAdminSessionEpoch],
+  async ([token], _, onCleanup) => {
+    if (typeof token !== 'string') return;
+    const request = new AbortController();
+    onCleanup(() => request.abort());
+    try {
+      const result = await notificationsApi.resolvePushClick(token, request.signal);
+      if (request.signal.aborted) return;
+      operations.setOrganizationId(result.organizationId);
+      const path = notificationTarget(result.item, router);
+      if (path) {
+        if (!result.item.readAt && !result.item.archivedAt) {
+          await notificationsApi.markRead(
+            result.organizationId,
+            result.item.id,
+            undefined,
+            request.signal,
+          );
+        }
+        if (!request.signal.aborted) await router.replace(path);
+        return;
+      }
+    } catch {
+      // An expired or unavailable delivery opens the authenticated inbox.
     }
+    if (!request.signal.aborted) await router.replace({ name: 'universal-notifications' });
   },
+  { immediate: true },
 );
-
-watch(selectedOrgId, (next) => {
-  if (next && next !== operations.organizationId) {
-    operations.setOrganizationId(next);
-  }
-});
-
-onMounted(async () => {
-  try {
-    await operations.ensureOrganization();
-    const res = await chatApi.listOrganizations();
-    organizations.value = res.items;
-    personId.value = res.personId;
-    if (operations.organizationId && res.items.some((o) => o.id === operations.organizationId)) {
-      selectedOrgId.value = operations.organizationId;
-    } else if (res.items[0]) {
-      selectedOrgId.value = res.items[0].id;
-    }
-  } finally {
-    loading.value = false;
-  }
-});
 </script>
 
 <template>
   <section class="unotif-page">
     <AppDropdown
-      v-if="organizations.length > 1"
-      v-model="selectedOrgId"
+      v-if="operations.organizations.length > 1"
+      v-model="activeOrg"
       :label="$t('workspace.organizationLabel')"
-      :options="organizations.map((o) => ({ value: o.id, label: o.name }))"
+      :options="operations.organizations.map((org) => ({ value: org.id, label: org.name }))"
     />
     <NotificationsCenterView
-      v-if="!loading && activeOrgId && personId"
-      :organization-id="activeOrgId"
+      v-if="activeOrg && personId"
+      :organization-id="activeOrg"
       :person-id="personId"
     />
   </section>

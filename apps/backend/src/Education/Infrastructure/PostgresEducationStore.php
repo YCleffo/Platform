@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
-use App\Notifications\Application\NotificationsService;
 use App\Chat\Application\ChatService;
 use App\Education\Application\EducationError;
 use App\Education\Application\EducationStore;
@@ -562,44 +561,6 @@ final readonly class PostgresEducationStore implements EducationStore
             ON CONFLICT(account_id) DO UPDATE SET display_name=EXCLUDED.display_name,avatar_file_id=EXCLUDED.avatar_file_id',
             [':actor' => $scope->accountId, ':person' => $scope->personId, ':name' => $displayName, ':file' => $avatarFileId],
         )->execute();
-    }
-
-    public function notifications(Scope $scope, int $offset): array
-    {
-        return $this->all(
-            self::notificationRows() . ' ORDER BY "createdAt" DESC,id LIMIT 51 OFFSET :offset',
-            [...self::recipient($scope), ':offset' => $offset],
-        );
-    }
-
-    public function unreadCount(Scope $scope): int
-    {
-        return (int) $this->db->createCommand(
-            'SELECT count(*) FROM (' . self::notificationRows() . ') n WHERE n."readAt" IS NULL',
-            self::recipient($scope),
-        )->queryScalar();
-    }
-
-    public function readNotification(Scope $scope, string $id): void
-    {
-        $this->required(
-            'UPDATE notifications.items SET read_at=COALESCE(read_at,now())
-             WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)
-               AND archived_at IS NULL AND id=CAST(:id AS uuid) AND ' . NotificationsService::PERSONAL_VISIBILITY . '
-             RETURNING id::text',
-            [...self::recipient($scope), ':id' => $id],
-        );
-    }
-
-    private static function notificationRows(): string
-    {
-        return <<<'SQL'
-            SELECT id::text,room_id::text AS "threadId",title AS subject,kind,
-                resource_id::text AS "resourceId",resource_path AS "resourcePath",body,
-                created_at::text AS "createdAt",read_at::text AS "readAt"
-            FROM notifications.items
-            WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid) AND archived_at IS NULL AND
-            SQL . ' ' . NotificationsService::PERSONAL_VISIBILITY;
     }
 
     public function attention(Scope $scope, string $from, string $to): array
@@ -1557,12 +1518,6 @@ final readonly class PostgresEducationStore implements EducationStore
     {
         return [':org' => $scope->organizationId, ':actor' => $scope->accountId];
     }
-    /** @return array{':org':string,':person':string} */
-    private static function recipient(Scope $scope): array
-    {
-        return [':org' => $scope->organizationId, ':person' => $scope->personId];
-    }
-
     /**
      * @param array<non-empty-string,string|int|null> $params
      * @return list<array<string,mixed>>

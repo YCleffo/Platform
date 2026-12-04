@@ -8,7 +8,6 @@ use App\Notifications\Application\NotificationsService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Time\Application\ClockInterface;
-use App\Realtime\Application\RealtimeService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -24,7 +23,7 @@ final readonly class ParentReadService
         private EducationStore $education,
         private ClockInterface $clock,
         private AchievementService $achievements,
-        private ?RealtimeService $realtime = null,
+        private NotificationsService $notifications,
         private ?FileStore $files = null,
     ) {}
 
@@ -82,99 +81,8 @@ final readonly class ParentReadService
             'child' => $this->child($scope),'home' => $this->home($scope),
             'schedule' => $this->schedule($scope, $query),'diary' => $this->diary($scope, $query, $offset),
             'homework' => $this->homework($scope, $offset),'progress' => $this->progress($scope, $query),
-            'notifications' => $this->notifications($scope, $offset, $query),
             default => throw new EducationError(404, 'not_found'),
         };
-    }
-
-    public function readNotification(ParentScope $scope, string $id): array
-    {
-        $this->read('child', $scope);
-        Input::uuid($id);
-        $notice = $this->db->createCommand('SELECT kind,resource_id::text AS "resourceId" FROM notifications.items
-            WHERE id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)
-            AND parent_student_id=CAST(:student AS uuid) AND archived_at IS NULL', [...self::params($scope),':person' => $scope->personId,':id' => $id])->queryOne();
-        if (!is_array($notice) || !$this->noticeAllowed($scope, $notice)) {
-            throw new EducationError(404, 'not_found');
-        }
-        $changed = $this->db->createCommand('UPDATE notifications.items SET read_at=COALESCE(read_at,now())
-            WHERE id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid)
-            AND parent_student_id=CAST(:student AS uuid) AND archived_at IS NULL', [...self::params($scope),':person' => $scope->personId,':id' => $id])->execute();
-        if ($changed !== 1) {
-            throw new EducationError(404, 'not_found');
-        }
-        $this->notifyReadStateChanged($scope, $id);
-        return ['read' => true, 'unreadCount' => $this->notificationUnreadCount($scope)];
-    }
-
-    /** @param array<string, mixed> $input */
-    public function mutateNotifications(ParentScope $scope, array $input): array
-    {
-        $this->read('child', $scope);
-        $action = $input['action'] ?? null;
-        if (!in_array($action, ['read', 'read_all', 'archive', 'archive_read'], true)) {
-            throw new EducationError(422, 'invalid_input');
-        }
-        $category = $this->notificationCategory($input['category'] ?? null);
-        $params = [...self::params($scope), ':person' => $scope->personId];
-        $where = self::NOTICE_SCOPE;
-        if ($category !== null) {
-            $where .= ' AND category = :category';
-            $params[':category'] = $category;
-        }
-        if ($action === 'read' || $action === 'archive') {
-            $ids = $input['ids'] ?? null;
-            if (!is_array($ids) || !array_is_list($ids) || $ids === [] || count($ids) > 100) {
-                throw new EducationError(422, 'invalid_input');
-            }
-            $params[':ids'] = '{' . implode(',', array_map(Input::uuid(...), $ids)) . '}';
-            $where .= ' AND id = ANY(CAST(:ids AS uuid[]))';
-        }
-        $archive = $action === 'archive' || $action === 'archive_read';
-        if (!$archive || $action === 'archive_read') {
-            $where .= $archive ? ' AND read_at IS NOT NULL' : ' AND read_at IS NULL';
-        }
-        $updated = $this->db->transaction(function () use ($scope, $archive, $where, $params): array {
-            $candidates = $this->db->createCommand(
-                'SELECT id::text, kind, resource_id::text AS "resourceId" FROM notifications.items WHERE ' . $where . ' FOR UPDATE',
-                $params,
-            )->queryAll();
-            $visibleIds = [];
-            foreach ($candidates as $candidate) {
-                $id = $candidate['id'] ?? null;
-                if (is_string($id) && $this->noticeAllowed($scope, $candidate)) {
-                    $visibleIds[] = $id;
-                }
-            }
-            if ($visibleIds === []) {
-                return [];
-            }
-            $column = $archive ? 'archived_at' : 'read_at';
-            return $this->db->createCommand(
-                'UPDATE notifications.items SET ' . $column . ' = now() WHERE ' . self::NOTICE_SCOPE . '
-                 AND id = ANY(CAST(:ids AS uuid[])) RETURNING id::text',
-                [...self::params($scope), ':person' => $scope->personId, ':ids' => '{' . implode(',', $visibleIds) . '}'],
-            )->queryColumn();
-        });
-        if ($updated !== []) {
-            $this->notifyReadStateChanged($scope, $scope->studentId);
-        }
-        return ['count' => count($updated), 'unreadCount' => $this->notificationUnreadCount($scope)];
-    }
-
-    private function notifyReadStateChanged(ParentScope $scope, string $id): void
-    {
-        $this->realtime?->publish(
-            organizationId: $scope->organizationId,
-            channel: 'user:' . $scope->personId,
-            eventType: 'notification.read',
-            payload: ['id' => $id],
-            actorAccountId: $scope->accountId,
-            actorPersonId: $scope->personId,
-            targetPersonIds: [$scope->personId],
-            aggregateType: 'notification',
-            aggregateId: $id,
-        );
     }
 
     /** @return array{stream: resource, name: string, mime: string, size: int} */
@@ -396,7 +304,8 @@ final readonly class ParentReadService
         $month = ['from' => $now->modify('first day of this month')->format('Y-m-d'),'to' => $now->modify('last day of this month')->format('Y-m-d')];
         $diary = $this->visibleLessons($scope, $this->lessons($scope, '1970-01-01T00:00:00Z', $now->modify('+1 day')->format(DATE_ATOM), 0, 51, true, true));
         $results = array_values(array_filter($diary, static fn(array $l): bool => $l['status'] === 'completed' && $l['resultStatus'] !== 'pending'));
-        $notifications = $this->notifications($scope, 0);
+        $identity = new AuthenticatedIdentity($scope->accountId, $scope->personId, '', [], [], $scope->locale, $scope->timezone);
+        $unread = $this->notifications->inboxUnreadCount($identity, $scope->organizationId, $scope->studentId);
         $upcomingAssessments = $this->all(
             "SELECT DISTINCT aa.id::text, i.id::text AS \"activityId\", i.title, i.plugin_code AS \"pluginCode\",
                     aa.due_at::text AS \"dueAt\", aa.opens_at::text AS \"opensAt\", aa.status
@@ -445,63 +354,7 @@ final readonly class ParentReadService
         return ['child' => $this->child($scope),'nextLesson' => $next,'results' => array_slice($results, 0, 5),
             'homework' => array_slice($this->homework($scope, 0)['items'], 0, 5),'attendance' => $this->attendance($scope, $month),
             'upcomingAssessments' => $upcomingAssessments, 'activityResults' => $activityResults,
-            'unreadCount' => $notifications['unreadCount']];
-    }
-
-    private const NOTICE_SCOPE = 'organization_id=CAST(:org AS uuid) AND parent_student_id=CAST(:student AS uuid)
-            AND person_id=CAST(:person AS uuid) AND archived_at IS NULL';
-
-    /** @param array<array-key, mixed> $query */
-    private function notifications(ParentScope $scope, int $offset, array $query = []): array
-    {
-        $params = [...self::params($scope),':person' => $scope->personId];
-        $where = self::NOTICE_SCOPE;
-        $category = $this->notificationCategory($query['category'] ?? null);
-        if ($category !== null) {
-            $where .= ' AND category = :category';
-            $params[':category'] = $category;
-        }
-        if (in_array($query['unreadOnly'] ?? null, ['1', 'true', true], true)) {
-            $where .= ' AND read_at IS NULL';
-        }
-        $items = $this->all('SELECT id::text,NULL::text AS "threadId",category,kind,resource_id::text AS "resourceId",resource_path AS "resourcePath",
-            title AS subject,body,created_at::text AS "createdAt",read_at::text AS "readAt" FROM notifications.items WHERE ' . $where .
-            ' ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET :offset', [...$params,':offset' => $offset]);
-        $page = self::page($items, $offset);
-        $page['items'] = array_values(array_filter($page['items'], fn(array $item): bool => $this->noticeAllowed($scope, $item)));
-        return [...$page,'unreadCount' => $this->notificationUnreadCount($scope)];
-    }
-
-    private function notificationUnreadCount(ParentScope $scope): int
-    {
-        $pending = $this->db->createCommand(
-            'SELECT kind,resource_id::text AS "resourceId" FROM notifications.items WHERE ' . self::NOTICE_SCOPE . ' AND read_at IS NULL',
-            [...self::params($scope), ':person' => $scope->personId],
-        )->queryAll();
-        return count(array_filter($pending, fn(array $item): bool => $this->noticeAllowed($scope, $item)));
-    }
-
-    private function notificationCategory(mixed $category): ?string
-    {
-        if ($category === null) {
-            return null;
-        }
-        if (!in_array($category, NotificationsService::CATEGORIES, true)) {
-            throw new EducationError(422, 'invalid_input');
-        }
-        return $category;
-    }
-
-    private function noticeAllowed(ParentScope $scope, array $notice): bool
-    {
-        $type = match ($notice['kind']) {
-            'parent_activity_finished' => 'attempt',
-            'parent_achievement_unlocked' => 'achievement',
-            'parent_homework_published', 'parent_homework_reviewed', 'parent_homework_returned', 'parent_homework_deadline_changed' => 'homework',
-            'parent_schedule_changed' => 'lesson',
-            default => null,
-        };
-        return $type === null || (is_string($notice['resourceId'] ?? null) && $this->allowed($scope, $type, $notice['resourceId']));
+            'unreadCount' => $unread];
     }
 
     /** @return array{string, string, string, string} */

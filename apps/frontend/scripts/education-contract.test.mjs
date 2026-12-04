@@ -102,8 +102,9 @@ test('Education OpenAPI covers precisely the registered optional HTTP operations
   }
   documented.sort();
 
-  assert.equal(actual.length, 110);
-  assert.equal(documented.length, 110);
+  assert.equal(actual.length, 106);
+  assert.equal(documented.length, 106);
+  for (const route of Object.keys(contract.paths)) assert.ok(!route.includes('/notifications'), route);
   assert.deepEqual(documented, actual);
 });
 

@@ -1284,32 +1284,57 @@ final readonly class ChatService
         return ['acknowledged' => true];
     }
 
-    /** @return array{pinnedMessageId: ?string} */
+    /** @return array{roomId: string, pinnedMessageId: ?string, previousPinnedMessageId: ?string} */
     public function pinMessage(
         AuthenticatedIdentity $identity,
         string $organizationId,
         string $roomId,
         ?string $messageId,
+        ?array $expected = null,
     ): array {
         $personId = $this->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $this->assertRoomMember($orgId, $rid, $personId);
 
         $mid = $messageId !== null && $messageId !== '' ? RealtimeService::assertUuid($messageId, 'messageId') : null;
-        if ($mid !== null) {
-            $exists = $this->db->createCommand(
-                'SELECT 1 FROM chat.messages WHERE id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid) AND deleted_at IS NULL',
-                [':id' => $mid, ':room' => $rid],
-            )->queryScalar();
-            if ($exists === false) {
-                throw new HttpError(404, 'message_not_found');
-            }
-        }
-
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
-        $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $personId, $mid): void {
+        $previous = $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $personId, $mid, $expected): ?string {
+            $room = $this->db->createCommand(
+                'SELECT pinned_message_id::text AS pinned FROM chat.rooms
+                 WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
+                [':room' => $rid, ':org' => $orgId],
+            )->queryOne();
+            $this->assertRoomMember($orgId, $rid, $personId);
+            if (!is_array($room)) {
+                throw new HttpError(404, 'room_not_found');
+            }
+            $previous = is_string($room['pinned']) ? $room['pinned'] : null;
+            if ($expected !== null && $previous !== ($expected['pinnedMessageId'] ?? null)) {
+                throw new HttpError(409, 'operation_conflict');
+            }
+            if ($mid !== null) {
+                $exists = $this->db->createCommand(
+                    'SELECT 1 FROM chat.visible_messages m WHERE m.id = CAST(:id AS uuid) AND m.room_id = CAST(:room AS uuid)
+                       AND m.organization_id = CAST(:org AS uuid) AND m.deleted_at IS NULL
+                       AND NOT EXISTS (SELECT 1 FROM chat.message_deletions d
+                           WHERE d.message_id = m.id AND d.person_id = CAST(:person AS uuid))',
+                    [':id' => $mid, ':room' => $rid, ':org' => $orgId, ':person' => $personId],
+                )->queryScalar();
+                if ($exists === false) {
+                    throw new HttpError(404, 'message_not_found');
+                }
+            }
+            if ($mid === $previous) {
+                return $previous;
+            }
+            if ($previous !== null) {
+                $this->db->createCommand(
+                    'UPDATE chat.messages SET pinned_at = NULL, pinned_by_person_id = NULL
+                     WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid) AND room_id = CAST(:room AS uuid)',
+                    [':id' => $previous, ':org' => $orgId, ':room' => $rid],
+                )->execute();
+            }
             $this->db->createCommand(
                 'UPDATE chat.rooms SET pinned_message_id = CAST(:mid AS uuid), updated_at = now()
                  WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
@@ -1334,10 +1359,11 @@ final readonly class ChatService
                 aggregateType: 'chat_room',
                 aggregateId: $rid,
             );
+            return $previous;
         });
 
         $this->pushAfterCommit($publishedEvents);
-        return ['pinnedMessageId' => $mid];
+        return ['roomId' => $rid, 'pinnedMessageId' => $mid, 'previousPinnedMessageId' => $previous];
     }
 
     /** @param array<string, mixed> $input */

@@ -91,12 +91,15 @@ class ApiClient:
         expected: int | tuple[int, ...] = 200,
         org: str | None = None,
         upload: str | None = None,
+        student: str | None = None,
     ) -> ApiResponse:
         headers = {
             "Accept": "application/json",
             "X-Client-Instance-ID": actor["client"] if actor else str(uuid.uuid4()),
             "User-Agent": "Education04 local API verification",
         }
+        if student is not None:
+            headers['X-Platform-Student'] = student
         if actor:
             headers.update({
                 "Authorization": "Bearer " + actor["token"],
@@ -148,8 +151,9 @@ class ApiClient:
         expected: int | tuple[int, ...] = 200,
         org: str | None = None,
         upload: str | None = None,
+        student: str | None = None,
     ) -> JsonObject:
-        result = self._request(path, actor, method, body, expected, org, upload)
+        result = self._request(path, actor, method, body, expected, org, upload, student)
         assert result.content_type == "application/json", f"{path}: expected JSON"
         envelope = decode_object(result.body, path)
         if result.status >= 400:
@@ -326,11 +330,12 @@ def main() -> None:
         ("teacherList", "/homework", teacher), ("studentList", "/student/homework", student),
         ("studentProgress", "/student/homework/progress", student), ("teacherProgress", "/homework/progress", teacher),
         ("history", f"/homework/{assignment}/history", teacher), ("recipients", f"/homework/{assignment}/submissions", teacher),
-        ("studentNotifications", "/student/notifications", student), ("teacherNotifications", "/notifications", teacher),
         ("studentCard", f"/students/{student_id}", teacher),
     ]
     for key, path, actor in scenarios:
         evidence[key] = request("/api/education" + path, actor)
+    evidence["studentNotifications"] = request("/api/notifications", student)
+    evidence["teacherNotifications"] = request("/api/notifications", teacher)
     assert object_value(evidence["studentCard"], "studentCard")["guardians"]
     target = args.evidence or args.runtime / "smoke/homework-api-evidence.json"
     target.parent.mkdir(parents=True, exist_ok=True)

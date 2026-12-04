@@ -199,7 +199,6 @@ function createOperationsCenterState() {
 
   function setOrganizationId(nextOrgId: string | null): void {
     if (applyOrganizationId(nextOrgId) && nextOrgId && coreAdminSession.accessToken()) {
-      void realtimeClient.connect(nextOrgId).catch(() => undefined);
       void syncOperations().catch(() => undefined);
     }
   }

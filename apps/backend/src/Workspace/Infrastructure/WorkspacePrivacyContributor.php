@@ -81,6 +81,13 @@ final readonly class WorkspacePrivacyContributor implements PagedPersonalDataCon
                 FROM notifications.preferences p
                 WHERE p.account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
                 SQL,
+            'notification_delivery_settings' => <<<'SQL'
+                SELECT d.account_id::text AS "accountId", d.organization_id::text AS "organizationId",
+                       d.quiet_start::text AS "quietStart", d.quiet_end::text AS "quietEnd",
+                       d.timezone, d.display_toasts AS "displayToasts", d.vibrate, d.updated_at::text AS "updatedAt"
+                FROM notifications.delivery_settings d
+                WHERE d.account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
+                SQL,
             'notification_device' => <<<'SQL'
                 SELECT s.id::text, s.account_id::text AS "accountId", s.organization_id::text AS "organizationId",
                        s.device_label AS "deviceLabel", s.created_at::text AS "createdAt",

@@ -275,7 +275,6 @@
       <code><![CDATA[$g['id']]]></code>
       <code><![CDATA[$games['typing']['history']]]></code>
       <code><![CDATA[$lesson['endsAt']]]></code>
-      <code><![CDATA[$notice['resourceId']]]></code>
       <code><![CDATA[$p['groupId']]]></code>
       <code><![CDATA[$p['programId']]]></code>
       <code><![CDATA[$programs]]></code>

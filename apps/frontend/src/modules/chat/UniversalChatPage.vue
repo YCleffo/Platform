@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { useEducationWorkspace } from '@/modules/education/workspace';
 import { studentSession } from '@/modules/education/student/session';
@@ -18,6 +19,7 @@ const props = withDefaults(
 
 const route = useRoute();
 const router = useRouter();
+const operations = useOperationsCenter();
 const education = props.surface === 'teacher' ? useEducationWorkspace() : null;
 const organizations = ref<Array<{ id: string; name: string }>>([]);
 const selectedOrgId = ref('');
@@ -57,13 +59,24 @@ function onCloseRoom(): void {
   if (route.path !== path.value) void router.push(path.value);
 }
 
+watch(
+  selectedOrgId,
+  (org) => {
+    if (props.surface === 'workspace' && org) operations.setOrganizationId(org);
+  },
+  { flush: 'sync' },
+);
+
 onMounted(async () => {
   if (props.surface !== 'workspace') return;
   try {
     const result = await chatApi.listOrganizations(initialRoomId.value);
     organizations.value = result.items;
     personId.value = result.personId;
-    selectedOrgId.value = result.items[0]?.id ?? '';
+    selectedOrgId.value =
+      !initialRoomId.value && result.items.some(({ id }) => id === operations.organizationId)
+        ? (operations.organizationId ?? '')
+        : (result.items[0]?.id ?? '');
     unavailable.value = !selectedOrgId.value;
   } catch {
     unavailable.value = true;

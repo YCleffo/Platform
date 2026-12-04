@@ -409,6 +409,8 @@ final readonly class RealtimeService
               AND channel = :channel
               AND seq > :sinceSeq
               AND (target_person_ids IS NULL OR target_person_ids @> CAST(:personJson AS jsonb))
+              AND (event_type <> 'notification.created' OR payload->>'targetAccountId' IS NULL
+                   OR payload->>'targetAccountId' = :viewerAccount)
               AND (event_type NOT IN ('chat.message.created', 'chat.message.updated') OR EXISTS (
                   SELECT 1 FROM chat.visible_messages m
                   WHERE m.id = CASE WHEN own_event.aggregate_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
@@ -428,6 +430,7 @@ final readonly class RealtimeService
                 ':sinceSeq' => max(0, $sinceSeq),
                 ':personJson' => json_encode([$personId], JSON_THROW_ON_ERROR),
                 ':viewer' => $personId,
+                ':viewerAccount' => $accountId,
                 ':limit' => max(1, min(500, $limit)),
             ],
         )->queryAll();
@@ -449,6 +452,12 @@ final readonly class RealtimeService
     public static function clientEvent(array $event): array
     {
         $type = $event['eventType'] ?? null;
+        $payload = $event['payload'] ?? null;
+        if ($type === 'notification.created' && is_array($payload)) {
+            unset($payload['targetAccountId']);
+            $event['payload'] = $payload;
+            $event['actorAccountId'] = null;
+        }
         if (is_string($type) && str_starts_with($type, 'chat.')) {
             $event['actorAccountId'] = null;
             if (in_array($type, ['chat.room.created', 'chat.room.updated'], true) && is_array($event['payload'] ?? null)) {
@@ -491,6 +500,16 @@ final readonly class RealtimeService
         return is_numeric($val) ? (int) $val : 0;
     }
 
+    public function assertOrganizationAccess(AuthenticatedIdentity $identity, string $organizationId): string
+    {
+        $orgId = self::assertUuid($organizationId, 'organizationId');
+        if ($identity->personId === null || $identity->personId === ''
+            || !$this->authorizer->canSubscribe($identity->accountId, $identity->personId, $orgId, 'org:' . $orgId)) {
+            throw new HttpError(403, 'organization_access_denied');
+        }
+        return $orgId;
+    }
+
     /** @return array{ticket: string, wsPath: string, expiresAt: string, latestSeq: int, heartbeatMs: int, accountId: string, sessionId: string} */
     public function issueWsTicket(AuthenticatedIdentity $identity, string $organizationId): array
     {
@@ -498,11 +517,7 @@ final readonly class RealtimeService
         if ($personId === null || $personId === '') {
             throw new HttpError(403, 'access_denied');
         }
-        $orgId = self::assertUuid($organizationId, 'organizationId');
-
-        if (!$this->authorizer->canSubscribe($identity->accountId, $personId, $orgId, 'org:' . $orgId)) {
-            throw new HttpError(403, 'organization_access_denied');
-        }
+        $orgId = $this->assertOrganizationAccess($identity, $organizationId);
 
         $ttl = 120;
         $exp = time() + $ttl;

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref } from 'vue';
-import type { RouteLocationRaw, Router } from 'vue-router';
+import type { Router } from 'vue-router';
 import { Bell, ChevronLeft, Clock, Command, Layers, Search, Trash2 } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import { useNotifications } from '@/modules/notifications/useNotifications';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const props = withDefaults(
@@ -13,8 +14,6 @@ const props = withDefaults(
     showNotifications?: boolean;
     showWorkspaceLinks?: boolean;
     showBack?: boolean;
-    notificationsTo?: RouteLocationRaw;
-    unreadCount?: number;
   }>(),
   {
     showSearchInput: false,
@@ -22,13 +21,12 @@ const props = withDefaults(
     showNotifications: false,
     showWorkspaceLinks: false,
     showBack: false,
-    notificationsTo: () => ({ name: 'universal-notifications' }),
-    unreadCount: 0,
   },
 );
 
 const vm = getCurrentInstance();
 const operations = useOperationsCenter();
+const notifications = useNotifications();
 const quickQuery = ref('');
 
 function t(key: string): string {
@@ -152,11 +150,13 @@ function submitQuickSearch(): void {
       </span>
     </button>
 
-    <RouterLink
-      v-if="showNotifications"
-      :to="notificationsTo"
-      class="ws-shell-controls__icon-link"
-      :aria-label="`${t('nav.notifications')}: ${unreadCount}`"
+    <button
+      v-if="showNotifications && notifications.scope"
+      type="button"
+      aria-haspopup="dialog"
+      @click="notifications.panelOpen = true"
+      class="ws-shell-controls__icon-btn"
+      :aria-label="`${t('nav.notifications')}: ${notifications.unreadCount}`"
       :title="t('nav.notifications')"
       data-testid="shell-notifications-link"
     >
@@ -165,12 +165,12 @@ function submitQuickSearch(): void {
         aria-hidden="true"
       />
       <span
-        v-if="unreadCount > 0"
+        v-if="notifications.unreadCount > 0"
         class="ws-shell-controls__badge"
       >
-        {{ Math.min(unreadCount, 99) }}
+        {{ Math.min(notifications.unreadCount, 99) }}
       </span>
-    </RouterLink>
+    </button>
 
     <RouterLink
       v-if="showWorkspaceLinks"

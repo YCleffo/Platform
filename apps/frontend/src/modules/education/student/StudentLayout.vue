@@ -111,6 +111,7 @@ watch(
       <header class="edu-page-title">
         <h1>{{ t('education.studentCabinet') }}</h1>
         <WorkspaceShellControls
+          show-notifications
           :show-search-link="true"
           :show-back="true"
         />

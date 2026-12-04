@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminSession } from '@/core/admin/session';
+import { notificationsApi } from '@/shared/api/notificationsApi';
 import { educationApi } from '../api';
 import { homeworkApi } from './api';
 
@@ -32,7 +33,7 @@ describe.skipIf(!live)('Homework Vue guards against real isolated HTTP responses
       ['teacherList', () => homeworkApi.list(org, {})], ['studentList', () => homeworkApi.studentList(org, {})],
       ['studentProgress', () => homeworkApi.progress(org, {}, true)], ['teacherProgress', () => homeworkApi.progress(org)],
       ['history', () => homeworkApi.history(org, org)], ['recipients', () => homeworkApi.submissions(org, org)],
-      ['teacherNotifications', () => educationApi.notifications(org)], ['studentCard', () => educationApi.student(org, org)],
+      ['teacherNotifications', () => notificationsApi.list(org)], ['studentCard', () => educationApi.student(org, org)],
     ] as const) {
       vi.mocked(coreAdminHttp.request).mockResolvedValue(payload[key]);
       await expect(call()).resolves.toEqual(payload[key]);

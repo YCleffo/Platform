@@ -9,6 +9,8 @@ use App\DeviceManagement\Application\DeviceStore;
 use App\DeviceManagement\Application\Scope;
 use App\DeviceManagement\Application\SessionTransitions;
 use App\DeviceManagement\Application\SessionEvidence;
+use App\Notifications\Application\NotificationsService;
+use App\Realtime\Application\RealtimeService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -27,7 +29,12 @@ final readonly class PostgresDeviceStore implements DeviceStore
         d.state_version AS "stateVersion",c.name AS "classroomName" FROM device_management.devices d
         LEFT JOIN device_management.classrooms c ON c.id=d.classroom_id';
 
-    public function __construct(private ConnectionInterface $db, private bool $allowTestAdapter = false) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private bool $allowTestAdapter = false,
+        private ?RealtimeService $realtime = null,
+        private ?NotificationsService $notifications = null,
+    ) {}
 
     private static function where(string $alias): string
     {
@@ -507,7 +514,12 @@ final readonly class PostgresDeviceStore implements DeviceStore
     public function transitionSession(string $deviceId, string $sessionId, string $status, array $evidence = []): array
     {
         return $this->db->transaction(function () use ($deviceId, $sessionId, $status, $evidence): array {
-            $this->one('SELECT id::text FROM device_management.devices WHERE id=CAST(:device AS uuid) FOR UPDATE', [':device' => $deviceId]) ?? throw new DeviceError(404, 'not_found');
+            $device = $this->one(
+                'SELECT d.owner_account_id::text AS account, a.person_id::text AS person
+                 FROM device_management.devices d LEFT JOIN core.accounts a ON a.id = d.owner_account_id
+                 WHERE d.id = CAST(:device AS uuid) FOR UPDATE OF d',
+                [':device' => $deviceId],
+            ) ?? throw new DeviceError(404, 'not_found');
             $session = $this->one(
                 'SELECT id::text,status,desired_status AS "desiredStatus",organization_id::text AS "organizationId",student_id::text AS "studentId" FROM device_management.device_sessions
                 WHERE device_id=CAST(:device AS uuid) AND id=CAST(:session AS uuid) FOR UPDATE',
@@ -557,6 +569,34 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 [':status' => $deviceStatus, ':device' => $deviceId],
             )->execute();
             $this->recordEvent($deviceId, 'session_state', ['sessionId' => $sessionId, 'from' => $current, 'status' => $status]);
+            $person = $device['person'];
+            if (is_string($person)) {
+                $org = (string) $session['organizationId'];
+                $this->realtime?->publish(
+                    organizationId: $org,
+                    channel: 'user:' . $person,
+                    eventType: 'classroom.session.updated',
+                    payload: ['deviceId' => $deviceId, 'sessionId' => $sessionId, 'status' => $status],
+                    targetPersonIds: [$person],
+                    aggregateType: 'classroom.session',
+                    aggregateId: $sessionId,
+                );
+                if (in_array($status, ['FAILED', 'RECOVERY_REQUIRED'], true)) {
+                    $this->notifications?->notify(
+                        organizationId: $org,
+                        personId: $person,
+                        category: 'system',
+                        kind: 'classroom_session_needs_attention',
+                        title: 'Classroom session needs attention',
+                        resourceType: 'classroom.session',
+                        resourceId: $sessionId,
+                        resourcePath: '/devices',
+                        eventKey: 'classroom-session:' . $sessionId . ':' . $status,
+                        priority: 'high',
+                        accountId: (string) $device['account'],
+                    );
+                }
+            }
             return ['sessionId' => $sessionId, 'deviceId' => $deviceId, 'status' => $status];
         });
     }

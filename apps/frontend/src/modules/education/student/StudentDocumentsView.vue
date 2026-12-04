@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import {
   storageApi,
@@ -118,6 +119,22 @@ watch(
     void refresh();
   },
   { immediate: true, flush: 'sync' },
+);
+watch(
+  [org, () => studentSession.personId],
+  ([organization, person], _, onCleanup) => {
+    if (!organization || !person) return;
+    const unsubscribe = realtimeClient.subscribe('user:' + person, (event) => {
+      if (
+        event.organizationId === organization &&
+        event.eventType === 'storage.file.changed' &&
+        !uploadBusy.value
+      )
+        void refresh();
+    });
+    onCleanup(unsubscribe);
+  },
+  { immediate: true },
 );
 watch(conflictOffset, () => {
   void refresh();

@@ -4,6 +4,253 @@
   "tables": [
     {
       "rls": false,
+      "name": "delivery_settings",
+      "schema": "notifications",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "quiet_start",
+          "type": "time(0) without time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "time",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "quiet_end",
+          "type": "time(0) without time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "time",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "timezone",
+          "type": "text",
+          "comment": null,
+          "default": "'UTC'::text",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "display_toasts",
+          "type": "boolean",
+          "comment": null,
+          "default": "true",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "vibrate",
+          "type": "boolean",
+          "comment": null,
+          "default": "false",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "account_id",
+            "organization_id"
+          ],
+          "name": "delivery_settings_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX delivery_settings_pkey ON notifications.delivery_settings USING btree (account_id, organization_id)",
+          "attribute_count": 2
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "n",
+          "name": "delivery_settings_account_id_not_null",
+          "columns": [
+            "account_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL account_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "delivery_settings_check",
+          "columns": [
+            "quiet_start",
+            "quiet_end"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (quiet_start IS NULL AND quiet_end IS NULL OR quiet_start IS NOT NULL AND quiet_end IS NOT NULL AND quiet_start <> quiet_end)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "delivery_settings_display_toasts_not_null",
+          "columns": [
+            "display_toasts"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL display_toasts",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "delivery_settings_organization_id_not_null",
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL organization_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "delivery_settings_pkey",
+          "columns": [
+            "account_id",
+            "organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (account_id, organization_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "delivery_settings_timezone_not_null",
+          "columns": [
+            "timezone"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL timezone",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "delivery_settings_updated_at_not_null",
+          "columns": [
+            "updated_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL updated_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "delivery_settings_vibrate_not_null",
+          "columns": [
+            "vibrate"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL vibrate",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "items",
       "schema": "notifications",
       "columns": [
@@ -1134,10 +1381,35 @@
           "generated": "",
           "type_name": "text",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "click_token",
+          "type": "uuid",
+          "comment": null,
+          "default": "gen_random_uuid()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
       "indexes": [
+        {
+          "keys": [
+            "click_token"
+          ],
+          "name": "push_deliveries_click_token_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX push_deliveries_click_token_key ON notifications.push_deliveries USING btree (click_token)",
+          "attribute_count": 1
+        },
         {
           "keys": [
             "available_at",
@@ -1212,6 +1484,36 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL available_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "push_deliveries_click_token_key",
+          "columns": [
+            "click_token"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (click_token)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "push_deliveries_click_token_not_null",
+          "columns": [
+            "click_token"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL click_token",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -1468,17 +1770,16 @@
       "indexes": [
         {
           "keys": [
-            "account_id",
             "endpoint"
           ],
-          "name": "push_subscriptions_account_id_endpoint_key",
+          "name": "push_subscriptions_endpoint_idx",
           "method": "btree",
-          "unique": true,
+          "unique": false,
           "primary": false,
-          "key_count": 2,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX push_subscriptions_account_id_endpoint_key ON notifications.push_subscriptions USING btree (account_id, endpoint)",
-          "attribute_count": 2
+          "key_count": 1,
+          "predicate": "(revoked_at IS NULL)",
+          "definition": "CREATE INDEX push_subscriptions_endpoint_idx ON notifications.push_subscriptions USING btree (endpoint) WHERE (revoked_at IS NULL)",
+          "attribute_count": 1
         },
         {
           "keys": [
@@ -1492,28 +1793,27 @@
           "predicate": null,
           "definition": "CREATE UNIQUE INDEX push_subscriptions_pkey ON notifications.push_subscriptions USING btree (id)",
           "attribute_count": 1
+        },
+        {
+          "keys": [
+            "account_id",
+            "organization_id",
+            "endpoint"
+          ],
+          "name": "push_subscriptions_scope_endpoint_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 3,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX push_subscriptions_scope_endpoint_key ON notifications.push_subscriptions USING btree (account_id, organization_id, endpoint)",
+          "attribute_count": 3
         }
       ],
       "policies": [],
       "triggers": [],
       "force_rls": false,
       "constraints": [
-        {
-          "kind": "u",
-          "name": "push_subscriptions_account_id_endpoint_key",
-          "columns": [
-            "account_id",
-            "endpoint"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "UNIQUE (account_id, endpoint)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
         {
           "kind": "n",
           "name": "push_subscriptions_account_id_not_null",
@@ -1633,6 +1933,23 @@
           "target_schema": null,
           "target_columns": null,
           "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "push_subscriptions_scope_endpoint_key",
+          "columns": [
+            "account_id",
+            "organization_id",
+            "endpoint"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE (account_id, organization_id, endpoint)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
         }
       ]
     }
@@ -1644,14 +1961,22 @@
     {
       "name": "enqueue_web_push",
       "schema": "notifications",
-      "definition": "CREATE OR REPLACE FUNCTION notifications.enqueue_web_push()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    IF NEW.parent_student_id IS NULL THEN\n        INSERT INTO notifications.push_deliveries (notification_id, subscription_id)\n        SELECT NEW.id, s.id\n        FROM notifications.push_subscriptions s\n        WHERE s.person_id = NEW.person_id AND s.organization_id = NEW.organization_id AND s.revoked_at IS NULL\n          AND (NEW.account_id IS NULL OR s.account_id = NEW.account_id)\n          AND COALESCE((SELECT p.web_push FROM notifications.preferences p\n              WHERE p.account_id = s.account_id AND p.category = NEW.category\n                AND p.organization_id IN (NEW.organization_id, '00000000-0000-0000-0000-000000000000'::uuid)\n              ORDER BY (p.organization_id = NEW.organization_id) DESC LIMIT 1), true)\n        ON CONFLICT DO NOTHING;\n    END IF;\n    RETURN NEW;\nEND;\n$function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION notifications.enqueue_web_push()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    INSERT INTO notifications.push_deliveries (notification_id, subscription_id)\n    SELECT NEW.id, subscription.id\n    FROM notifications.push_subscriptions subscription\n    WHERE subscription.person_id = NEW.person_id\n      AND subscription.organization_id = NEW.organization_id\n      AND subscription.revoked_at IS NULL\n      AND (NEW.account_id IS NULL OR subscription.account_id = NEW.account_id)\n      AND COALESCE((SELECT preference.web_push FROM notifications.preferences preference\n          WHERE preference.account_id = subscription.account_id AND preference.category = NEW.category\n            AND preference.organization_id IN (NEW.organization_id, '00000000-0000-0000-0000-000000000000'::uuid)\n          ORDER BY (preference.organization_id = NEW.organization_id) DESC LIMIT 1), true)\n    ON CONFLICT DO NOTHING;\n    RETURN NEW;\nEND;\n$function$\n"
+    },
+    {
+      "name": "quiet_until",
+      "schema": "notifications",
+      "definition": "CREATE OR REPLACE FUNCTION notifications.quiet_until(settings notifications.delivery_settings, at_time timestamp with time zone)\n RETURNS timestamp with time zone\n LANGUAGE sql\n STABLE\nAS $function$\n    SELECT CASE\n        WHEN settings.quiet_start < settings.quiet_end AND local_time::time >= settings.quiet_start\n            AND local_time::time < settings.quiet_end\n            THEN (local_time::date + settings.quiet_end) AT TIME ZONE settings.timezone\n        WHEN settings.quiet_start > settings.quiet_end AND local_time::time >= settings.quiet_start\n            THEN ((local_time::date + 1) + settings.quiet_end) AT TIME ZONE settings.timezone\n        WHEN settings.quiet_start > settings.quiet_end AND local_time::time < settings.quiet_end\n            THEN (local_time::date + settings.quiet_end) AT TIME ZONE settings.timezone\n    END\n    FROM (SELECT at_time AT TIME ZONE settings.timezone AS local_time) AS clock;\n$function$\n"
     }
   ],
   "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_notifications_foundation.sql",
     "002_notifications_enhancements.sql",
-    "002_web_push_delivery.sql"
+    "002_web_push_delivery.sql",
+    "003_delivery_policy.sql",
+    "004_family_push_audience.sql",
+    "005_revoke_ambiguous_push_endpoints.sql"
   ],
   "migration_sources": [
     {
@@ -1665,6 +1990,18 @@
     {
       "path": "apps/backend/migrations/notifications/002_web_push_delivery.sql",
       "sha256": "0959f64a2c890d56e94247f477930e2d59b7db9327331b8a39daf3a3afd58757"
+    },
+    {
+      "path": "apps/backend/migrations/notifications/003_delivery_policy.sql",
+      "sha256": "21424fc29683794d398b492d32a04bc4a11bed66177cb2fd516f2cf00172abbc"
+    },
+    {
+      "path": "apps/backend/migrations/notifications/004_family_push_audience.sql",
+      "sha256": "69ee3a0fbfcb502d1f28427028af7a5860301b92cc25ea90b0725275051e6a79"
+    },
+    {
+      "path": "apps/backend/migrations/notifications/005_revoke_ambiguous_push_endpoints.sql",
+      "sha256": "4f2adf3bd230a3731483e0e2606ba8966265b31369c185af00b5ef2d7e4e69ea"
     }
   ]
 }

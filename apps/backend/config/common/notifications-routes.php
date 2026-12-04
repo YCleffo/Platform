@@ -13,6 +13,11 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(NotificationsAction::class)
         ->name('notifications/list'),
+    Route::get('/api/notifications/summary')
+        ->defaults(['operation' => 'summary'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(NotificationsAction::class)
+        ->name('notifications/summary'),
     Route::post('/api/notifications/read-all')
         ->defaults(['operation' => 'mark_all_read'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
@@ -28,6 +33,21 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(NotificationsAction::class)
         ->name('notifications/bulk_archive'),
+    Route::get('/api/notifications/delivery-settings')
+        ->defaults(['operation' => 'delivery_settings_get'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(NotificationsAction::class)
+        ->name('notifications/delivery_settings_get'),
+    Route::put('/api/notifications/delivery-settings')
+        ->defaults(['operation' => 'delivery_settings_update'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(NotificationsAction::class)
+        ->name('notifications/delivery_settings_update'),
+    Route::get('/api/notifications/push-click/{id}')
+        ->defaults(['operation' => 'push_click'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(NotificationsAction::class)
+        ->name('notifications/push_click'),
     Route::get('/api/notifications/push-status')
         ->defaults(['operation' => 'push_status'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

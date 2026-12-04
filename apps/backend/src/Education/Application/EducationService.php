@@ -11,6 +11,7 @@ use App\Core\Time\Application\ClockInterface;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Notifications\Application\NotificationsService;
 use App\Shared\Application\HttpError;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -36,6 +37,7 @@ final readonly class EducationService
         private ?AchievementService $achievements = null,
         private ?ActivityResultView $activityView = null,
         private ?ActivityPluginRegistry $pluginRegistry = null,
+        private ?NotificationsService $notificationEngine = null,
     ) {}
 
     /**
@@ -66,7 +68,6 @@ final readonly class EducationService
             'materials' => $this->materials($scope, Input::uuid($id), $offset),
             'files' => $this->resourcePage($scope, $this->store->files($scope, null, $offset), $offset, 'file'),
             'attention' => $this->attention($scope, $now),
-            'notifications', 'student_notifications' => $this->notifications($scope, $offset),
             'group_journal' => $this->journal($scope, Input::uuid($id), $query),
             'student' => $this->student($scope, Input::uuid($id)),
             'student_attendance' => $this->studentAttendance($scope, Input::uuid($id), $query, $offset),
@@ -156,7 +157,6 @@ final readonly class EducationService
             'create_event' => $this->createEvent($scope, $input),
             'mark_attendance' => $this->attendance($scope, Input::uuid($id), Input::uuid($studentId), $input),
             'save_profile' => $this->profile($scope, $input),
-            'read_notification' => $this->readNotification($scope, Input::uuid($id)),
             default => throw new EducationError(404, 'not_found'),
         }));
     }
@@ -182,7 +182,7 @@ final readonly class EducationService
             'greeting' => $hour < 6 ? 'night' : ($hour < 12 ? 'morning' : ($hour < 18 ? 'afternoon' : 'evening')),
             'locale' => $scope->locale,
             'timezone' => $scope->timezone,
-            'unreadCount' => $this->store->unreadCount($scope),
+            'unreadCount' => $this->notificationEngine?->unreadCount($scope->organizationId, $scope->personId, $scope->accountId) ?? 0,
         ];
     }
 
@@ -1548,33 +1548,6 @@ final readonly class EducationService
         }
         $this->store->saveProfile($scope, $name, $avatar);
         return $this->header($scope, $this->clock->now()->setTimezone(new DateTimeZone($scope->timezone)));
-    }
-
-    /** @return array<string,mixed> */
-    private function notifications(Scope $scope, int $offset): array
-    {
-        $items = $this->store->notifications($scope, $offset);
-        $page = self::page($items, $offset);
-        $page['items'] = array_values(array_filter(array_slice($items, 0, 50), function (array $row) use ($scope): bool {
-            if (($row['kind'] ?? 'message') === 'message') {
-                return $row['threadId'] !== null
-                    && $this->access->resourceAllowed($scope->personId, 'thread', (string) $row['threadId']);
-            }
-            try {
-                $this->homework?->read($scope->studentId === null ? 'teacher_detail' : 'student_detail', $scope, [], (string) $row['resourceId']);
-                return $this->homework !== null;
-            } catch (EducationError) {
-                return false;
-            }
-        }));
-        return $page;
-    }
-
-    /** @return array<string,mixed> */
-    private function readNotification(Scope $scope, string $id): array
-    {
-        $this->store->readNotification($scope, $id);
-        return ['updated' => true];
     }
 
     /** @return array<string,mixed> */

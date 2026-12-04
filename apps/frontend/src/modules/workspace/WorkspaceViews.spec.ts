@@ -273,7 +273,7 @@ describe('Workspace views and components', () => {
         },
       ],
     });
-    vi.mocked(notificationsApi.bulkRead).mockResolvedValueOnce({ updatedCount: 1, unreadCount: 0 });
+    vi.mocked(notificationsApi.bulkRead).mockResolvedValueOnce({ updatedCount: 1, unreadCount: 0, ids: ['n-1'] });
 
     const router = createAppRouter(createMemoryHistory());
     const wrapper = mount(NotificationsCenterView, {
@@ -293,7 +293,8 @@ describe('Workspace views and components', () => {
     expect(notificationsApi.bulkRead).toHaveBeenCalledWith('org-1', {
       ids: ['n-1'],
       category: undefined,
-    });
+      read: true,
+    }, undefined);
     wrapper.unmount();
   });
 });

@@ -133,6 +133,7 @@ onBeforeUnmount(() => {
       </RouterLink>
       <div class="edu-form-actions">
         <WorkspaceShellControls
+          show-notifications
           :show-search-link="true"
           :show-back="true"
         />

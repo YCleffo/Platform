@@ -2,22 +2,50 @@
 
 declare(strict_types=1);
 
+use App\Core\Auth\Application\AccountSecurityNotifier;
+use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Rbac\Application\PermissionService;
 use App\Chat\Application\ChatContextPolicyInterface;
 use App\Chat\Infrastructure\ChatMediaAccessAuthorizer;
 use App\Chat\Infrastructure\DefaultChatContextPolicy;
+use App\Education\Application\EducationAccess;
 use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Education\Infrastructure\EducationMediaAccessAuthorizer;
 use App\Media\Application\MediaAccessAuthorizer;
+use App\Notifications\Application\NotificationsService;
+use App\Notifications\Application\WebPushDelivery;
 use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeService;
 use App\Realtime\Infrastructure\DefaultRealtimeChannelAuthorizer;
 use App\Realtime\Infrastructure\WebSocketServer;
+use Psr\Container\ContainerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** @var array<string, mixed> $params */
 $redis = $params['redis'] ?? [];
 
 return [
+    AccountSecurityNotifier::class => [
+        '__construct()' => [
+            'inbox' => \Yiisoft\Definitions\Reference::to(NotificationsService::class),
+            'organizations' => \Yiisoft\Definitions\Reference::to(OrganizationRepository::class),
+        ],
+    ],
+    WebPushDelivery::class => [
+        '__construct()' => ['notifications' => \Yiisoft\Definitions\Reference::to(NotificationsService::class)],
+    ],
+    NotificationsService::class => static function (ContainerInterface $container): NotificationsService {
+        $education = getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationAccess::class)
+            ? static fn(): EducationAccess => $container->get(EducationAccess::class)
+            : null;
+        return new NotificationsService(
+            $container->get(ConnectionInterface::class),
+            $container->get(OrganizationRepository::class),
+            $container->get(PermissionService::class),
+            $container->get(RealtimeService::class),
+            $education,
+        );
+    },
     RealtimeChannelAuthorizerInterface::class => [
         'class' => DefaultRealtimeChannelAuthorizer::class,
         '__construct()' => ['educationEnabled' => getenv('EDUCATION_ENABLED') === '1'],

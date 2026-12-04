@@ -41,7 +41,6 @@ export interface ActivityAssignment { id: string; activityId: string; activityCo
 export interface GroupActivityAttempt { id: string; studentId: string; personId: string; name?: string; status: 'running' | 'finished' | 'expired' | 'failed'; source: string; startedAt: string; finishedAt: string | null; durationSeconds?: number | null; language?: string | null; keystrokes?: number | null; correctChars?: number | null; errors?: number | null; wpm?: number | null; accuracy?: number | null; score?: number | null; correctAnswers?: number | null; totalRounds?: number | null }
 export interface Material { id: string; name: string; mime: string; sizeBytes: number; lessonId?: string | null; lessonStatus?: Lesson['status'] | null; createdAt?: string }
 export interface Attention { date: string; items: { id: string; title: string; absentCount: number }[] }
-export interface Notification { id: string; threadId: string | null; subject: string; createdAt: string; readAt: string | null; kind?: string; resourceId?: string | null; resourcePath?: string | null; body?: string | null }
 export interface Page<T> { items: T[]; limit: number; offset: number; nextOffset: number | null }
 
 export interface CurriculumLesson { id: string; title: string; description: string; position: number; archivedAt: string | null }
@@ -96,7 +95,6 @@ const studentAttendanceGuard: Guard<StudentAttendanceEntry> = (v): v is StudentA
 const studentResultEntryGuard: Guard<StudentResultEntry> = (v): v is StudentResultEntry => record(v) && uuid(v.id) && uuid(v.lessonId) && text(v.lessonTitle) && instant(v.startsAt) && resultStatusGuard(v.status) && nullableText(v.comment) && instant(v.updatedAt);
 const studentProgressGuard: Guard<StudentProgress> = (v): v is StudentProgress => record(v) && date(v.from) && date(v.to) && record(v.attendance) && integer(v.attendance.present) && integer(v.attendance.absent) && record(v.results) && integer(v.results.mastered) && integer(v.results.developing) && integer(v.results.needs_support);
 const savedResultGuard: Guard<SavedLessonResult> = (v): v is SavedLessonResult => record(v) && uuid(v.id) && uuid(v.lessonId) && uuid(v.studentId) && resultStatusGuard(v.status) && nullableText(v.comment) && instant(v.updatedAt);
-const notificationGuard: Guard<Notification> = (v): v is Notification => record(v) && uuid(v.id) && nullableUuid(v.threadId) && text(v.subject) && instant(v.createdAt) && nullableInstant(v.readAt) && (v.kind === undefined || text(v.kind)) && (v.resourceId === undefined || nullableUuid(v.resourceId)) && (v.resourcePath === undefined || nullableText(v.resourcePath)) && (v.body === undefined || nullableText(v.body));
 function pageGuard<T>(guard: Guard<T>): Guard<Page<T>> {
   return (v): v is Page<T> => record(v) && Array.isArray(v.items) && v.items.length <= 50 && v.items.every(guard) && v.limit === 50 && integer(v.offset) && (v.nextOffset === null || (integer(v.nextOffset) && v.nextOffset === v.offset + 50));
 }
@@ -199,9 +197,6 @@ export const educationApi = {
     (v): v is Page<GroupActivityAttempt> & { activity?: string } => pageGuard(groupActivityAttemptGuard)(v) && ((v as { activity?: unknown }).activity === undefined || text((v as { activity?: unknown }).activity)),
     signal,
   ),
-  notifications: (org: string, offset = 0, signal?: AbortSignal) => get(query('/notifications', offset), org, pageGuard(notificationGuard), signal),
-  studentNotifications: (org: string, offset = 0, signal?: AbortSignal) => get(query('/student/notifications', offset), org, pageGuard(notificationGuard), signal),
-  readStudentNotification: (org: string, id: string) => write(`/student/notifications/${pathId(id)}/read`, org, {}, updated),
   createGroup: (org: string, name: string) => write('/groups', org, { name }, groupGuard),
   updateGroup: (org: string, id: string, name: string) => write(`/groups/${pathId(id)}`, org, { name }, groupGuard, 'PUT'),
   archiveGroup: (org: string, id: string) => write(`/groups/${pathId(id)}/archive`, org, {}, groupGuard),
@@ -220,7 +215,6 @@ export const educationApi = {
   createEvent: (org: string, values: { title: string; kind: string; startsAt: string; endsAt: string; location: string }) => write('/events', org, values, eventGuard),
   attendance: (org: string, lessonId: string, studentId: string, status: string) => write(`/lessons/${pathId(lessonId)}/participants/${pathId(studentId)}`, org, { status }, updated, 'PUT'),
   saveProfile: (org: string, displayName: string | null, avatarFileId: string | null) => write('/profile', org, { displayName, avatarFileId }, headerGuard, 'PUT'),
-  readNotification: (org: string, id: string) => write(`/notifications/${pathId(id)}/read`, org, {}, updated),
   upload: async (org: string, file: File, lessonId?: string, avatar = false): Promise<Material> => {
     try {
       const value = await educationUpload(org, '/education/file-transfers', file, { ...(lessonId ? { lessonId } : {}), avatar });

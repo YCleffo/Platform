@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
@@ -544,6 +545,19 @@ watch(
     editError.value = '';
   },
   { flush: 'sync' },
+);
+watch(
+  [() => workspace.organizationId, () => workspace.context?.personId],
+  ([org, person], _, onCleanup) => {
+    if (!org || !person) return;
+    const unsubscribe = realtimeClient.subscribe('user:' + person, (event) => {
+      if (event.organizationId !== org || event.eventType !== 'classroom.session.updated') return;
+      if (detailId.value && !detailLoading.value) void loadDetail();
+      else if (!loading.value) void refresh();
+    });
+    onCleanup(unsubscribe);
+  },
+  { immediate: true },
 );
 const poll = setInterval(() => {
   if (

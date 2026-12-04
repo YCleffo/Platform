@@ -32,6 +32,10 @@ final class WebSocketServer
     /** @var resource|null */
     private mixed $redisSubSocket = null;
     private string $redisBuffer = '';
+    private bool $redisReady = false;
+    private float $lastRedisAttempt = 0.0;
+    /** @var array<int, float> */
+    private array $lastTyping = [];
 
     public function __construct(
         private readonly RealtimeService $realtime,
@@ -140,11 +144,11 @@ final class WebSocketServer
             if ($now - $lastRelayAt >= $relayInterval) {
                 $lastRelayAt = $now;
                 try {
-                    $lastRelayCount = $this->realtime->relayPending(100);
+                    $lastRelayCount = $this->redisReady ? $this->realtime->relayPending(100) : 0;
                 } catch (Throwable) {
                     $lastRelayCount = 0;
                 }
-                if (!is_resource($this->redisSubSocket)) {
+                if (!is_resource($this->redisSubSocket) && $now - $this->lastRedisAttempt >= 1.0) {
                     $this->connectRedisSubscriber();
                 }
             }
@@ -177,6 +181,8 @@ final class WebSocketServer
 
     private function connectRedisSubscriber(): void
     {
+        $this->lastRedisAttempt = microtime(true);
+        $this->redisReady = false;
         if (is_resource($this->redisSubSocket)) {
             $old = $this->redisSubSocket;
             $this->redisSubSocket = null;
@@ -188,6 +194,7 @@ final class WebSocketServer
             return;
         }
         stream_set_blocking($sock, true);
+        stream_set_timeout($sock, 2);
         if ($this->redisDatabase > 0) {
             fwrite($sock, "*2\r\n\$6\r\nSELECT\r\n\$" . strlen((string) $this->redisDatabase) . "\r\n{$this->redisDatabase}\r\n");
             @fgets($sock);
@@ -209,7 +216,13 @@ final class WebSocketServer
             if (@feof($this->redisSubSocket)) {
                 $old = $this->redisSubSocket;
                 $this->redisSubSocket = null;
+                $this->redisReady = false;
                 @fclose($old);
+                foreach (array_keys($this->clients) as $cid) {
+                    if ($this->clients[$cid]['handshaked']) {
+                        $this->closeClientWithCode($cid, 1012, 'realtime_transport_restarting');
+                    }
+                }
             }
             return;
         }
@@ -222,7 +235,10 @@ final class WebSocketServer
             }
             [$items, $rest] = $parsed;
             $this->redisBuffer = $rest;
-            if (count($items) >= 3 && $items[0] === 'message') {
+            if (($items[0] ?? null) === 'subscribe' && ($items[1] ?? null) === RealtimeService::REDIS_CHANNEL) {
+                $this->redisReady = true;
+            }
+            if (count($items) >= 3 && ($items[0] ?? null) === 'message') {
                 $json = $items[2];
                 $event = json_decode($json, true);
                 if (is_array($event)) {
@@ -358,6 +374,11 @@ final class WebSocketServer
 
     private function performHandshake(int $cid, string $rawHeaders): void
     {
+        if (!$this->redisReady) {
+            @fwrite($this->clients[$cid]['socket'], "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+            $this->dropClient($cid);
+            return;
+        }
         $lines = explode("\r\n", $rawHeaders);
         $requestLine = $lines[0] ?? '';
         if (!preg_match('/^GET\s+([^\s]+)\s+HTTP\/1\.1$/i', $requestLine, $m)) {
@@ -463,7 +484,8 @@ final class WebSocketServer
                 return;
             }
             $this->clients[$cid]['channels'][$channel] = true;
-            $this->sendJson($cid, ['type' => 'subscribed', 'channel' => $channel]);
+            $this->sendJson($cid, ['type' => 'subscribed', 'channel' => $channel,
+                'latestSeq' => $this->realtime->latestSeq($client['org'])]);
             if ($sinceSeq !== null) {
                 $missed = $this->realtime->sinceSeq(
                     $client['accountId'],
@@ -479,6 +501,10 @@ final class WebSocketServer
                     }
                     $this->sendJson($cid, ['type' => 'event', 'event' => $ev]);
                 }
+                if (count($missed) === 200) {
+                    $this->sendJson($cid, ['type' => 'replay_required', 'channel' => $channel,
+                        'sinceSeq' => $missed[199]['seq']]);
+                }
             }
             $this->flushClientWrite($cid);
             return;
@@ -493,8 +519,14 @@ final class WebSocketServer
         }
 
         if ($type === 'typing') {
-            $roomId = (string) ($msg['roomId'] ?? '');
-            $typing = (bool) ($msg['typing'] ?? true);
+            $now = microtime(true);
+            $roomId = $msg['roomId'] ?? null;
+            $typing = $msg['typing'] ?? null;
+            if ($now - ($this->lastTyping[$cid] ?? 0.0) < 0.15
+                || !is_string($roomId) || !is_bool($typing)) {
+                return;
+            }
+            $this->lastTyping[$cid] = $now;
             try {
                 $this->realtime->setTyping($client['accountId'], $client['personId'], $client['org'], $roomId, $typing);
             } catch (Throwable) {
@@ -582,7 +614,11 @@ final class WebSocketServer
                 return;
             }
         }
+        $targetAccount = $eventType === 'notification.created' ? ($payload['targetAccountId'] ?? null) : null;
         $event = RealtimeService::clientEvent($event);
+        $requiresResourceAccess = $roomRecipients !== null || str_starts_with($channel, 'activity:')
+            || str_starts_with($channel, 'assessment:');
+        $authorized = [];
 
         foreach (array_keys($this->clients) as $cid) {
             if (!isset($this->clients[$cid])) {
@@ -595,9 +631,20 @@ final class WebSocketServer
             if (!isset($client['channels'][$channel])) {
                 continue;
             }
-            if (($roomRecipients !== null && !isset($roomRecipients[$client['personId']]))
+            if ((is_string($targetAccount) && $client['accountId'] !== $targetAccount)
+                || ($roomRecipients !== null && !isset($roomRecipients[$client['personId']]))
                 || ($targets !== null && !in_array($client['personId'], $targets, true))) {
                 continue;
+            }
+            if ($requiresResourceAccess) {
+                $accessKey = $client['accountId'] . ':' . $client['personId'];
+                $authorized[$accessKey] ??= $this->authorizer->canSubscribe($client['accountId'], $client['personId'], $org, $channel);
+                if (!$authorized[$accessKey]) {
+                    unset($this->clients[$cid]['channels'][$channel]);
+                    $this->sendJson($cid, ['type' => 'unsubscribed', 'channel' => $channel, 'reason' => 'access_revoked']);
+                    $this->flushClientWrite($cid);
+                    continue;
+                }
             }
             if ($isEphemeral && $actorPerson !== null && $eventType === 'chat.typing' && $actorPerson === $client['personId']) {
                 continue;
@@ -800,7 +847,7 @@ final class WebSocketServer
             return;
         }
         $client = $this->clients[$cid];
-        unset($this->clients[$cid]);
+        unset($this->clients[$cid], $this->lastTyping[$cid]);
         @fclose($client['socket']);
 
         if ($client['handshaked'] && $client['org'] !== '' && $client['personId'] !== '') {

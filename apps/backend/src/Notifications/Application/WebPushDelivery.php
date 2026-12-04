@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Rbac\Application\PermissionService;
+use App\Shared\Application\HttpError;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
 use Minishlink\WebPush\Subscription;
@@ -14,7 +16,11 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class WebPushDelivery
 {
-    public function __construct(private ConnectionInterface $db, private PermissionService $permissions) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private PermissionService $permissions,
+        private ?NotificationsService $notifications = null,
+    ) {}
 
     public static function publicKey(): string
     {
@@ -69,30 +75,70 @@ final readonly class WebPushDelivery
             }
             $targets = [':notification' => $job['notificationId'], ':subscription' => $job['subscriptionId']];
             $subscription = $this->db->createCommand(
-                "SELECT s.endpoint, s.p256dh, s.auth_secret AS auth, s.account_id::text AS account
+                "SELECT s.endpoint, s.p256dh, s.auth_secret AS auth, s.account_id::text AS account,
+                        notifications.quiet_until(settings, now())::text AS \"quietUntil\",
+                        COALESCE(preference.sound, true) AS sound, COALESCE(settings.vibrate, false) AS vibrate,
+                        n.priority, d.click_token::text AS token, n.parent_student_id::text AS student,
+                        s.organization_id::text AS organization, s.person_id::text AS person
                  FROM notifications.push_subscriptions s
                  JOIN notifications.items n ON n.id = CAST(:notification AS uuid)
                    AND n.organization_id = s.organization_id AND n.person_id = s.person_id
-                 JOIN core.accounts a ON a.id = s.account_id AND a.person_id = s.person_id AND a.status = 'active'
+                 JOIN notifications.push_deliveries d ON d.notification_id = n.id AND d.subscription_id = s.id
+                 JOIN core.accounts a ON a.id = s.account_id AND a.person_id = s.person_id
+                    AND a.status = 'active' AND a.disabled_at IS NULL AND a.archived_at IS NULL
+                 LEFT JOIN notifications.delivery_settings settings ON settings.account_id = a.id
+                    AND settings.organization_id = n.organization_id
+                 LEFT JOIN LATERAL (
+                    SELECT p.web_push, p.sound FROM notifications.preferences p
+                    WHERE p.account_id = s.account_id AND p.category = n.category
+                      AND p.organization_id IN (n.organization_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                    ORDER BY (p.organization_id = n.organization_id) DESC LIMIT 1
+                 ) preference ON true
                  JOIN core.organization_memberships m ON m.organization_id = n.organization_id
                    AND m.person_id = s.person_id AND m.status = 'active' AND m.left_at IS NULL
                  WHERE s.id = CAST(:subscription AS uuid) AND s.revoked_at IS NULL
-                   AND n.parent_student_id IS NULL AND n.archived_at IS NULL AND n.read_at IS NULL
+                   AND n.archived_at IS NULL AND n.read_at IS NULL
                    AND n.created_at >= now() - interval '1 day'
                    AND (n.account_id IS NULL OR n.account_id = s.account_id)
                    AND (n.room_id IS NULL OR EXISTS (SELECT 1 FROM chat.active_members c
                        WHERE c.room_id = n.room_id AND c.organization_id = n.organization_id
                          AND c.person_id = n.person_id AND c.left_at IS NULL))
-                   AND COALESCE((SELECT p.web_push FROM notifications.preferences p
-                       WHERE p.account_id = s.account_id AND p.category = n.category
-                         AND p.organization_id IN (n.organization_id, '00000000-0000-0000-0000-000000000000'::uuid)
-                       ORDER BY (p.organization_id = n.organization_id) DESC LIMIT 1), true)",
+                   AND (n.message_id IS NULL OR EXISTS (
+                       SELECT 1 FROM chat.visible_messages message
+                       WHERE message.organization_id = n.organization_id AND message.room_id = n.room_id
+                         AND message.id = n.message_id AND message.deleted_at IS NULL
+                         AND NOT EXISTS (SELECT 1 FROM chat.message_deletions hidden
+                             WHERE hidden.message_id = message.id AND hidden.person_id = n.person_id)
+                   ))
+                   AND COALESCE(preference.web_push, true)",
                 $targets,
             )->queryOne();
+            $sendable = is_array($subscription)
+                && $this->permissions->hasPermission((string) $subscription['account'], 'notifications.use')
+                && $this->canDeliverToAudience($subscription, $job['notificationId']);
+            if (!$job['exhausted'] && $sendable && is_string($subscription['quietUntil'])) {
+                $this->db->createCommand(
+                    'UPDATE notifications.push_deliveries SET available_at = CAST(:quietUntil AS timestamptz),
+                        attempts = attempts - 1, lease_token = NULL, lease_until = NULL
+                     WHERE notification_id = CAST(:notification AS uuid) AND subscription_id = CAST(:subscription AS uuid)
+                       AND lease_token = CAST(:lease AS uuid)',
+                    [...$targets, ':quietUntil' => $subscription['quietUntil'], ':lease' => $job['leaseToken']],
+                )->execute();
+                $processed++;
+                continue;
+            }
             $outcome = match (true) {
                 $job['exhausted'] => 'failed',
-                is_array($subscription) && $this->permissions->hasPermission((string) $subscription['account'], 'notifications.use') =>
-                    self::send((string) $subscription['endpoint'], (string) $subscription['p256dh'], (string) $subscription['auth']),
+                is_array($subscription) && $sendable =>
+                    self::send(
+                        (string) $subscription['endpoint'],
+                        (string) $subscription['p256dh'],
+                        (string) $subscription['auth'],
+                        (string) $subscription['token'],
+                        (string) $subscription['priority'],
+                        (bool) $subscription['sound'],
+                        (bool) $subscription['vibrate'],
+                    ),
                 default => 'skipped',
             };
             if ($outcome === 'retry' && $job['attempts'] >= 5) {
@@ -102,6 +148,30 @@ final readonly class WebPushDelivery
             $processed++;
         }
         return $processed;
+    }
+
+    /** @param array<string, mixed> $subscription */
+    private function canDeliverToAudience(array $subscription, string $id): bool
+    {
+        $student = $subscription['student'];
+        if (!is_string($student)) {
+            return true;
+        }
+        if ($this->notifications === null) {
+            return false;
+        }
+        $identity = new AuthenticatedIdentity((string) $subscription['account'], (string) $subscription['person'], '', [], [], null, null);
+        try {
+            $list = $this->notifications->listNotifications(
+                $identity,
+                (string) $subscription['organization'],
+                ['id' => $id, 'limit' => 1],
+                $student,
+            );
+            return $list['items'] !== [];
+        } catch (HttpError) {
+            return false;
+        }
     }
 
     /** @return array{notificationId: string, subscriptionId: string, leaseToken: string, attempts: int, exhausted: bool}|null */
@@ -144,15 +214,23 @@ final readonly class WebPushDelivery
             if ($updated === 1 && $outcome === 'expired') {
                 $this->db->createCommand(
                     'UPDATE notifications.push_subscriptions SET revoked_at = now()
-                     WHERE id = CAST(:subscription AS uuid) AND revoked_at IS NULL',
+                     WHERE endpoint = (SELECT endpoint FROM notifications.push_subscriptions WHERE id = CAST(:subscription AS uuid))
+                       AND revoked_at IS NULL',
                     [':subscription' => $targets[':subscription']],
                 )->execute();
             }
         });
     }
 
-    private static function send(string $endpoint, string $key, string $auth): string
-    {
+    private static function send(
+        string $endpoint,
+        string $key,
+        string $auth,
+        string $token,
+        string $priority,
+        bool $sound,
+        bool $vibrate,
+    ): string {
         $host = self::allowedHost($endpoint);
         if ($host === null) {
             return 'skipped';
@@ -182,7 +260,15 @@ final readonly class WebPushDelivery
             ]);
             $subscription = Subscription::create(['endpoint' => $endpoint, 'keys' => ['p256dh' => $key, 'auth' => $auth], 'contentEncoding' => 'aes128gcm']);
             // An OS notification may be shown on a locked device or after sign-out. Keep its payload generic.
-            $report = $sender->sendOneNotification($subscription, '{}');
+            $payload = json_encode(['token' => $token, 'silent' => !$sound, 'vibrate' => $vibrate], JSON_THROW_ON_ERROR);
+            $report = $sender->sendOneNotification($subscription, $payload, [
+                'topic' => str_replace('-', '', $token),
+                'urgency' => match ($priority) {
+                    'urgent', 'high' => 'high',
+                    'low' => 'low',
+                    default => 'normal',
+                },
+            ]);
             if ($report->isSuccess()) {
                 return 'sent';
             }

@@ -918,6 +918,12 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(2, $bulkArchive['archived']);
         self::assertSame(0, $bulkArchive['unreadCount']);
         self::assertCount(0, $this->notifications->listNotifications($user['identity'], $orgId)['items']);
+        self::assertCount(2, $this->notifications->listNotifications($user['identity'], $orgId, ['includeArchived' => true])['items']);
+        $restore = $this->notifications->bulkArchive($user['identity'], $orgId, ['ids' => [$n1['id']], 'archived' => false]);
+        self::assertSame(1, $restore['archived']);
+        $unread = $this->notifications->bulkRead($user['identity'], $orgId, ['ids' => [$n1['id']], 'read' => false]);
+        self::assertSame(1, $unread['unreadCount']);
+        self::assertSame(1, $this->notifications->inboxUnreadCount($user['identity'], $orgId));
     }
 
     public function testNotificationPreferencesResolveOrganizationBeforeGlobalAndPreserveUnchangedChannels(): void
@@ -991,6 +997,23 @@ final class Platform12WorkspaceTest extends TestCase
             $id = [':id' => $subscription['id']];
             $count = $this->db->createCommand('SELECT count(*) FROM notifications.push_deliveries WHERE subscription_id = CAST(:id AS uuid)', $id)->queryScalar();
             self::assertSame(2, (int) $count);
+            $token = $this->db->createCommand(
+                "SELECT click_token::text FROM notifications.push_deliveries d
+                 JOIN notifications.items n ON n.id = d.notification_id
+                 WHERE d.subscription_id = CAST(:id AS uuid) AND n.title = 'First'",
+                $id,
+            )->queryScalar();
+            self::assertIsString($token);
+            $click = $this->notifications->resolvePushClick($user['identity'], $token);
+            self::assertSame($org, $click['organizationId']);
+            self::assertSame('First', $click['item']['title']);
+            $other = $this->createMember($org, 'Unrelated Push User', 'education.student');
+            try {
+                $this->notifications->resolvePushClick($other['identity'], $token);
+                self::fail('Push delivery link was visible to another account.');
+            } catch (HttpError $error) {
+                self::assertSame(404, $error->status);
+            }
             $this->db->createCommand("UPDATE notifications.push_deliveries d SET attempts = 5, lease_until = now() - interval '1 second'
                 FROM notifications.items n WHERE n.id = d.notification_id AND d.subscription_id = CAST(:id AS uuid) AND n.title = 'Expired lease'", $id)->execute();
             $this->notifications->revokePushSubscription($user['identity'], $org, $subscription['id']);
@@ -1002,6 +1025,30 @@ final class Platform12WorkspaceTest extends TestCase
                 putenv($value === false ? $name : $name . '=' . $value);
             }
         }
+    }
+
+    public function testQuietHoursUseTheRecipientTimezoneAndHandleMidnight(): void
+    {
+        $org = $this->createOrg('quiet');
+        $user = $this->createMember($org, 'Quiet User', 'education.student');
+        $settings = $this->notifications->updateDeliverySettings($user['identity'], $org, [
+            'timezone' => 'Asia/Yekaterinburg',
+            'quietStart' => '22:00',
+            'quietEnd' => '08:00',
+            'displayToasts' => true,
+            'vibrate' => false,
+        ]);
+        self::assertSame('22:00', $settings['quietStart']);
+        self::assertSame('08:00', $settings['quietEnd']);
+        $query = 'SELECT EXTRACT(epoch FROM notifications.quiet_until(d, CAST(:now AS timestamptz)))::int
+                  FROM notifications.delivery_settings d
+                  WHERE account_id = CAST(:account AS uuid) AND organization_id = CAST(:org AS uuid)';
+        $scope = [':account' => $user['accountId'], ':org' => $org];
+        $expected = strtotime('2026-12-05T03:00:00Z');
+        foreach (['2026-12-04T18:00:00Z', '2026-12-04T20:00:00Z'] as $at) {
+            self::assertSame($expected, (int) $this->db->createCommand($query, [...$scope, ':now' => $at])->queryScalar());
+        }
+        self::assertNull($this->db->createCommand($query, [...$scope, ':now' => '2026-12-05T03:00:00Z'])->queryScalar());
     }
 
     public function testWorkspacePrivacyExportAndIdempotentErasure(): void

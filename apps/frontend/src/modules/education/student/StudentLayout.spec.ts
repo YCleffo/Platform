@@ -1,5 +1,6 @@
 ﻿import { flushPromises, mount } from '@vue/test-utils';
 import { ref } from 'vue';
+import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n, setLocale } from '@/shared/i18n';
@@ -17,7 +18,7 @@ describe('student layout context', () => {
   it('loads student membership without a selected teacher organization and clears identity on logout', async () => {
     coreAdminSession.set({ accessToken: 'access', refreshToken: 'refresh', accessExpiresAt: '2099-01-01T00:00:00Z', sessionExpiresAt: '2099-01-01T00:00:00Z', sessionId: 'session' });
     vi.mocked(educationApi.context).mockResolvedValue({ organizations: [{ id: 'org', name: 'School', student: true }], personId: 'person', displayName: 'Student A', locale: 'en', timezone: 'UTC' });
-    const wrapper = mount(StudentLayout, { global: { stubs: { RouterLink: true, RouterView: true, EducationState: true, AppBottomNav: true } } }); await flushPromises();
+    const wrapper = mount(StudentLayout, { global: { plugins: [createPinia()], stubs: { RouterLink: true, RouterView: true, EducationState: true, AppBottomNav: true } } }); await flushPromises();
     expect(educationApi.context).toHaveBeenCalledTimes(1);
     expect(studentSession.organizationId).toBe('org'); expect(wrapper.text()).toContain('Student A');
     coreAdminSession.clear(); await flushPromises();
@@ -30,7 +31,7 @@ describe('student layout context', () => {
     type Context = Awaited<ReturnType<typeof educationApi.context>>;
     let resolveContext!: (value: Context) => void;
     vi.mocked(educationApi.context).mockReturnValue(new Promise((resolve) => { resolveContext = resolve; }));
-    const wrapper = mount(StudentLayout, { global: { stubs: { RouterLink: true, RouterView: true, EducationState: true, AppBottomNav: true } } });
+    const wrapper = mount(StudentLayout, { global: { plugins: [createPinia()], stubs: { RouterLink: true, RouterView: true, EducationState: true, AppBottomNav: true } } });
     try {
       setLocale('en');
       resolveContext({ organizations: [{ id: 'org', name: 'School', student: true }], personId: 'person', displayName: 'Student A', locale: 'ru-RU', timezone: 'Asia/Yekaterinburg' });

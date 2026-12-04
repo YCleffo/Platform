@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Storage\Infrastructure;
 
+use App\Notifications\Application\NotificationsService;
+use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageScope;
 use App\Storage\Application\StorageStore;
@@ -15,7 +17,12 @@ final readonly class PostgresStorageStore implements StorageStore
 {
     private const MAX_FILE_SIZE = 5497558138880;
 
-    public function __construct(private ConnectionInterface $db, private ?\App\Core\Privacy\Application\PrivacyResourceUsePolicy $privacy = null) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private ?\App\Core\Privacy\Application\PrivacyResourceUsePolicy $privacy = null,
+        private ?RealtimeService $realtime = null,
+        private ?NotificationsService $notifications = null,
+    ) {}
 
     /**
      * @param array<array-key,mixed> $params
@@ -324,11 +331,14 @@ final readonly class PostgresStorageStore implements StorageStore
         $this->db->transaction(function () use ($scope, $path): void {
             $space = $this->space($scope);
             $this->lockSpace((string) $space['id']);
-            $this->db->createCommand(
+            $deleted = $this->db->createCommand(
                 'UPDATE storage.files SET deleted_at=now(),deleted_by_manifest_id=NULL
-                WHERE space_id=CAST(:space AS uuid) AND path=:path AND deleted_at IS NULL',
+                WHERE space_id=CAST(:space AS uuid) AND path=:path AND deleted_at IS NULL RETURNING id::text',
                 [':space' => $space['id'], ':path' => $path],
-            )->execute();
+            )->queryScalar();
+            if (is_string($deleted)) {
+                $this->fileChanged($scope, $deleted, $space['subjectPersonId'] ?? null);
+            }
         });
     }
 
@@ -394,11 +404,44 @@ final readonly class PostgresStorageStore implements StorageStore
                         ':device' => (int) $deviceVersion['version'], ':serverHash' => (string) $current['sha256'],
                         ':deviceHash' => (string) ($deviceVersion['sha256'] ?? '')],
                 )->execute();
+                $recipient = $space['subjectPersonId'] ?? null;
+                if (is_string($recipient)) {
+                    $this->notifications?->notify(
+                        organizationId: $scope->organizationId,
+                        personId: $recipient,
+                        category: 'system',
+                        kind: 'storage_file_conflict',
+                        title: 'File synchronization conflict',
+                        resourceType: 'storage.file',
+                        resourceId: (string) $file['id'],
+                        resourcePath: '/student/documents',
+                        eventKey: 'storage-conflict:' . (string) $versionRow['id'],
+                        priority: 'high',
+                    );
+                }
             }
+            $this->fileChanged($scope, (string) $file['id'], $space['subjectPersonId'] ?? null);
             return ['fileId' => $file['id'], 'path' => $path, 'version' => $next,
                 'versionId' => (string) $versionRow['id'], 'storageKey' => (string) $versionRow['storageKey'],
                 'size' => $size, 'sha256' => $sha256, 'reused' => false];
         });
+    }
+
+    private function fileChanged(StorageScope $scope, string $fileId, mixed $personId): void
+    {
+        if (!is_string($personId) || $personId === '') {
+            return;
+        }
+        $this->realtime?->publish(
+            organizationId: $scope->organizationId,
+            channel: 'user:' . $personId,
+            eventType: 'storage.file.changed',
+            payload: ['fileId' => $fileId],
+            actorAccountId: $scope->accountId !== '' ? $scope->accountId : null,
+            targetPersonIds: [$personId],
+            aggregateType: 'storage.file',
+            aggregateId: $fileId,
+        );
     }
 
     public function commitUpload(

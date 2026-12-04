@@ -65,7 +65,7 @@ return [
         }
         return new DashboardProviderRegistry([
             new CoreDashboardProvider($db),
-            new NotificationsDashboardProvider($db, $notifications),
+            new NotificationsDashboardProvider($notifications),
             new WorkspaceOperationsDashboardProvider($db),
             new StorageMediaDashboardProvider($db),
             new ActivityDashboardProvider($db, $activityPolicy),

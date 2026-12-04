@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { formatZonedTime } from '@/shared/formatting/calendar';
-import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { useNotifications } from './useNotifications';
+import { useEducationI18n } from '@/modules/education/i18n';
+import { notificationTarget } from './notificationTarget';
 import {
   notificationsApi,
+  type NotificationDeliverySettings,
   type NotificationGroup,
   type NotificationItem,
   type NotificationPreference,
   type PushStatusInfo,
-  type ScopedNotificationsApi,
 } from '@/shared/api/notificationsApi';
 import { useToast } from '@/shared/composables/useToast';
 import { ApiError } from '@/shared/api/errors';
@@ -26,7 +28,7 @@ const props = defineProps<{
   education?: boolean;
   student?: boolean;
   timezone?: string;
-  source?: ScopedNotificationsApi;
+  parentStudentId?: string;
 }>();
 const emit = defineEmits<{ accessDenied: [] }>();
 
@@ -45,14 +47,16 @@ const categories = [
 
 const router = useRouter();
 const { t, locale } = useI18n();
+const { t: educationT } = useEducationI18n();
+const notifications = useNotifications();
 const toast = useToast();
 
 const items = ref<NotificationItem[]>([]);
-const serverGroups = ref<NotificationGroup[] | null>(null);
 const unreadCount = ref(0);
 const categoryFilter = ref<string>('');
 const groupedView = ref(false);
 const unreadOnly = ref(false);
+const includeArchived = ref(false);
 const offset = ref(0);
 const pageSize = 50;
 const hasMore = ref(false);
@@ -61,6 +65,7 @@ const loadError = ref('');
 const selectedIds = ref<string[]>([]);
 const bulkBusy = ref(false);
 const preferences = ref<NotificationPreference[]>([]);
+const deliveryDraft = ref<NotificationDeliverySettings | null>(null);
 const showPreferences = ref(false);
 const savingPreferences = ref(false);
 const loadingPreferences = ref(false);
@@ -71,25 +76,12 @@ const browserPermission = ref<NotificationPermission>(
 );
 const pushSubscriptionId = ref<string | null>(null);
 const changingPush = ref(false);
-let unsubRealtime: (() => void) | null = null;
-let notifBroadcast: BroadcastChannel | null = null;
 let scopeRevision = 0;
 let latestRequest = 0;
 let listController: AbortController | null = null;
 let scopeController = new AbortController();
-const scopedApi = computed<ScopedNotificationsApi>(
-  () =>
-    props.source ?? {
-      list: (options, signal) => notificationsApi.list(props.organizationId, options, signal),
-      markRead: (id) => notificationsApi.markRead(props.organizationId, id),
-      markAllRead: (category) => notificationsApi.markAllRead(props.organizationId, category),
-      bulkRead: (payload) => notificationsApi.bulkRead(props.organizationId, payload),
-      bulkArchive: (payload) => notificationsApi.bulkArchive(props.organizationId, payload),
-    },
-);
-
 function mutationFailed(error: unknown): void {
-  if (props.source && error instanceof ApiError) {
+  if (props.parentStudentId && error instanceof ApiError) {
     if (error.status === 403) {
       emit('accessDenied');
       return;
@@ -102,14 +94,6 @@ function mutationFailed(error: unknown): void {
   toast.error(resolveErrorMessage(error));
 }
 
-function notifyOtherTabs(): void {
-  try {
-    notifBroadcast?.postMessage({ orgId: props.organizationId, personId: props.personId });
-  } catch {
-    // Ignore closed channel
-  }
-}
-
 const effectivePushState = computed<{
   status:
     | 'active'
@@ -120,7 +104,6 @@ const effectivePushState = computed<{
     | 'unsubscribed';
   badgeVariant: 'success' | 'danger' | 'warning' | 'neutral';
   label: string;
-  detail?: string;
 }>(() => {
   if (serverPushStatus.value?.status === 'delivery_unavailable') {
     return {
@@ -178,7 +161,7 @@ function pushStorageKey(org: string, person: string): string {
 
 async function enablePush(): Promise<void> {
   const publicKey = serverPushStatus.value?.vapidPublicKey;
-  if (changingPush.value || !publicKey || props.source) return;
+  if (changingPush.value || !publicKey) return;
   const scope = scopeRevision;
   const org = props.organizationId;
   const storageKey = pushStorageKey(org, props.personId);
@@ -219,7 +202,7 @@ async function enablePush(): Promise<void> {
 
 async function disablePush(): Promise<void> {
   const id = pushSubscriptionId.value;
-  if (changingPush.value || !id || props.source) return;
+  if (changingPush.value || !id) return;
   const scope = scopeRevision;
   const org = props.organizationId;
   const storageKey = pushStorageKey(org, props.personId);
@@ -227,8 +210,6 @@ async function disablePush(): Promise<void> {
   try {
     await notificationsApi.revokePushSubscription(org, id);
     if (scope !== scopeRevision) return;
-    const registration = await navigator.serviceWorker.getRegistration('/');
-    await (await registration?.pushManager.getSubscription())?.unsubscribe();
     localStorage.removeItem(storageKey);
     pushSubscriptionId.value = null;
     await refresh();
@@ -243,24 +224,24 @@ const displayedGroups = computed<NotificationGroup[]>(() => {
   if (!groupedView.value) {
     return [{ key: 'all', count: items.value.length, items: items.value }];
   }
-  if (serverGroups.value && serverGroups.value.length > 0) {
-    return serverGroups.value;
-  }
   const map = new Map<string, NotificationItem[]>();
   for (const item of items.value) {
-    const key = item.category || 'general';
+    const key = item.groupKey || item.category;
     const list = map.get(key) ?? [];
     list.push(item);
     map.set(key, list);
   }
-  return Array.from(map.entries()).map(([key, groupItems]) => ({
-    key,
-    category: key,
-    label: key,
-    count: groupItems.length,
-    unreadCount: groupItems.filter((it) => !it.readAt).length,
-    items: groupItems,
-  }));
+  return Array.from(map.entries()).map(([key, groupItems]) => {
+    const label = categories.find(([category]) => category === key)?.[1];
+    return {
+      key,
+      category: groupItems[0]?.category,
+      label: label ? chatT(label) : key,
+      count: groupItems.length,
+      unreadCount: groupItems.filter((it) => !it.readAt && !it.archivedAt).length,
+      items: groupItems,
+    };
+  });
 });
 
 const allSelected = computed(
@@ -296,20 +277,29 @@ async function refresh(): Promise<void> {
   loading.value = true;
   loadError.value = '';
   try {
-    const res = await scopedApi.value.list(
+    const res = await notificationsApi.list(
+      props.organizationId,
       {
         offset: offset.value,
         limit: pageSize,
         category: categoryFilter.value || undefined,
         unreadOnly: unreadOnly.value || undefined,
+        includeArchived: includeArchived.value || undefined,
+        subscriptionId: pushSubscriptionId.value || undefined,
         grouped: groupedView.value || undefined,
       },
       controller.signal,
+      props.parentStudentId,
     );
     if (request !== latestRequest) return;
     items.value = res.items ?? [];
-    serverGroups.value = res.groups ?? null;
-    unreadCount.value = res.unreadCount ?? 0;
+    unreadCount.value = res.unreadCount;
+    notifications.acceptCount(
+      props.organizationId,
+      props.personId,
+      props.parentStudentId,
+      res.unreadCount,
+    );
     serverPushStatus.value = res.pushStatus ?? null;
     hasMore.value = res.hasMore;
     selectedIds.value = selectedIds.value.filter((id) =>
@@ -317,9 +307,12 @@ async function refresh(): Promise<void> {
     );
   } catch (caught) {
     if (request === latestRequest) {
-      if (props.source && caught instanceof ApiError && [403, 404].includes(caught.status)) {
+      if (
+        props.parentStudentId &&
+        caught instanceof ApiError &&
+        [403, 404].includes(caught.status)
+      ) {
         items.value = [];
-        serverGroups.value = null;
         emit('accessDenied');
       }
       loadError.value = resolveErrorMessage(caught);
@@ -332,11 +325,21 @@ async function refresh(): Promise<void> {
 async function markRead(item: NotificationItem): Promise<void> {
   const scope = scopeRevision;
   try {
-    const res = await scopedApi.value.markRead(item.id, scopeController.signal);
+    const res = await notificationsApi.markRead(
+      props.organizationId,
+      item.id,
+      props.parentStudentId,
+      scopeController.signal,
+    );
     if (scope !== scopeRevision) return;
     item.readAt = new Date().toISOString();
     unreadCount.value = res.unreadCount;
-    notifyOtherTabs();
+    notifications.changed(
+      props.organizationId,
+      props.personId,
+      props.parentStudentId,
+      res.unreadCount,
+    );
     if (unreadOnly.value) void refresh();
   } catch (caught) {
     if (scope === scopeRevision) mutationFailed(caught);
@@ -346,39 +349,52 @@ async function markRead(item: NotificationItem): Promise<void> {
 async function markAllRead(): Promise<void> {
   const scope = scopeRevision;
   try {
-    const res = await scopedApi.value.markAllRead(categoryFilter.value || undefined);
+    const res = await notificationsApi.markAllRead(
+      props.organizationId,
+      categoryFilter.value || undefined,
+      props.parentStudentId,
+    );
     if (scope !== scopeRevision) return;
     for (const it of items.value) {
-      if (!it.readAt) it.readAt = new Date().toISOString();
+      if (!it.readAt && !it.archivedAt) it.readAt = new Date().toISOString();
     }
     unreadCount.value = res.unreadCount;
-    notifyOtherTabs();
+    notifications.changed(
+      props.organizationId,
+      props.personId,
+      props.parentStudentId,
+      res.unreadCount,
+    );
     if (unreadOnly.value) void refresh();
   } catch (caught) {
     if (scope === scopeRevision) mutationFailed(caught);
   }
 }
 
-async function handleBulkRead(): Promise<void> {
+async function handleBulkRead(read = true): Promise<void> {
   if (selectedIds.value.length === 0) return;
   const scope = scopeRevision;
   bulkBusy.value = true;
   try {
-    const res = await scopedApi.value.bulkRead({
-      ids: selectedIds.value,
-      category: categoryFilter.value || undefined,
-    });
+    const res = await notificationsApi.bulkRead(
+      props.organizationId,
+      { ids: selectedIds.value, category: categoryFilter.value || undefined, read },
+      props.parentStudentId,
+    );
     if (scope !== scopeRevision) return;
     const now = new Date().toISOString();
     for (const item of items.value) {
-      if (selectedIds.value.includes(item.id) && !item.readAt) {
-        item.readAt = now;
-      }
+      if (res.ids.includes(item.id)) item.readAt = read ? now : null;
     }
     unreadCount.value = res.unreadCount;
     selectedIds.value = [];
-    notifyOtherTabs();
-    toast.success(t('workspace.notificationsBulkReadDone'));
+    notifications.changed(
+      props.organizationId,
+      props.personId,
+      props.parentStudentId,
+      res.unreadCount,
+    );
+    if (read) toast.success(t('workspace.notificationsBulkReadDone'));
     if (unreadOnly.value) void refresh();
   } catch (caught) {
     if (scope === scopeRevision) mutationFailed(caught);
@@ -387,26 +403,32 @@ async function handleBulkRead(): Promise<void> {
   }
 }
 
-async function handleBulkArchive(readOnly = false): Promise<void> {
+async function handleBulkArchive(readOnly = false, archived = true): Promise<void> {
   if (!readOnly && selectedIds.value.length === 0) return;
   const scope = scopeRevision;
   bulkBusy.value = true;
   try {
-    const res = await scopedApi.value.bulkArchive(
+    const res = await notificationsApi.bulkArchive(
+      props.organizationId,
       readOnly
         ? { readOnly: true, category: categoryFilter.value || undefined }
-        : { ids: selectedIds.value, category: categoryFilter.value || undefined },
+        : { ids: selectedIds.value, category: categoryFilter.value || undefined, archived },
+      props.parentStudentId,
     );
     if (scope !== scopeRevision) return;
     unreadCount.value = res.unreadCount;
-    if (readOnly) {
-      items.value = items.value.filter((it) => !it.readAt);
-    } else {
-      items.value = items.value.filter((it) => !selectedIds.value.includes(it.id));
+    for (const item of items.value) {
+      if (res.ids.includes(item.id)) item.archivedAt = archived ? new Date().toISOString() : null;
     }
+    if (!includeArchived.value) items.value = items.value.filter((item) => !item.archivedAt);
     selectedIds.value = [];
-    notifyOtherTabs();
-    toast.success(t('workspace.notificationsBulkArchivedDone'));
+    notifications.changed(
+      props.organizationId,
+      props.personId,
+      props.parentStudentId,
+      res.unreadCount,
+    );
+    if (archived) toast.success(t('workspace.notificationsBulkArchivedDone'));
     if (groupedView.value) {
       void refresh();
     }
@@ -417,22 +439,31 @@ async function handleBulkArchive(readOnly = false): Promise<void> {
   }
 }
 
-function resourceTarget(item: NotificationItem): string | null {
-  let path = item.resourcePath;
-  if (item.roomId) {
-    const roomsPath = props.student ? '/student/messages' : props.education ? '/messages' : '/chat';
-    path = `${roomsPath}/${encodeURIComponent(item.roomId)}`;
+function itemTitle(item: NotificationItem): string {
+  const labels: Record<string, string> = {
+    core_account_security_changed: 'workspace.notificationCoreSecurity',
+    storage_file_conflict: 'workspace.notificationStorageConflict',
+    classroom_session_needs_attention: 'workspace.notificationClassroomAttention',
+  };
+  const label = labels[item.kind];
+  if (label) return t(label);
+  if (item.parentStudentId) {
+    const key = 'education.parentNotice_' + item.kind;
+    return educationT(key);
   }
-  if (!path || !/^\/(?!\/)[^\\\s]*$/.test(path) || router.resolve(path).name === 'not-found')
-    return null;
-  return path;
+  return item.kind === 'achievement_unlocked' ? educationT('education.achievements') : item.title;
+}
+
+function resourceTarget(item: NotificationItem): string | null {
+  const roomsPath = props.student ? '/student/messages' : props.education ? '/messages' : '/chat';
+  return notificationTarget(item, router, roomsPath);
 }
 
 async function openResource(item: NotificationItem): Promise<void> {
   const path = resourceTarget(item);
   if (item.resourceAvailable === false || !path) return;
   const scope = scopeRevision;
-  if (!item.readAt) await markRead(item);
+  if (!item.readAt && !item.archivedAt) await markRead(item);
   if (scope === scopeRevision) await router.push(path);
 }
 
@@ -441,8 +472,14 @@ async function loadPreferences(): Promise<void> {
   loadingPreferences.value = true;
   preferencesError.value = '';
   try {
-    const res = await notificationsApi.getPreferences(props.organizationId);
-    if (scope === scopeRevision) preferences.value = res.items;
+    const [res, delivery] = await Promise.all([
+      notificationsApi.getPreferences(props.organizationId),
+      notificationsApi.deliverySettings(props.organizationId, scopeController.signal),
+    ]);
+    if (scope === scopeRevision) {
+      preferences.value = res.items;
+      deliveryDraft.value = delivery;
+    }
   } catch (caught) {
     if (scope === scopeRevision) {
       preferencesError.value = resolveErrorMessage(caught);
@@ -486,7 +523,30 @@ async function savePref(
   }
 }
 
-watch([categoryFilter, groupedView, unreadOnly], () => {
+async function saveDelivery(): Promise<void> {
+  if (!deliveryDraft.value || savingPreferences.value) return;
+  const scope = scopeRevision;
+  const org = props.organizationId;
+  const draft = deliveryDraft.value;
+  savingPreferences.value = true;
+  try {
+    const saved = await notificationsApi.saveDeliverySettings(org, {
+      ...draft,
+      quietStart: draft.quietStart || null,
+      quietEnd: draft.quietEnd || null,
+    });
+    if (scope === scopeRevision) {
+      deliveryDraft.value = saved;
+      notifications.acceptDeliverySettings(org, saved);
+    }
+  } catch (error) {
+    if (scope === scopeRevision) toast.error(resolveErrorMessage(error));
+  } finally {
+    if (scope === scopeRevision) savingPreferences.value = false;
+  }
+}
+
+watch([categoryFilter, groupedView, unreadOnly, includeArchived], () => {
   if (offset.value) offset.value = 0;
   else void refresh();
 });
@@ -495,7 +555,7 @@ watch(offset, () => {
 });
 
 watch(
-  () => [props.organizationId, props.personId, props.source] as const,
+  () => [props.organizationId, props.personId, props.parentStudentId] as const,
   ([org, person]) => {
     scopeRevision += 1;
     latestRequest += 1;
@@ -503,10 +563,11 @@ watch(
     scopeController.abort();
     scopeController = new AbortController();
     items.value = [];
-    serverGroups.value = null;
     serverPushStatus.value = null;
     pushSubscriptionId.value =
-      org && person && !props.source ? localStorage.getItem(pushStorageKey(org, person)) : null;
+      org && person && !props.parentStudentId
+        ? localStorage.getItem(pushStorageKey(org, person))
+        : null;
     changingPush.value = false;
     unreadCount.value = 0;
     selectedIds.value = [];
@@ -514,45 +575,29 @@ watch(
     savingPreferences.value = false;
     showPreferences.value = false;
     preferences.value = [];
-    unsubRealtime?.();
-    unsubRealtime = null;
+    deliveryDraft.value = null;
     loading.value = false;
     loadError.value = '';
     if (!org || !person) return;
-    void realtimeClient.connect(org).catch(() => undefined);
-    unsubRealtime = realtimeClient.subscribe(`user:${person}`, (event) => {
-      if (
-        event.organizationId === org &&
-        (event.eventType.startsWith('notification.') || event.eventType === 'notifications.updated')
-      ) {
-        void refresh();
-      }
-    });
     if (offset.value) offset.value = 0;
     else void refresh();
   },
   { immediate: true },
 );
 
-onMounted(() => {
-  if (typeof BroadcastChannel !== 'undefined') {
-    notifBroadcast = new BroadcastChannel('platform_notifications_sync_v1');
-    notifBroadcast.onmessage = (event: MessageEvent<{ orgId?: string; personId?: string }>) => {
-      if (event.data?.orgId === props.organizationId && event.data?.personId === props.personId) {
-        void refresh();
-      }
-    };
-  }
-});
+watch(
+  () => notifications.revision,
+  () => {
+    if (notifications.matches(props.organizationId, props.personId, props.parentStudentId))
+      void refresh();
+  },
+);
 
 onBeforeUnmount(() => {
   scopeRevision += 1;
   latestRequest += 1;
   listController?.abort();
   scopeController.abort();
-  unsubRealtime?.();
-  notifBroadcast?.close();
-  notifBroadcast = null;
 });
 </script>
 
@@ -576,7 +621,6 @@ onBeforeUnmount(() => {
           {{ chatT('notifMarkAllRead') }}
         </AppButton>
         <AppButton
-          v-if="!source"
           size="s"
           variant="ghost"
           @click="togglePrefs"
@@ -588,7 +632,6 @@ onBeforeUnmount(() => {
 
     <!-- Honest Web Push Status Panel -->
     <div
-      v-if="!source"
       class="unotif__push-panel"
       data-testid="push-status-panel"
     >
@@ -602,7 +645,7 @@ onBeforeUnmount(() => {
           {{ effectivePushState.label }}
         </AppBadge>
         <AppButton
-          v-if="!source && effectivePushState.status === 'unsubscribed'"
+          v-if="effectivePushState.status === 'unsubscribed'"
           size="s"
           variant="secondary"
           :loading="changingPush"
@@ -611,7 +654,7 @@ onBeforeUnmount(() => {
           {{ $t('workspace.notificationsPushEnable') }}
         </AppButton>
         <AppButton
-          v-if="!source && pushSubscriptionId"
+          v-if="pushSubscriptionId"
           size="s"
           variant="ghost"
           :loading="changingPush"
@@ -619,12 +662,6 @@ onBeforeUnmount(() => {
         >
           {{ $t('workspace.notificationsPushDisable') }}
         </AppButton>
-        <span
-          v-if="effectivePushState.detail"
-          class="unotif__push-detail"
-        >
-          {{ effectivePushState.detail }}
-        </span>
       </div>
     </div>
 
@@ -666,6 +703,13 @@ onBeforeUnmount(() => {
           />
           <span>{{ $t('workspace.notificationsUnreadOnly') }}</span>
         </label>
+        <label class="unotif__toggle">
+          <input
+            v-model="includeArchived"
+            type="checkbox"
+          />
+          <span>{{ $t('workspace.notificationsIncludeArchived') }}</span>
+        </label>
         <label
           v-if="items.length > 0"
           class="unotif__toggle"
@@ -693,13 +737,36 @@ onBeforeUnmount(() => {
           variant="secondary"
           :loading="bulkBusy"
           data-testid="notif-bulk-read"
-          @click="handleBulkRead"
+          @click="handleBulkRead()"
         >
           <Check
             :size="14"
             aria-hidden="true"
           />
           {{ $t('workspace.notificationsBulkRead') }}
+        </AppButton>
+        <AppButton
+          v-if="
+            items.some((item) => selectedIds.includes(item.id) && item.readAt && !item.archivedAt)
+          "
+          size="s"
+          variant="secondary"
+          :disabled="bulkBusy"
+          @click="handleBulkRead(false)"
+        >
+          {{ t('workspace.notificationsMarkUnread') }}
+        </AppButton>
+        <AppButton
+          v-if="
+            includeArchived &&
+            items.some((item) => selectedIds.includes(item.id) && item.archivedAt)
+          "
+          size="s"
+          variant="secondary"
+          :disabled="bulkBusy"
+          @click="handleBulkArchive(false, false)"
+        >
+          {{ t('workspace.notificationsRestore') }}
         </AppButton>
         <AppButton
           v-if="selectedIds.length > 0"
@@ -752,6 +819,48 @@ onBeforeUnmount(() => {
           {{ $t('common.retry') }}
         </AppButton>
       </div>
+      <form
+        v-if="deliveryDraft"
+        class="unotif__pref-row"
+        @submit.prevent="saveDelivery"
+      >
+        <label>
+          <input
+            v-model="deliveryDraft.displayToasts"
+            type="checkbox"
+          />
+          {{ t('workspace.notificationsShowToasts') }}
+        </label>
+        <label>
+          <input
+            v-model="deliveryDraft.vibrate"
+            type="checkbox"
+          />
+          {{ t('workspace.notificationsVibrate') }}
+        </label>
+        <label>
+          {{ t('workspace.notificationsQuietStart') }}
+          <input
+            v-model="deliveryDraft.quietStart"
+            type="time"
+          />
+        </label>
+        <label>
+          {{ t('workspace.notificationsQuietEnd') }}
+          <input
+            v-model="deliveryDraft.quietEnd"
+            type="time"
+          />
+        </label>
+        <span>{{ deliveryDraft.timezone }}</span>
+        <AppButton
+          type="submit"
+          size="s"
+          :loading="savingPreferences"
+        >
+          {{ t('common.save') }}
+        </AppButton>
+      </form>
       <div
         v-for="pref in preferences"
         :key="pref.category"
@@ -829,7 +938,7 @@ onBeforeUnmount(() => {
       v-if="!loading && !loadError && items.length === 0"
       class="unotif__empty"
     >
-      {{ source ? t('education.noNotifications') : chatT('notifEmpty') }}
+      {{ parentStudentId ? educationT('education.noNotifications') : chatT('notifEmpty') }}
     </p>
 
     <div
@@ -865,18 +974,14 @@ onBeforeUnmount(() => {
                 type="checkbox"
                 class="unotif__checkbox"
                 :checked="isSelected(item.id)"
-                :aria-label="item.title"
+                :aria-label="itemTitle(item)"
                 data-testid="notif-item-checkbox"
                 @change="toggleSelect(item.id)"
               />
               <div class="unotif__item-body">
                 <div class="unotif__item-title-row">
                   <strong>
-                    {{
-                      item.kind === 'achievement_unlocked'
-                        ? t('education.achievements')
-                        : item.title
-                    }}
+                    {{ itemTitle(item) }}
                   </strong>
                   <AppBadge
                     v-if="item.resourceAvailable === false"
@@ -886,7 +991,7 @@ onBeforeUnmount(() => {
                     {{ $t('workspace.notificationsUnavailable') }}
                   </AppBadge>
                 </div>
-                <p v-if="item.body">
+                <p v-if="item.body && !item.parentStudentId">
                   {{
                     item.kind === 'achievement_unlocked'
                       ? t('education.activityAwardNotice')
@@ -912,14 +1017,14 @@ onBeforeUnmount(() => {
                 {{ $t('workspace.notificationsOpenTarget') }}
               </AppButton>
               <AppButton
-                v-if="!item.readAt"
+                v-if="!item.readAt && !item.archivedAt"
                 size="s"
                 variant="ghost"
-                :aria-label="t('education.markRead')"
+                :aria-label="educationT('education.markRead')"
                 :data-testid="'notif-mark-read'"
                 @click="markRead(item)"
               >
-                {{ t('education.markRead') }}
+                {{ educationT('education.markRead') }}
               </AppButton>
             </div>
           </li>

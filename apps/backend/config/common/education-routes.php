@@ -40,7 +40,6 @@ $definitions = [
     ['GET', '/activities/assignments', 'activity_assignments'], ['POST', '/activities/{id}/assignments', 'activities_assign'],
     ['GET', '/groups/{id}/activity-results', 'group_activity_results'],
     ['GET', '/student/home', 'student_home'], ['GET', '/student/schedule', 'student_schedule'],
-    ['GET', '/student/notifications', 'student_notifications'], ['POST', '/student/notifications/{id}/read', 'student_read_notification'],
     ['GET', '/student/lessons', 'student_lessons'], ['GET', '/student/lessons/{id}', 'student_lesson'],
     ['GET', '/student/activities', 'student_activity_catalog'], ['GET', '/student/activities/{id}', 'student_activity_config'],
     ['GET', '/student/attempts', 'student_attempt_history'], ['POST', '/student/activities/{id}/attempts', 'student_start_attempt'],
@@ -48,7 +47,6 @@ $definitions = [
     ['POST', '/events', 'create_event'], ['GET', '/files', 'files'], ['POST', '/files', 'upload_file'],
     ['DELETE', '/files/{id}', 'delete_file'], ['GET', '/files/{id}', 'file_download'],
     ['GET', '/profile', 'profile'], ['PUT', '/profile', 'save_profile'],
-    ['GET', '/notifications', 'notifications'], ['POST', '/notifications/{id}/read', 'read_notification'],
 ];
 $routes = (static fn(): array => require __DIR__ . '/parent-routes.php')();
 $curriculumDefinitions = [

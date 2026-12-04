@@ -4,6 +4,7 @@ import { defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
+import { notificationsApi, type NotificationItem, type NotificationListResponse } from '@/shared/api/notificationsApi';
 import { i18n } from '@/shared/i18n';
 import { parentApi, type FamilyList, type ParentChild, type ParentHomework } from './api';
 import { parentChildKey, useParentWorkspace } from './workspace';
@@ -30,9 +31,6 @@ vi.mock('./api', () => ({
     diary: vi.fn(),
     homework: vi.fn(),
     progress: vi.fn(),
-    notifications: vi.fn(),
-    readNotification: vi.fn(),
-    mutateNotifications: vi.fn(),
     guardians: vi.fn(),
     history: vi.fn(),
     candidates: vi.fn(),
@@ -42,6 +40,7 @@ vi.mock('./api', () => ({
     invite: vi.fn(),
   },
 }));
+vi.mock('@/shared/api/notificationsApi', () => ({ notificationsApi: { list: vi.fn(), markRead: vi.fn() } }));
 const child: ParentChild = {
   id: '01900000-0000-7000-8000-000000000001',
   personId: '01900000-0000-7000-8000-000000000002',
@@ -52,6 +51,16 @@ const child: ParentChild = {
 };
 const guardian = '01900000-0000-7000-8000-000000000004';
 const now = '2026-11-14T12:00:00Z';
+function notice(id: string, kind: string, overrides: Partial<NotificationItem> = {}): NotificationItem {
+  return {
+    id, category: 'homework', kind, title: '', body: '', roomId: null, messageId: null,
+    resourceType: null, resourceId: null, resourcePath: null, parentStudentId: id, priority: 'normal',
+    payload: {}, createdAt: now, readAt: null, ...overrides,
+  };
+}
+function inbox(...items: NotificationItem[]): NotificationListResponse {
+  return { items, offset: 0, hasMore: false, unreadCount: items.length };
+}
 const wrappers: VueWrapper[] = [];
 const dropdown = defineComponent({
   props: ['modelValue', 'options', 'label'],
@@ -126,11 +135,9 @@ afterEach(() => {
 describe('parent pages', () => {
   it('localizes family notification events without exposing their internal subject and body codes', async () => {
     state.route = reactive({ meta: { parentSection: 'notifications' }, query: {} });
-    vi.mocked(parentApi.notifications).mockResolvedValue({
-      items: [{ id: child.id, threadId: null, kind: 'parent_homework_published',
-        subject: 'INTERNAL_SUBJECT', body: 'INTERNAL_BODY', createdAt: now, readAt: null }],
-      limit: 50, offset: 0, nextOffset: null,
-    });
+    vi.mocked(notificationsApi.list).mockResolvedValue(inbox(notice(child.id, 'parent_homework_published', {
+      title: 'INTERNAL_SUBJECT', body: 'INTERNAL_BODY',
+    })));
     const wrapper = open(ParentSectionView);
     await flushPromises();
     expect(wrapper.text()).toContain('education.parentNotice_parent_homework_published');
@@ -142,18 +149,15 @@ describe('parent pages', () => {
     const second = { ...child, id: '01900000-0000-7000-8000-000000000005', name: 'Child B' };
     workspace.context = { ...workspace.context!, children: [child, second] };
     state.route = reactive({ meta: { parentSection: 'notifications' }, query: {} });
-    vi.mocked(parentApi.notifications).mockImplementation(async (selected) => ({
-      items: [{ id: selected.id, threadId: null,
-        kind: selected.id === child.id ? 'parent_homework_published' : 'parent_homework_reviewed',
-        subject: '', createdAt: now, readAt: null }],
-      limit: 50, offset: 0, nextOffset: null,
-    }));
+    vi.mocked(notificationsApi.list).mockImplementation(async (_org, _options, _signal, studentId) => inbox(
+      notice(studentId!, studentId === child.id ? 'parent_homework_published' : 'parent_homework_reviewed'),
+    ));
     let reject!: (reason: unknown) => void;
-    vi.mocked(parentApi.readNotification).mockReturnValue(new Promise((_resolve, fail) => { reject = fail; }));
+    vi.mocked(notificationsApi.markRead).mockReturnValue(new Promise((_resolve, fail) => { reject = fail; }));
     const wrapper = open(ParentSectionView);
     await flushPromises();
     await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');
-    const signal = vi.mocked(parentApi.readNotification).mock.calls[0]?.[2];
+    const signal = vi.mocked(notificationsApi.markRead).mock.calls[0]?.[3];
     workspace.chooseChild(parentChildKey(second));
     await flushPromises();
     expect(signal?.aborted).toBe(true);
@@ -164,17 +168,16 @@ describe('parent pages', () => {
   });
   it('refreshes a disappeared notification while keeping the authorized child selected', async () => {
     state.route = reactive({ meta: { parentSection: 'notifications' }, query: {} });
-    const page = { items: [], limit: 50, offset: 0, nextOffset: null };
-    vi.mocked(parentApi.notifications)
-      .mockResolvedValueOnce({ ...page, items: [{ id: child.id, threadId: null, kind: 'parent_homework_published', subject: '', createdAt: now, readAt: null }] })
-      .mockResolvedValueOnce(page);
-    vi.mocked(parentApi.readNotification).mockRejectedValueOnce(new ApiError(404, 'not_found', 'Missing notice'));
+    vi.mocked(notificationsApi.list)
+      .mockResolvedValueOnce(inbox(notice(child.id, 'parent_homework_published')))
+      .mockResolvedValueOnce(inbox());
+    vi.mocked(notificationsApi.markRead).mockRejectedValueOnce(new ApiError(404, 'not_found', 'Missing notice'));
     const wrapper = open(ParentSectionView);
     await flushPromises();
     await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');
     await flushPromises();
     expect(useParentWorkspace().child?.id).toBe(child.id);
-    expect(wrapper.text()).toContain(i18n.global.t('education.noNotifications'));
+    expect(wrapper.text()).toContain('education.noNotifications');
   });
   it('shows reviewed homework as read only and omits unexpected private draft fields', async () => {
     const assignment: ParentHomework & { draftText: string } = {

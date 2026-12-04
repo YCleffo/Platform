@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { Calendar, Home, People, Message, LayoutGrid, Book, Bell } from '@/shared/ui/icons';
+import { Calendar, Home, People, Message, LayoutGrid, Book } from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppBottomNav from '@/shared/ui/navigation/AppBottomNav.vue';
 import { useEducationWorkspace } from './workspace';
@@ -110,7 +110,6 @@ watch(
   ([org, pid]) => {
     unsubLayoutRealtime?.();
     if (!org || !pid) return;
-    void realtimeClient.connect(org);
     unsubLayoutRealtime = realtimeClient.subscribe(`user:${pid}`, (ev) => {
       if (
         ev.eventType === 'notification.created' ||
@@ -278,29 +277,13 @@ onBeforeUnmount(() => {
           {{ currentOrganization?.name }}
         </span>
         <WorkspaceShellControls
+          show-notifications
           v-if="!studentPortal"
           :show-search-input="true"
           :show-search-link="true"
           :show-workspace-links="true"
           :show-back="true"
         />
-        <RouterLink
-          v-if="workspace.header && !studentPortal"
-          to="/notifications"
-          class="edu-icon-button"
-          :aria-label="`${t('education.notifications')}: ${workspace.header.unreadCount}`"
-        >
-          <Bell
-            :size="20"
-            aria-hidden="true"
-          />
-          <span
-            v-if="workspace.header.unreadCount"
-            class="edu-dot"
-          >
-            {{ Math.min(workspace.header.unreadCount, 99) }}
-          </span>
-        </RouterLink>
         <button
           v-if="studentPortal"
           type="button"

@@ -1239,7 +1239,6 @@ watch(
     unsubUser?.();
     unsubOrg?.();
     if (!org) return;
-    void realtimeClient.connect(org);
     if (props.currentPersonId) {
       unsubUser = realtimeClient.subscribe(`user:${props.currentPersonId}`, handleUserOrOrgEvent);
     }

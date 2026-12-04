@@ -7,11 +7,10 @@ namespace App\Workspace\Infrastructure\Dashboard;
 use App\Notifications\Application\NotificationsService;
 use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\DashboardProviderInterface;
-use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class NotificationsDashboardProvider implements DashboardProviderInterface
 {
-    public function __construct(private ConnectionInterface $db, private NotificationsService $notifications) {}
+    public function __construct(private NotificationsService $notifications) {}
 
     public function code(): string
     {
@@ -30,22 +29,10 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
 
     public function provide(DashboardContext $context): array
     {
-        $unreadCount = $this->notifications->unreadCount($context->organizationId, $context->personId);
         $center = $context->studentView ? '/student/notifications' : '/notifications-center';
-
-        $latest = $this->db->createCommand(
-            'SELECT id::text, category, kind, title, body, priority,
-                    resource_type AS "resourceType", resource_id::text AS "resourceId",
-                    resource_path AS "resourcePath", created_at::text AS "createdAt",
-                    read_at::text AS "readAt"
-             FROM notifications.items
-             WHERE organization_id = CAST(:org AS uuid)
-               AND person_id = CAST(:person AS uuid)
-               AND archived_at IS NULL AND ' . NotificationsService::PERSONAL_VISIBILITY . '
-             ORDER BY (read_at IS NOT NULL), created_at DESC, id DESC
-             LIMIT 5',
-            [':org' => $context->organizationId, ':person' => $context->personId],
-        )->queryAll();
+        $inbox = $this->notifications->listNotifications($context->identity, $context->organizationId, ['limit' => 5]);
+        $unreadCount = $inbox['unreadCount'];
+        $latest = $inbox['items'];
 
         $recentActivity = [];
         /** @var array<string, mixed> $n */

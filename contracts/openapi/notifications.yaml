@@ -1,14 +1,15 @@
 openapi: 3.0.3
 info:
   title: Platform Notifications API
-  version: 1.0.0
-  description: The personal inbox requires an active organization membership and the notifications.use permission. Education guardian notifications use the child-scoped endpoints in education-parent.yaml.
+  version: 1.1.0
+  description: The personal inbox requires an active organization membership and the notifications.use permission. Supply X-Platform-Student to select a family inbox after the server verifies current guardianship.
 security:
   - bearerAuth: []
 paths:
   /api/notifications:
     parameters:
       - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Student'
     get:
       operationId: notificationsList
       parameters:
@@ -17,6 +18,8 @@ paths:
         - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
         - { in: query, name: unreadOnly, schema: { type: boolean } }
         - { in: query, name: grouped, schema: { type: boolean } }
+        - { in: query, name: subscriptionId, schema: { type: string, format: uuid } }
+        - { in: query, name: id, schema: { type: string, format: uuid } }
         - { in: query, name: includeArchived, schema: { type: string, enum: ['1'] } }
       responses:
         '200':
@@ -31,9 +34,46 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+  /api/notifications/summary:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Student'
+    get:
+      operationId: notificationsUnreadCount
+      responses:
+        '200': { description: Data contains unreadCount for the selected inbox. }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/notifications/delivery-settings:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: notificationDeliverySettings
+      responses:
+        '200': { $ref: '#/components/responses/DeliverySettings' }
+    put:
+      operationId: updateNotificationDeliverySettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeliverySettings' }
+      responses:
+        '200': { $ref: '#/components/responses/DeliverySettings' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/notifications/push-click/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: notificationPushClick
+      responses:
+        '200': { description: Data contains the authorized organizationId and notification item. }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
   /api/notifications/{id}/read:
     parameters:
       - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Student'
       - $ref: '#/components/parameters/Id'
     post:
       operationId: notificationMarkRead
@@ -43,6 +83,7 @@ paths:
   /api/notifications/read-all:
     parameters:
       - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Student'
     post:
       operationId: notificationsMarkAllRead
       requestBody:
@@ -57,6 +98,7 @@ paths:
   /api/notifications/bulk-read:
     parameters:
       - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Student'
     post:
       operationId: notificationsBulkRead
       requestBody:
@@ -66,6 +108,7 @@ paths:
   /api/notifications/bulk-archive:
     parameters:
       - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Student'
     post:
       operationId: notificationsBulkArchive
       requestBody:
@@ -116,14 +159,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [endpoint, p256dh]
+              required: [endpoint, p256dh, authSecret]
               anyOf:
                 - required: [auth]
                 - required: [authSecret]
               properties:
                 endpoint: { type: string, format: uri, maxLength: 2048 }
                 p256dh: { type: string, pattern: '^[A-Za-z0-9_-]{87}$' }
-                auth: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
                 authSecret: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
                 deviceLabel: { type: string, maxLength: 120 }
       responses:
@@ -144,9 +186,15 @@ components:
   parameters:
     Organization:
       in: header
-      name: X-Education-Organization
+      name: X-Platform-Organization
+      required: true
+      description: The current organization UUID.
+      schema: { type: string, format: uuid }
+    Student:
+      in: header
+      name: X-Platform-Student
       required: false
-      description: Supply an organization UUID here or in X-Platform-Organization. The body or query organizationId remains supported for compatibility.
+      description: UUID of a confirmed child whose family inbox the account is authorized to read.
       schema: { type: string, format: uuid }
     Id:
       in: path
@@ -163,8 +211,19 @@ components:
               ids: { type: array, items: { type: string, format: uuid } }
               category: { $ref: '#/components/schemas/Category' }
               all: { type: boolean }
+              read: { type: boolean, default: true, description: False marks matching active items as unread. }
+              archived: { type: boolean, default: true, description: False returns matching archived items to the inbox. }
               readOnly: { type: boolean, description: Restricts an archive operation to read items. }
   responses:
+    DeliverySettings:
+      description: Account settings for this organization.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Success'
+              - properties:
+                  data: { $ref: '#/components/schemas/DeliverySettings' }
     Error:
       description: Authentication, organization, resource or input error.
     Preferences:
@@ -181,6 +240,15 @@ components:
                     properties:
                       items: { type: array, items: { $ref: '#/components/schemas/Preference' } }
   schemas:
+    DeliverySettings:
+      type: object
+      required: [timezone, displayToasts, vibrate]
+      properties:
+        quietStart: { type: string, nullable: true, example: '22:00' }
+        quietEnd: { type: string, nullable: true, example: '08:00' }
+        timezone: { type: string, example: Asia/Yekaterinburg }
+        displayToasts: { type: boolean }
+        vibrate: { type: boolean }
     Success:
       type: object
       required: [status, data]
@@ -214,6 +282,8 @@ components:
         resourceId: { type: string, format: uuid, nullable: true }
         resourcePath: { type: string, nullable: true }
         resourceAvailable: { type: boolean }
+        parentStudentId: { type: string, format: uuid, nullable: true }
+        priority: { type: string, enum: [low, normal, high, urgent] }
         groupKey: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
         readAt: { type: string, format: date-time, nullable: true }
@@ -234,7 +304,7 @@ components:
       properties:
         configured: { type: boolean }
         active: { type: boolean }
-        status: { type: string, enum: [not_configured, delivery_unavailable, active] }
+        status: { type: string, enum: [not_configured, delivery_unavailable, active, unsubscribed] }
         vapidPublicKey: { type: string, nullable: true }
         subscriptionCount: { type: integer, minimum: 0 }
         reason: { type: string, nullable: true }

@@ -6,6 +6,7 @@ namespace App\Tests\Foundation;
 
 use App\Chat\Application\ChatService;
 use App\Shared\Application\HttpError;
+use App\Notifications\Application\NotificationsService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Application\ClientContextResolver;
 use App\Core\Privacy\Application\PersonalDataExportContext;
@@ -46,7 +47,7 @@ final class ParentAccessTest extends HomeworkFixture
         foreach (['correctOptionId','exercise_payload','clientState','explanation','accountId'] as $secret) {
             self::assertStringNotContainsString($secret, $json);
         }
-        $notices = $this->parents->read('notifications', $scope)['items'];
+        $notices = $this->notifications->listNotifications($parent['identity'], $scope->organizationId, [], $scope->studentId)['items'];
         self::assertContains('parent_activity_finished', array_column($notices, 'kind'));
         self::assertContains('parent_achievement_unlocked', array_column($notices, 'kind'));
         $keys = array_map(static fn(array $notice): string => $notice['kind'] . ':' . $notice['resourceId'], $notices);
@@ -78,12 +79,14 @@ final class ParentAccessTest extends HomeworkFixture
 
     private ParentFamily $family;
     private ParentReadService $parents;
+    private NotificationsService $notifications;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->family = $this->withClock(ParentFamily::class);
         $this->parents = $this->container->get(ParentReadService::class);
+        $this->notifications = $this->container->get(NotificationsService::class);
     }
 
     public function testAnExistingCorePersonAndPendingRelationDoNotGrantParentAccess(): void
@@ -383,7 +386,7 @@ final class ParentAccessTest extends HomeworkFixture
             'startsAt' => '2026-11-16T10:00:00Z', 'endsAt' => '2026-11-16T11:00:00Z']);
         $this->education->write('update_lesson', $this->teacher, ['groupId' => $this->group['id'], 'title' => 'Updated family schedule',
             'startsAt' => '2026-11-16T10:00:00Z', 'endsAt' => '2026-11-16T11:00:00Z', 'location' => 'QA room'], $lesson['id']);
-        $notifications = $this->parents->read('notifications', $scope);
+        $notifications = $this->notifications->listNotifications($parent['identity'], $scope->organizationId, [], $scope->studentId);
         $kinds = array_column($notifications['items'], 'kind');
         self::assertContains('parent_homework_published', $kinds);
         self::assertContains('parent_homework_reviewed', $kinds);
@@ -397,15 +400,25 @@ final class ParentAccessTest extends HomeworkFixture
             AND kind IN ('parent_homework_published','parent_homework_reviewed','parent_schedule_changed')", [':person' => $pending['personId']])->queryScalar());
         $review = array_values(array_filter($notifications['items'], static fn(array $item): bool => $item['kind'] === 'parent_homework_reviewed'))[0];
         self::assertNull($review['readAt']);
-        $changed = $this->parents->readNotification($scope, $review['id']);
+        $changed = $this->notifications->markRead($parent['identity'], $scope->organizationId, $review['id'], $scope->studentId);
         self::assertTrue($changed['read']);
         self::assertSame($notifications['unreadCount'] - 1, $changed['unreadCount']);
         self::assertIsString($this->db->createCommand('SELECT read_at::text FROM notifications.items WHERE id=CAST(:id AS uuid)', [':id' => $review['id']])->queryScalar());
         $this->block($parent['personId'], 'education.homework', $assignment['id']);
-        self::assertNotContains('parent_homework_reviewed', array_column($this->parents->read('notifications', $scope)['items'], 'kind'));
-        $this->rejection(404, fn() => $this->parents->readNotification($scope, $review['id']));
+        self::assertNotContains('parent_homework_reviewed', array_column($this->notifications->listNotifications($parent['identity'], $scope->organizationId, [], $scope->studentId)['items'], 'kind'));
+        try {
+            $this->notifications->markRead($parent['identity'], $scope->organizationId, $review['id'], $scope->studentId);
+            self::fail('Restricted notification was accessible.');
+        } catch (HttpError $error) {
+            self::assertSame(404, $error->status);
+        }
         $this->family->write('revoke', $this->teacher, $this->learner['id'], $parent['personId']);
-        $this->rejection([403, 404], fn() => $this->parents->read('notifications', $scope));
+        try {
+            $this->notifications->listNotifications($parent['identity'], $scope->organizationId, [], $scope->studentId);
+            self::fail('Revoked guardian could still read the family inbox.');
+        } catch (HttpError $error) {
+            self::assertContains($error->status, [403, 404]);
+        }
     }
 
     public function testGuardianProcessingRestrictionImmediatelyBlocksAPreviouslyResolvedScope(): void

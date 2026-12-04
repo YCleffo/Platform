@@ -75,15 +75,6 @@ final readonly class ParentAction
                     ->withHeader('Content-Security-Policy', "default-src 'none'; sandbox")
                     ->withHeader('Content-Disposition', "attachment; filename=\"download\"; filename*=UTF-8''" . rawurlencode($file['name']));
             }
-            if ($operation === 'read_notification') {
-                if ($body !== []) {
-                    throw new EducationError(422, 'invalid_input');
-                }
-                return $responses->success($parents->readNotification($scope, Input::uuid($route->getArgument('id'))));
-            }
-            if ($operation === 'mutate_notifications') {
-                return $responses->success($parents->mutateNotifications($scope, $body));
-            }
             return $responses->success($parents->read($operation, $scope, $request->getQueryParams()));
         } catch (EducationError $error) {
             return $responses->error(match ($error->status) {

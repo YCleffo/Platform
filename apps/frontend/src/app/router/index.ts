@@ -4,6 +4,7 @@ import AuthLayout from '@/app/layouts/AuthLayout.vue';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { educationRoutes } from '@/modules/education/routes';
+import { safeCoreAdminRedirect } from '@/modules/admin/auth/externalRecovery';
 import { safeEducationRedirect } from '@/modules/education/contexts';
 
 const CatalogView = () => import('@/modules/commercial/catalog/CatalogView.vue');
@@ -236,7 +237,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
       return { name: 'admin-login', query: { redirect: to.fullPath } };
     }
     if (to.name === 'admin-login' && adminAuth.isAuthenticated) {
-      return { name: 'admin-dashboard' };
+      return safeCoreAdminRedirect(to.query.redirect);
     }
 
     const auth = useAuthStore();

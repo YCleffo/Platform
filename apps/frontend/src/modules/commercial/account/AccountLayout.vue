@@ -106,6 +106,12 @@ function switchAccount(id: string): void {
       >
         {{ $t('navigation.chat') }}
       </RouterLink>
+      <RouterLink
+        v-if="detail"
+        :to="{ name: 'universal-notifications' }"
+      >
+        {{ $t('nav.notifications') }}
+      </RouterLink>
     </nav>
 
     <AppSkeleton

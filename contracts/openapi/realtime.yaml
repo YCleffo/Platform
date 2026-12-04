@@ -1,0 +1,79 @@
+openapi: 3.0.3
+info:
+  title: Platform Realtime API
+  version: 1.0.0
+security:
+  - bearerAuth: []
+paths:
+  /api/realtime/ticket:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: realtimeTicket
+      responses:
+        '200': { description: 'Data contains a short-lived ticket, wsPath, expiresAt, latestSeq and heartbeatMs.' }
+        '403': { description: The active account cannot connect to this organization. }
+        '429': { description: Too many requests. }
+  /api/realtime/events:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: realtimeEvents
+      parameters:
+        - { in: query, name: channel, required: true, schema: { type: string } }
+        - { in: query, name: sinceSeq, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+      responses:
+        '200': { description: Data contains authorized events ordered by sequence and the latest sequence in the organization. }
+        '403': { description: The active account cannot subscribe to this channel. }
+  /api/realtime/typing:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: realtimeTyping
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomId, typing]
+              properties:
+                roomId: { type: string, format: uuid }
+                typing: { type: boolean }
+      responses:
+        '200': { description: Typing state was accepted for the current participant. }
+        '403': { description: The active account cannot access this room. }
+        '429': { description: Too many requests. }
+  /api/realtime/presence:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: realtimePresence
+      parameters:
+        - { in: query, name: personIds, description: Comma-separated person UUIDs, schema: { type: string } }
+      responses:
+        '200': { description: Data contains presence for this organization. }
+        '403': { description: The active account cannot access this organization. }
+    post:
+      operationId: realtimeUpdatePresence
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [online, offline] }
+      responses:
+        '200': { description: Presence was updated for the current person. }
+        '403': { description: The active account cannot access this organization. }
+        '429': { description: Too many requests. }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  parameters:
+    Organization:
+      in: header
+      name: X-Platform-Organization
+      required: true
+      schema: { type: string, format: uuid }

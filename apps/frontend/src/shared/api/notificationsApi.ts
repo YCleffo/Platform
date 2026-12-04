@@ -18,6 +18,7 @@ export interface NotificationItem {
   createdAt: string;
   readAt: string | null;
   archivedAt?: string | null;
+  groupKey?: string | null;
 }
 
 export interface NotificationGroup {
@@ -53,14 +54,8 @@ export interface NotificationListOptions {
   category?: string;
   unreadOnly?: boolean;
   grouped?: boolean;
-}
-
-export interface ScopedNotificationsApi {
-  list: (options: NotificationListOptions, signal: AbortSignal) => Promise<NotificationListResponse>;
-  markRead: (id: string, signal: AbortSignal) => Promise<{ unreadCount: number }>;
-  markAllRead: (category?: string) => Promise<{ unreadCount: number }>;
-  bulkRead: (payload: { ids?: string[]; category?: string }) => Promise<{ unreadCount: number }>;
-  bulkArchive: (payload: { ids?: string[]; category?: string; readOnly?: boolean }) => Promise<{ unreadCount: number }>;
+  includeArchived?: boolean;
+  subscriptionId?: string;
 }
 
 export interface NotificationPreference {
@@ -72,28 +67,62 @@ export interface NotificationPreference {
   sound: boolean;
 }
 
-function orgHeaders(organizationId: string): Record<string, string> {
-  return { 'X-Education-Organization': organizationId };
+export interface NotificationDeliverySettings {
+  quietStart: string | null;
+  quietEnd: string | null;
+  timezone: string;
+  displayToasts: boolean;
+  vibrate: boolean;
+}
+
+function orgHeaders(organizationId: string, studentId?: string): Record<string, string> {
+  return {
+    'X-Platform-Organization': organizationId,
+    ...(studentId ? { 'X-Platform-Student': studentId } : {}),
+  };
 }
 
 export const notificationsApi = {
+  deliverySettings(organizationId: string, signal?: AbortSignal): Promise<NotificationDeliverySettings> {
+    return coreAdminHttp.request('/notifications/delivery-settings', { method: 'GET', headers: orgHeaders(organizationId), signal });
+  },
+
+  saveDeliverySettings(organizationId: string, body: NotificationDeliverySettings): Promise<NotificationDeliverySettings> {
+    return coreAdminHttp.request('/notifications/delivery-settings', { method: 'PUT', headers: orgHeaders(organizationId), body });
+  },
+
+  resolvePushClick(token: string, signal: AbortSignal): Promise<{ organizationId: string; item: NotificationItem }> {
+    return coreAdminHttp.request('/notifications/push-click/' + encodeURIComponent(token), { method: 'GET', signal });
+  },
+
+  summary(organizationId: string, studentId?: string, signal?: AbortSignal): Promise<{ unreadCount: number }> {
+    return coreAdminHttp.request('/notifications/summary', {
+      method: 'GET',
+      headers: orgHeaders(organizationId, studentId),
+      signal,
+    });
+  },
+
   async list(
     organizationId: string,
     params?: NotificationListOptions,
     signal?: AbortSignal,
+    studentId?: string,
   ): Promise<NotificationListResponse> {
     const q = new URLSearchParams();
     if (params?.offset) q.set('offset', String(params.offset));
     if (params?.limit) q.set('limit', String(params.limit));
     if (params?.category) q.set('category', params.category);
     if (params?.unreadOnly) q.set('unreadOnly', '1');
+    if (params?.subscriptionId) q.set('subscriptionId', params.subscriptionId);
+    if (params?.includeArchived) q.set('includeArchived', '1');
     if (params?.grouped) q.set('grouped', '1');
     const qs = q.toString();
     const res = await coreAdminHttp.request<NotificationListResponse & { groups?: Array<NotificationGroup & { groupKey?: string }> }>(
       `/notifications${qs ? '?' + qs : ''}`,
       {
         method: 'GET',
-        headers: orgHeaders(organizationId),
+        headers: orgHeaders(organizationId, studentId),
         signal,
       },
     );
@@ -106,50 +135,53 @@ export const notificationsApi = {
     };
   },
 
-  async markRead(organizationId: string, id: string): Promise<{ read: boolean; unreadCount: number }> {
+  async markRead(organizationId: string, id: string, studentId?: string, signal?: AbortSignal): Promise<{ read: boolean; unreadCount: number }> {
     return coreAdminHttp.request(`/notifications/${encodeURIComponent(id)}/read`, {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: orgHeaders(organizationId, studentId),
       body: {},
+      signal,
     });
   },
 
-  async markAllRead(organizationId: string, category?: string): Promise<{ readAll: boolean; unreadCount: number }> {
+  async markAllRead(organizationId: string, category?: string, studentId?: string): Promise<{ readAll: boolean; unreadCount: number }> {
     return coreAdminHttp.request('/notifications/read-all', {
       method: 'POST',
-      headers: orgHeaders(organizationId),
+      headers: orgHeaders(organizationId, studentId),
       body: category ? { category } : {},
     });
   },
 
   async bulkRead(
     organizationId: string,
-    payload: { ids?: string[]; category?: string },
-  ): Promise<{ updatedCount: number; unreadCount: number }> {
-    const res = await coreAdminHttp.request<{ updatedCount?: number; updated?: number; unreadCount: number }>(
+    payload: { ids?: string[]; category?: string; read?: boolean },
+    studentId?: string,
+  ): Promise<{ updatedCount: number; unreadCount: number; ids: string[] }> {
+    const res = await coreAdminHttp.request<{ updated: number; unreadCount: number; ids: string[] }>(
       '/notifications/bulk-read',
       {
         method: 'POST',
-        headers: orgHeaders(organizationId),
+        headers: orgHeaders(organizationId, studentId),
         body: payload,
       },
     );
-    return { updatedCount: res.updatedCount ?? res.updated ?? 0, unreadCount: res.unreadCount };
+    return { updatedCount: res.updated, unreadCount: res.unreadCount, ids: res.ids };
   },
 
   async bulkArchive(
     organizationId: string,
-    payload: { ids?: string[]; category?: string; readOnly?: boolean },
-  ): Promise<{ archivedCount: number; unreadCount: number }> {
-    const res = await coreAdminHttp.request<{ archivedCount?: number; archived?: number; unreadCount: number }>(
+    payload: { ids?: string[]; category?: string; readOnly?: boolean; archived?: boolean },
+    studentId?: string,
+  ): Promise<{ archivedCount: number; unreadCount: number; ids: string[] }> {
+    const res = await coreAdminHttp.request<{ archived: number; unreadCount: number; ids: string[] }>(
       '/notifications/bulk-archive',
       {
         method: 'POST',
-        headers: orgHeaders(organizationId),
+        headers: orgHeaders(organizationId, studentId),
         body: payload,
       },
     );
-    return { archivedCount: res.archivedCount ?? res.archived ?? 0, unreadCount: res.unreadCount };
+    return { archivedCount: res.archived, unreadCount: res.unreadCount, ids: res.ids };
   },
 
   async getPreferences(organizationId: string): Promise<{ items: NotificationPreference[] }> {

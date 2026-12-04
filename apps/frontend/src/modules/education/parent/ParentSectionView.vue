@@ -23,7 +23,6 @@ import ParentHomeworkList from './ParentHomeworkList.vue';
 import UniversalMessenger from '@/modules/chat/UniversalMessenger.vue';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import ParentAnalyticsPanel from './ParentAnalyticsPanel.vue';
-import { parentNotifications } from './parentNotifications';
 const workspace = useParentWorkspace();
 const route = useRoute();
 const { t, locale } = useEducationI18n();
@@ -140,33 +139,6 @@ const when = (value: string) =>
     timeStyle: 'short',
     timeZone: timezone.value,
   }).format(new Date(value));
-const parentNotificationKinds = new Set([
-  'parent_homework_published',
-  'parent_homework_reviewed',
-  'parent_homework_returned',
-  'parent_homework_deadline_changed',
-  'parent_schedule_changed',
-  'parent_family_added',
-  'parent_family_updated',
-  'parent_family_relationship_changed',
-  'parent_family_confirmed',
-  'parent_activity_finished',
-  'parent_achievement_unlocked',
-  'parent_family_revoked',
-  'parent_family_invited',
-  'parent_family_invitation_revoked',
-]);
-const notificationSource = computed(() =>
-  workspace.child
-    ? parentNotifications(workspace.child, (kind) =>
-        t(
-          parentNotificationKinds.has(kind)
-            ? `education.parentNotice_${kind}`
-            : 'education.notifications',
-        ),
-      )
-    : undefined,
-);
 </script>
 <template>
   <section class="edu-parent-section">
@@ -183,14 +155,12 @@ const notificationSource = computed(() =>
       </button>
     </header>
     <NotificationsCenterView
-      v-if="
-        section === 'notifications' && workspace.child && workspace.context && notificationSource
-      "
+      v-if="section === 'notifications' && workspace.child && workspace.context"
       :key="`${workspace.selectedKey}:${workspace.revision}`"
       :organization-id="workspace.child.organizationId"
       :person-id="workspace.context.personId"
       :timezone="timezone"
-      :source="notificationSource"
+      :parent-student-id="workspace.child.id"
       @access-denied="workspace.denyChild()"
     />
     <form

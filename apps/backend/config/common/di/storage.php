@@ -15,7 +15,14 @@ if (!class_exists(PostgresStorageStore::class)) {
     return [];
 }
 return [
-    StorageStore::class => ['class' => PostgresStorageStore::class, '__construct()' => ['privacy' => \Yiisoft\Definitions\Reference::to(\App\Core\Privacy\Application\PrivacyResourceUsePolicy::class)]],
+    StorageStore::class => [
+        'class' => PostgresStorageStore::class,
+        '__construct()' => [
+            'privacy' => \Yiisoft\Definitions\Reference::to(\App\Core\Privacy\Application\PrivacyResourceUsePolicy::class),
+            'realtime' => \Yiisoft\Definitions\Reference::to(\App\Realtime\Application\RealtimeService::class),
+            'notifications' => \Yiisoft\Definitions\Reference::to(\App\Notifications\Application\NotificationsService::class),
+        ],
+    ],
     Mutation::class => ['class' => StorageMutation::class],
     StorageFileAdapter::class => ['class' => S3StorageFileAdapter::class],
     StorageService::class => ['__construct()' => [

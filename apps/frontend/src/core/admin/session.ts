@@ -23,6 +23,9 @@ export const coreAdminSession = {
   refreshToken(): string | null {
     return tokens?.refreshToken ?? null;
   },
+  sessionId(): string | undefined {
+    return tokens?.sessionId;
+  },
   epoch(): number {
     return epoch.value;
   },

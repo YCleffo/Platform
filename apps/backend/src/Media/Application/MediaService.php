@@ -465,6 +465,16 @@ final readonly class MediaService
                 [':id' => $assetId],
             )->execute();
 
+            $this->realtime?->publish(
+                organizationId: $scope->organizationId,
+                channel: 'user:' . $scope->personId,
+                eventType: 'media.asset.ready',
+                payload: ['assetId' => $assetId],
+                actorAccountId: $scope->accountId,
+                targetPersonIds: [$scope->personId],
+                aggregateType: 'media.asset',
+                aggregateId: $assetId,
+            );
             return $this->asset($scope, $assetId) ?? throw new MediaError(500, 'database_error');
         });
     }

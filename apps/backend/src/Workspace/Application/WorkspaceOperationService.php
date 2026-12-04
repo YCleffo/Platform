@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Workspace\Application;
 
+use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
@@ -24,6 +25,8 @@ final readonly class WorkspaceOperationService
         private WorkspacePreferencesService $preferences,
         private WorkspaceAudit $audit,
         private RealtimeService $realtime,
+        private NotificationsService $notifications,
+        private ChatService $chat,
     ) {}
 
     /**
@@ -780,10 +783,10 @@ final readonly class WorkspaceOperationService
         /** @var array<string, mixed> */
         return match ($actionKey) {
             'workspace.preference.set' => $this->applyPreferenceSet($identity->accountId, $orgId, $payload),
-            'notifications.mark_read' => $this->applyNotificationsMarkRead($orgId, $personId, $entityId, $payload),
-            'notifications.archive' => $this->applyNotificationsArchive($orgId, $personId, $entityId, $payload),
+            'notifications.mark_read' => $this->applyNotificationAction($identity, $orgId, $entityId, $payload, false),
+            'notifications.archive' => $this->applyNotificationAction($identity, $orgId, $entityId, $payload, true),
             'trash.move' => $this->applyTrashMove($identity, $orgId, $personId, $entityType, $entityId),
-            'chat.pin' => $this->applyChatPin($orgId, $personId, $entityId, $payload),
+            'chat.pin' => $this->applyChatPin($identity, $orgId, $entityId, $payload),
             'workspace.export.prepare', 'media.upload' => ['acknowledged' => true, 'entityType' => $entityType, 'entityId' => $entityId],
             'trash.purge' => $this->applyTrashPurge($identity, $orgId, $entityId),
             'auth.logout', 'security.session.revoke_all', 'finance.transfer' => ['executed' => true, 'actionKey' => $actionKey],
@@ -806,10 +809,10 @@ final readonly class WorkspaceOperationService
 
         match ($actionKey) {
             'workspace.preference.set' => $this->reversePreferenceSet($identity->accountId, $result),
-            'notifications.mark_read' => $this->reverseNotificationsMarkRead($orgId, $personId, $result),
-            'notifications.archive' => $this->reverseNotificationsArchive($orgId, $personId, $result),
+            'notifications.mark_read' => $this->notifications->bulkRead($identity, $orgId, ['ids' => self::stringList($result['markedReadIds'] ?? null), 'read' => false]),
+            'notifications.archive' => $this->notifications->bulkArchive($identity, $orgId, ['ids' => self::stringList($result['archivedIds'] ?? null), 'archived' => false]),
             'trash.move' => $this->reverseTrashMove($identity, $orgId, $personId, $result),
-            'chat.pin' => $this->reverseChatPin($orgId, $result),
+            'chat.pin' => $this->reverseChatPin($identity, $orgId, $result),
             default => throw new HttpError(409, 'action_not_reversible'),
         };
     }
@@ -851,102 +854,26 @@ final readonly class WorkspaceOperationService
         }
     }
 
-    /**
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
-    private function applyNotificationsMarkRead(string $orgId, string $personId, ?string $entityId, array $payload): array
-    {
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
+    private function applyNotificationAction(
+        AuthenticatedIdentity $identity,
+        string $orgId,
+        ?string $entityId,
+        array $payload,
+        bool $archive,
+    ): array {
         $ids = $this->collectNotificationIds($entityId, $payload);
         if ($ids === []) {
             throw new HttpError(422, 'notification_id_required');
         }
-        $rows = $this->db->createCommand(
-            'SELECT id::text, read_at::text AS "readAt"
-             FROM notifications.items
-             WHERE organization_id = CAST(:org AS uuid)
-               AND person_id = CAST(:person AS uuid)
-               AND id = ANY(CAST(:ids AS uuid[])) AND ' . NotificationsService::PERSONAL_VISIBILITY . '
-             FOR UPDATE',
-            [':org' => $orgId, ':person' => $personId, ':ids' => '{' . implode(',', $ids) . '}'],
-        )->queryAll();
-        if ($rows === []) {
-            throw new HttpError(404, 'not_found');
-        }
-        $unreadIds = [];
-        foreach ($rows as $r) {
-            if (($r['readAt'] ?? null) === null) {
-                $unreadIds[] = (string) $r['id'];
+        if ($archive) {
+            $result = $this->notifications->bulkArchive($identity, $orgId, ['ids' => $ids]);
+            if ($result['ids'] === []) {
+                throw new HttpError(404, 'not_found');
             }
+            return ['archivedIds' => $result['ids']];
         }
-        if ($unreadIds !== []) {
-            $this->db->createCommand(
-                'UPDATE notifications.items SET read_at = now() WHERE id = ANY(CAST(:ids AS uuid[]))',
-                [':ids' => '{' . implode(',', $unreadIds) . '}'],
-            )->execute();
-        }
-        return ['markedReadIds' => $unreadIds];
-    }
-
-    /** @param array<string, mixed> $result */
-    private function reverseNotificationsMarkRead(string $orgId, string $personId, array $result): void
-    {
-        $ids = self::stringList($result['markedReadIds'] ?? null);
-        if ($ids === []) {
-            return;
-        }
-        $this->db->createCommand(
-            'UPDATE notifications.items SET read_at = NULL
-             WHERE organization_id = CAST(:org AS uuid)
-               AND person_id = CAST(:person AS uuid)
-               AND id = ANY(CAST(:ids AS uuid[])) AND ' . NotificationsService::PERSONAL_VISIBILITY,
-            [':org' => $orgId, ':person' => $personId, ':ids' => '{' . implode(',', $ids) . '}'],
-        )->execute();
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
-    private function applyNotificationsArchive(string $orgId, string $personId, ?string $entityId, array $payload): array
-    {
-        $ids = $this->collectNotificationIds($entityId, $payload);
-        if ($ids === []) {
-            throw new HttpError(422, 'notification_id_required');
-        }
-        /** @var list<string> $archivedIds */
-        $archivedIds = $this->db->createCommand(
-            'UPDATE notifications.items
-             SET archived_at = now()
-             WHERE organization_id = CAST(:org AS uuid)
-               AND person_id = CAST(:person AS uuid)
-               AND archived_at IS NULL
-               AND id = ANY(CAST(:ids AS uuid[])) AND ' . NotificationsService::PERSONAL_VISIBILITY . '
-             RETURNING id::text',
-            [':org' => $orgId, ':person' => $personId, ':ids' => '{' . implode(',', $ids) . '}'],
-        )->queryColumn();
-
-        if ($archivedIds === []) {
-            throw new HttpError(404, 'not_found');
-        }
-
-        return ['archivedIds' => $archivedIds];
-    }
-
-    /** @param array<string, mixed> $result */
-    private function reverseNotificationsArchive(string $orgId, string $personId, array $result): void
-    {
-        $ids = self::stringList($result['archivedIds'] ?? null);
-        if ($ids === []) {
-            return;
-        }
-        $this->db->createCommand(
-            'UPDATE notifications.items SET archived_at = NULL
-             WHERE organization_id = CAST(:org AS uuid)
-               AND person_id = CAST(:person AS uuid)
-               AND id = ANY(CAST(:ids AS uuid[])) AND ' . NotificationsService::PERSONAL_VISIBILITY,
-            [':org' => $orgId, ':person' => $personId, ':ids' => '{' . implode(',', $ids) . '}'],
-        )->execute();
+        return ['markedReadIds' => $this->notifications->bulkRead($identity, $orgId, ['ids' => $ids])['ids']];
     }
 
     /** @return list<string> */
@@ -1018,80 +945,24 @@ final readonly class WorkspaceOperationService
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
-    private function applyChatPin(string $orgId, string $personId, ?string $entityId, array $payload): array
+    private function applyChatPin(AuthenticatedIdentity $identity, string $orgId, ?string $entityId, array $payload): array
     {
-        if (!$this->access->isModuleEnabled('chat')) {
-            throw new HttpError(404, 'module_unavailable');
-        }
         $rawRoomId = $payload['roomId'] ?? null;
         $roomId = is_string($rawRoomId) && $rawRoomId !== ''
-            ? RealtimeService::assertUuid($rawRoomId, 'roomId')
+            ? $rawRoomId
             : ($entityId ?? throw new HttpError(422, 'room_id_required'));
-        $rawMessageId = $payload['messageId'] ?? null;
-        $messageId = is_string($rawMessageId) && $rawMessageId !== ''
-            ? RealtimeService::assertUuid($rawMessageId, 'messageId')
-            : null;
-
-        $member = $this->db->createCommand(
-            'SELECT 1 FROM chat.active_members
-             WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
-               AND person_id = CAST(:person AS uuid) AND left_at IS NULL',
-            [':room' => $roomId, ':org' => $orgId, ':person' => $personId],
-        )->queryScalar();
-        if ($member === false) {
-            throw new HttpError(403, 'access_denied');
-        }
-
-        $room = $this->db->createCommand(
-            'SELECT pinned_message_id::text AS "pinnedMessageId"
-             FROM chat.rooms
-             WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
-             FOR UPDATE',
-            [':room' => $roomId, ':org' => $orgId],
-        )->queryOne();
-        if (!is_array($room)) {
-            throw new HttpError(404, 'room_not_found');
-        }
-
-        if ($messageId !== null) {
-            $msgOk = $this->db->createCommand(
-                'SELECT 1 FROM chat.messages
-                 WHERE id = CAST(:mid AS uuid) AND room_id = CAST(:room AS uuid) AND deleted_at IS NULL',
-                [':mid' => $messageId, ':room' => $roomId],
-            )->queryScalar();
-            if ($msgOk === false) {
-                throw new HttpError(404, 'message_not_found');
-            }
-        }
-
-        $this->db->createCommand(
-            'UPDATE chat.rooms SET pinned_message_id = CAST(:mid AS uuid), updated_at = now()
-             WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
-            [':mid' => $messageId, ':room' => $roomId, ':org' => $orgId],
-        )->execute();
-
-        return [
-            'roomId' => $roomId,
-            'pinnedMessageId' => $messageId,
-            'previousPinnedMessageId' => $room['pinnedMessageId'],
-        ];
+        $messageId = $payload['messageId'] ?? null;
+        return $this->chat->pinMessage($identity, $orgId, $roomId, is_string($messageId) ? $messageId : null);
     }
 
     /** @param array<string, mixed> $result */
-    private function reverseChatPin(string $orgId, array $result): void
+    private function reverseChatPin(AuthenticatedIdentity $identity, string $orgId, array $result): void
     {
-        $roomId = (string) ($result['roomId'] ?? '');
-        if ($roomId === '') {
-            return;
+        $roomId = $result['roomId'] ?? null;
+        if (is_string($roomId) && $roomId !== '') {
+            $previous = $result['previousPinnedMessageId'] ?? null;
+            $this->chat->pinMessage($identity, $orgId, $roomId, is_string($previous) ? $previous : null, $result);
         }
-        $prev = is_string($result['previousPinnedMessageId'] ?? null) && $result['previousPinnedMessageId'] !== ''
-            ? $result['previousPinnedMessageId']
-            : null;
-        $this->db->createCommand(
-            'UPDATE chat.rooms SET pinned_message_id = CAST(:mid AS uuid), updated_at = now()
-             WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
-            [':mid' => $prev, ':room' => $roomId, ':org' => $orgId],
-        )->execute();
     }
 
     /**

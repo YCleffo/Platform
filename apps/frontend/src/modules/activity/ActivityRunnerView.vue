@@ -387,7 +387,6 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
         );
         void removeLocalDraft(organization, person, current.id);
       }
-      void realtimeClient.connect(organization).catch(() => undefined);
       unsubRealtime = realtimeClient.subscribe(`user:${person}`, (event) => {
         const currentId = attempt.value?.id;
         if (

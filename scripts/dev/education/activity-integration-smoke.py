@@ -72,7 +72,7 @@ def main() -> None:
     private = json.dumps(progress)
     assert all(key not in private for key in ['correctOptionId', 'exercise_payload', 'clientState', 'explanation'])
     req('/api/education/student/activities/platform-logic/attempts', parent, 'POST', {'language': 'en'}, expected=(403, 404))
-    notes = req(f'/api/education/parent/children/{child}/notifications', parent)['items']
+    notes = req('/api/notifications', parent, student=child)['items']
     assert {'parent_activity_finished', 'parent_achievement_unlocked'}.issubset({n['kind'] for n in notes})
     checks = ['Logic Homework assignment/start/link/submit/review', 'confirmed-source homework achievement',
               'ParentScope games/awards/completed assignments', 'no private answers in parent DTO', 'parent cannot play', 'parent notifications']

@@ -22,10 +22,10 @@ export function isCoreProvider(value: unknown): value is CoreExternalProvider {
 }
 
 export function safeCoreAdminRedirect(value: unknown): string {
-  if (typeof value !== 'string' || !/^\/admin(?:\/|$|[?#])/.test(value)) return '/admin';
+  if (typeof value !== 'string' || !/^\/(?:(?:admin|chat)(?:\/|$|[?#])|notifications-center(?:$|[?#]))/.test(value)) return '/admin';
   const target = new URL(value, location.origin);
-  if (target.origin !== location.origin || !/^\/admin(?:\/|$)/.test(target.pathname)
-      || target.pathname.startsWith('/admin/login')) return '/admin';
+  if (target.origin !== location.origin || target.pathname.startsWith('/admin/login')
+      || (target.pathname !== '/notifications-center' && !/^\/(?:admin|chat)(?:\/|$)/.test(target.pathname))) return '/admin';
   return target.pathname + target.search + target.hash;
 }
 
