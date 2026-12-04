@@ -96,7 +96,7 @@ describe('parent activity progress integration', () => {
     expect(wrapper.findAll('svg[role="img"]')).toHaveLength(3);
     expect(wrapper.findAll('input').map(input => input.attributes('id'))).toEqual(['parent-schedule-from', 'parent-schedule-to']);
     expect(wrapper.find('textarea').exists()).toBe(false);
-    expect(wrapper.get('header button').text()).toBe('education.refresh');
+    expect(wrapper.get('header button').attributes('aria-label')).toBe('education.refresh');
     expect(wrapper.get('button[type="submit"]').text()).toBe('education.apply');
     expect(wrapper.html()).not.toMatch(/\/student\/(logic|typing|documents)|education\.(assignActivity|startTraining|finishTraining)/);
     expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, useId } from 'vue';
 import { Book, Upload, X } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
@@ -233,6 +234,7 @@ function clearSelection(): void {
         <span class="app-dropzone__file-name">{{ file.name }}</span>
         <span class="app-dropzone__file-size">{{ formatBytes(file.size) }}</span>
         <button
+          v-tooltip="true"
           v-if="!busy && !disabled"
           type="button"
           class="app-dropzone__clear"

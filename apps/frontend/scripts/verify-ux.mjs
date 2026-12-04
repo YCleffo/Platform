@@ -32,7 +32,15 @@ try {
       if (!types.has(key)) types.set(key, new Set());
       return types.get(key);
     }
-    EventTarget.prototype.addEventListener = function(type, listener, options) { records(this, type, options)?.add(listener); return add.call(this, type, listener, options); };
+    EventTarget.prototype.addEventListener = function(type, listener, options) {
+      const listeners = records(this, type, options);
+      const signal = options?.signal;
+      if (listeners && !signal?.aborted) {
+        listeners.add(listener);
+        if (signal) add.call(signal, 'abort', () => listeners.delete(listener), { once: true });
+      }
+      return add.call(this, type, listener, options);
+    };
     EventTarget.prototype.removeEventListener = function(type, listener, options) { records(this, type, options)?.delete(listener); return remove.call(this, type, listener, options); };
     window.__overlayListenerCount = () => [...targets.values()].reduce((sum, types) => sum + [...types.values()].reduce((sum, listeners) => sum + listeners.size, 0), 0);
   });
@@ -81,6 +89,40 @@ try {
 
   await page.getByRole('link', { name: 'Components', exact: true }).click();
   const baseline = await page.evaluate(() => window.__overlayListenerCount());
+  const iconButton = page.locator('button.app-icon-button[aria-label]:visible').first();
+  const tooltip = page.locator('[role="tooltip"]');
+  const iconLabel = await iconButton.getAttribute('aria-label');
+  const originalStyle = await iconButton.getAttribute('style');
+  for (const edge of ['top', 'bottom']) {
+    await iconButton.evaluate((button, edge) => {
+      button.style.cssText = `position: fixed; right: 0; ${edge}: 0; z-index: 100;`;
+    }, edge);
+    await iconButton.hover();
+    await tooltip.waitFor();
+    check(await tooltip.textContent() === iconLabel, 'Icon tooltip should display the accessible name');
+    const buttonBox = await iconButton.boundingBox();
+    const tooltipBox = await tooltip.boundingBox();
+    const { width, height } = page.viewportSize();
+    check(tooltipBox.x >= 8 && tooltipBox.x + tooltipBox.width <= width - 7 &&
+      tooltipBox.y >= 8 && tooltipBox.y + tooltipBox.height <= height - 7, 'Tooltip exceeds the visible area');
+    check(edge === 'top'
+      ? tooltipBox.y >= buttonBox.y + buttonBox.height
+      : tooltipBox.y + tooltipBox.height <= buttonBox.y, 'Tooltip did not flip away from the edge');
+    await tooltip.hover();
+    await page.keyboard.press('Escape');
+    await tooltip.waitFor({ state: 'detached' });
+  }
+  await iconButton.evaluate((button, style) => {
+    if (style === null) button.removeAttribute('style');
+    else button.setAttribute('style', style);
+  }, originalStyle);
+  await page.keyboard.press('Tab');
+  await iconButton.focus();
+  await tooltip.waitFor();
+  await page.keyboard.press('Escape');
+  await tooltip.waitFor({ state: 'detached' });
+  check(await page.evaluate(() => window.__overlayListenerCount()) === baseline, 'Tooltip listeners leaked');
+
   const timings = [];
   for (let index = 0; index < 30; index++) {
     const start = performance.now();

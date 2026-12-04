@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, getCurrentInstance, ref } from 'vue';
 import type { Router } from 'vue-router';
 import { Bell, ChevronLeft, Clock, Command, Layers, Search, Trash2 } from '@/shared/ui/icons';
@@ -100,11 +101,11 @@ function submitQuickSearch(): void {
     </form>
 
     <RouterLink
+      v-tooltip="true"
       v-if="showSearchLink"
       :to="{ name: 'search' }"
       class="ws-shell-controls__icon-link"
       :aria-label="t('nav.search')"
-      :title="t('nav.search')"
       data-testid="shell-search-link"
     >
       <Search
@@ -114,9 +115,9 @@ function submitQuickSearch(): void {
     </RouterLink>
 
     <button
+      v-tooltip="`${t('nav.commandPalette')} (${t('workspace.shortcutHint')})`"
       type="button"
       class="ws-shell-controls__palette-btn"
-      :title="`${t('nav.commandPalette')} (${t('workspace.shortcutHint')})`"
       aria-keyshortcuts="Control+K Meta+K"
       data-testid="command-palette-trigger"
       @click="operations.commandPaletteOpen = true"
@@ -130,10 +131,10 @@ function submitQuickSearch(): void {
     </button>
 
     <button
+      v-tooltip="true"
       type="button"
       class="ws-shell-controls__icon-btn"
       :aria-label="`${t('nav.operations')}: ${operations.activeBadgeCount}`"
-      :title="t('nav.operations')"
       data-testid="operations-drawer-trigger"
       @click="operations.drawerOpen = true"
     >
@@ -151,13 +152,13 @@ function submitQuickSearch(): void {
     </button>
 
     <button
+      v-tooltip="true"
       v-if="showNotifications && notifications.scope"
       type="button"
       aria-haspopup="dialog"
       @click="notifications.panelOpen = true"
       class="ws-shell-controls__icon-btn"
       :aria-label="`${t('nav.notifications')}: ${notifications.unreadCount}`"
-      :title="t('nav.notifications')"
       data-testid="shell-notifications-link"
     >
       <Bell
@@ -173,11 +174,11 @@ function submitQuickSearch(): void {
     </button>
 
     <RouterLink
+      v-tooltip="true"
       v-if="showWorkspaceLinks"
       :to="{ name: 'workspace' }"
       class="ws-shell-controls__icon-link ws-shell-controls__desktop-only"
       :aria-label="t('nav.workspace')"
-      :title="t('nav.workspace')"
       data-testid="shell-workspace-link"
     >
       <Layers
@@ -187,11 +188,11 @@ function submitQuickSearch(): void {
     </RouterLink>
 
     <RouterLink
+      v-tooltip="true"
       v-if="showWorkspaceLinks"
       :to="{ name: 'trash' }"
       class="ws-shell-controls__icon-link ws-shell-controls__desktop-only"
       :aria-label="t('nav.trash')"
-      :title="t('nav.trash')"
       data-testid="shell-trash-link"
     >
       <Trash2

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { downloadViewerFile, useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
@@ -145,6 +146,7 @@ async function download() {
 
     <div class="app-file-attachment__actions">
       <button
+        v-tooltip="true"
         v-if="previewable && !isUnavailable"
         type="button"
         class="app-file-attachment__action"
@@ -170,6 +172,7 @@ async function download() {
       </button>
 
       <button
+        v-tooltip="true"
         v-if="!isUnavailable"
         type="button"
         :disabled="downloading"

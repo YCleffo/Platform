@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -65,6 +66,7 @@ function choose(item: MenuItem): void {
           aria-hidden="true"
         />
         <button
+          v-tooltip="true"
           ref="anchor"
           type="button"
           :aria-label="t('navigation.hidden')"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { RotateCw, Trash2, Undo2 } from '@/shared/ui/icons';
+import { RotateCw, Trash2 } from '@/shared/ui/icons';
 import {
   extractRestoreConflict,
   workspaceApi,
@@ -314,32 +314,24 @@ onBeforeUnmount(() => {
 
           <div class="ws-trash__item-actions">
             <AppButton
+              icon="undo"
+              :label="$t('workspace.trashRestore')"
               v-if="item.canRestore !== false"
               size="s"
               variant="secondary"
               :loading="busyId === item.id"
               data-testid="trash-restore-btn"
               @click="handleRestore(item)"
-            >
-              <Undo2
-                :size="14"
-                aria-hidden="true"
-              />
-              {{ $t('workspace.trashRestore') }}
-            </AppButton>
+            />
             <AppButton
+              icon="trash"
+              :label="$t('workspace.trashPurge')"
               size="s"
               variant="danger"
               :disabled="busyId === item.id"
               data-testid="trash-purge-btn"
               @click="askPurge(item)"
-            >
-              <Trash2
-                :size="14"
-                aria-hidden="true"
-              />
-              {{ $t('workspace.trashPurge') }}
-            </AppButton>
+            />
           </div>
         </div>
       </AppCard>

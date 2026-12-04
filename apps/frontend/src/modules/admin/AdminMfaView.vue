@@ -251,12 +251,12 @@ onMounted(load);
           </li>
         </ul>
         <AppButton
+          :icon="copied ? 'check' : 'copy'"
+          :label="$t(copied ? 'security.copied' : 'security.copyCodes')"
           variant="secondary"
           :disabled="busy"
           @click="copyCodes"
-        >
-          {{ $t(copied ? 'security.copied' : 'security.copyCodes') }}
-        </AppButton>
+        />
         <p
           v-if="formError"
           role="alert"

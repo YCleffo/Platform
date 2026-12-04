@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, watch } from 'vue';
 
 const props = withDefaults(
@@ -90,6 +91,7 @@ function change(delta: number): void {
     </div>
     <div class="app-range__track">
       <button
+        v-tooltip="true"
         type="button"
         class="app-range__step"
         :aria-label="$t('appearance.decrease', { label })"
@@ -125,6 +127,7 @@ function change(delta: number): void {
         />
       </div>
       <button
+        v-tooltip="true"
         type="button"
         class="app-range__step"
         :aria-label="$t('appearance.increase', { label })"

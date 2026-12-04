@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -152,6 +153,7 @@ onBeforeUnmount(finishDrag);
       :style="itemStyle(index)"
     >
       <button
+        v-tooltip="true"
         :ref="(element) => setHandle(element as Element | null, index)"
         type="button"
         class="sortable__handle"

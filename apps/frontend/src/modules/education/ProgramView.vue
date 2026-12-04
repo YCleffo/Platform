@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -156,12 +158,17 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
           class="edu-form-actions"
         >
           <button
+            v-tooltip="true"
+            :aria-label="t('education.edit')"
             type="button"
             class="edu-button"
             :aria-expanded="editing"
             @click="editing = !editing"
           >
-            {{ t('education.edit') }}
+            <AppIcon
+              name="pencil"
+              :size="18"
+            />
           </button>
           <button
             type="button"

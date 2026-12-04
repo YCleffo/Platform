@@ -11,9 +11,22 @@ withDefaults(defineProps<{ name: string; size?: number | string }>(), { size: 24
     fill="none"
     :width="size"
     :height="size"
+    :class="{ 'app-icon--spinner': name === 'spinner' }"
     aria-hidden="true"
     focusable="false"
   >
     <use :href="`${spriteUrl}#${name}`" />
   </svg>
 </template>
+
+<style scoped>
+.app-icon--spinner {
+  animation: app-icon-spin var(--motion-spinner-duration) var(--motion-linear) infinite;
+}
+
+@keyframes app-icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>

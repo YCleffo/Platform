@@ -266,13 +266,13 @@ onBeforeUnmount(clear);
     <header class="core-privacy__head">
       <h2>{{ row ? label('type', row.requestType) : $t('corePrivacy.details') }}</h2>
       <AppButton
+        icon="restart"
+        :label="$t('corePrivacy.refresh')"
         variant="secondary"
         :loading="loading"
         :disabled="loading || busy"
         @click="load(true, true)"
-      >
-        {{ $t('corePrivacy.refresh') }}
-      </AppButton>
+      />
     </header>
     <p
       v-if="!auth.can('core.privacy.requests.read')"

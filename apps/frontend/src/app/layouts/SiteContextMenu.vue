@@ -397,11 +397,11 @@ async function shareViaNavigator(): Promise<void> {
         </AppButton>
 
         <AppButton
+          icon="download"
+          :label="$t('menus.downloadQr')"
           variant="secondary"
           @click="downloadQr"
-        >
-          {{ $t('menus.downloadQr') }}
-        </AppButton>
+        />
 
         <AppButton
           v-if="canWebShare"

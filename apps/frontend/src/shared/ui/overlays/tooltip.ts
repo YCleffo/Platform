@@ -1,0 +1,234 @@
+import type { DirectiveBinding, ObjectDirective } from 'vue';
+import './tooltip.css';
+
+type Content = string | boolean | undefined;
+
+const margin = 8;
+const gap = 8;
+const triggers = new WeakMap<HTMLElement, { update: (content: Content) => void; destroy: () => void }>();
+let dismissActive: (() => void) | undefined;
+let nextId = 0;
+
+function positionTooltip(trigger: HTMLElement, bubble: HTMLElement, preferRight: boolean): boolean {
+  const viewport = window.visualViewport;
+  const left = viewport?.offsetLeft ?? 0;
+  const top = viewport?.offsetTop ?? 0;
+  const width = viewport?.width ?? document.documentElement.clientWidth;
+  const height = viewport?.height ?? document.documentElement.clientHeight;
+  const right = left + width;
+  const bottom = top + height;
+  const anchor = trigger.getBoundingClientRect();
+
+  if (
+    width <= 2 * margin || height <= 2 * margin || !anchor.width || !anchor.height ||
+    anchor.right <= left || anchor.left >= right || anchor.bottom <= top || anchor.top >= bottom
+  ) return false;
+
+  bubble.style.setProperty('--app-tooltip-max-width', `${width - 2 * margin}px`);
+  bubble.style.setProperty('--app-tooltip-max-height', `${height - 2 * margin}px`);
+  const box = bubble.getBoundingClientRect();
+  const centerX = anchor.left + (anchor.width - box.width) / 2;
+  const centerY = anchor.top + (anchor.height - box.height) / 2;
+  const above = { x: centerX, y: anchor.top - gap - box.height };
+  const below = { x: centerX, y: anchor.bottom + gap };
+  const before = { x: anchor.left - gap - box.width, y: centerY };
+  const after = { x: anchor.right + gap, y: centerY };
+  const vertical = [
+    above.y >= top + margin ? above : undefined,
+    below.y + box.height <= bottom - margin ? below : undefined,
+  ];
+  const horizontal = [
+    after.x + box.width <= right - margin ? after : undefined,
+    before.x >= left + margin ? before : undefined,
+  ];
+  const candidates = preferRight ? [...horizontal, ...vertical] : [...vertical, ...horizontal];
+  const position = candidates.find((candidate) => candidate !== undefined) ??
+    (anchor.top - top >= bottom - anchor.bottom ? above : below);
+
+  bubble.style.left = `${Math.max(left + margin, Math.min(position.x, right - margin - box.width))}px`;
+  bubble.style.top = `${Math.max(top + margin, Math.min(position.y, bottom - margin - box.height))}px`;
+  return true;
+}
+
+function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boolean) {
+  const lifetime = new AbortController();
+  let active: AbortController | undefined;
+  let bubble: HTMLElement | undefined;
+  let described: HTMLElement | undefined;
+  let frame = 0;
+  let closeTimer = 0;
+  let hoveringTrigger = false;
+  let hoveringBubble = false;
+  let keyboardFocus = false;
+
+  const getContent = () => (content === true ? trigger.getAttribute('aria-label') : content) || '';
+
+  function hide() {
+    clearTimeout(closeTimer);
+    cancelAnimationFrame(frame);
+    frame = 0;
+    active?.abort();
+    active = undefined;
+    clearDescription();
+    bubble?.remove();
+    bubble = undefined;
+    hoveringBubble = false;
+    if (dismissActive === hide) dismissActive = undefined;
+  }
+
+  function reposition() {
+    frame = 0;
+    if (bubble && !positionTooltip(trigger, bubble, preferRight)) hide();
+  }
+
+  function schedulePosition() {
+    if (bubble && !frame) frame = requestAnimationFrame(reposition);
+  }
+
+  function scheduleHide() {
+    clearTimeout(closeTimer);
+    closeTimer = window.setTimeout(() => {
+      if (!hoveringTrigger && !hoveringBubble && !keyboardFocus) hide();
+    }, 150);
+  }
+
+  function clearDescription() {
+    if (!described || !bubble) return;
+    const ids = described.getAttribute('aria-describedby')?.split(/\s+/).filter((id) => id && id !== bubble?.id);
+    if (ids?.length) described.setAttribute('aria-describedby', ids.join(' '));
+    else described.removeAttribute('aria-describedby');
+    described = undefined;
+  }
+
+  function syncDescription() {
+    if (!bubble) return;
+    const target = document.activeElement instanceof HTMLElement && trigger.contains(document.activeElement)
+      ? document.activeElement
+      : trigger;
+    const text = bubble.textContent;
+    if (described && described !== target) clearDescription();
+    if (text === target.getAttribute('aria-label') || text === target.textContent?.trim()) {
+      clearDescription();
+      return;
+    }
+    if (!target.matches('button, a[href], input, [tabindex]') || described === target) return;
+    const description = target.getAttribute('aria-describedby');
+    target.setAttribute('aria-describedby', description ? description + ' ' + bubble.id : bubble.id);
+    described = target;
+  }
+
+  function show() {
+    clearTimeout(closeTimer);
+    const message = getContent();
+    if (!message) return;
+    if (bubble) {
+      syncDescription();
+      return;
+    }
+
+    dismissActive?.();
+    dismissActive = hide;
+    active = new AbortController();
+    const { signal } = active;
+    bubble = document.createElement('span');
+    bubble.className = 'app-tooltip__bubble';
+    bubble.id = `app-tooltip-${++nextId}`;
+    bubble.setAttribute('role', 'tooltip');
+    bubble.textContent = message;
+    const fullscreen = document.fullscreenElement;
+    const host = fullscreen?.contains(trigger) ? fullscreen : document.body;
+    host.append(bubble);
+    reposition();
+    if (!bubble) return;
+    syncDescription();
+
+    bubble.addEventListener('pointerenter', () => {
+      hoveringBubble = true;
+      clearTimeout(closeTimer);
+    }, { signal });
+    bubble.addEventListener('pointerleave', () => {
+      hoveringBubble = false;
+      scheduleHide();
+    }, { signal });
+    window.addEventListener('scroll', schedulePosition, { capture: true, passive: true, signal });
+    window.addEventListener('resize', schedulePosition, { signal });
+    window.visualViewport?.addEventListener('resize', schedulePosition, { signal });
+    window.visualViewport?.addEventListener('scroll', schedulePosition, { signal });
+    document.addEventListener('fullscreenchange', hide, { signal });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') hide();
+    }, { capture: true, signal });
+    document.addEventListener('pointerdown', hide, { capture: true, signal });
+
+    const resize = new ResizeObserver(schedulePosition);
+    resize.observe(trigger);
+    resize.observe(bubble);
+    const intersection = new IntersectionObserver(([entry]) => {
+      if (!signal.aborted && entry && !entry.isIntersecting) hide();
+    });
+    intersection.observe(trigger);
+    signal.addEventListener('abort', () => {
+      resize.disconnect();
+      intersection.disconnect();
+    }, { once: true });
+  }
+
+  const { signal } = lifetime;
+  trigger.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'touch') return;
+    hoveringTrigger = true;
+    show();
+  }, { signal });
+  trigger.addEventListener('pointerleave', () => {
+    hoveringTrigger = false;
+    scheduleHide();
+  }, { signal });
+  trigger.addEventListener('focusin', (event) => {
+    if (!(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
+    keyboardFocus = true;
+    show();
+  }, { signal });
+  trigger.addEventListener('focusout', () => {
+    keyboardFocus = false;
+    if (!hoveringTrigger && !hoveringBubble) hide();
+  }, { signal });
+
+  return {
+    update(value: Content) {
+      content = value;
+      if (!bubble) return;
+      const message = getContent();
+      if (!message) hide();
+      else if (bubble.textContent !== message) {
+        bubble.textContent = message;
+        syncDescription();
+        schedulePosition();
+      }
+    },
+    destroy() {
+      hide();
+      lifetime.abort();
+    },
+  };
+}
+
+function disconnectTooltip(trigger: HTMLElement) {
+  triggers.get(trigger)?.destroy();
+  triggers.delete(trigger);
+}
+
+function syncTooltip(trigger: HTMLElement, { value, modifiers }: DirectiveBinding<Content>) {
+  if (!value) {
+    disconnectTooltip(trigger);
+    return;
+  }
+  const existing = triggers.get(trigger);
+  if (existing) existing.update(value);
+  else triggers.set(trigger, connectTooltip(trigger, value, Boolean(modifiers.right)));
+}
+
+export const vTooltip: ObjectDirective<HTMLElement, Content> = {
+  mounted: syncTooltip,
+  updated: syncTooltip,
+  beforeUnmount: disconnectTooltip,
+};

@@ -201,6 +201,8 @@ onMounted(() => {
           {{ $t('corePrivacy.newRequest') }}
         </AppButton>
         <AppButton
+          icon="restart"
+          :label="$t('corePrivacy.refresh')"
           variant="secondary"
           :loading="store.loading"
           :disabled="!human || store.loading || submitting"
@@ -208,9 +210,7 @@ onMounted(() => {
             store.load();
             discover();
           "
-        >
-          {{ $t('corePrivacy.refresh') }}
-        </AppButton>
+        />
       </div>
     </header>
     <AppCard v-if="!human">

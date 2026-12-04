@@ -219,13 +219,13 @@ onMounted(() => {
           {{ $t('privacyOperator.intake') }}
         </AppButton>
         <AppButton
+          icon="restart"
+          :label="$t('corePrivacy.refresh')"
           variant="secondary"
           :loading="loading"
           :disabled="loading"
           @click="load()"
-        >
-          {{ $t('corePrivacy.refresh') }}
-        </AppButton>
+        />
       </div>
     </header>
     <p
@@ -317,20 +317,20 @@ onMounted(() => {
         class="core-privacy__actions"
       >
         <AppButton
+          icon="chevron-left"
+          :label="$t('privacyOperator.previous')"
           variant="secondary"
           :disabled="loading || page.pagination.offset === 0"
           @click="load(applied, Math.max(0, page.pagination.offset - 25))"
-        >
-          {{ $t('privacyOperator.previous') }}
-        </AppButton>
+        />
         <p>{{ $t('privacyOperator.count', { count: page.pagination.total }) }}</p>
         <AppButton
+          icon="chevron-right"
+          :label="$t('privacyOperator.next')"
           variant="secondary"
           :disabled="loading || page.pagination.offset + page.items.length >= page.pagination.total"
           @click="load(applied, page.pagination.offset + 25)"
-        >
-          {{ $t('privacyOperator.next') }}
-        </AppButton>
+        />
       </div>
     </template>
     <AppDialog

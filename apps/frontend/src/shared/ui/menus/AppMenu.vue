@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { Check, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
 import { searchMenu, type MenuItem } from './types';
@@ -497,6 +498,7 @@ onBeforeUnmount(() => {
               autocomplete="off"
             />
             <button
+              v-tooltip="true"
               v-if="query"
               type="button"
               :aria-label="$t('menus.clearSearch')"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -204,12 +206,17 @@ async function reconcileAccount(): Promise<void> {
           {{ uncertain ? t('education.uncertain') : issue(actionError) }}
         </p>
         <button
+          v-tooltip="true"
+          :aria-label="t('education.refresh')"
           v-if="uncertain && !confirmRevoke"
           type="button"
           class="edu-link"
           @click="reconcileAccount"
         >
-          {{ t('education.refresh') }}
+          <AppIcon
+            name="restart"
+            :size="18"
+          />
         </button>
       </article>
       <AppConfirmDialog

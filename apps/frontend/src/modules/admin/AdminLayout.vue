@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -409,9 +410,10 @@ onBeforeUnmount(() => {
     >
       <div class="admin__sidebar-head">
         <RouterLink
+          v-tooltip.right="collapsed"
           class="admin__brand"
           :to="{ name: 'admin-dashboard' }"
-          :title="collapsed ? $t('admin.title') : undefined"
+          :aria-label="collapsed ? $t('admin.title') : undefined"
         >
           <span
             class="admin__mark"
@@ -428,11 +430,11 @@ onBeforeUnmount(() => {
           </span>
         </RouterLink>
         <button
+          v-tooltip="true"
           type="button"
           class="admin__collapse"
           :aria-label="collapsed ? $t('admin.expandSidebar') : $t('admin.collapseSidebar')"
           :aria-expanded="!collapsed"
-          :title="collapsed ? $t('admin.expandSidebar') : $t('admin.collapseSidebar')"
           @click="toggleSidebar"
         >
           <ChevronRight

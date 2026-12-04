@@ -43,7 +43,6 @@ onMounted(async () => {
       <span class="verify-view__icon verify-view__icon--loading">
         <LoaderCircle
           :size="28"
-          class="verify-view__spin"
           aria-hidden="true"
         />
       </span>
@@ -177,15 +176,5 @@ onMounted(async () => {
   letter-spacing: var(--type-body-medium-emphasis-tracking);
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
-}
-
-.verify-view__spin {
-  animation: verify-spin var(--motion-spinner-duration) var(--motion-linear) infinite;
-}
-
-@keyframes verify-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

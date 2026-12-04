@@ -201,13 +201,13 @@ onBeforeUnmount(clearResponse);
     <header class="core-privacy__head">
       <h2>{{ row ? label('type', row.requestType) : $t('corePrivacy.details') }}</h2>
       <AppButton
+        icon="restart"
+        :label="$t('corePrivacy.refresh')"
         variant="secondary"
         :loading="loading"
         :disabled="loading || busy"
         @click="load(response !== null)"
-      >
-        {{ $t('corePrivacy.refresh') }}
-      </AppButton>
+      />
     </header>
     <AppSkeleton
       v-if="loading && !row"
@@ -322,12 +322,12 @@ onBeforeUnmount(clearResponse);
             {{ $t('corePrivacy.download') }}
           </AppButton>
           <AppButton
+            icon="eye"
+            :label="$t('corePrivacy.preview')"
             v-if="response"
             variant="secondary"
             @click="previewOpen = true"
-          >
-            {{ $t('corePrivacy.preview') }}
-          </AppButton>
+          />
         </div>
         <p
           v-if="handedToBrowser"

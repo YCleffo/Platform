@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import '@/modules/education/i18n';
+import { AppIcon } from '@/shared/ui/icons';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, watch } from 'vue';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import { assessmentMedia } from '../assessmentMedia';
@@ -465,14 +468,21 @@ function confirmSubmit(): void {
             class="uact-assess__order-btns"
           >
             <button
+              v-tooltip="true"
+              :aria-label="$t('education.moveUp')"
               type="button"
               class="uact-mini-btn"
               :disabled="oi === 0"
               @click="moveOrdering(currentQuestion.id, currentQuestion.content.items || [], oi, -1)"
             >
-              ↑
+              <AppIcon
+                name="arrow-up"
+                :size="18"
+              />
             </button>
             <button
+              v-tooltip="true"
+              :aria-label="$t('education.moveDown')"
               type="button"
               class="uact-mini-btn"
               :disabled="
@@ -485,7 +495,10 @@ function confirmSubmit(): void {
               "
               @click="moveOrdering(currentQuestion.id, currentQuestion.content.items || [], oi, 1)"
             >
-              ↓
+              <AppIcon
+                name="arrow-down"
+                :size="18"
+              />
             </button>
           </div>
         </div>

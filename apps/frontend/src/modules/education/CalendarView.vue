@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeft, ChevronRight } from '@/shared/ui/icons';
@@ -87,6 +88,7 @@ function navigate(direction: number): void {
     </header>
     <div class="edu-toolbar">
       <button
+        v-tooltip="true"
         type="button"
         class="edu-icon-button"
         :aria-label="
@@ -108,6 +110,7 @@ function navigate(direction: number): void {
         :label="t('education.calendar')"
       />
       <button
+        v-tooltip="true"
         type="button"
         class="edu-icon-button"
         :aria-label="

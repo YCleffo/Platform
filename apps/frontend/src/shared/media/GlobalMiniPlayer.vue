@@ -64,22 +64,20 @@ function inputValue(event: Event): number {
         {{ title }}
       </strong>
       <AppButton
+        :icon="expanded ? 'chevron-down' : 'chevron-up'"
+        :label="t(expanded ? 'media.collapse' : 'media.expand')"
         size="s"
         variant="ghost"
-        :aria-label="t(expanded ? 'media.collapse' : 'media.expand')"
         :aria-expanded="expanded"
         @click="expanded = !expanded"
-      >
-        <span aria-hidden="true">{{ expanded ? '⌄' : '⌃' }}</span>
-      </AppButton>
+      />
       <AppButton
+        icon="close"
+        :label="t('media.close')"
         size="s"
         variant="ghost"
-        :aria-label="t('media.close')"
         @click="mediaController.stop()"
-      >
-        <span aria-hidden="true">×</span>
-      </AppButton>
+      />
     </div>
 
     <div
@@ -89,32 +87,29 @@ function inputValue(event: Event): number {
     />
     <div class="app-global-mini-player__transport">
       <AppButton
+        icon="skip-back"
+        :label="t('media.previous')"
         v-if="state.queue.length > 1"
         size="s"
         variant="ghost"
         :disabled="!canPrevious"
-        :aria-label="t('media.previous')"
         @click="void mediaController.playPrevious()"
-      >
-        <span aria-hidden="true">⏮</span>
-      </AppButton>
+      />
       <AppButton
+        :icon="state.playing || state.loading ? 'pause' : 'play'"
+        :label="t(state.playing || state.loading ? 'media.pause' : 'media.play')"
         size="s"
-        :aria-label="t(state.playing || state.loading ? 'media.pause' : 'media.play')"
         @click="mediaController.toggle()"
-      >
-        <span aria-hidden="true">{{ state.playing || state.loading ? '⏸' : '▶' }}</span>
-      </AppButton>
+      />
       <AppButton
+        icon="skip-forward"
+        :label="t('media.next')"
         v-if="state.queue.length > 1"
         size="s"
         variant="ghost"
         :disabled="!canNext"
-        :aria-label="t('media.next')"
         @click="void mediaController.playNext()"
-      >
-        <span aria-hidden="true">⏭</span>
-      </AppButton>
+      />
       <div class="app-global-mini-player__progress">
         <input
           type="range"
@@ -158,6 +153,7 @@ function inputValue(event: Event): number {
     >
       <div class="app-global-mini-player__row">
         <AppButton
+          tooltip
           size="s"
           variant="ghost"
           :aria-label="t('media.seekBackward')"
@@ -166,6 +162,7 @@ function inputValue(event: Event): number {
           −10
         </AppButton>
         <AppButton
+          tooltip
           size="s"
           variant="ghost"
           :aria-label="t('media.seekForward')"
@@ -207,24 +204,22 @@ function inputValue(event: Event): number {
           @input="mediaController.setVolume(inputValue($event))"
         />
         <AppButton
+          icon="fullscreen"
+          :label="t('media.fullscreen')"
           v-if="canFullscreen"
           size="s"
           variant="ghost"
-          :aria-label="t('media.fullscreen')"
           @click="toggleFullscreen"
-        >
-          <span aria-hidden="true">⛶</span>
-        </AppButton>
+        />
         <AppButton
+          icon="picture-in-picture"
+          :label="t('media.pictureInPicture')"
           v-if="canPictureInPicture"
           size="s"
           variant="ghost"
           :aria-pressed="isPipActive"
-          :aria-label="t('media.pictureInPicture')"
           @click="togglePip"
-        >
-          PiP
-        </AppButton>
+        />
       </div>
       <div class="app-global-mini-player__row">
         <AppButton

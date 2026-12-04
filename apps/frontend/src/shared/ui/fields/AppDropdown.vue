@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="Value extends string = string">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, useId, watch } from 'vue';
 import { ChevronDown, X } from '@/shared/ui/icons';
 import AppMenu from '../menus/AppMenu.vue';
@@ -178,6 +179,7 @@ watch(
         />
       </button>
       <button
+        v-tooltip="true"
         v-if="clearable && selected.length"
         type="button"
         class="app-dropdown__clear"

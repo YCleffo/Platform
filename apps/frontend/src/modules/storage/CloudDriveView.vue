@@ -7,6 +7,8 @@ import { workspaceApi } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import { formatDateTime } from '@/shared/formatting/date';
+import { ArrowUp, FolderOpen } from '@/shared/ui/icons';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import {
   useOperationsCenter,
   type UploadTrackerHandle,
@@ -613,13 +615,13 @@ onMounted(() => {
       </div>
       <div class="cloud-drive__header-actions">
         <AppButton
+          icon="folder-plus"
+          :label="$t('drive.newFolder')"
           variant="secondary"
           size="s"
           data-testid="drive-new-folder-btn"
           @click="openNewFolderModal"
-        >
-          {{ $t('drive.newFolder') }}
-        </AppButton>
+        />
         <RouterLink
           :to="{ name: 'trash' }"
           class="cloud-drive__trash-link"
@@ -700,12 +702,12 @@ onMounted(() => {
           :options="sortOptions"
         />
         <AppButton
+          :icon="sortDir === 'asc' ? 'arrow-up' : 'arrow-down'"
+          :label="$t(sortDir === 'asc' ? 'drive.sortDescending' : 'drive.sortAscending')"
           variant="secondary"
           size="s"
           @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
-        >
-          {{ sortDir === 'asc' ? '↑' : '↓' }}
-        </AppButton>
+        />
       </div>
     </div>
 
@@ -718,19 +720,19 @@ onMounted(() => {
       <span>{{ $t('drive.selectedCount', { count: selectedIds.length }) }}</span>
       <div class="cloud-drive__btn-group">
         <AppButton
+          icon="move-folder"
+          :label="$t('drive.moveSelected')"
           variant="secondary"
           size="s"
           @click="bulkMoveSelected"
-        >
-          {{ $t('drive.moveSelected') }}
-        </AppButton>
+        />
         <AppButton
+          icon="trash"
+          :label="$t('drive.deleteSelected')"
           variant="danger"
           size="s"
           @click="bulkDeleteSelected"
-        >
-          {{ $t('drive.deleteSelected') }}
-        </AppButton>
+        />
       </div>
     </div>
 
@@ -784,11 +786,13 @@ onMounted(() => {
               <td />
               <td colspan="5">
                 <button
+                  v-tooltip="true"
                   type="button"
                   class="cloud-drive__folder-btn"
+                  :aria-label="$t('drive.parentFolder')"
                   @click="goUpFolder"
                 >
-                  📁 ..
+                  <ArrowUp :size="18" />
                 </button>
               </td>
             </tr>
@@ -804,7 +808,8 @@ onMounted(() => {
                   class="cloud-drive__folder-btn"
                   @click="openFolder(folder.path)"
                 >
-                  📁 {{ folder.name }}
+                  <FolderOpen :size="18" />
+                  {{ folder.name }}
                 </button>
               </td>
             </tr>
@@ -847,54 +852,54 @@ onMounted(() => {
               <td class="cloud-drive__align-right">
                 <div class="cloud-drive__btn-group">
                   <AppButton
+                    icon="eye"
+                    :label="$t('media.preview')"
                     variant="secondary"
                     size="s"
                     @click="openPreviewModal(asset)"
-                  >
-                    {{ $t('media.preview') }}
-                  </AppButton>
+                  />
                   <AppButton
+                    icon="download"
+                    :label="$t('drive.download')"
                     variant="secondary"
                     size="s"
                     @click="downloadAsset(asset)"
-                  >
-                    {{ $t('drive.download') }}
-                  </AppButton>
+                  />
                   <AppButton
+                    icon="info"
+                    :label="$t('drive.fileInfo')"
                     variant="secondary"
                     size="s"
                     @click="openInfoModal(asset)"
-                  >
-                    {{ $t('drive.fileInfo') }}
-                  </AppButton>
+                  />
                   <AppButton
+                    icon="pencil"
+                    :label="$t('drive.renameFile')"
                     variant="secondary"
                     size="s"
                     @click="openRenameModal(asset)"
-                  >
-                    {{ $t('drive.renameFile') }}
-                  </AppButton>
+                  />
                   <AppButton
+                    icon="move-folder"
+                    :label="$t('drive.moveFile')"
                     variant="secondary"
                     size="s"
                     @click="openMoveModal([asset])"
-                  >
-                    {{ $t('drive.moveFile') }}
-                  </AppButton>
+                  />
                   <AppButton
+                    icon="copy"
+                    :label="$t('drive.copyFile')"
                     variant="secondary"
                     size="s"
                     @click="handleCopyFile(asset)"
-                  >
-                    {{ $t('drive.copyFile') }}
-                  </AppButton>
+                  />
                   <AppButton
+                    icon="trash"
+                    :label="$t('admin.delete')"
                     variant="danger"
                     size="s"
                     @click="openDeleteModal([asset])"
-                  >
-                    {{ $t('admin.delete') }}
-                  </AppButton>
+                  />
                 </div>
               </td>
             </tr>

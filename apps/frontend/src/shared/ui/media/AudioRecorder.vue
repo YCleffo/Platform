@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
@@ -186,6 +188,7 @@ onBeforeUnmount(() => {
   <div class="app-audio-recorder">
     <!-- Initial Idle State -->
     <button
+      v-tooltip="true"
       v-if="!isRecording && !recordedBlob"
       type="button"
       class="app-audio-recorder__btn app-audio-recorder__btn--start"
@@ -225,6 +228,7 @@ onBeforeUnmount(() => {
       </div>
 
       <button
+        v-tooltip="true"
         v-if="!isPaused"
         type="button"
         class="app-audio-recorder__control-btn"
@@ -241,6 +245,7 @@ onBeforeUnmount(() => {
       </button>
 
       <button
+        v-tooltip="true"
         v-else
         type="button"
         class="app-audio-recorder__control-btn"
@@ -257,6 +262,7 @@ onBeforeUnmount(() => {
       </button>
 
       <button
+        v-tooltip="true"
         type="button"
         class="app-audio-recorder__control-btn app-audio-recorder__control-btn--stop"
         :aria-label="t('media.stop')"
@@ -272,6 +278,7 @@ onBeforeUnmount(() => {
       </button>
 
       <button
+        v-tooltip="true"
         type="button"
         class="app-audio-recorder__control-btn app-audio-recorder__control-btn--cancel"
         :aria-label="t('media.cancel')"
@@ -308,11 +315,16 @@ onBeforeUnmount(() => {
         {{ t('media.discard') }}
       </button>
       <button
+        v-tooltip="true"
+        :aria-label="t('media.send')"
         type="button"
         class="app-audio-recorder__action-btn app-audio-recorder__action-btn--send"
         @click="handleSend"
       >
-        {{ t('media.send') }}
+        <AppIcon
+          name="send"
+          :size="18"
+        />
       </button>
     </div>
 

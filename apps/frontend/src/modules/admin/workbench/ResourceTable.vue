@@ -219,12 +219,12 @@ onBeforeUnmount(() => {
           {{ t('admin.create') }}
         </AppButton>
         <AppButton
+          icon="restart"
+          :label="t('configuration.refresh')"
           variant="secondary"
           :loading="refreshing"
           @click="load"
-        >
-          {{ t('configuration.refresh') }}
-        </AppButton>
+        />
       </div>
     </header>
     <form
@@ -351,23 +351,23 @@ onBeforeUnmount(() => {
           }}
         </span>
         <AppButton
+          icon="chevron-left"
+          :label="t('admin.previous')"
           v-if="config.paginated"
           size="s"
           variant="secondary"
           :disabled="offset === 0 || refreshing"
           @click="page(-1)"
-        >
-          {{ t('admin.previous') }}
-        </AppButton>
+        />
         <AppButton
+          icon="chevron-right"
+          :label="t('admin.next')"
           v-if="config.paginated"
           size="s"
           variant="secondary"
           :disabled="offset + Number(pageSize) >= total || refreshing"
           @click="page(1)"
-        >
-          {{ t('admin.next') }}
-        </AppButton>
+        />
       </div>
     </template>
     <OperationDialog

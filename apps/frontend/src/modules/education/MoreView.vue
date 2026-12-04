@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { ref } from 'vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAccount } from '@/shared/api/core/account';
@@ -156,12 +158,17 @@ async function reconcile(): Promise<void> {
       {{ localError || (uncertain ? t('education.uncertain') : issue(error)) }}
     </p>
     <button
+      v-tooltip="true"
+      :aria-label="t('education.refresh')"
       v-if="uncertain"
       type="button"
       class="edu-button"
       @click="reconcile"
     >
-      {{ t('education.refresh') }}
+      <AppIcon
+        name="restart"
+        :size="18"
+      />
     </button>
     <p
       v-if="saved"

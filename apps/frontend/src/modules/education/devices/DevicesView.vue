@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
@@ -692,12 +694,16 @@ function formatDate(iso: string | null): string {
         />
       </div>
       <button
+        v-tooltip="true"
+        :aria-label="t('education.refresh')"
         type="button"
         class="edu-button edu-button--subtle"
-        :title="t('education.refresh')"
         @click="refresh"
       >
-        ↻ {{ t('education.refresh') }}
+        <AppIcon
+          name="restart"
+          :size="18"
+        />
       </button>
     </div>
 
@@ -831,18 +837,28 @@ function formatDate(iso: string | null): string {
 
           <footer class="edu-seat-card__actions">
             <button
+              v-tooltip="true"
+              :aria-label="t('education.deviceDetails')"
               type="button"
               class="edu-button edu-button--small edu-button--primary"
               @click="openDetail(device)"
             >
-              {{ t('education.deviceDetails') }}
+              <AppIcon
+                name="info"
+                :size="18"
+              />
             </button>
             <button
+              v-tooltip="true"
+              :aria-label="t('education.deviceHistory')"
               type="button"
               class="edu-button edu-button--small"
               @click="historyDevice = device"
             >
-              {{ t('education.deviceHistory') }}
+              <AppIcon
+                name="history"
+                :size="18"
+              />
             </button>
           </footer>
         </article>
@@ -912,12 +928,17 @@ function formatDate(iso: string | null): string {
         />
         <div class="edu-form-actions">
           <button
+            v-tooltip="true"
+            :aria-label="t('education.refresh')"
             type="button"
             class="edu-button"
             :disabled="detailLoading"
             @click="loadDetail"
           >
-            {{ t('education.refresh') }}
+            <AppIcon
+              name="restart"
+              :size="18"
+            />
           </button>
           <button
             type="button"
@@ -1161,6 +1182,8 @@ function formatDate(iso: string | null): string {
               class="edu-form-actions"
             >
               <button
+                v-tooltip="true"
+                :aria-label="t('education.edit')"
                 v-if="!classroom.archivedAt"
                 type="button"
                 class="edu-button edu-button--small"
@@ -1170,7 +1193,10 @@ function formatDate(iso: string | null): string {
                   editingClassroomName = classroom.name;
                 "
               >
-                {{ t('education.edit') }}
+                <AppIcon
+                  name="pencil"
+                  :size="18"
+                />
               </button>
               <button
                 type="button"

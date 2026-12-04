@@ -68,22 +68,22 @@ const kinds = computed(() =>
           :disabled="disabled"
         />
         <AppButton
+          icon="trash"
+          :label="$t('configuration.removeItem')"
           variant="secondary"
           size="s"
           :disabled="disabled"
           @click="model.children.splice(index, 1)"
-        >
-          {{ $t('configuration.removeItem') }}
-        </AppButton>
+        />
       </div>
       <AppButton
+        icon="plus"
+        :label="$t('configuration.addItem')"
         variant="secondary"
         size="s"
         :disabled="disabled || depth >= 16 || model.children.length >= 100"
         @click="model.children.push({ key: '', node: draftValue() })"
-      >
-        {{ $t('configuration.addItem') }}
-      </AppButton>
+      />
     </template>
   </div>
 </template>

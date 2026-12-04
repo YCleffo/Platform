@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { QuizActivityData, QuizQuestion, QuizResult } from './types';
@@ -353,22 +355,30 @@ const canSubmit = computed(() => {
               class="app-quiz__order-actions"
             >
               <button
+                v-tooltip="true"
                 type="button"
                 class="app-quiz__arrow-btn"
                 :disabled="optIndex === 0"
                 :aria-label="t('education.moveUp')"
                 @click="moveItem(q.id, optIndex, 'up')"
               >
-                ▲
+                <AppIcon
+                  name="arrow-up"
+                  :size="18"
+                />
               </button>
               <button
+                v-tooltip="true"
                 type="button"
                 class="app-quiz__arrow-btn"
                 :disabled="optIndex === (answers[q.id] as string[]).length - 1"
                 :aria-label="t('education.moveDown')"
                 @click="moveItem(q.id, optIndex, 'down')"
               >
-                ▼
+                <AppIcon
+                  name="arrow-down"
+                  :size="18"
+                />
               </button>
             </div>
           </div>

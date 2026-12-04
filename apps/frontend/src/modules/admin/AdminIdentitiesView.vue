@@ -152,13 +152,13 @@ onMounted(load);
         <p>{{ $t('coreCredentials.identitiesHint') }}</p>
       </div>
       <AppButton
+        icon="restart"
+        :label="$t('coreCredentials.refresh')"
         variant="secondary"
         :loading="loading"
         :disabled="busy || loading"
         @click="load"
-      >
-        {{ $t('coreCredentials.refresh') }}
-      </AppButton>
+      />
     </header>
     <p
       v-if="success"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -145,13 +147,18 @@ const when = (value: string) =>
     <header class="edu-page-title">
       <h2>{{ t(`education.parent${section}`) }}</h2>
       <button
+        v-tooltip="true"
+        :aria-label="t('education.refresh')"
         v-if="section !== 'notifications'"
         type="button"
         class="edu-link"
         :disabled="loading"
         @click="refresh"
       >
-        {{ t('education.refresh') }}
+        <AppIcon
+          name="restart"
+          :size="18"
+        />
       </button>
     </header>
     <NotificationsCenterView

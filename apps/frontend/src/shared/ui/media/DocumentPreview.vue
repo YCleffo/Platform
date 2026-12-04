@@ -347,11 +347,11 @@ watch(page, async () => {
         class="document-toolbar"
       >
         <AppButton
+          icon="chevron-left"
+          :label="t('media.previous')"
           :disabled="page === 1"
           @click="go(page - 1)"
-        >
-          {{ t('media.previous') }}
-        </AppButton>
+        />
         <label>
           {{ t('media.page') }}
           <input
@@ -365,29 +365,28 @@ watch(page, async () => {
         </label>
         <span aria-live="polite">{{ page }} / {{ pdf.numPages }}</span>
         <AppButton
+          icon="chevron-right"
+          :label="t('media.next')"
           :disabled="page === pdf.numPages"
           @click="go(page + 1)"
-        >
-          {{ t('media.next') }}
-        </AppButton>
+        />
         <AppButton
-          :aria-label="t('media.zoomOut')"
+          icon="zoom-out"
+          :label="t('media.zoomOut')"
           @click="changeZoom(-25)"
-        >
-          −
-        </AppButton>
+        />
         <AppButton
+          tooltip
           :aria-label="t('media.resetZoom')"
           @click="zoom = 100"
         >
           {{ zoom }}%
         </AppButton>
         <AppButton
-          :aria-label="t('media.zoomIn')"
+          icon="zoom-in"
+          :label="t('media.zoomIn')"
           @click="changeZoom(25)"
-        >
-          +
-        </AppButton>
+        />
       </div>
       <form
         v-if="pdf"
@@ -410,17 +409,15 @@ watch(page, async () => {
         </AppButton>
         <template v-if="matches.length">
           <AppButton
-            :aria-label="t('media.previousMatch')"
+            icon="arrow-up"
+            :label="t('media.previousMatch')"
             @click="nextMatch(-1)"
-          >
-            ↑
-          </AppButton>
+          />
           <AppButton
-            :aria-label="t('media.nextMatch')"
+            icon="arrow-down"
+            :label="t('media.nextMatch')"
             @click="nextMatch(1)"
-          >
-            ↓
-          </AppButton>
+          />
           <output>{{ match + 1 }} / {{ matches.length }}</output>
         </template>
         <span aria-live="polite">
@@ -517,11 +514,11 @@ watch(page, async () => {
       </p>
       <div class="document-toolbar">
         <AppButton
+          icon="copy"
+          :label="t('media.copyText')"
           v-if="copyText"
           @click="copy"
-        >
-          {{ t('media.copyText') }}
-        </AppButton>
+        />
         <span
           v-if="copyMessage"
           role="status"

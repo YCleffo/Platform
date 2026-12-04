@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { useI18n } from 'vue-i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { realtimeClient, type RealtimeEventEnvelope } from '@/shared/realtime/realtimeClient';
@@ -1480,12 +1482,16 @@ onBeforeUnmount(() => {
           <div>
             <div class="uchat__room-name">
               <button
+                v-tooltip="true"
                 type="button"
                 class="uchat__act-btn"
                 :aria-label="chatT('backToChats')"
                 @click="closeRoom"
               >
-                ←
+                <AppIcon
+                  name="arrow-left"
+                  :size="18"
+                />
               </button>
               <strong>
                 {{
@@ -1507,11 +1513,16 @@ onBeforeUnmount(() => {
           </div>
           <div class="uchat__msg-actions">
             <button
+              v-tooltip="true"
+              :aria-label="chatT('membersTitle')"
               type="button"
               class="uchat__act-btn"
               @click="openMembersModal"
             >
-              {{ chatT('membersTitle') }}
+              <AppIcon
+                name="people"
+                :size="18"
+              />
             </button>
             <button
               type="button"
@@ -1698,6 +1709,8 @@ onBeforeUnmount(() => {
                 }}
                 <template v-if="msg.editedAt">· {{ chatT('editedBadge') }}</template>
                 <button
+                  v-tooltip="true"
+                  :aria-label="chatT('retry')"
                   v-if="
                     msg.optimisticFailed &&
                     offlineQueue.some((item) => item.clientKey === msg.clientKey)
@@ -1706,7 +1719,10 @@ onBeforeUnmount(() => {
                   class="uchat__act-btn"
                   @click="flushOfflineQueue"
                 >
-                  {{ chatT('retry') }}
+                  <AppIcon
+                    name="restart"
+                    :size="18"
+                  />
                 </button>
                 <template v-if="msg.senderPersonId === currentPersonId && !msg.optimisticPending">
                   <span
@@ -1740,27 +1756,44 @@ onBeforeUnmount(() => {
                   {{ em }}
                 </button>
                 <button
+                  v-tooltip="true"
+                  :aria-label="chatT('reply')"
                   type="button"
                   class="uchat__act-btn"
                   @click="replyingTo = msg"
                 >
-                  {{ chatT('reply') }}
+                  <AppIcon
+                    name="reply"
+                    :size="18"
+                  />
                 </button>
                 <button
+                  v-tooltip="true"
+                  :aria-label="chatT('forward')"
                   type="button"
                   class="uchat__act-btn"
                   @click="forwardingMessage = msg"
                 >
-                  {{ chatT('forward') }}
+                  <AppIcon
+                    name="forward"
+                    :size="18"
+                  />
                 </button>
                 <button
+                  v-tooltip="true"
+                  :aria-label="chatT('pin')"
                   type="button"
                   class="uchat__act-btn"
                   @click="onPin(msg.id)"
                 >
-                  {{ chatT('pin') }}
+                  <AppIcon
+                    name="pin"
+                    :size="18"
+                  />
                 </button>
                 <button
+                  v-tooltip="true"
+                  :aria-label="chatT('edit')"
                   v-if="msg.senderPersonId === currentPersonId && msg.body"
                   type="button"
                   class="uchat__act-btn"
@@ -1769,7 +1802,10 @@ onBeforeUnmount(() => {
                     composerText = msg.body || '';
                   "
                 >
-                  {{ chatT('edit') }}
+                  <AppIcon
+                    name="pencil"
+                    :size="18"
+                  />
                 </button>
                 <button
                   type="button"
@@ -1787,12 +1823,16 @@ onBeforeUnmount(() => {
                   {{ chatT('deleteForAll') }}
                 </button>
                 <button
+                  v-tooltip="true"
                   type="button"
                   class="uchat__act-btn"
                   :aria-label="chatT('moreActions')"
                   @click.stop="openContextMenu($event, msg)"
                 >
-                  ⋯
+                  <AppIcon
+                    name="more-horizontal"
+                    :size="18"
+                  />
                 </button>
               </div>
             </div>
@@ -1815,6 +1855,8 @@ onBeforeUnmount(() => {
               {{ (editingMessage || replyingTo)?.body || '...' }}
             </span>
             <button
+              v-tooltip="true"
+              :aria-label="chatT(editingMessage ? 'cancelEdit' : 'cancelReply')"
               type="button"
               class="uchat__act-btn"
               @click="
@@ -1823,7 +1865,10 @@ onBeforeUnmount(() => {
                 composerText = '';
               "
             >
-              ✕
+              <AppIcon
+                name="close"
+                :size="18"
+              />
             </button>
           </div>
 
@@ -1904,11 +1949,11 @@ onBeforeUnmount(() => {
               @keydown.enter.exact="onComposerEnter"
             />
             <AppButton
+              :icon="editingMessage ? 'check' : 'send'"
+              :label="editingMessage ? chatT('saveEdit') : chatT('send')"
               variant="primary"
               @click="sendTextMessage"
-            >
-              {{ editingMessage ? chatT('saveEdit') : chatT('send') }}
-            </AppButton>
+            />
           </div>
         </footer>
       </template>

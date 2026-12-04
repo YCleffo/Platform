@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import {
@@ -115,19 +117,31 @@ function date(value: string): string {
             <strong>{{ material.name }}</strong>
             <span>{{ material.sizeBytes }}</span>
             <button
+              v-tooltip="true"
+              :aria-label="t('media.preview')"
               type="button"
               class="edu-button"
               @click="preview(material, data.materials)"
             >
-              {{ t('media.preview') }}
+              <AppIcon
+                name="eye"
+                :size="18"
+              />
             </button>
             <button
+              v-tooltip="true"
+              :aria-label="
+                t(downloading === material.id ? 'education.loading' : 'education.download')
+              "
               type="button"
               class="edu-button"
               :disabled="!!downloading"
               @click="download(material)"
             >
-              {{ t(downloading === material.id ? 'education.loading' : 'education.download') }}
+              <AppIcon
+                :name="downloading === material.id ? 'spinner' : 'download'"
+                :size="18"
+              />
             </button>
           </li>
         </ul>

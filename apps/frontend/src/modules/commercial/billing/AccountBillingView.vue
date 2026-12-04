@@ -1307,13 +1307,13 @@ watch(
           class="billing__actions"
         >
           <AppButton
+            icon="chevron-left"
+            :label="$t('common.previous')"
             variant="secondary"
             size="s"
             :disabled="historyBusy || billingState.history.offset === 0"
             @click="loadHistory(Math.max(0, billingState.history.offset - 25))"
-          >
-            {{ $t('common.previous') }}
-          </AppButton>
+          />
           <span>
             {{ billingState.history.offset + Math.min(1, billingState.history.items.length) }}–{{
               billingState.history.offset + billingState.history.items.length
@@ -1321,15 +1321,15 @@ watch(
             / {{ billingState.history.total }}
           </span>
           <AppButton
+            icon="chevron-right"
+            :label="$t('common.next')"
             variant="secondary"
             size="s"
             :disabled="
               historyBusy || billingState.history.offset + 25 >= billingState.history.total
             "
             @click="loadHistory(billingState.history.offset + 25)"
-          >
-            {{ $t('common.next') }}
-          </AppButton>
+          />
         </div>
       </AppCard>
 

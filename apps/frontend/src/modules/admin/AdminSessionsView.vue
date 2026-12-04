@@ -91,13 +91,13 @@ onMounted(load);
       </div>
       <div class="core-sessions__actions">
         <AppButton
+          icon="restart"
+          :label="$t('coreSecurity.refreshSessions')"
           variant="secondary"
           :loading="loading"
           :disabled="busy"
           @click="load"
-        >
-          {{ $t('coreSecurity.refreshSessions') }}
-        </AppButton>
+        />
         <AppButton
           variant="secondary"
           :disabled="loading || busy || others.length === 0"

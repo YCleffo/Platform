@@ -134,11 +134,11 @@ async function reconcile(): Promise<void> {
     >
       {{ t('education.homeworkUncertain') }}
       <AppButton
+        icon="restart"
+        :label="t('education.homeworkReload')"
         variant="secondary"
         @click="reconcile"
-      >
-        {{ t('education.homeworkReload') }}
-      </AppButton>
+      />
     </p>
     <template v-if="data">
       <HomeworkForm

@@ -174,6 +174,8 @@ watch(
           {{ $t('configuration.addSetting') }}
         </AppButton>
         <AppButton
+          icon="restart"
+          :label="$t('configuration.refresh')"
           v-if="canRead"
           variant="secondary"
           :loading="loading"
@@ -182,9 +184,7 @@ watch(
             detailError = null;
             collection.load();
           "
-        >
-          {{ $t('configuration.refresh') }}
-        </AppButton>
+        />
       </div>
     </header>
     <p
@@ -255,21 +255,21 @@ watch(
           </p>
           <div class="config-actions">
             <AppButton
+              :icon="canManage ? 'pencil' : 'info'"
+              :label="canManage ? $t('configuration.edit') : $t('configuration.details')"
               variant="secondary"
               :loading="detailBusy && key === row.key"
               :disabled="busy || detailBusy || !ready || uncertain"
               @click="edit(row)"
-            >
-              {{ canManage ? $t('configuration.edit') : $t('configuration.details') }}
-            </AppButton>
+            />
             <AppButton
+              icon="trash"
+              :label="$t('configuration.delete')"
               v-if="canManage"
               variant="danger"
               :disabled="busy || detailBusy || !ready || uncertain"
               @click="edit(row, true)"
-            >
-              {{ $t('configuration.delete') }}
-            </AppButton>
+            />
           </div>
         </article>
       </div>

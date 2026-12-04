@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { QuizActivityData, QuizQuestionType } from './types';
@@ -151,12 +153,16 @@ function handleCreateCustom(): void {
     <div class="app-quiz-builder__header">
       <h3 class="app-quiz-builder__title">{{ t('education.quizBuilderTitle') }}</h3>
       <button
+        v-tooltip="true"
         type="button"
         class="app-quiz-builder__close-btn"
         :aria-label="t('education.cancel')"
         @click="emit('cancel')"
       >
-        ✕
+        <AppIcon
+          name="close"
+          :size="18"
+        />
       </button>
     </div>
 

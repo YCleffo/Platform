@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useEducationI18n } from '../i18n';
@@ -350,11 +352,16 @@ onMounted(() => {
             <p class="edu-modal__subtitle">{{ t('education.reviewAttempts') }}</p>
           </div>
           <button
+            v-tooltip="true"
+            :aria-label="t('common.close')"
             class="edu-btn edu-btn--ghost"
             type="button"
             @click="showAttemptsDrawer = false"
           >
-            ✕
+            <AppIcon
+              name="close"
+              :size="18"
+            />
           </button>
         </header>
 
@@ -444,11 +451,16 @@ onMounted(() => {
             </div>
             <div class="edu-review-form__actions">
               <button
+                v-tooltip="true"
+                :aria-label="t('education.cancelTransfer')"
                 class="edu-btn edu-btn--sm edu-btn--secondary"
                 type="button"
                 @click="reviewAttemptId = null"
               >
-                {{ t('education.cancelTransfer') }}
+                <AppIcon
+                  name="close"
+                  :size="18"
+                />
               </button>
               <button
                 class="edu-btn edu-btn--sm edu-btn--primary"
@@ -481,11 +493,16 @@ onMounted(() => {
             <p class="edu-modal__subtitle">{{ assignAssessment?.title }}</p>
           </div>
           <button
+            v-tooltip="true"
+            :aria-label="t('common.close')"
             class="edu-btn edu-btn--ghost"
             type="button"
             @click="showAssignModal = false"
           >
-            ✕
+            <AppIcon
+              name="close"
+              :size="18"
+            />
           </button>
         </header>
         <div class="edu-modal__body">

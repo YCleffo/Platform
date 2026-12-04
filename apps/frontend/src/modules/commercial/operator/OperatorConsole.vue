@@ -351,12 +351,12 @@ onBeforeUnmount(() => {
           {{ t('operator.detect') }}
         </AppButton>
         <AppButton
+          icon="restart"
+          :label="t('configuration.refresh')"
           variant="secondary"
           :loading="listBusy"
           @click="load"
-        >
-          {{ t('configuration.refresh') }}
-        </AppButton>
+        />
       </div>
       <p v-if="!rows.length && !listBusy && !error">{{ t('workbench.noRecords') }}</p>
       <AppCard
@@ -456,12 +456,12 @@ onBeforeUnmount(() => {
       </AppCard>
       <div class="operator-console__actions">
         <AppButton
+          icon="chevron-left"
+          :label="t('admin.previous')"
           variant="secondary"
           :disabled="offset === 0 || listBusy"
           @click="page(-1)"
-        >
-          {{ t('admin.previous') }}
-        </AppButton>
+        />
         <span>
           {{
             t('admin.range', {
@@ -472,12 +472,12 @@ onBeforeUnmount(() => {
           }}
         </span>
         <AppButton
+          icon="chevron-right"
+          :label="t('admin.next')"
           variant="secondary"
           :disabled="offset + 25 >= total || listBusy"
           @click="page(1)"
-        >
-          {{ t('admin.next') }}
-        </AppButton>
+        />
       </div>
       <OperationDialog
         v-model="open"

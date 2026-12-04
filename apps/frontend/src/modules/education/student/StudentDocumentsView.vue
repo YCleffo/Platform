@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
@@ -394,12 +396,17 @@ function formatDate(value: string | null): string {
     <header class="edu-page-title">
       <h2>{{ t('education.documents') }}</h2>
       <button
+        v-tooltip="true"
+        :aria-label="t('education.refresh')"
         type="button"
         class="edu-button"
         :disabled="loading || uploadBusy"
         @click="refresh"
       >
-        {{ t('education.refresh') }}
+        <AppIcon
+          name="restart"
+          :size="18"
+        />
       </button>
     </header>
     <EducationState
@@ -510,11 +517,16 @@ function formatDate(value: string | null): string {
             {{ formatBytes(downloadProgress.loaded) }} / {{ formatBytes(downloadProgress.total) }}
           </span>
           <button
+            v-tooltip="true"
+            :aria-label="t('education.cancelTransfer')"
             class="edu-button"
             type="button"
             @click="downloadController?.abort()"
           >
-            {{ t('education.cancelTransfer') }}
+            <AppIcon
+              name="close"
+              :size="18"
+            />
           </button>
         </div>
       </div>
@@ -563,27 +575,44 @@ function formatDate(value: string | null): string {
           </div>
           <div class="edu-form-actions">
             <button
+              v-tooltip="true"
+              :aria-label="t('media.preview')"
               type="button"
               class="edu-button edu-button--small"
               @click="openFile(file)"
             >
-              {{ t('media.preview') }}
+              <AppIcon
+                name="eye"
+                :size="18"
+              />
             </button>
             <button
+              v-tooltip="true"
+              :aria-label="
+                t(downloading === file.path ? 'education.loading' : 'education.download')
+              "
               type="button"
               class="edu-button edu-button--small"
               :disabled="uploadBusy || downloading !== null"
               @click="download(file)"
             >
-              {{ t(downloading === file.path ? 'education.loading' : 'education.download') }}
+              <AppIcon
+                :name="downloading === file.path ? 'spinner' : 'download'"
+                :size="18"
+              />
             </button>
             <button
+              v-tooltip="true"
+              :aria-label="t('education.fileVersions')"
               type="button"
               class="edu-button edu-button--small"
               :disabled="uploadBusy"
               @click="openVersions(file)"
             >
-              {{ t('education.fileVersions') }}
+              <AppIcon
+                name="history"
+                :size="18"
+              />
             </button>
             <button
               type="button"
@@ -597,12 +626,17 @@ function formatDate(value: string | null): string {
               {{ t('education.renameFile') }}
             </button>
             <button
+              v-tooltip="true"
+              :aria-label="t('education.deleteFile')"
               type="button"
               class="edu-button edu-button--small"
               :disabled="uploadBusy"
               @click="deleteFile(file)"
             >
-              {{ t('education.deleteFile') }}
+              <AppIcon
+                name="trash"
+                :size="18"
+              />
             </button>
           </div>
         </li>

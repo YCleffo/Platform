@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -144,11 +146,16 @@ onBeforeUnmount(() => {
           {{ t('education.changeContext') }}
         </RouterLink>
         <button
+          v-tooltip="true"
+          :aria-label="t(isDark ? 'education.lightTheme' : 'education.darkTheme')"
           type="button"
           class="edu-link"
           @click="toggleTheme()"
         >
-          {{ t(isDark ? 'education.lightTheme' : 'education.darkTheme') }}
+          <AppIcon
+            :name="isDark ? 'sun' : 'moon'"
+            :size="18"
+          />
         </button>
         <button
           type="button"
@@ -171,11 +178,16 @@ onBeforeUnmount(() => {
           EN
         </button>
         <button
+          v-tooltip="true"
+          :aria-label="t('education.signOut')"
           type="button"
           class="edu-button"
           @click="auth.logout()"
         >
-          {{ t('education.signOut') }}
+          <AppIcon
+            name="logout"
+            :size="18"
+          />
         </button>
       </div>
     </header>

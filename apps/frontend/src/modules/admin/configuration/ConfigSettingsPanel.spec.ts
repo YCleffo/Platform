@@ -29,9 +29,10 @@ const row = {
 };
 let wrapper: VueWrapper | undefined;
 const buttons = () => Array.from(document.querySelectorAll<HTMLButtonElement>('button'));
-async function click(text: string, dialog = false) {
+async function click(name: string, dialog = false) {
   const b = buttons().find(
-    (b) => b.textContent?.trim() === text && (!dialog || b.closest('[role=dialog]')),
+    (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name &&
+      (!dialog || b.closest('[role=dialog]')),
   );
   expect(b).toBeDefined();
   b!.click();
@@ -82,7 +83,7 @@ describe('configuration setting forms', () => {
     permissions.manage = false;
     await setup();
     expect(wrapper!.text()).not.toContain('Add setting');
-    expect(wrapper!.text()).not.toContain('Delete');
+    expect(buttons().some((b) => b.getAttribute('aria-label') === 'Delete')).toBe(false);
     await click('View details');
     expect(buttons().some((b) => b.textContent?.trim() === 'Save changes')).toBe(false);
   });

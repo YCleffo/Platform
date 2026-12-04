@@ -107,14 +107,14 @@ watch(
           {{ $t('configuration.backModules') }}
         </AppButton>
         <AppButton
+          icon="restart"
+          :label="$t('configuration.refresh')"
           v-if="canRead"
           variant="secondary"
           :loading="loading || detailBusy"
           :disabled="busy"
           @click="refresh"
-        >
-          {{ $t('configuration.refresh') }}
-        </AppButton>
+        />
       </div>
     </header>
     <p
@@ -232,12 +232,12 @@ watch(
             <p class="config-note">{{ row.code }} · {{ row.version }}</p>
             <p>{{ $t(row.enabled ? 'configuration.enabled' : 'configuration.disabled') }}</p>
             <AppButton
+              icon="external-link"
+              :label="$t('configuration.openModule')"
               variant="secondary"
               :disabled="!ready || busy"
               @click="detail(row.code)"
-            >
-              {{ $t('configuration.openModule') }}
-            </AppButton>
+            />
           </article>
         </div>
       </template>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+
 interface Props {
   label: string;
   variant?: 'ghost' | 'secondary';
@@ -19,6 +21,7 @@ defineEmits<{
 
 <template>
   <button
+    v-tooltip="true"
     type="button"
     class="app-icon-button"
     :class="[`app-icon-button--${variant}`, `app-icon-button--${size}`]"

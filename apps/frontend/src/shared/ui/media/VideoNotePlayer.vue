@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
@@ -153,6 +155,7 @@ onMounted(() => {
     </div>
 
     <button
+      v-tooltip="true"
       type="button"
       class="app-video-note-player__overlay"
       :aria-label="
@@ -178,6 +181,7 @@ onMounted(() => {
       class="app-video-note-player__actions"
     >
       <button
+        v-tooltip="true"
         type="button"
         class="app-video-note-player__speed"
         @click="cycleSpeed"
@@ -186,22 +190,30 @@ onMounted(() => {
         {{ playbackRate }}x
       </button>
       <button
+        v-tooltip="true"
         v-if="canPictureInPicture"
         type="button"
         class="app-video-note-player__speed"
         :aria-label="t('media.pictureInPicture')"
         @click="togglePip"
       >
-        PiP
+        <AppIcon
+          name="picture-in-picture"
+          :size="18"
+        />
       </button>
       <button
+        v-tooltip="true"
         v-if="canFullscreen"
         type="button"
         class="app-video-note-player__speed"
         :aria-label="t('media.fullscreen')"
         @click="toggleFullscreen"
       >
-        &#x26F6;
+        <AppIcon
+          name="fullscreen"
+          :size="18"
+        />
       </button>
     </div>
   </div>

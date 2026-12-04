@@ -5,7 +5,7 @@
 [исходный файл Figma](https://www.figma.com/community/file/1166831539721848736).
 Лицензия: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Выбранные SVG взяты из локальной коллекции Solar пользователя. Цвета заменены на `currentColor`; файлы переименованы и объединены в символы.
+Генератор читает выбранные SVG из локальной коллекции `src/shared/Solar icons/` по карте в `scripts/generate-icons.mjs`. При сборке спрайта цвет Solar заменяется на `currentColor`, а символу присваивается имя из карты.
 `spinner.svg`, `calendar.svg` и `clock.svg` созданы для приложения и не относятся к Solar.
 
-`svg/` содержит редактируемые исходники; `sprite.svg` создаётся командой `npm run generate:icons` и проверяется `npm run check:icons`.
+`svg/` содержит ранее подключённые и собственные SVG. Команда `npm run generate:icons` объединяет их с выбранными файлами из пака в `sprite.svg`. Команда `npm run check:icons` проверяет спрайт.

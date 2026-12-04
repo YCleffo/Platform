@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref } from 'vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import type { Material, Page } from './api';
@@ -81,28 +83,43 @@ function close(): void {
       </div>
       <div class="edu-form-actions">
         <button
+          v-tooltip="true"
+          :aria-label="t('media.preview')"
           type="button"
           class="edu-button"
           @click="preview(file, page.items)"
         >
-          {{ t('media.preview') }}
+          <AppIcon
+            name="eye"
+            :size="18"
+          />
         </button>
         <button
+          v-tooltip="true"
+          :aria-label="t(busy === file.id ? 'education.loading' : 'education.download')"
           type="button"
           class="edu-button"
           :disabled="!!busy"
           @click="download(file)"
         >
-          {{ t(busy === file.id ? 'education.loading' : 'education.download') }}
+          <AppIcon
+            :name="busy === file.id ? 'spinner' : 'download'"
+            :size="18"
+          />
         </button>
         <button
+          v-tooltip="true"
+          :aria-label="t('education.delete')"
           v-if="deletable && file.lessonStatus !== 'completed'"
           type="button"
           class="edu-button"
           :disabled="unable"
           @click="askToDelete(file)"
         >
-          {{ t('education.delete') }}
+          <AppIcon
+            name="trash"
+            :size="18"
+          />
         </button>
       </div>
     </li>

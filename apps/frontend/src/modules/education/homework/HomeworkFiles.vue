@@ -222,21 +222,21 @@ async function remove(file: HomeworkFile): Promise<void> {
           · {{ Math.ceil(file.sizeBytes / 1024) }} {{ t('education.fileSizeUnit') }}
         </button>
         <AppButton
+          icon="eye"
+          :label="t('media.preview')"
           variant="secondary"
           data-testid="homework-file-preview"
           :disabled="busy || downloading !== null"
           @click="previewFile(file)"
-        >
-          {{ t('media.preview') }}
-        </AppButton>
+        />
         <AppButton
+          icon="trash"
+          :label="t('education.homeworkDeleteFile')"
           v-if="editable && student"
           variant="secondary"
           :disabled="busy || uncertain || disabled"
           @click="remove(file)"
-        >
-          {{ t('education.homeworkDeleteFile') }}
-        </AppButton>
+        />
       </li>
     </ul>
     <AppFileDropzone

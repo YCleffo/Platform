@@ -338,21 +338,21 @@ onMounted(load);
                 </td>
                 <td class="catalog-editor__row-actions">
                   <AppButton
+                    icon="pencil"
+                    :label="$t('operator.catalogEditor.edit')"
                     v-if="plan.status === 'draft'"
                     variant="secondary"
                     size="s"
                     @click="startEdit(plan)"
-                  >
-                    {{ $t('operator.catalogEditor.edit') }}
-                  </AppButton>
+                  />
                   <AppButton
+                    icon="eye"
+                    :label="$t('operator.catalogEditor.view')"
                     v-else
                     variant="secondary"
                     size="s"
                     @click="startEdit(plan)"
-                  >
-                    {{ $t('operator.catalogEditor.view') }}
-                  </AppButton>
+                  />
                 </td>
               </tr>
             </tbody>
@@ -435,13 +435,13 @@ onMounted(load);
               </select>
             </label>
             <AppButton
+              icon="close"
+              :label="$t('operator.catalogEditor.removePrice')"
               variant="secondary"
               size="s"
               :disabled="!canEdit || busy"
               @click="removePrice(index)"
-            >
-              —
-            </AppButton>
+            />
           </div>
           <p class="catalog-editor__hint">{{ $t('operator.catalogEditor.amountHint') }}</p>
           <AppButton
@@ -477,13 +477,13 @@ onMounted(load);
               :disabled="!canEdit || busy"
             />
             <AppButton
+              icon="close"
+              :label="$t('operator.catalogEditor.removeFeature')"
               variant="secondary"
               size="s"
               :disabled="!canEdit || busy"
               @click="removeFeature(index)"
-            >
-              —
-            </AppButton>
+            />
           </div>
           <p class="catalog-editor__hint">{{ $t('operator.catalogEditor.featuresHint') }}</p>
           <AppButton

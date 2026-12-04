@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Calendar, Clock, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
@@ -328,6 +329,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
 
 <template>
   <button
+    v-tooltip="true"
     ref="trigger"
     type="button"
     class="temporal-trigger"
@@ -372,6 +374,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
         <header class="app-temporal__heading">
           <span>{{ t(mode === 'time' ? 'picker.chooseTime' : 'picker.chooseDate') }}</span>
           <button
+            v-tooltip="true"
             type="button"
             :aria-label="t('common.close')"
             @click="close()"
@@ -385,6 +388,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
         <template v-if="mode !== 'time'">
           <div class="app-temporal__navigation">
             <button
+              v-tooltip="true"
               type="button"
               :aria-label="t('picker.previousMonth')"
               @click="changeMonth(-1)"
@@ -408,6 +412,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
               size="s"
             />
             <button
+              v-tooltip="true"
               type="button"
               :aria-label="t('picker.nextMonth')"
               @click="changeMonth(1)"

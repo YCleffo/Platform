@@ -469,19 +469,19 @@ onBeforeUnmount(() => {
         :aria-label="$t('workspace.searchPagination')"
       >
         <AppButton
+          icon="chevron-left"
+          :label="$t('workspace.searchPrevious')"
           variant="secondary"
           :disabled="offset === 0"
           @click="runSearch(offset - pageSize)"
-        >
-          {{ $t('workspace.searchPrevious') }}
-        </AppButton>
+        />
         <AppButton
+          icon="chevron-right"
+          :label="$t('workspace.searchNext')"
           variant="secondary"
           :disabled="!hasMore"
           @click="runSearch(offset + pageSize)"
-        >
-          {{ $t('workspace.searchNext') }}
-        </AppButton>
+        />
       </nav>
     </div>
   </section>

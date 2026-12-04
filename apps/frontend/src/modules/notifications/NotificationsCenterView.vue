@@ -613,20 +613,20 @@ onBeforeUnmount(() => {
       </div>
       <div class="unotif__actions">
         <AppButton
+          icon="read-all"
+          :label="chatT('notifMarkAllRead')"
           size="s"
           variant="secondary"
           data-testid="notif-mark-all-read"
           @click="markAllRead"
-        >
-          {{ chatT('notifMarkAllRead') }}
-        </AppButton>
+        />
         <AppButton
+          icon="settings"
+          :label="chatT('notifPrefs')"
           size="s"
           variant="ghost"
           @click="togglePrefs"
-        >
-          {{ chatT('notifPrefs') }}
-        </AppButton>
+        />
       </div>
     </header>
 
@@ -1007,25 +1007,24 @@ onBeforeUnmount(() => {
 
             <div class="unotif__item-actions">
               <AppButton
+                icon="external-link"
+                :label="$t('workspace.notificationsOpenTarget')"
                 v-if="item.resourcePath || item.roomId"
                 size="s"
                 variant="secondary"
                 :disabled="item.resourceAvailable === false || !resourceTarget(item)"
                 data-testid="notif-open-target"
                 @click="openResource(item)"
-              >
-                {{ $t('workspace.notificationsOpenTarget') }}
-              </AppButton>
+              />
               <AppButton
+                icon="check"
+                :label="educationT('education.markRead')"
                 v-if="!item.readAt && !item.archivedAt"
                 size="s"
                 variant="ghost"
-                :aria-label="educationT('education.markRead')"
                 :data-testid="'notif-mark-read'"
                 @click="markRead(item)"
-              >
-                {{ educationT('education.markRead') }}
-              </AppButton>
+              />
             </div>
           </li>
         </ul>
@@ -1036,23 +1035,23 @@ onBeforeUnmount(() => {
       class="unotif__actions"
     >
       <AppButton
+        icon="chevron-left"
+        :label="t('common.previous')"
         v-if="offset"
         size="s"
         variant="secondary"
         :disabled="loading"
         @click="offset -= pageSize"
-      >
-        {{ t('common.previous') }}
-      </AppButton>
+      />
       <AppButton
+        icon="chevron-right"
+        :label="t('common.next')"
         v-if="hasMore"
         size="s"
         variant="secondary"
         :disabled="loading"
         @click="offset += pageSize"
-      >
-        {{ t('common.next') }}
-      </AppButton>
+      />
     </div>
   </section>
 </template>

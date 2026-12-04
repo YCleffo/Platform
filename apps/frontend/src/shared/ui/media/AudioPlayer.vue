@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMediaTime } from '@/shared/media/mediaElement';
@@ -172,6 +174,7 @@ onMounted(() => {
     />
 
     <button
+      v-tooltip="true"
       type="button"
       class="app-audio-player__play-btn"
       :aria-label="t(canPause ? 'media.pause' : 'media.play')"
@@ -230,13 +233,17 @@ onMounted(() => {
         </span>
         <div class="app-audio-player__actions">
           <button
+            v-tooltip="true"
             v-if="showVolume"
             type="button"
             class="app-audio-player__mute-btn"
             :aria-label="muted ? t('media.unmute') : t('media.mute')"
             @click="toggleMute"
           >
-            {{ muted ? '🔇' : '🔊' }}
+            <AppIcon
+              :name="muted ? 'volume-off' : 'volume'"
+              :size="18"
+            />
           </button>
           <input
             v-if="showVolume"
@@ -250,6 +257,7 @@ onMounted(() => {
             @input="setVolume(Number(($event.target as HTMLInputElement).value))"
           />
           <button
+            v-tooltip="true"
             type="button"
             class="app-audio-player__speed-btn"
             :aria-label="`${t('media.speed')}: ${playbackRate}x`"
@@ -262,6 +270,7 @@ onMounted(() => {
     </div>
 
     <button
+      v-tooltip="true"
       v-if="showDownload && resolveSource"
       type="button"
       class="app-audio-player__download-btn"
@@ -269,7 +278,10 @@ onMounted(() => {
       :disabled="downloadBusy"
       @click="void download()"
     >
-      <span aria-hidden="true">&#8595;</span>
+      <AppIcon
+        name="download"
+        :size="18"
+      />
     </button>
     <a
       v-else-if="showDownload && effectiveSrc"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Clock, RotateCw, Undo2, X } from '@/shared/ui/icons';
+import { Clock, RotateCw, X } from '@/shared/ui/icons';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import { useToast } from '@/shared/composables/useToast';
@@ -244,13 +244,13 @@ onBeforeUnmount(() => {
               </div>
               <div class="ops-drawer__card-actions">
                 <AppButton
+                  icon="close"
+                  :label="$t('workspace.opsCancel')"
                   size="s"
                   variant="secondary"
                   data-testid="upload-cancel-btn"
                   @click="handleCancelUpload(upload.id)"
-                >
-                  {{ $t('workspace.opsCancel') }}
-                </AppButton>
+                />
               </div>
             </article>
 
@@ -288,14 +288,14 @@ onBeforeUnmount(() => {
                 class="ops-drawer__card-actions"
               >
                 <AppButton
+                  icon="close"
+                  :label="$t('workspace.opsCancel')"
                   size="s"
                   variant="secondary"
                   :loading="busyId === op.id"
                   data-testid="operation-cancel-btn"
                   @click="handleCancelOp(op.id)"
-                >
-                  {{ $t('workspace.opsCancel') }}
-                </AppButton>
+                />
               </div>
             </article>
           </section>
@@ -334,18 +334,14 @@ onBeforeUnmount(() => {
               </p>
               <div class="ops-drawer__card-actions">
                 <AppButton
+                  icon="undo"
+                  :label="$t('workspace.opsUndo')"
                   size="s"
                   variant="primary"
                   :loading="busyId === op.id"
                   data-testid="operation-undo-btn"
                   @click="handleUndo(op.id)"
-                >
-                  <Undo2
-                    :size="14"
-                    aria-hidden="true"
-                  />
-                  {{ $t('workspace.opsUndo') }}
-                </AppButton>
+                />
               </div>
             </article>
           </section>
@@ -374,14 +370,14 @@ onBeforeUnmount(() => {
               </p>
               <div class="ops-drawer__card-actions">
                 <AppButton
+                  icon="close"
+                  :label="$t('workspace.opsCancel')"
                   size="s"
                   variant="secondary"
                   :loading="busyId === op.id"
                   data-testid="operation-cancel-btn"
                   @click="handleCancelOp(op.id)"
-                >
-                  {{ $t('workspace.opsCancel') }}
-                </AppButton>
+                />
               </div>
             </article>
           </section>
@@ -429,18 +425,14 @@ onBeforeUnmount(() => {
                 class="ops-drawer__card-actions"
               >
                 <AppButton
+                  icon="restart"
+                  :label="$t('workspace.opsRetry')"
                   size="s"
                   variant="secondary"
                   :loading="busyId === op.id"
                   data-testid="operation-retry-btn"
                   @click="handleRetryOp(op.id)"
-                >
-                  <RotateCw
-                    :size="14"
-                    aria-hidden="true"
-                  />
-                  {{ $t('workspace.opsRetry') }}
-                </AppButton>
+                />
               </div>
             </article>
           </section>

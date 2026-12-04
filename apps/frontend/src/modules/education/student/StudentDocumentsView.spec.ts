@@ -46,7 +46,7 @@ describe('student documents', () => {
     wrapper = mount(StudentDocumentsView, { global: { stubs } }); await flushPromises();
     expect(wrapper.findComponent({ name: 'EducationState' }).attributes('error')).toBeDefined();
     expect(wrapper.text()).not.toContain('projects');
-    await wrapper.findAll('button').find(button => button.text() === 'education.refresh')!.trigger('click'); await flushPromises();
+    await wrapper.get('button[aria-label="education.refresh"]').trigger('click'); await flushPromises();
     expect(wrapper.text()).toContain('projects');
   });
   it('retries a failed transfer with the original file and path without reopening the picker', async () => {

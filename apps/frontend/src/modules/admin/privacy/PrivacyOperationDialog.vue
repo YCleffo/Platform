@@ -365,22 +365,22 @@ function submit() {
             />
           </template>
           <AppButton
+            icon="trash"
+            :label="$t('privacyOperator.removeField')"
             v-if="edits.length > 1"
             variant="secondary"
             :disabled="disabled"
             @click="edits.splice(index, 1)"
-          >
-            {{ $t('privacyOperator.removeField') }}
-          </AppButton>
+          />
         </div>
         <AppButton
+          icon="plus"
+          :label="$t('privacyOperator.addField')"
           v-if="edits.length < fieldNames.length"
           variant="secondary"
           :disabled="disabled"
           @click="addField"
-        >
-          {{ $t('privacyOperator.addField') }}
-        </AppButton>
+        />
       </template>
       <AppInput
         v-if="needsReason"

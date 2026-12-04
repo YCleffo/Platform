@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -159,12 +161,17 @@ onScopeDispose(() => {
     <header class="edu-page-title">
       <h2>{{ t('education.guardians') }}</h2>
       <button
+        v-tooltip="true"
+        :aria-label="t('education.refresh')"
         type="button"
         class="edu-link"
         :disabled="loading || busy"
         @click="refresh"
       >
-        {{ t('education.refresh') }}
+        <AppIcon
+          name="restart"
+          :size="18"
+        />
       </button>
     </header>
     <EducationState

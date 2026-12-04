@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
@@ -170,12 +172,17 @@ onScopeDispose(() => controller?.abort());
           {{ t('education.loadMore') }}
         </button>
         <button
+          v-tooltip="true"
+          :aria-label="t('education.refresh')"
           type="button"
           class="edu-button"
           :disabled="loading"
           @click="load"
         >
-          {{ t('education.refresh') }}
+          <AppIcon
+            name="restart"
+            :size="18"
+          />
         </button>
       </div>
     </template>

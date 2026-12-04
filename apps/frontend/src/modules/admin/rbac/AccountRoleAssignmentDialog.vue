@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreRbacApi, type AccountRoleAssignment, type CoreRole } from '@/shared/api/core/rbac';
@@ -244,13 +246,17 @@ watch(
             >
               <span class="role-assign__tag-name">{{ assignment.roleName }}</span>
               <button
+                v-tooltip="true"
                 type="button"
                 class="role-assign__tag-remove"
                 :aria-label="$t('actions.revoke')"
                 :disabled="saving"
                 @click="revokeRole(assignment)"
               >
-                &times;
+                <AppIcon
+                  name="close"
+                  :size="18"
+                />
               </button>
             </div>
           </div>

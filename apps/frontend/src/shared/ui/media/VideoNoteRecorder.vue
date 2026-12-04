@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
@@ -284,6 +286,7 @@ onBeforeUnmount(() => {
 
       <!-- Play toggle overlay for review -->
       <button
+        v-tooltip="true"
         v-if="isPreviewing && !isPlayingReview"
         type="button"
         class="app-video-note-recorder__review-play"
@@ -314,6 +317,7 @@ onBeforeUnmount(() => {
       <!-- State 1: Idle (Camera ready, waiting to record) -->
       <template v-if="!isRecording && !isPreviewing">
         <button
+          v-tooltip="true"
           type="button"
           class="app-video-note-recorder__btn app-video-note-recorder__btn--cancel"
           :aria-label="t('media.cancel')"
@@ -322,6 +326,7 @@ onBeforeUnmount(() => {
           ✕
         </button>
         <button
+          v-tooltip="true"
           type="button"
           class="app-video-note-recorder__btn app-video-note-recorder__btn--record"
           :aria-label="t('media.record')"
@@ -335,6 +340,7 @@ onBeforeUnmount(() => {
       <!-- State 2: Actively Recording -->
       <template v-else-if="isRecording">
         <button
+          v-tooltip="true"
           type="button"
           class="app-video-note-recorder__btn app-video-note-recorder__btn--cancel"
           :aria-label="t('media.cancel')"
@@ -343,6 +349,7 @@ onBeforeUnmount(() => {
           ✕
         </button>
         <button
+          v-tooltip="true"
           type="button"
           class="app-video-note-recorder__btn app-video-note-recorder__btn--stop"
           :aria-label="t('media.stop')"
@@ -355,24 +362,31 @@ onBeforeUnmount(() => {
       <!-- State 3: Review Preview (Send or Retake) -->
       <template v-else-if="isPreviewing">
         <button
+          v-tooltip="true"
           type="button"
           class="app-video-note-recorder__btn app-video-note-recorder__btn--retake"
-          :title="t('media.retake')"
           :aria-label="t('media.retake')"
           @click="retake"
         >
-          ↺
+          <AppIcon
+            name="restart"
+            :size="18"
+          />
         </button>
         <button
+          v-tooltip="true"
           type="button"
           class="app-video-note-recorder__btn app-video-note-recorder__btn--send"
-          :title="t('media.send')"
           :aria-label="t('media.send')"
           @click="send"
         >
-          ✓
+          <AppIcon
+            name="send"
+            :size="18"
+          />
         </button>
         <button
+          v-tooltip="true"
           type="button"
           class="app-video-note-recorder__btn app-video-note-recorder__btn--cancel"
           :aria-label="t('media.cancel')"

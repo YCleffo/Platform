@@ -189,9 +189,8 @@ describe('UniversalMessenger', () => {
     expect(wrapper.find('.uchat__load-older').exists()).toBe(true);
 
     // Open participants modal
-    const membersBtn = wrapper.findAll('button').find((b) => b.text().includes('Participants') || b.text().includes('Участники'));
-    expect(membersBtn).toBeTruthy();
-    await membersBtn!.trigger('click');
+    const membersBtn = wrapper.get('button:is([aria-label="Participants"], [aria-label="Участники"])');
+    await membersBtn.trigger('click');
     await flushPromises();
 
     expect(wrapper.text()).toContain('Teacher One');

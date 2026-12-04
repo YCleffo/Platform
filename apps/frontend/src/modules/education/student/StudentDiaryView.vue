@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref } from 'vue';
 import {
   addCalendarDays,
@@ -66,22 +68,32 @@ function statusLabel(lesson: StudentDiaryLesson): string {
       class="edu-form-actions"
     >
       <button
+        v-tooltip="true"
+        :aria-label="t('education.previousWeek')"
         type="button"
         class="edu-button"
         @click="weekOffset--"
       >
-        {{ t('education.previousWeek') }}
+        <AppIcon
+          name="chevron-left"
+          :size="18"
+        />
       </button>
       <p role="status">
         {{ formatCalendarDate(week[0]!, locale, { dateStyle: 'medium' }) }} –
         {{ formatCalendarDate(week[6]!, locale, { dateStyle: 'medium' }) }}
       </p>
       <button
+        v-tooltip="true"
+        :aria-label="t('education.nextWeek')"
         type="button"
         class="edu-button"
         @click="weekOffset++"
       >
-        {{ t('education.nextWeek') }}
+        <AppIcon
+          name="chevron-right"
+          :size="18"
+        />
       </button>
     </div>
     <HomeworkSummary

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import { useEducationI18n } from '@/modules/education/i18n';
@@ -976,11 +978,16 @@ onBeforeUnmount(() => {
       <header class="edu-versions-panel__head">
         <h2>{{ t('education.versionHistory') }}</h2>
         <button
+          v-tooltip="true"
+          :aria-label="t('common.close')"
           type="button"
           class="edu-btn edu-btn--ghost edu-btn--sm"
           @click="showVersions = false"
         >
-          ✕
+          <AppIcon
+            name="close"
+            :size="18"
+          />
         </button>
       </header>
       <ul class="edu-versions-list">
@@ -1143,50 +1150,70 @@ onBeforeUnmount(() => {
                 />
               </label>
               <button
+                v-tooltip="true"
+                :aria-label="t('education.moveUp')"
                 v-if="!isReadOnly"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
-                :title="t('education.moveUp')"
                 :disabled="idx === 0"
                 @click="moveQuestion(idx, -1)"
               >
-                ↑
+                <AppIcon
+                  name="arrow-up"
+                  :size="18"
+                />
               </button>
               <button
+                v-tooltip="true"
+                :aria-label="t('education.moveDown')"
                 v-if="!isReadOnly"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
-                :title="t('education.moveDown')"
                 :disabled="idx === questions.length - 1"
                 @click="moveQuestion(idx, 1)"
               >
-                ↓
+                <AppIcon
+                  name="arrow-down"
+                  :size="18"
+                />
               </button>
               <button
+                v-tooltip="true"
+                :aria-label="t('education.duplicateQuestion')"
                 v-if="!isReadOnly"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
-                :title="t('education.duplicateQuestion')"
                 @click="duplicateQuestion(idx)"
               >
-                ⧉
+                <AppIcon
+                  name="copy"
+                  :size="18"
+                />
               </button>
               <button
+                v-tooltip="true"
+                :aria-label="t('education.saveToBank')"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
-                :title="t('education.saveToBank')"
                 @click="saveToBank(q)"
               >
-                ★
+                <AppIcon
+                  name="star"
+                  :size="18"
+                />
               </button>
               <button
+                v-tooltip="true"
+                :aria-label="t('education.deleteQuestion')"
                 v-if="!isReadOnly"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs edu-btn--danger"
-                :title="t('education.deleteQuestion')"
                 @click="removeQuestion(idx)"
               >
-                ✕
+                <AppIcon
+                  name="trash"
+                  :size="18"
+                />
               </button>
             </div>
           </header>
@@ -1264,12 +1291,17 @@ onBeforeUnmount(() => {
                 :placeholder="`${t('education.quizOptionPlaceholder')} ${oi + 1}`"
               />
               <button
+                v-tooltip="true"
+                :aria-label="t('education.removeOption')"
                 v-if="!isReadOnly && (q.options?.length ?? 0) > 2"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
                 @click="removeOption(q, oi)"
               >
-                ✕
+                <AppIcon
+                  name="close"
+                  :size="18"
+                />
               </button>
             </div>
             <button
@@ -1385,12 +1417,17 @@ onBeforeUnmount(() => {
                 @input="syncMatchingAnswerKey(q)"
               />
               <button
+                v-tooltip="true"
+                :aria-label="t('education.removePair')"
                 v-if="!isReadOnly && (q.pairs?.length ?? 0) > 2"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
                 @click="removePair(q, pi)"
               >
-                ✕
+                <AppIcon
+                  name="close"
+                  :size="18"
+                />
               </button>
             </div>
             <button
@@ -1427,30 +1464,45 @@ onBeforeUnmount(() => {
                 "
               />
               <button
+                v-tooltip="true"
+                :aria-label="t('education.moveUp')"
                 v-if="!isReadOnly"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
                 :disabled="oi === 0"
                 @click="moveOrderingItem(q, oi, -1)"
               >
-                ↑
+                <AppIcon
+                  name="arrow-up"
+                  :size="18"
+                />
               </button>
               <button
+                v-tooltip="true"
+                :aria-label="t('education.moveDown')"
                 v-if="!isReadOnly"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
                 :disabled="oi === (q.items?.length ?? 1) - 1"
                 @click="moveOrderingItem(q, oi, 1)"
               >
-                ↓
+                <AppIcon
+                  name="arrow-down"
+                  :size="18"
+                />
               </button>
               <button
+                v-tooltip="true"
+                :aria-label="t('education.removeOrderingItem')"
                 v-if="!isReadOnly && (q.items?.length ?? 0) > 2"
                 type="button"
                 class="edu-btn edu-btn--ghost edu-btn--xs"
                 @click="removeOrderingItem(q, oi)"
               >
-                ✕
+                <AppIcon
+                  name="close"
+                  :size="18"
+                />
               </button>
             </div>
             <button

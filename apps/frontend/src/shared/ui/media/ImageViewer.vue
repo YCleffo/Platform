@@ -247,38 +247,44 @@ function rotate() {
   >
     <div class="viewer-toolbar">
       <AppButton
-        :aria-label="t('media.zoomOut')"
+        icon="zoom-out"
+        :label="t('media.zoomOut')"
         @click="scale(zoom - 0.25)"
-      >
-        −
-      </AppButton>
+      />
       <output>{{ Math.round(zoom * 100) }}%</output>
       <AppButton
-        :aria-label="t('media.zoomIn')"
+        icon="zoom-in"
+        :label="t('media.zoomIn')"
         @click="scale(zoom + 0.25)"
-      >
-        +
-      </AppButton>
+      />
       <AppButton
+        tooltip
         :aria-label="t('media.resetZoom')"
         @click="reset"
       >
         1:1
       </AppButton>
       <AppButton
-        :aria-label="t('media.rotate')"
+        icon="restart"
+        :label="t('media.rotate')"
         @click="rotate"
-      >
-        ↻
-      </AppButton>
+      />
       <span aria-live="polite">{{ index + 1 }} / {{ items.length }}</span>
     </div>
     <div
       class="viewer-toolbar"
       v-if="items.length > 1"
     >
-      <AppButton @click="select(-1)">{{ t('media.previous') }}</AppButton>
-      <AppButton @click="select(1)">{{ t('media.next') }}</AppButton>
+      <AppButton
+        icon="chevron-left"
+        :label="t('media.previous')"
+        @click="select(-1)"
+      />
+      <AppButton
+        icon="chevron-right"
+        :label="t('media.next')"
+        @click="select(1)"
+      />
     </div>
     <div
       ref="stage"

@@ -1,0 +1,20 @@
+.app-tooltip__bubble {
+  position: fixed;
+  z-index: 1400;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(240px, var(--app-tooltip-max-width, 100vw));
+  max-height: var(--app-tooltip-max-height, 100vh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control-s);
+  background: var(--surface-2);
+  color: var(--text-1);
+  box-shadow: var(--shadow-soft);
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  letter-spacing: var(--type-body-small-tracking);
+  line-height: var(--type-body-small-line);
+}

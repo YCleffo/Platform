@@ -173,13 +173,13 @@ onMounted(load);
           {{ $t('coreCredentials.add') }}
         </AppButton>
         <AppButton
+          icon="restart"
+          :label="$t('coreCredentials.refresh')"
           variant="secondary"
           :loading="loading"
           :disabled="busy || loading"
           @click="load"
-        >
-          {{ $t('coreCredentials.refresh') }}
-        </AppButton>
+        />
       </div>
     </header>
     <p
@@ -252,25 +252,23 @@ onMounted(load);
         </dl>
         <div class="core-credentials__actions">
           <AppButton
+            icon="pencil"
+            :label="$t('coreCredentials.renameNamed', { name: name(key) })"
             variant="secondary"
             :disabled="busy"
-            :aria-label="$t('coreCredentials.renameNamed', { name: name(key) })"
             @click="open('rename', key)"
-          >
-            {{ $t('coreCredentials.rename') }}
-          </AppButton>
+          />
           <AppButton
+            icon="trash"
+            :label="$t('coreCredentials.revokeNamed', { name: name(key) })"
             variant="danger"
             :disabled="busy"
-            :aria-label="$t('coreCredentials.revokeNamed', { name: name(key) })"
             @click="
               revoke = key;
               error = null;
               success = '';
             "
-          >
-            {{ $t('coreCredentials.revoke') }}
-          </AppButton>
+          />
         </div>
       </AppCard>
     </div>

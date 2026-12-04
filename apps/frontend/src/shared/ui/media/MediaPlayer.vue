@@ -149,11 +149,11 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
       :collection="collection"
     />
     <AppButton
+      icon="eye"
+      :label="t('media.preview')"
       v-if="expandable && (resolvedKind === 'audio' || resolvedKind === 'video')"
       @click="openPreview"
-    >
-      {{ t('media.preview') }}
-    </AppButton>
+    />
   </div>
 </template>
 

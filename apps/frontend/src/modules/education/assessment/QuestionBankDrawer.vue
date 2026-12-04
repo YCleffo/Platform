@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { ref, onMounted, watch } from 'vue';
 import { useEducationI18n } from '../i18n';
 import { assessmentApi } from './assessmentApi';
@@ -152,12 +154,16 @@ onMounted(() => {
       <header class="edu-bank-drawer__header">
         <h2 class="edu-bank-drawer__title">{{ t('education.questionBank') }}</h2>
         <button
+          v-tooltip="true"
           class="edu-btn edu-btn--ghost edu-bank-drawer__close"
           type="button"
           :aria-label="t('education.cancelTransfer')"
           @click="emit('close')"
         >
-          ✕
+          <AppIcon
+            name="close"
+            :size="18"
+          />
         </button>
       </header>
 

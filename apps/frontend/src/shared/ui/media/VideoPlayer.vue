@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
@@ -259,13 +261,17 @@ onBeforeUnmount(() => {
 
     <div class="app-video-player__controls">
       <button
+        v-tooltip="true"
         type="button"
         class="app-video-player__btn"
         :aria-label="isPlaying ? t('media.pause') : t('media.play')"
         :disabled="!hasSource || Boolean(errorMessage)"
         @click="togglePlay"
       >
-        {{ isPlaying ? '❚❚' : '▶' }}
+        <AppIcon
+          :name="isPlaying ? 'pause' : 'play'"
+          :size="18"
+        />
       </button>
 
       <span class="app-video-player__time">
@@ -291,12 +297,16 @@ onBeforeUnmount(() => {
       </div>
 
       <button
+        v-tooltip="true"
         type="button"
         class="app-video-player__btn"
         :aria-label="muted ? t('media.unmute') : t('media.mute')"
         @click="toggleMute"
       >
-        {{ muted || volume === 0 ? '🔇' : '🔊' }}
+        <AppIcon
+          :name="muted || volume === 0 ? 'volume-off' : 'volume'"
+          :size="18"
+        />
       </button>
 
       <input
@@ -311,6 +321,7 @@ onBeforeUnmount(() => {
       />
 
       <button
+        v-tooltip="true"
         type="button"
         class="app-video-player__btn app-video-player__speed"
         :aria-label="`${t('media.speed')}: ${playbackRate}x`"
@@ -320,6 +331,7 @@ onBeforeUnmount(() => {
       </button>
 
       <button
+        v-tooltip="true"
         v-if="canPictureInPicture"
         type="button"
         class="app-video-player__btn"
@@ -327,17 +339,24 @@ onBeforeUnmount(() => {
         :aria-pressed="isPipActive"
         @click="togglePip"
       >
-        PiP
+        <AppIcon
+          name="picture-in-picture"
+          :size="18"
+        />
       </button>
 
       <button
+        v-tooltip="true"
         v-if="canFullscreen"
         type="button"
         class="app-video-player__btn"
         :aria-label="isFullscreen ? t('media.exitFullscreen') : t('media.fullscreen')"
         @click="toggleFullscreen"
       >
-        {{ isFullscreen ? '⤓' : '⤢' }}
+        <AppIcon
+          :name="isFullscreen ? 'exit-fullscreen' : 'fullscreen'"
+          :size="18"
+        />
       </button>
     </div>
   </div>

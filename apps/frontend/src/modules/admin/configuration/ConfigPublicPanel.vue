@@ -24,12 +24,12 @@ void collection.load();
     <header class="config-head">
       <h2>{{ $t('configuration.publicConfig') }}</h2>
       <AppButton
+        icon="restart"
+        :label="$t('configuration.refresh')"
         variant="secondary"
         :loading="loading"
         @click="collection.load"
-      >
-        {{ $t('configuration.refresh') }}
-      </AppButton>
+      />
     </header>
     <p class="config-note">{{ $t('configuration.publicHint') }}</p>
     <AppErrorState
