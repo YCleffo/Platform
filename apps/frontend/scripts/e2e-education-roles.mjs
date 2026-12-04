@@ -453,17 +453,21 @@ async function verifyParent(teacher, first) {
   console.log('Parent RU/EN, selected child and language persistence after context refresh verified.');
 
   for (const section of ['schedule', 'diary', 'homework', 'progress', 'notifications']) {
+    const expectedPath = section === 'notifications'
+      ? '/api/notifications'
+      : `/api/education/parent/children/${second.id}/${section}`;
     await Promise.all([
       page.waitForResponse(
         (response) =>
           response.ok() &&
-          new URL(response.url()).pathname ===
-            `/api/education/parent/children/${second.id}/${section}`,
+          new URL(response.url()).pathname === expectedPath &&
+          (section !== 'notifications' || response.request().headers()['x-platform-student'] === second.id),
       ),
       page.locator(`.edu-parent-nav a[href^="/parent/${section}"]`).click(),
     ]);
     await page.locator(`.edu-parent-nav a[aria-current="page"][href^="/parent/${section}"]`).waitFor();
   }
+  await api(`/parent/children/${second.id}/notifications`, { status: 404 });
   await page.setViewportSize({ width: 320, height: 740 });
   assert.ok(await page.locator('.edu-parent-nav').evaluate((nav) => {
     const viewport = nav.getBoundingClientRect();

@@ -17,6 +17,6 @@ final readonly class NotFoundMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        return $this->responseFactory->notFound();
+        return $this->responseFactory->notFound()->withHeader('Cache-Control', 'no-store');
     }
 }
