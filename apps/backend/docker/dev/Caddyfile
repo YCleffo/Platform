@@ -4,6 +4,16 @@
 {
 	skip_install_trust
 	metrics
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete ticket
+				}
+			}
+		}
+	}
 
 	frankenphp {
 	}

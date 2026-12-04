@@ -16016,7 +16016,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 29,
+          "line": 31,
           "routes": [
             "universal-notifications"
           ]
@@ -24397,7 +24397,7 @@
         },
         {
           "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 35,
+          "line": 37,
           "routes": [
             "universal-notifications"
           ]

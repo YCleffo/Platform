@@ -75,11 +75,21 @@ async function login(actor, redirect) {
       contextStatuses.push(response.status());
   });
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${origin}/education/login?redirect=${encodeURIComponent(redirect)}`);
+  if (redirect === '/parent/activate') {
+    await page.goto(`${origin}${redirect}`);
+    await page.locator('main a[href^="/education/login?"]').click();
+  } else {
+    await page.goto(`${origin}/education/login?redirect=${encodeURIComponent(redirect)}`);
+  }
   let accessToken;
   let headers;
   async function authenticate(target) {
-    await page.locator('#education-email').fill(actor.email);
+    const email = page.locator('#education-email');
+    try {
+      await email.fill(actor.email);
+    } catch (cause) {
+      throw new Error(`Education login did not render for ${target}. Browser path: ${new URL(page.url()).pathname}.`, { cause });
+    }
     await page.locator('#education-password').fill(actor.password);
     const [response] = await Promise.all([
       page.waitForResponse((result) => new URL(result.url()).pathname === '/api/auth/login'),

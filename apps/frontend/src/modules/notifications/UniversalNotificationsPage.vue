@@ -5,6 +5,7 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { notificationsApi } from '@/shared/api/notificationsApi';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import NotificationsCenterView from './NotificationsCenterView.vue';
 import { notificationTarget } from './notificationTarget';
@@ -14,6 +15,7 @@ const auth = useAdminAuthStore();
 const route = useRoute();
 const router = useRouter();
 const personId = computed(() => auth.identity?.account.personId);
+const canUse = computed(() => Boolean(personId.value) && auth.can('notifications.use'));
 const activeOrg = computed({
   get: () => operations.organizationId ?? '',
   set: (id: string) => operations.setOrganizationId(id),
@@ -54,15 +56,20 @@ watch(
 <template>
   <section class="unotif-page">
     <AppDropdown
-      v-if="operations.organizations.length > 1"
+      v-if="canUse && operations.organizations.length > 1"
       v-model="activeOrg"
       :label="$t('workspace.organizationLabel')"
       :options="operations.organizations.map((org) => ({ value: org.id, label: org.name }))"
     />
     <NotificationsCenterView
-      v-if="activeOrg && personId"
+      v-if="activeOrg && personId && canUse"
       :organization-id="activeOrg"
       :person-id="personId"
+    />
+    <AppEmptyState
+      v-else
+      :title="$t('nav.notifications')"
+      :description="$t('workspace.notificationsNoScope')"
     />
   </section>
 </template>

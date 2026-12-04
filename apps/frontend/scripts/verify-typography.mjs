@@ -146,6 +146,10 @@ await context.route('**/api/**', async (route) => {
   if (path === '/api/activity/analytics') return core({ summary: {}, recentAttempts: [] });
   if (path === '/api/notifications')
     return core({ items: [], unreadCount: 0, total: 0 });
+  if (path === '/api/notifications/summary') return core({ unreadCount: 0 });
+  if (path === '/api/notifications/preferences') return core({ items: [] });
+  if (path === '/api/notifications/delivery-settings')
+    return core({ quietStart: null, quietEnd: null, timezone: 'UTC', displayToasts: true, vibrate: false });
   if (path === '/api/auth/login')
     return core({
       status: 'authenticated',
@@ -159,9 +163,9 @@ await context.route('**/api/**', async (route) => {
     return route.fulfill({ status: 204 });
   if (path === '/api/auth/me')
     return core({
-      account: { id: uuid(6), personId: null },
+      account: { id: uuid(6), personId: uuid(3) },
       roles: ['core.superadmin'],
-      permissions: [],
+      permissions: ['notifications.use'],
       sessionId: 'fixture',
       locale: 'en',
       timezone: 'UTC',
@@ -477,7 +481,7 @@ const coreRoutes = [
   ['/trash', '.ws-trash'],
   ['/chat', '.uchat-page'],
   [`/chat/${roomId}`, '.uchat-page'],
-  ['/notifications-center', '.unotif-page'],
+  ['/notifications-center', '.unotif__title'],
   ['/activities', '.uact-cat'],
   ['/activities/studio', '.uact-studio'],
   [`/activities/studio/${activityId}`, '.uact-studio'],

@@ -1296,6 +1296,7 @@ export default {
     openSearch: 'Open global search',
     openTrash: 'Open trash',
     openNotifications: 'Open notifications',
+    notificationsNoScope: 'Notifications are available to members with access to an organization.',
     openCommandPalette: 'Command palette',
     shortcutHint: 'Ctrl+K',
     uploadCancelled: 'Upload cancelled.',

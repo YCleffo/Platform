@@ -1296,6 +1296,7 @@ export default {
     openSearch: 'Открыть глобальный поиск',
     openTrash: 'Открыть корзину',
     openNotifications: 'Открыть уведомления',
+    notificationsNoScope: 'Уведомления доступны участникам с доступом к организации.',
     openCommandPalette: 'Палитра команд',
     shortcutHint: 'Сочетание Ctrl+K',
     uploadCancelled: 'Загрузка отменена.',

@@ -1117,6 +1117,14 @@ jobs:
       - name: Start Education evidence window
         working-directory: apps/frontend
         run: node ../../scripts/ci/frontend09-artifacts.mjs start education
+      - name: Start isolated Realtime server
+        run: |
+          docker exec -d "$CORE_TEST_CONTAINER" php yii realtime:serve --host=127.0.0.1 --port=8084
+          for _attempt in $(seq 1 20); do
+            if docker exec "$CORE_TEST_CONTAINER" php -r 'exit(@fsockopen("127.0.0.1", 8084) ? 0 : 1);'; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       - name: Verify Education through real Core identities, files and browser
         working-directory: apps/frontend
         env:
@@ -1128,9 +1136,7 @@ jobs:
           npm run test:e2e:education:device
       - name: Verify Universal Messenger with two authenticated browsers
         working-directory: apps/frontend
-        run: |
-          docker exec -d "$CORE_TEST_CONTAINER" php yii realtime:serve --host=127.0.0.1 --port=8084
-          node scripts/e2e-platform15-b-messenger.mjs
+        run: node scripts/e2e-platform15-b-messenger.mjs
       - name: Verify and seal required Education evidence
         working-directory: apps/frontend
         run: node ../../scripts/ci/frontend09-artifacts.mjs seal education
