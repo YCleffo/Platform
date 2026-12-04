@@ -1,12 +1,12 @@
 # План развития Platform
 
-## PLATFORM_22_R4 · Universal Messenger
+## Universal Messenger
 
 Единый Messenger использует `/api/chat`, `chat.*` и общие средства просмотра файлов. В накопленной истории перед удалением таблиц Education миграция сверяет участников, сообщения, вложения, реакции и позиции чтения. Приёмка включает обновление с историческими данными, несколько пользователей в браузере, восстановление WebSocket и проверку прав после отзыва доступа. [Архитектура Chat](../architecture/CHAT_ARCHITECTURE.md)
 
-## PLATFORM_22_R5 · Уведомления и Realtime
+## Уведомления и Realtime
 
-Оболочка открывает общую панель и историю. Модули используют один API, общую очередь Web Push и персональные события Realtime. Доставка Control Plane зависит от проверенной связи между коммерческим аккаунтом и получателем Core. Выпуск требует подтверждения фактической доставки Web Push на desktop, Android и iOS PWA и прохождения всех 19 проверок Platform CI на одном коммите. [Notifications](../architecture/NOTIFICATIONS.md) · [Feature Matrix](../audits/PLATFORM_22_FEATURE_MATRIX.md)
+Оболочка открывает общую панель и историю. Модули используют один API, общую очередь Web Push и персональные события Realtime. Для доставки событий оплаты и подписок предстоит связать получателей Control Plane и Core с проверкой обеих учётных записей. Проверка Web Push на устройствах Android и iOS PWA остаётся условием выпуска. [Уведомления](../architecture/NOTIFICATIONS.md) · [Realtime](../architecture/REALTIME_ARCHITECTURE.md)
 
 ## Границы модулей
 
