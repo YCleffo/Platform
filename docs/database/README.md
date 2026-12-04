@@ -19,7 +19,7 @@ DBML получен из каталога PostgreSQL после применен
 
 Core DBML описывает схему `core`; общий JSON Core содержит также `platform_runtime`. Оба файла генерируются из фактического PostgreSQL после миграций, а не поддерживаются вручную.
 
-Сохранённый срез включает 50 таблиц Core, 3 Runtime, 62 Commercial, 59 Education, 11 DeviceManagement, 15 Storage, 3 Media, 8 Activity, 8 Chat, 3 Realtime, 4 Notifications и 5 Workspace. Числа включают расположенные в этих схемах журналы `module_migrations`.
+Сохранённый срез включает 50 таблиц Core, 3 Runtime, 62 Commercial, 54 Education, 11 DeviceManagement, 15 Storage, 3 Media, 8 Activity, 8 Chat, 3 Realtime, 6 Notifications и 5 Workspace. Числа включают расположенные в этих схемах журналы `module_migrations`.
 
 План миграций создаёт опциональные схемы Education и DeviceManagement при `EDUCATION_ENABLED=1`. Каталог Education фиксирует четыре внешних ключа домашних заданий к каноническим назначениям и попыткам Activity.
 Источник: [миграции Education](../../apps/backend/migrations/education/),

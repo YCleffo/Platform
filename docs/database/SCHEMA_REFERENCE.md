@@ -19,7 +19,7 @@ DBML служит представлением для диаграммы, а н�
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
 | `chat` | 8 | 79 | 7 | 7 | 33 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
-| `notifications` | 5 | 53 | 2 | 5 | 15 | 1 |
+| `notifications` | 6 | 62 | 2 | 6 | 18 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
 
 Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
@@ -5131,6 +5131,25 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 Проверок CHECK: 2; индексов: 7; пользовательских триггеров: 0.
 
+## notifications.delivery_settings
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `account_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `quiet_start` | `time(0) without time zone` | да | — | — |
+| `quiet_end` | `time(0) without time zone` | да | — | — |
+| `timezone` | `text` | нет | 'UTC'::text | — |
+| `display_toasts` | `boolean` | нет | true | — |
+| `vibrate` | `boolean` | нет | false | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (account_id, organization_id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+
 ## notifications.items
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -5209,6 +5228,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `lease_until` | `timestamp with time zone` | да | — | — |
 | `closed_at` | `timestamp with time zone` | да | — | — |
 | `outcome` | `text` | да | — | — |
+| `click_token` | `uuid` | нет | gen_random_uuid() | — |
 
 **Первичный ключ:** `PRIMARY KEY (notification_id, subscription_id)`.
 
@@ -5217,7 +5237,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `push_deliveries_notification_id_fkey`: `FOREIGN KEY (notification_id) REFERENCES notifications.items(id) ON DELETE CASCADE`.
 - `push_deliveries_subscription_id_fkey`: `FOREIGN KEY (subscription_id) REFERENCES notifications.push_subscriptions(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
+Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
 
 ## notifications.push_subscriptions
 
@@ -5240,7 +5260,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверок CHECK: 0; индексов: 3; пользовательских триггеров: 0.
 
 ## workspace.module_migrations
 
