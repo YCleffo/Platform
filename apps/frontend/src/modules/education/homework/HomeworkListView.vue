@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { useEducationWorkspace } from '../workspace';
 import { studentSession } from '../student/session';
@@ -73,17 +76,35 @@ const choices = useHomeworkResource(
   },
   [groupOffset, studentOffset, () => props.student],
 );
+const hasFilters = computed(
+  () =>
+    !!search.value.trim() ||
+    !!state.value ||
+    (!props.student && (!!group.value || !!studentId.value)) ||
+    overdue.value,
+);
 function apply(): void {
   void router.replace({
     query: {
-      ...(search.value ? { search: search.value.trim() } : {}),
+      ...(search.value.trim() ? { search: search.value.trim() } : {}),
       ...(state.value ? { [props.student ? 'state' : 'status']: state.value } : {}),
       ...(!props.student && group.value ? { groupId: group.value } : {}),
       ...(!props.student && studentId.value ? { studentId: studentId.value } : {}),
       ...(overdue.value ? { overdue: 'true' } : {}),
-      sort: sort.value,
+      ...(sort.value !== 'dueAt' ? { sort: sort.value } : {}),
     },
   });
+}
+function reset(): void {
+  search.value = '';
+  state.value = '';
+  group.value = '';
+  studentId.value = '';
+  overdue.value = false;
+  sort.value = 'dueAt';
+  groupOffset.value = 0;
+  studentOffset.value = 0;
+  void router.replace({ query: {} });
 }
 function page(offset: number): void {
   void router.replace({ query: { ...route.query, offset } });
@@ -99,28 +120,34 @@ function date(value: string): string {
 <template>
   <section>
     <header class="edu-page-title">
-      <h1>{{ t(student ? 'education.myHomework' : 'education.homework') }}</h1>
-      <RouterLink
-        v-if="!student"
-        :to="{
-          path: '/homework/new',
-          query: { groupId: group || undefined, studentId: studentId || undefined },
-        }"
-        class="edu-button edu-button--primary"
-      >
-        {{ t('education.createHomework') }}
-      </RouterLink>
-      <RouterLink
-        v-else
-        to="/student/activities"
-        class="edu-link"
-      >
-        {{ t('education.activities') }}
-      </RouterLink>
+      <div>
+        <h1>{{ t(student ? 'education.myHomework' : 'education.homework') }}</h1>
+        <p class="edu-page-description">{{ t('education.homeworkDescription') }}</p>
+      </div>
+      <div class="edu-page-title__actions">
+        <AppButton
+          v-if="!student"
+          :to="{
+            path: '/homework/new',
+            query: { groupId: group || undefined, studentId: studentId || undefined },
+          }"
+          variant="primary"
+        >
+          {{ t('education.createHomework') }}
+        </AppButton>
+        <RouterLink
+          v-else
+          to="/student/activities"
+          class="edu-link"
+        >
+          {{ t('education.activities') }}
+        </RouterLink>
+      </div>
     </header>
-    <form
-      class="edu-card edu-homework-filters"
+    <AppCard
+      class="edu-homework-filters"
       @submit.prevent="apply"
+      as="form"
     >
       <AppInput
         id="homework-search"
@@ -132,6 +159,7 @@ function date(value: string): string {
       <AppDropdown
         v-model="state"
         :label="t('education.homeworkState')"
+        show-label
         :options="[
           { value: '', label: t('education.homeworkAll') },
           ...(student ? submissionStates : assignmentStates).map((value) => ({
@@ -143,6 +171,7 @@ function date(value: string): string {
       <AppDropdown
         v-model="sort"
         :label="t('education.position')"
+        show-label
         :options="[
           { value: 'dueAt', label: t('education.homeworkSortDue') },
           { value: 'newest', label: t('education.homeworkSortNewest') },
@@ -154,6 +183,7 @@ function date(value: string): string {
           clearable
           searchable
           :label="t('education.group')"
+          show-label
           :options="
             choices.data.value.groups.items.map((item) => ({ value: item.id, label: item.name }))
           "
@@ -163,6 +193,7 @@ function date(value: string): string {
           clearable
           searchable
           :label="t('education.student')"
+          show-label
           :options="
             choices.data.value.students.items.map((item) => ({
               value: item.id,
@@ -171,19 +202,27 @@ function date(value: string): string {
           "
         />
       </template>
-      <label class="edu-check">
-        <input
-          v-model="overdue"
-          type="checkbox"
+      <AppCheckbox
+        id="homework-overdue"
+        v-model="overdue"
+        :label="t('education.homeworkOverdue')"
+      />
+      <div class="edu-form-actions">
+        <AppButton
+          type="submit"
+          :disabled="loading"
+        >
+          {{ t('education.apply') }}
+        </AppButton>
+        <AppButton
+          v-if="hasFilters"
+          type="button"
+          variant="soft"
+          icon="close"
+          :label="t('education.resetFilters')"
+          @click="reset"
         />
-        {{ t('education.homeworkOverdue') }}
-      </label>
-      <AppButton
-        type="submit"
-        :disabled="loading"
-      >
-        {{ t('education.apply') }}
-      </AppButton>
+      </div>
       <template v-if="!student && choices.data.value">
         <div class="edu-form-actions">
           <AppButton
@@ -216,11 +255,11 @@ function date(value: string): string {
           </AppButton>
         </div>
       </template>
-    </form>
+    </AppCard>
     <EducationState
-      :loading="loading"
+      :loading="loading && !data"
       :error="error"
-      :empty="data && !data.items.length ? t('education.noHomework') : undefined"
+      variant="list"
       @retry="refresh"
     />
     <EducationState
@@ -228,8 +267,19 @@ function date(value: string): string {
       :error="choices.error.value"
       @retry="choices.refresh"
     />
-    <ul
+    <p
       v-if="data"
+      class="edu-filter-summary"
+      role="status"
+    >
+      {{ t('education.resultsCount', { count: data.items.length }) }}
+    </p>
+    <EducationState
+      v-if="data && !data.items.length"
+      :empty="t(hasFilters ? 'education.noHomework' : 'education.noHomeworkAtAll')"
+    />
+    <ul
+      v-else-if="data"
       class="edu-list"
     >
       <li
@@ -259,11 +309,13 @@ function date(value: string): string {
           </div>
         </dl>
         <div class="edu-homework-row__meta">
-          <span class="edu-status">
+          <EducationStatusBadge
+            :status="student ? studentState(row) : studentAssignment(row).status"
+          >
             {{
               t(`education.homework${student ? studentState(row) : studentAssignment(row).status}`)
             }}
-          </span>
+          </EducationStatusBadge>
           <span>
             {{
               studentAssignment(row).dueAt
@@ -281,7 +333,7 @@ function date(value: string): string {
       </li>
     </ul>
     <nav
-      v-if="data"
+      v-if="data && (data.offset || data.nextOffset !== null)"
       class="edu-form-actions"
       :aria-label="t('education.homework')"
     >

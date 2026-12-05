@@ -345,7 +345,10 @@ const canSubmit = computed(() => {
               class="app-quiz__order-handle"
               aria-hidden="true"
             >
-              ⋮⋮
+              <AppIcon
+                name="reorder"
+                :size="18"
+              />
             </span>
             <span class="app-quiz__opt-text">{{ getOption(q, optId).text }}</span>
 
@@ -448,11 +451,11 @@ const canSubmit = computed(() => {
 .app-quiz {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m);
-  padding: 16px;
+  padding: var(--space-16);
   box-sizing: border-box;
   color: var(--text-1);
   width: 100%;
@@ -461,16 +464,16 @@ const canSubmit = computed(() => {
 .app-quiz__header {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
   border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
+  padding-bottom: var(--space-12);
 }
 
 .app-quiz__header-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .app-quiz__title {
@@ -484,9 +487,9 @@ const canSubmit = computed(() => {
 .app-quiz__badge {
   background: var(--surface-2);
   border-radius: var(--radius-card-s);
-  padding: 2px 8px;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
+  padding: var(--space-2) var(--space-8);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
   color: var(--accent);
 }
@@ -502,17 +505,17 @@ const canSubmit = computed(() => {
 .app-quiz__questions {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .app-quiz__card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m);
-  padding: 12px;
+  padding: var(--space-12);
   transition: border-color var(--theme-transition);
 }
 
@@ -527,13 +530,13 @@ const canSubmit = computed(() => {
 .app-quiz__q-header {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .app-quiz__q-number {
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-h3-weight);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
   color: var(--accent);
   flex-shrink: 0;
 }
@@ -541,9 +544,10 @@ const canSubmit = computed(() => {
 .app-quiz__prompt {
   margin: 0;
   flex: 1;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  font-size: var(--type-body-medium-emphasis-size);
+  line-height: var(--type-body-medium-emphasis-line);
+  font-weight: var(--type-body-medium-emphasis-weight);
+  letter-spacing: var(--type-body-medium-emphasis-tracking);
   color: var(--text-1);
 }
 
@@ -558,14 +562,14 @@ const canSubmit = computed(() => {
 .app-quiz__options {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .app-quiz__option {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-12);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-s);
@@ -587,14 +591,16 @@ const canSubmit = computed(() => {
   background: var(--surface-2);
 }
 
-.app-quiz__option--correct {
-  border-color: var(--success) !important;
-  background: var(--surface-2) !important;
+.app-quiz__option.app-quiz__option--correct,
+.app-quiz__option.app-quiz__option--correct:not(:disabled) {
+  border-color: var(--success);
+  background: var(--surface-2);
 }
 
-.app-quiz__option--wrong {
-  border-color: var(--danger) !important;
-  background: var(--surface-2) !important;
+.app-quiz__option.app-quiz__option--wrong,
+.app-quiz__option.app-quiz__option--wrong:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--surface-2);
 }
 
 .app-quiz__indicator {
@@ -637,14 +643,14 @@ const canSubmit = computed(() => {
 .app-quiz__ordering-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .app-quiz__order-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-12);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-s);
@@ -678,21 +684,20 @@ const canSubmit = computed(() => {
   border-radius: 50%;
   background: var(--surface-2);
   color: var(--text-1);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-h3-weight);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
 }
 
 .app-quiz__order-handle {
+  display: inline-flex;
+  align-items: center;
   color: var(--text-2);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
 }
 
 .app-quiz__order-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .app-quiz__arrow-btn {
@@ -701,7 +706,7 @@ const canSubmit = computed(() => {
   border-radius: var(--radius-card-s);
   color: var(--text-1);
   cursor: pointer;
-  padding: 2px 6px;
+  padding: var(--space-2) var(--space-6);
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
@@ -718,8 +723,8 @@ const canSubmit = computed(() => {
 }
 
 .app-quiz__explanation {
-  margin-top: 6px;
-  padding: 8px 12px;
+  margin-top: var(--space-6);
+  padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-card-s);
   background: var(--surface-2);
   border-left: 3px solid var(--accent);
@@ -733,9 +738,9 @@ const canSubmit = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: var(--space-12) var(--space-16);
   border-radius: var(--radius-card-s);
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .app-quiz__result-banner--pass {
@@ -753,7 +758,7 @@ const canSubmit = computed(() => {
 .app-quiz__result-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
@@ -768,10 +773,10 @@ const canSubmit = computed(() => {
 .app-quiz__btn {
   border: none;
   border-radius: var(--radius-card-s);
-  padding: 8px 16px;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  padding: var(--space-8) var(--space-16);
+  font-size: var(--type-button-s-size);
+  line-height: var(--type-button-s-line);
+  font-weight: var(--type-button-s-weight);
   cursor: pointer;
   transition:
     background-color var(--theme-transition),
@@ -801,5 +806,11 @@ const canSubmit = computed(() => {
 
 .app-quiz__btn--retry:hover {
   background-color: var(--surface);
+}
+
+@media (pointer: coarse) {
+  .app-quiz__btn {
+    min-height: 44px;
+  }
 }
 </style>

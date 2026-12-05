@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
@@ -17,6 +18,7 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 
@@ -68,6 +70,17 @@ const issueForm = ref({
 const showRotateModal = ref(false);
 const rotatingCredential = ref<ServiceCredentialSummary | null>(null);
 const rotationGraceHours = ref(24);
+const graceOptions = computed(() => [
+  { value: '1', label: t('developer.gracePeriodHours', { count: 1 }) },
+  { value: '12', label: t('developer.gracePeriodHours', { count: 12 }) },
+  {
+    value: '24',
+    label: t('developer.recommendedGracePeriod', {
+      duration: t('developer.gracePeriodHours', { count: 24 }),
+    }),
+  },
+  { value: '48', label: t('developer.gracePeriodHours', { count: 48 }) },
+]);
 
 // Revocation modal state
 const showRevokeModal = ref(false);
@@ -698,24 +711,15 @@ onMounted(() => {
         <p class="dev-settings__warning-text">
           {{ $t('developer.rotateConfirmation') }}
         </p>
-        <div class="dev-settings__field">
-          <label class="dev-settings__field-label">{{ $t('developer.gracePeriod') }}</label>
-          <select
-            v-model="rotationGraceHours"
-            class="dev-settings__select"
-          >
-            <option :value="1">{{ $t('developer.gracePeriodHours', 1) }}</option>
-            <option :value="12">{{ $t('developer.gracePeriodHours', 12) }}</option>
-            <option :value="24">
-              {{
-                $t('developer.recommendedGracePeriod', {
-                  duration: $t('developer.gracePeriodHours', 24),
-                })
-              }}
-            </option>
-            <option :value="48">{{ $t('developer.gracePeriodHours', 48) }}</option>
-          </select>
-        </div>
+        <AppDropdown
+          id="developer-grace-period"
+          :model-value="String(rotationGraceHours)"
+          class="dev-settings__select"
+          :label="$t('developer.gracePeriod')"
+          :options="graceOptions"
+          show-label
+          @update:model-value="rotationGraceHours = Number($event)"
+        />
         <div class="dev-settings__form-actions">
           <AppButton
             variant="secondary"
@@ -775,7 +779,11 @@ onMounted(() => {
         class="dev-settings__dialog-body"
       >
         <div class="dev-settings__secret-alert">
-          <strong>⚠️ {{ $t('developer.oneTimeSecretHint') }}</strong>
+          <AppIcon
+            name="alert-triangle"
+            :size="18"
+          />
+          <strong>{{ $t('developer.oneTimeSecretHint') }}</strong>
         </div>
         <div class="dev-settings__secret-reveal">
           <code class="dev-settings__secret-code">{{ newlyIssuedSecret.secretToken }}</code>
@@ -886,9 +894,9 @@ onMounted(() => {
   border: 1px solid transparent;
   border-radius: var(--radius-control-m);
   color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
+  font-size: var(--type-button-s-size);
+  line-height: var(--type-button-s-line);
+  font-weight: var(--type-button-s-weight);
   cursor: pointer;
   transition: var(--theme-transition);
 }
@@ -898,11 +906,17 @@ onMounted(() => {
   background: var(--surface-hover);
 }
 
-.dev-settings__tab-btn--active {
-  background: var(--selected-surface) !important;
-  color: var(--text-1) !important;
-  font-weight: var(--type-body-large-emphasis-weight) !important;
-  border-color: var(--border) !important;
+.dev-settings__tab-btn.dev-settings__tab-btn--active {
+  background: var(--selected-surface);
+  color: var(--text-1);
+  font-weight: var(--type-button-s-weight);
+  border-color: var(--border);
+}
+
+@media (pointer: coarse) {
+  .dev-settings__tab-btn {
+    min-height: 44px;
+  }
 }
 
 .dev-settings__pane {
@@ -971,7 +985,7 @@ onMounted(() => {
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
   background: var(--surface-2);
-  padding: 2px 6px;
+  padding: var(--space-2) var(--space-6);
   border-radius: var(--radius-control-s);
 }
 
@@ -1023,7 +1037,7 @@ onMounted(() => {
 }
 
 .dev-settings__method-pill {
-  padding: 2px 8px;
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-control-s);
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
@@ -1155,18 +1169,6 @@ onMounted(() => {
   color: var(--text-1);
 }
 
-.dev-settings__select {
-  min-height: 40px;
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-  color: var(--text-1);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-
 .dev-settings__scope-selector {
   display: grid;
   gap: var(--space-8);
@@ -1188,13 +1190,13 @@ onMounted(() => {
 }
 
 .dev-settings__scope-checkbox input {
-  margin-top: 4px;
+  margin-top: var(--space-4);
 }
 
 .dev-settings__scope-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .dev-settings__scope-title {
@@ -1226,7 +1228,14 @@ onMounted(() => {
   margin: 0;
 }
 
+.dev-settings__secret-alert > svg {
+  flex: none;
+}
+
 .dev-settings__secret-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
   background: var(--warning-soft);
   border: 1px solid var(--warning);
   padding: var(--space-12);

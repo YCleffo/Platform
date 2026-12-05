@@ -379,7 +379,7 @@ onMounted(load);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: var(--space-16);
 }
-.core-consents :deep(.app-card) {
+.core-consents .app-card {
   display: grid;
   gap: var(--space-12);
 }

@@ -1,8 +1,12 @@
 ﻿<script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import { educationApi, type GroupActivityAttempt, type Student } from './api';
 import { activityApi } from './activityApi';
 import { defaultActivityConfig, type ActivityConfig } from './activityTypes';
@@ -21,6 +25,16 @@ const id = computed(() => String(route.params.id ?? ''));
 const offset = ref(0);
 const activity = ref('platform-typing');
 const config = ref<ActivityConfig>({ ...defaultActivityConfig(), maxAttempts: 5 });
+const activityOptions = computed(() =>
+  (details.data.value?.catalog ?? []).map((item) => ({ value: item.code, label: item.name })),
+);
+const studentOptions = computed(() => [
+  { value: '', label: t('education.wholeGroup') },
+  ...(details.data.value?.students ?? []).map((student) => ({
+    value: student.id,
+    label: student.name ?? student.id,
+  })),
+]);
 const studentId = ref('');
 const from = ref(new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10));
 const to = ref(new Date().toISOString().slice(0, 10));
@@ -185,16 +199,18 @@ function applyPeriod(): void {
 <template>
   <section>
     <header class="edu-page-title">
-      <h1>
-        {{ details.data.value?.group.name ?? t('education.activities') }} ·
-        {{ t('education.activities') }}
-      </h1>
-      <RouterLink
-        :to="`/groups/${id}`"
-        class="edu-link"
-      >
-        {{ t('education.group') }}
-      </RouterLink>
+      <div>
+        <h1>
+          {{ details.data.value?.group.name ?? t('education.activities') }} ·
+          {{ t('education.activities') }}
+        </h1>
+        <RouterLink
+          :to="`/groups/${id}`"
+          class="edu-link"
+        >
+          {{ t('education.group') }}
+        </RouterLink>
+      </div>
     </header>
     <EducationState
       :loading="details.loading.value"
@@ -202,45 +218,29 @@ function applyPeriod(): void {
       @retry="details.refresh"
     />
     <template v-if="details.data.value">
-      <form
-        class="edu-form edu-card"
+      <AppCard
+        class="edu-form"
         @submit.prevent="assign"
+        as="form"
       >
         <h2>{{ t('education.assignActivity') }}</h2>
         <div class="edu-form-actions">
-          <label>
-            {{ t('education.activity') }}
-            <select
-              v-model="activity"
-              class="edu-input"
-              :disabled="busy"
-            >
-              <option
-                v-for="definition in details.data.value.catalog"
-                :key="definition.id"
-                :value="definition.code"
-              >
-                {{ definition.name }}
-              </option>
-            </select>
-          </label>
-          <label>
-            {{ t('education.homeworkRecipients') }}
-            <select
-              v-model="studentId"
-              class="edu-input"
-              :disabled="busy"
-            >
-              <option value="">{{ t('education.wholeGroup') }}</option>
-              <option
-                v-for="student in details.data.value.students"
-                :key="student.id"
-                :value="student.id"
-              >
-                {{ student.name ?? student.id }}
-              </option>
-            </select>
-          </label>
+          <AppDropdown
+            id="group-activity"
+            v-model="activity"
+            :label="t('education.activity')"
+            :options="activityOptions"
+            show-label
+            :disabled="busy"
+          />
+          <AppDropdown
+            id="group-activity-student"
+            v-model="studentId"
+            :label="t('education.homeworkRecipients')"
+            :options="studentOptions"
+            show-label
+            :disabled="busy"
+          />
         </div>
         <p class="edu-subtle">
           {{
@@ -257,13 +257,13 @@ function applyPeriod(): void {
           assignment
           :disabled="busy"
         />
-        <button
+        <AppButton
           type="submit"
-          class="edu-button edu-button--primary"
           :disabled="busy || uncertain"
+          variant="primary"
         >
           {{ t('education.assignActivity') }}
-        </button>
+        </AppButton>
         <p
           v-if="actionError"
           class="edu-error"
@@ -283,8 +283,8 @@ function applyPeriod(): void {
         >
           {{ t('education.assignmentUncertain') }}
         </p>
-      </form>
-      <details class="edu-card">
+      </AppCard>
+      <AppCard as="details">
         <summary>{{ t('education.activityAssignments') }}</summary>
         <ul class="edu-list">
           <li
@@ -310,37 +310,28 @@ function applyPeriod(): void {
             </span>
           </li>
         </ul>
-      </details>
-      <form
-        class="edu-form-actions edu-card"
+      </AppCard>
+      <AppCard
+        class="edu-form-actions"
         @submit.prevent="applyPeriod"
+        as="form"
       >
-        <label>
-          {{ t('education.from') }}
-          <input
-            v-model="from"
-            type="date"
-            class="edu-input"
-            required
-          />
-        </label>
-        <label>
-          {{ t('education.to') }}
-          <input
-            v-model="to"
-            type="date"
-            class="edu-input"
-            required
-          />
-        </label>
-        <button
+        <AppDateRangeField
+          id="group-activity-period"
+          v-model:from="from"
+          v-model:to="to"
+          :from-label="t('education.from')"
+          :to-label="t('education.to')"
+          required
+        />
+        <AppButton
           type="submit"
-          class="edu-button"
           :disabled="!periodValid"
+          variant="soft"
         >
           {{ t('education.apply') }}
-        </button>
-      </form>
+        </AppButton>
+      </AppCard>
       <h2>{{ t('education.activityAnalytics') }}</h2>
       <p class="edu-caption">{{ period.from }} — {{ period.to }}</p>
       <EducationState
@@ -352,10 +343,10 @@ function applyPeriod(): void {
         v-if="analytics.data.value && !displayedProgress.length"
         :empty="t('education.noTrainingResults')"
       />
-      <details
+      <AppCard
         v-for="student in displayedProgress"
         :key="student.studentId"
-        class="edu-card"
+        as="details"
       >
         <summary>
           {{ student.name }} · Platform Typing: {{ student.typing.attempts }} · Platform Logic:
@@ -374,7 +365,7 @@ function applyPeriod(): void {
           :progress="student"
           show-achievements
         />
-      </details>
+      </AppCard>
       <h2>{{ t('education.trainingHistory') }}</h2>
       <p
         v-if="revokeSuccess"
@@ -420,33 +411,33 @@ function applyPeriod(): void {
             {{ attempt.score }}
           </span>
           <span v-else>{{ t(`education.attempt_${attempt.status}`) }}</span>
-          <button
+          <AppButton
             type="button"
-            class="edu-button"
             :disabled="revocation.busy.value || revocation.uncertain.value"
             @click="askRevoke(attempt)"
+            variant="soft"
           >
             {{ t('education.revokeActivityAttempt') }}
-          </button>
+          </AppButton>
         </li>
       </ul>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-if="offset"
           type="button"
-          class="edu-button"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="results.data.value?.nextOffset !== null && results.data.value"
           type="button"
-          class="edu-button"
           @click="offset = results.data.value.nextOffset ?? 0"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
+        </AppButton>
       </div>
     </template>
     <AppConfirmDialog

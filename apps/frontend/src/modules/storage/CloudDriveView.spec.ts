@@ -93,6 +93,15 @@ describe('CloudDriveView (Universal File Manager)', () => {
     expect(wrapper.text()).toContain('financial_summary.pdf');
     expect(wrapper.text()).toContain('designs');
     expect(wrapper.text()).not.toContain('diagram.png');
+    const fileRow = wrapper
+      .findAll('[data-testid="drive-file-row"]')
+      .find((row) => row.text().includes('financial_summary.pdf'));
+    expect(fileRow).toBeDefined();
+    const fileIcons = fileRow!.findAll('use').map((icon) => icon.attributes('href') ?? '');
+    expect(fileIcons).toContainEqual(expect.stringMatching(/#file-text$/));
+    for (const name of ['eye', 'download', 'more-horizontal']) {
+      expect(fileIcons).toContainEqual(expect.stringMatching(new RegExp(`#${name}$`)));
+    }
 
     const folderBtn = wrapper.find('.cloud-drive__folder-btn');
     await folderBtn.trigger('click');
@@ -124,8 +133,15 @@ describe('CloudDriveView (Universal File Manager)', () => {
     const request = new AbortController();
     expect(file?.name).toBe('financial_summary.pdf');
     expect(mediaApi.getPlaybackUrl).not.toHaveBeenCalled();
-    await expect(file?.resolveSource?.(request.signal)).resolves.toMatchObject({ url: '/api/media/stream/asset-doc-1?ticket=abc' });
-    expect(mediaApi.getPlaybackUrl).toHaveBeenCalledWith('org-1', 'asset-doc-1', undefined, request.signal);
+    await expect(file?.resolveSource?.(request.signal)).resolves.toMatchObject({
+      url: '/api/media/stream/asset-doc-1?ticket=abc',
+    });
+    expect(mediaApi.getPlaybackUrl).toHaveBeenCalledWith(
+      'org-1',
+      'asset-doc-1',
+      undefined,
+      request.signal,
+    );
     wrapper.unmount();
     expect(fileViewerSession.value).toBeNull();
   });
@@ -145,11 +161,71 @@ describe('CloudDriveView (Universal File Manager)', () => {
     await flushPromises();
 
     const rowButtons = wrapper.findAll('[data-testid="drive-file-row"] button');
-    // Copy button is 6th button (index 5)
-    await rowButtons[5]?.trigger('click');
+    await rowButtons[2]?.trigger('click');
+    await flushPromises();
+    const copyItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+      (item) => item.textContent?.includes('Make a copy'),
+    );
+    expect(copyItem).toBeDefined();
+    copyItem?.click();
     await flushPromises();
 
     expect(mediaApi.copyAsset).toHaveBeenCalledWith('org-1', 'asset-doc-1', '');
     expect(wrapper.text()).toContain('financial_summary (copy).pdf');
+  });
+
+  it('retries a failed upload without leaving it stuck', async () => {
+    vi.mocked(mediaApi.reserveUpload).mockRejectedValueOnce(new Error('Network unavailable'));
+    vi.mocked(mediaApi.reserveUpload).mockResolvedValueOnce({
+      id: 'asset-upload-1',
+      upload: { url: '/upload', method: 'PUT', headers: {} },
+    } as never);
+    vi.mocked(mediaApi.confirmUpload).mockResolvedValueOnce({
+      ...assetsData[0]!,
+      id: 'asset-upload-1',
+      originalName: 'notes.txt',
+      kind: 'document',
+    });
+
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    await flushPromises();
+
+    const input = wrapper.get('input[type="file"]');
+    const file = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+    Object.defineProperty(input.element, 'files', {
+      configurable: true,
+      value: [file],
+    });
+    await input.trigger('change');
+    await flushPromises();
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('An unexpected error occurred.');
+    const retry = wrapper.get('.app-dropzone__retry');
+    expect(retry.text()).toContain('Retry upload');
+    await retry.trigger('click');
+    await flushPromises();
+
+    expect(mediaApi.reserveUpload).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain('notes.txt');
+    expect(wrapper.find('.app-dropzone__retry').exists()).toBe(false);
+  });
+
+  it('switches between list and grid layouts', async () => {
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="drive-file-row"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="drive-view-grid"]').trigger('click');
+    expect(wrapper.find('[data-testid="drive-file-grid"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid="drive-file-card"]')).toHaveLength(1);
+    expect(wrapper.text()).toContain('designs');
+    await wrapper.get('[data-testid="drive-view-list"]').trigger('click');
+    expect(wrapper.find('[data-testid="drive-file-row"]').exists()).toBe(true);
   });
 });

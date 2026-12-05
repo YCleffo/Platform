@@ -222,10 +222,11 @@ async function assignLearningActivity(teacher, groupId, code) {
   await navigateClientSide(page, `/groups/${groupId}/activities`);
   const form = page
     .locator('form')
-    .filter({ has: page.locator('select') })
+    .filter({ has: page.locator('#group-activity') })
     .first();
   try {
-    await form.locator('select').first().selectOption(code);
+    await form.waitFor({ state: 'visible' });
+    await selectDropdown(page, 'group-activity', code);
   } catch (error) {
     const visible = await page.locator('main [role="alert"]:visible').allTextContents();
     throw new Error(

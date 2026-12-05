@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   platformAdminApi,
@@ -18,6 +18,7 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 
@@ -36,6 +37,11 @@ const newOrg = ref({ name: '', slug: '' });
 const showStatusModal = ref(false);
 const editingOrg = ref<PlatformOrganization | null>(null);
 const selectedStatus = ref<OrganizationStatus>('active');
+const statusOptions = computed(() => [
+  { value: 'active', label: t('platformAdmin.orgStatus_active') },
+  { value: 'suspended', label: t('platformAdmin.orgStatus_suspended') },
+  { value: 'archived', label: t('platformAdmin.orgStatus_archived') },
+]);
 
 // Accounts moderation state
 const accounts = ref<PlatformAccountSummary[]>([]);
@@ -676,17 +682,14 @@ onMounted(() => {
           <strong>{{ $t('platformAdmin.organization') }}</strong>
           {{ editingOrg.name }}
         </p>
-        <div class="superadmin__field">
-          <label class="superadmin__field-label">{{ $t('developer.status') }}</label>
-          <select
-            v-model="selectedStatus"
-            class="superadmin__select"
-          >
-            <option value="active">{{ $t('platformAdmin.orgStatus_active') }}</option>
-            <option value="suspended">{{ $t('platformAdmin.orgStatus_suspended') }}</option>
-            <option value="archived">{{ $t('platformAdmin.orgStatus_archived') }}</option>
-          </select>
-        </div>
+        <AppDropdown
+          id="superadmin-organization-status"
+          v-model="selectedStatus"
+          class="superadmin__select"
+          :label="$t('developer.status')"
+          :options="statusOptions"
+          show-label
+        />
         <div class="superadmin__form-actions">
           <AppButton
             variant="secondary"
@@ -802,9 +805,9 @@ onMounted(() => {
   border: 1px solid transparent;
   border-radius: var(--radius-control-m);
   color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
+  font-size: var(--type-button-s-size);
+  line-height: var(--type-button-s-line);
+  font-weight: var(--type-button-s-weight);
   cursor: pointer;
   transition: var(--theme-transition);
   max-width: 100%;
@@ -817,11 +820,17 @@ onMounted(() => {
   background: var(--surface-hover);
 }
 
-.superadmin__tab-btn--active {
-  background: var(--selected-surface) !important;
-  color: var(--text-1) !important;
-  font-weight: var(--type-body-large-emphasis-weight) !important;
-  border-color: var(--border) !important;
+.superadmin__tab-btn.superadmin__tab-btn--active {
+  background: var(--selected-surface);
+  color: var(--text-1);
+  font-weight: var(--type-button-s-weight);
+  border-color: var(--border);
+}
+
+@media (pointer: coarse) {
+  .superadmin__tab-btn {
+    min-height: 44px;
+  }
 }
 
 .superadmin__pane {
@@ -880,7 +889,7 @@ onMounted(() => {
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
   background: var(--surface-2);
-  padding: 2px 6px;
+  padding: var(--space-2) var(--space-6);
   border-radius: var(--radius-control-s);
 }
 
@@ -901,7 +910,7 @@ onMounted(() => {
 .superadmin__account-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 /* Health cards */
@@ -972,18 +981,6 @@ onMounted(() => {
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-emphasis-weight);
   color: var(--text-1);
-}
-
-.superadmin__select {
-  min-height: 40px;
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-  color: var(--text-1);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
 }
 
 .superadmin__form-actions {

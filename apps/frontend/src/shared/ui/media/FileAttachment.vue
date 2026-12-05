@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { AppIcon } from '@/shared/ui/icons';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { computed, onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { downloadViewerFile, useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import type { MediaAsset } from './types';
 
 const props = withDefaults(
@@ -30,7 +32,8 @@ const emit = defineEmits<{
   (e: 'preview'): void;
 }>();
 
-const { t } = useI18n();
+const i18n = useI18n();
+const t = i18n.t;
 const viewer = useFileViewer();
 const downloadError = ref(false);
 const downloading = ref(false);
@@ -49,12 +52,12 @@ const resolvedMime = computed(
     'application/octet-stream',
 );
 
-const displaySize = computed(() => {
-  const bytes = props.file?.sizeBytes ?? props.sizeBytes ?? props.asset?.sizeBytes ?? 0;
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-});
+const displaySize = computed(() =>
+  formatFileSize(
+    props.file?.sizeBytes ?? props.sizeBytes ?? props.asset?.sizeBytes ?? 0,
+    i18n.locale?.value,
+  ),
+);
 
 const downloadUrl = computed(() => props.url || props.asset?.playbackUrl || '');
 
@@ -63,7 +66,8 @@ const isUnavailable = computed(
     (!downloadUrl.value && !props.file?.resolveSource && !props.file?.src) ||
     props.asset?.status === 'EXPIRED' ||
     props.asset?.status === 'FAILED' ||
-    props.asset?.status === 'CANCELLED',
+    props.asset?.status === 'CANCELLED' ||
+    props.asset?.status === 'QUARANTINED',
 );
 
 function openPreview(): void {
@@ -105,31 +109,10 @@ async function download() {
     :class="{ 'app-file-attachment--unavailable': isUnavailable }"
   >
     <div class="app-file-attachment__icon-wrapper">
-      <svg
-        class="app-file-attachment__icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-        <line
-          x1="16"
-          y1="13"
-          x2="8"
-          y2="13"
-        />
-        <line
-          x1="16"
-          y1="17"
-          x2="8"
-          y2="17"
-        />
-        <polyline points="10 9 9 9 8 9" />
-      </svg>
+      <AppIcon
+        name="file-text"
+        :size="20"
+      />
     </div>
 
     <div class="app-file-attachment__info">
@@ -145,60 +128,30 @@ async function download() {
     </div>
 
     <div class="app-file-attachment__actions">
-      <button
-        v-tooltip="true"
+      <AppIconButton
         v-if="previewable && !isUnavailable"
-        type="button"
-        class="app-file-attachment__action"
-        :aria-label="`${t('media.preview')} ${displayName}`"
+        :label="`${t('media.preview')} ${displayName}`"
+        size="s"
         @click="openPreview"
       >
-        <svg
-          class="app-file-attachment__dl-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-          <circle
-            cx="12"
-            cy="12"
-            r="3"
-          />
-        </svg>
-      </button>
+        <AppIcon
+          name="eye"
+          :size="16"
+        />
+      </AppIconButton>
 
-      <button
-        v-tooltip="true"
+      <AppIconButton
         v-if="!isUnavailable"
-        type="button"
+        :label="`${t('media.download')} ${displayName}`"
         :disabled="downloading"
+        size="s"
         @click="download"
-        class="app-file-attachment__download"
-        :aria-label="`${t('media.download')} ${displayName}`"
       >
-        <svg
-          class="app-file-attachment__dl-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line
-            x1="12"
-            y1="15"
-            x2="12"
-            y2="3"
-          />
-        </svg>
-      </button>
+        <AppIcon
+          name="download"
+          :size="16"
+        />
+      </AppIconButton>
     </div>
 
     <span
@@ -214,11 +167,11 @@ async function download() {
 .app-file-attachment {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   background-color: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m, 12px);
-  padding: 10px 14px;
+  padding: var(--space-10) var(--space-12);
   max-width: 380px;
   box-sizing: border-box;
   box-shadow: var(--shadow-soft);
@@ -240,11 +193,6 @@ async function download() {
   flex-shrink: 0;
 }
 
-.app-file-attachment__icon {
-  width: 20px;
-  height: 20px;
-}
-
 .app-file-attachment__info {
   display: flex;
   flex-direction: column;
@@ -253,9 +201,9 @@ async function download() {
 }
 
 .app-file-attachment__name {
-  font-size: var(--type-body-sm-size, 13px);
-  line-height: var(--type-body-sm-line, 16px);
-  font-weight: var(--type-body-sm-weight, 500);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
   color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
@@ -263,44 +211,16 @@ async function download() {
 }
 
 .app-file-attachment__size {
-  font-size: var(--type-detail-size, 11px);
-  line-height: var(--type-detail-line, 14px);
-  font-weight: var(--type-detail-weight, 400);
+  font-size: var(--type-body-caption-size);
+  line-height: var(--type-body-caption-line);
+  font-weight: var(--type-body-caption-weight);
   color: var(--text-2);
-  margin-top: 2px;
+  margin-top: var(--space-2);
 }
 
 .app-file-attachment__actions {
   display: flex;
   align-items: center;
-  gap: 4px;
-}
-
-.app-file-attachment__action,
-.app-file-attachment__download {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-  transition:
-    color var(--theme-transition),
-    background-color var(--theme-transition);
-}
-
-.app-file-attachment__action:hover,
-.app-file-attachment__download:hover {
-  color: var(--text-1);
-  background: var(--surface-hover);
-}
-
-.app-file-attachment__dl-icon {
-  width: 16px;
-  height: 16px;
+  gap: var(--space-4);
 }
 </style>

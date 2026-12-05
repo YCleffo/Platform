@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useEducationI18n } from '../i18n';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { applyContextLocale } from '@/shared/i18n';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import type { EducationContext } from '../api';
@@ -11,13 +14,22 @@ import { scopeEducationCache } from '../cache';
 import { studentSession } from './session';
 import EducationState from '../EducationState.vue';
 import AppBottomNav from '@/shared/ui/navigation/AppBottomNav.vue';
-import { Home, Calendar, LayoutGrid, CircleCheck, Backpack, Message } from '@/shared/ui/icons';
+import {
+  Home,
+  Calendar,
+  LayoutGrid,
+  CircleCheck,
+  Message,
+  LogOut,
+  TransferHorizontal,
+} from '@/shared/ui/icons';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 
 const { t } = useEducationI18n();
 const route = useRoute();
+const auth = useAdminAuthStore();
 const operations = useOperationsCenter();
 const activeSection = computed(() => activeNavigationRoute(route, 'studentNavigation'));
 const navigation = computed(() => [
@@ -26,12 +38,12 @@ const navigation = computed(() => [
   { label: t('education.myHomework'), icon: LayoutGrid, routeName: 'education-student-homework' },
   { label: t('education.messages'), icon: Message, routeName: 'education-student-messages' },
   { label: t('education.myProgress'), icon: CircleCheck, routeName: 'education-student-progress' },
-  { label: t('education.documents'), icon: Backpack, routeName: 'education-student-documents' },
 ]);
 const shortcuts = computed(() => [
   { label: t('education.parentschedule'), routeName: 'education-student-schedule' },
   { label: t('education.activities'), routeName: 'education-student-activities' },
   { label: t('education.achievements'), routeName: 'education-student-achievements' },
+  { label: t('education.documents'), routeName: 'education-student-documents' },
 ]);
 const data = shallowRef<EducationContext | null>(null),
   loading = ref(false),
@@ -110,24 +122,46 @@ watch(
     <template v-if="current">
       <header class="edu-page-title">
         <h1>{{ t('education.studentCabinet') }}</h1>
-        <WorkspaceShellControls
-          show-notifications
-          :show-search-link="true"
-          :show-back="true"
-        />
-        <RouterLink
-          to="/student/notifications"
-          class="edu-link"
-          :aria-current="activeSection === 'education-student-notifications' ? 'page' : undefined"
-        >
-          {{ t('education.notifications') }}
-        </RouterLink>
-        <RouterLink
-          to="/admin/profile"
-          class="edu-link"
-        >
-          {{ t('education.profile') }}
-        </RouterLink>
+        <div class="edu-form-actions">
+          <WorkspaceShellControls
+            show-notifications
+            :show-search-link="true"
+            :show-back="true"
+            :show-command-palette="false"
+            :show-operations="false"
+          />
+          <AppIconButton
+            :label="t('education.changeContext')"
+            to="/education/contexts"
+          >
+            <TransferHorizontal
+              :size="18"
+              aria-hidden="true"
+            />
+          </AppIconButton>
+          <AppIconButton
+            :label="t('education.signOut')"
+            @click="auth.logout()"
+          >
+            <LogOut
+              :size="18"
+              aria-hidden="true"
+            />
+          </AppIconButton>
+          <RouterLink
+            to="/student/notifications"
+            class="edu-link"
+            :aria-current="activeSection === 'education-student-notifications' ? 'page' : undefined"
+          >
+            {{ t('education.notifications') }}
+          </RouterLink>
+          <RouterLink
+            to="/admin/profile"
+            class="edu-link"
+          >
+            {{ t('education.profile') }}
+          </RouterLink>
+        </div>
       </header>
       <p class="edu-subtle">
         {{ data?.displayName ?? '' }}
@@ -145,40 +179,42 @@ watch(
         class="edu-student-shortcuts"
         :aria-label="t('education.studentCabinet')"
       >
-        <RouterLink
+        <AppButton
           v-for="item in shortcuts"
           :key="item.routeName"
           :to="{ name: item.routeName }"
-          class="edu-button"
           :aria-current="activeSection === item.routeName ? 'page' : undefined"
+          variant="soft"
         >
           {{ item.label }}
-        </RouterLink>
+        </AppButton>
       </nav>
       <nav
-        class="edu-student-tabs edu-pills"
+        class="edu-student-tabs edu-segmented"
         :aria-label="t('education.studentCabinet')"
       >
-        <RouterLink
+        <AppButton
           v-for="item in [...navigation, ...shortcuts]"
           :key="item.routeName"
           :to="{ name: item.routeName }"
+          :variant="activeSection === item.routeName ? 'soft' : 'ghost'"
           :aria-current="activeSection === item.routeName ? 'page' : undefined"
+          size="s"
         >
           {{ item.label }}
-        </RouterLink>
+        </AppButton>
       </nav>
       <RouterView :key="current.id" />
     </template>
     <template v-else-if="!loading && !error">
       <EducationState :empty="t('education.noStudentOrganization')" />
       <p>
-        <RouterLink
+        <AppButton
           to="/education/student-activate"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.activateStudentAccount') }}
-        </RouterLink>
+        </AppButton>
       </p>
     </template>
     <AppBottomNav

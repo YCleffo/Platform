@@ -300,11 +300,11 @@ function handleCreateCustom(): void {
 .app-quiz-builder {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-12);
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m);
-  padding: 16px;
+  padding: var(--space-16);
   color: var(--text-1);
   box-sizing: border-box;
   width: 100%;
@@ -341,9 +341,9 @@ function handleCreateCustom(): void {
 
 .app-quiz-builder__mode-toggle {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
   background: var(--surface-2);
-  padding: 4px;
+  padding: var(--space-4);
   border-radius: var(--radius-card-s);
 }
 
@@ -352,11 +352,11 @@ function handleCreateCustom(): void {
   border: none;
   background: transparent;
   color: var(--text-2);
-  padding: 6px 12px;
+  padding: var(--space-6) var(--space-12);
   border-radius: var(--radius-card-s);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  font-size: var(--type-button-s-size);
+  line-height: var(--type-button-s-line);
+  font-weight: var(--type-button-s-weight);
   cursor: pointer;
   transition:
     background-color var(--theme-transition),
@@ -371,14 +371,14 @@ function handleCreateCustom(): void {
 .app-quiz-builder__presets {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .app-quiz-builder__preset-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: var(--space-4);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-card-s);
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -404,8 +404,8 @@ function handleCreateCustom(): void {
 }
 
 .app-quiz-builder__badge {
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
   color: var(--accent);
 }
@@ -421,16 +421,17 @@ function handleCreateCustom(): void {
 .app-quiz-builder__custom {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .app-quiz-builder__field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  gap: var(--space-4);
+  font-size: var(--type-body-medium-emphasis-size);
+  line-height: var(--type-body-medium-emphasis-line);
+  font-weight: var(--type-body-medium-emphasis-weight);
+  letter-spacing: var(--type-body-medium-emphasis-tracking);
   color: var(--text-2);
 }
 
@@ -438,7 +439,7 @@ function handleCreateCustom(): void {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-s);
-  padding: 8px 12px;
+  padding: var(--space-8) var(--space-12);
   color: var(--text-1);
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
@@ -454,9 +455,9 @@ function handleCreateCustom(): void {
 .app-quiz-builder__q-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
   background: var(--surface-2);
-  padding: 10px;
+  padding: var(--space-10);
   border-radius: var(--radius-card-s);
   border: 1px solid var(--border);
 }
@@ -464,29 +465,29 @@ function handleCreateCustom(): void {
 .app-quiz-builder__options-form {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .app-quiz-builder__opt-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .app-quiz-builder__actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 6px;
+  gap: var(--space-8);
+  margin-top: var(--space-6);
 }
 
 .app-quiz-builder__btn {
   border: none;
   border-radius: var(--radius-card-s);
-  padding: 8px 14px;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  padding: var(--space-8) var(--space-12);
+  font-size: var(--type-button-s-size);
+  line-height: var(--type-button-s-line);
+  font-weight: var(--type-button-s-weight);
   cursor: pointer;
   transition:
     background-color var(--theme-transition),
@@ -512,5 +513,12 @@ function handleCreateCustom(): void {
 .app-quiz-builder__btn--primary:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .app-quiz-builder__btn,
+  .app-quiz-builder__toggle-btn {
+    min-height: 44px;
+  }
 }
 </style>

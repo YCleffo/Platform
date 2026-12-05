@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { calendarWeek, isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
 import { educationApi } from '../api';
@@ -216,9 +218,10 @@ async function save(): Promise<void> {
 }
 </script>
 <template>
-  <form
-    class="edu-form edu-card"
+  <AppCard
+    class="edu-form"
     @submit.prevent="save"
+    as="form"
   >
     <AppInput
       id="homework-title"
@@ -228,27 +231,25 @@ async function save(): Promise<void> {
       maxlength="160"
       :disabled="busy"
     />
-    <label class="edu-homework-field">
-      <span>{{ t('education.description') }}</span>
-      <textarea
-        v-model="form.description"
-        class="edu-input"
-        rows="3"
-        maxlength="8000"
-        :disabled="busy"
-      />
-    </label>
-    <label class="edu-homework-field">
-      <span>{{ t('education.homeworkInstructions') }}</span>
-      <textarea
-        v-model="form.instructions"
-        class="edu-input"
-        rows="6"
-        required
-        maxlength="20000"
-        :disabled="busy"
-      />
-    </label>
+    <AppInput
+      id="homework-description"
+      v-model="form.description"
+      :label="t('education.description')"
+      multiline
+      :rows="3"
+      maxlength="8000"
+      :disabled="busy"
+    />
+    <AppInput
+      id="homework-instructions"
+      v-model="form.instructions"
+      :label="t('education.homeworkInstructions')"
+      multiline
+      :rows="6"
+      required
+      maxlength="20000"
+      :disabled="busy"
+    />
     <AppDropdown
       v-model="form.type"
       :label="t('education.homeworkType')"
@@ -300,6 +301,7 @@ async function save(): Promise<void> {
         multiple
         searchable
         :label="t('education.students')"
+        show-label
         :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
         :options="
           choices.students.items.map((student) => ({
@@ -339,6 +341,7 @@ async function save(): Promise<void> {
       <AppDropdown
         v-model="lessonChoice"
         :label="t('education.lesson')"
+        show-label
         clearable
         :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
         :options="[
@@ -357,14 +360,12 @@ async function save(): Promise<void> {
       :label="t('education.homeworkDue')"
       :disabled="busy"
     />
-    <label class="edu-check">
-      <input
-        v-model="form.allowLate"
-        type="checkbox"
-        :disabled="busy"
-      />
-      {{ t('education.homeworkLateAllowed') }}
-    </label>
+    <AppCheckbox
+      id="homework-allow-late"
+      v-model="form.allowLate"
+      :label="t('education.homeworkLateAllowed')"
+      :disabled="busy"
+    />
     <fieldset
       v-if="activity"
       class="edu-homework-settings"
@@ -374,6 +375,7 @@ async function save(): Promise<void> {
         v-if="form.type === 'activity'"
         v-model="gameChoice"
         :label="t('education.activity')"
+        show-label
         :options="[
           { value: 'platform-typing', label: 'Platform Typing' },
           { value: 'platform-logic', label: 'Platform Logic' },
@@ -419,6 +421,7 @@ async function save(): Promise<void> {
       <AppDropdown
         v-model="form.attemptPolicy"
         :label="t('education.homeworkAttemptPolicy')"
+        show-label
         :options="
           (['first', 'latest', 'best'] as const).map((value) => ({
             value,
@@ -458,5 +461,5 @@ async function save(): Promise<void> {
         {{ t('education.back') }}
       </AppButton>
     </div>
-  </form>
+  </AppCard>
 </template>

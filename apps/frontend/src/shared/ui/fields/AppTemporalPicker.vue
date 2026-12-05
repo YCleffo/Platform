@@ -10,10 +10,11 @@ import {
   temporalStep,
   validDate,
   isoDay,
-  shiftDay,
   type TemporalMode,
 } from '@/shared/formatting/temporal';
+import { addCalendarMonths, firstWeekday as localeWeekStart } from '@/shared/formatting/calendar';
 import AppDropdown from './AppDropdown.vue';
+import AppCalendarGrid from './AppCalendarGrid.vue';
 import AppButton from '../actions/AppButton.vue';
 const props = defineProps<{
   mode: TemporalMode;
@@ -30,12 +31,15 @@ const uid = `temporal-${useId()}`;
 const open = ref(false);
 const trigger = ref<HTMLButtonElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
+const grid = ref<InstanceType<typeof AppCalendarGrid> | null>(null);
 const point = ref({ left: 0, top: 0, width: 296, maxHeight: 600 });
 const today = () => isoDay(new Date());
 const selected = ref(today());
-const focusedDay = ref(today());
 const year = ref(new Date().getFullYear());
 const month = ref(new Date().getMonth() + 1);
+const monthKey = computed(
+  () => `${String(year.value).padStart(4, '0')}-${String(month.value).padStart(2, '0')}`,
+);
 const hour = ref('12');
 const minute = ref('00');
 const second = ref('00');
@@ -80,11 +84,11 @@ const canApply = computed(
     withinTemporal(draft.value, props.mode, props.min, props.max) &&
     temporalStep(draft.value, props.mode, props.step, props.min),
 );
-const firstWeekday = computed(() => (locale.value.startsWith('ru') ? 1 : 0));
+const weekStart = computed(() => localeWeekStart(locale.value));
 const months = computed(() =>
   Array.from({ length: 12 }, (_, index) => ({
     value: String(index + 1),
-    label: new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' }).format(
+    label: new Intl.DateTimeFormat(locale.value, { month: 'short', timeZone: 'UTC' }).format(
       new Date(Date.UTC(2026, index, 1)),
     ),
   })),
@@ -109,21 +113,6 @@ const yearValue = computed({
     year.value = Number(value);
   },
 });
-const weeks = computed(() => {
-  const start = `${String(year.value).padStart(4, '0')}-${String(month.value).padStart(2, '0')}-01`;
-  const weekday = new Date(start + 'T12:00:00Z').getUTCDay();
-  const first = shiftDay(start, -((weekday - firstWeekday.value + 7) % 7));
-  return Array.from({ length: 6 }, (_, week) =>
-    Array.from({ length: 7 }, (_, day) => shiftDay(first, week * 7 + day)),
-  );
-});
-const weekdays = computed(() =>
-  Array.from({ length: 7 }, (_, index) =>
-    new Intl.DateTimeFormat(locale.value, { weekday: 'short', timeZone: 'UTC' }).format(
-      new Date(Date.UTC(2026, 10, 1 + ((index + firstWeekday.value) % 7))),
-    ),
-  ),
-);
 const hours = Array.from({ length: 24 }, (_, index) => ({
   value: String(index).padStart(2, '0'),
   label: String(index).padStart(2, '0'),
@@ -136,17 +125,15 @@ let observer: ResizeObserver | undefined;
 function parse(value: string): string {
   return normalizeTemporal(value, props.mode, locale.value) ?? value;
 }
-function dayLabel(day: string): string {
-  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'full', timeZone: 'UTC' }).format(
-    new Date(day + 'T12:00:00Z'),
-  );
-}
 function allowedDay(day: string): boolean {
   return (
     validDate(day) &&
     withinTemporal(day, 'date', props.min?.slice(0, 10), props.max?.slice(0, 10)) &&
     (props.mode !== 'date' || temporalStep(day, 'date', props.step, props.min))
   );
+}
+function disabledDay(day: string): boolean {
+  return !allowedDay(day);
 }
 function view(day: string): void {
   year.value = Number(day.slice(0, 4));
@@ -196,12 +183,6 @@ function outsideFocus(event: FocusEvent): void {
   if (!panel.value?.contains(node) && !trigger.value?.contains(node) && node !== props.input)
     close(false);
 }
-async function focusDay(): Promise<void> {
-  await nextTick();
-  panel.value
-    ?.querySelector<HTMLButtonElement>(`[data-day="${focusedDay.value}"]`)
-    ?.focus({ preventScroll: true });
-}
 async function show(): Promise<void> {
   if (props.disabled || props.readonly) return;
   const initial = normalized.value || (props.mode === 'time' ? '' : today());
@@ -213,14 +194,7 @@ async function show(): Promise<void> {
     if (lower && validDate(lower) && selected.value < lower) selected.value = lower;
     if (upper && validDate(upper) && selected.value > upper) selected.value = upper;
   }
-  focusedDay.value = selected.value;
   view(selected.value);
-  if (!allowedDay(focusedDay.value))
-    focusedDay.value =
-      weeks.value
-        .flat()
-        .find((day) => Number(day.slice(5, 7)) === month.value && allowedDay(day)) ??
-      focusedDay.value;
   const current = props.mode === 'time' ? initial : initial.split('T')[1];
   [hour.value, minute.value, second.value] = (
     current ||
@@ -230,7 +204,7 @@ async function show(): Promise<void> {
   open.value = true;
   await nextTick();
   layout();
-  if (props.mode !== 'time') await focusDay();
+  if (props.mode !== 'time') grid.value?.focus(selected.value);
   else panel.value?.querySelector<HTMLButtonElement>('.app-dropdown__trigger')?.focus();
 }
 function apply(value = draft.value): void {
@@ -246,47 +220,17 @@ function apply(value = draft.value): void {
 function selectDay(day: string): void {
   if (!allowedDay(day)) return;
   selected.value = day;
-  focusedDay.value = day;
   view(day);
   if (props.mode === 'date') apply(day);
 }
-function changeMonth(delta: number): void {
-  const date = new Date(
-    `${String(year.value).padStart(4, '0')}-${String(month.value).padStart(2, '0')}-15T12:00:00Z`,
-  );
-  date.setUTCMonth(date.getUTCMonth() + delta);
-  if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) return;
-  year.value = date.getUTCFullYear();
-  month.value = date.getUTCMonth() + 1;
+function setMonth(value: string): void {
+  if (!/^\d{4}-\d{2}$/.test(value)) return;
+  year.value = Number(value.slice(0, 4));
+  month.value = Number(value.slice(5, 7));
 }
-watch([year, month, open], () => {
-  if (open.value && !weeks.value.flat().includes(focusedDay.value))
-    focusedDay.value =
-      weeks.value
-        .flat()
-        .find((day) => Number(day.slice(5, 7)) === month.value && allowedDay(day)) ??
-      weeks.value[0]![0]!;
-});
-function keyboard(event: KeyboardEvent): void {
-  const delta: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-  let next: string | undefined;
-  if (event.key in delta) next = shiftDay(focusedDay.value, delta[event.key]!);
-  else if (event.key === 'Home' || event.key === 'End') {
-    const offset =
-      (new Date(focusedDay.value + 'T12:00:00Z').getUTCDay() - firstWeekday.value + 7) % 7;
-    next = shiftDay(focusedDay.value, event.key === 'Home' ? -offset : 6 - offset);
-  } else if (event.key === 'PageUp' || event.key === 'PageDown') {
-    changeMonth(event.key === 'PageUp' ? -1 : 1);
-    next = `${year.value}-${String(month.value).padStart(2, '0')}-01`;
-  }
-  if (next) {
-    event.preventDefault();
-    if (allowedDay(next)) {
-      focusedDay.value = next;
-      view(next);
-      void focusDay();
-    }
-  }
+function changeMonth(delta: number): void {
+  const next = addCalendarMonths(`${monthKey.value}-01`, delta);
+  setMonth(next.slice(0, 7));
 }
 watch(
   open,
@@ -297,6 +241,7 @@ watch(
       window.addEventListener('resize', layout);
       window.addEventListener('scroll', layout, true);
       window.visualViewport?.addEventListener('resize', layout);
+      window.visualViewport?.addEventListener('scroll', layout);
       if (typeof ResizeObserver !== 'undefined') {
         observer = new ResizeObserver(layout);
         if (panel.value) observer.observe(panel.value);
@@ -311,11 +256,16 @@ function cleanup(): void {
   window.removeEventListener('resize', layout);
   window.removeEventListener('scroll', layout, true);
   window.visualViewport?.removeEventListener('resize', layout);
+  window.visualViewport?.removeEventListener('scroll', layout);
   observer?.disconnect();
 }
 function inactive(element: Element): void {
   element.setAttribute('inert', '');
   element.setAttribute('aria-hidden', 'true');
+}
+function active(element: Element): void {
+  element.removeAttribute('inert');
+  element.removeAttribute('aria-hidden');
 }
 watch(
   () => [props.disabled, props.readonly],
@@ -354,6 +304,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
   <Teleport :to="target">
     <Transition
       name="temporal"
+      @before-enter="active"
       @before-leave="inactive"
     >
       <section
@@ -423,51 +374,20 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
               />
             </button>
           </div>
-          <table
-            role="grid"
-            :aria-label="`${months[month - 1]?.label} ${year}`"
-            @keydown="keyboard"
-          >
-            <thead>
-              <tr>
-                <th
-                  v-for="(day, index) in weekdays"
-                  :key="index"
-                  scope="col"
-                >
-                  {{ day }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(week, index) in weeks"
-                :key="index"
-              >
-                <td
-                  v-for="day in week"
-                  :key="day"
-                  :aria-selected="day === selected"
-                >
-                  <button
-                    type="button"
-                    :data-day="day"
-                    :aria-label="dayLabel(day)"
-                    :aria-current="day === today() ? 'date' : undefined"
-                    :tabindex="day === focusedDay ? 0 : -1"
-                    :disabled="!allowedDay(day)"
-                    :class="{
-                      'app-temporal__selected': day === selected,
-                      'app-temporal__outside': Number(day.slice(5, 7)) !== month,
-                    }"
-                    @click="selectDay(day)"
-                  >
-                    {{ Number(day.slice(8)) }}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <AppCalendarGrid
+            ref="grid"
+            :month="monthKey"
+            :selected="selected"
+            :min="min?.slice(0, 10)"
+            :max="max?.slice(0, 10)"
+            :first-day="weekStart"
+            :today="today()"
+            :locale="locale"
+            :label="`${months[month - 1]?.label} ${year}`"
+            :is-disabled="disabledDay"
+            @select="selectDay"
+            @update:month="setMonth"
+          />
         </template>
         <div
           v-if="mode !== 'date'"
@@ -517,6 +437,13 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
             {{ t('picker.clear') }}
           </AppButton>
           <AppButton
+            size="s"
+            variant="ghost"
+            @click="close()"
+          >
+            {{ t('common.cancel') }}
+          </AppButton>
+          <AppButton
             v-if="mode !== 'date'"
             size="s"
             :disabled="!canApply"
@@ -559,6 +486,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
   display: grid;
   gap: var(--space-8);
   padding: var(--space-12);
+  padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--border);
@@ -593,60 +521,12 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
 }
 .app-temporal__navigation {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) minmax(64px, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
 }
 .app-temporal__navigation :deep(.app-dropdown__label) {
   display: none;
-}
-.app-temporal table {
-  table-layout: fixed;
-  width: 100%;
-  border-collapse: collapse;
-}
-.app-temporal th {
-  padding: var(--space-4) 0;
-  color: var(--text-2);
-  text-align: center;
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-.app-temporal td {
-  padding: var(--space-2);
-  text-align: center;
-}
-.app-temporal td button {
-  transition: var(--theme-transition);
-  display: block;
-  width: 100%;
-  min-height: var(--control-h-s);
-  padding: var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control-s);
-  background: transparent;
-  color: var(--text-1);
-  cursor: pointer;
-}
-.app-temporal td button:hover:not(:disabled),
-.app-temporal__navigation > button:hover {
-  background: var(--surface-hover);
-}
-.app-temporal td button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.app-temporal td .app-temporal__outside {
-  color: var(--text-2);
-}
-.app-temporal td .app-temporal__selected {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.app-temporal td button.app-temporal__selected:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-.app-temporal td button[aria-current='date'] {
-  border-color: var(--accent);
 }
 .app-temporal button:focus-visible {
   outline: 2px solid var(--accent);

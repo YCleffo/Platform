@@ -6,6 +6,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import { operatorHttp, operatorIdentity } from './session';
 
@@ -34,6 +35,11 @@ interface FeatureRow {
   value: string;
 }
 const { t } = useI18n();
+const periodOptions = computed(() => [
+  { value: 'month', label: t('catalog.period_month') },
+  { value: 'year', label: t('catalog.period_year') },
+  { value: 'one_time', label: t('catalog.period_one_time') },
+]);
 const plans = ref<CatalogPlan[]>([]);
 const selected = ref<CatalogPlan | null>(null);
 const creating = ref(false);
@@ -404,36 +410,30 @@ onMounted(load);
             :key="index"
             class="catalog-editor__row"
           >
-            <label class="catalog-editor__field">
-              <span>{{ $t('operator.catalogEditor.currency') }}</span>
-              <select
-                v-model="price.currency"
-                class="catalog-editor__select"
-              >
-                <option value="RUB">RUB</option>
-              </select>
-            </label>
-            <label class="catalog-editor__field">
-              <span>{{ $t('operator.catalogEditor.amount') }}</span>
-              <input
-                v-model="price.amount_minor"
-                class="catalog-editor__input"
-                inputmode="numeric"
-                min="0"
-                type="number"
-              />
-            </label>
-            <label class="catalog-editor__field">
-              <span>{{ $t('operator.catalogEditor.period') }}</span>
-              <select
-                v-model="price.billing_period"
-                class="catalog-editor__select"
-              >
-                <option value="month">{{ $t('catalog.period_month') }}</option>
-                <option value="year">{{ $t('catalog.period_year') }}</option>
-                <option value="one_time">{{ $t('catalog.period_one_time') }}</option>
-              </select>
-            </label>
+            <AppDropdown
+              :id="`catalog-currency-${index}`"
+              :model-value="price.currency"
+              :label="$t('operator.catalogEditor.currency')"
+              :options="[{ value: 'RUB', label: 'RUB' }]"
+              show-label
+              @update:model-value="price.currency = String($event)"
+            />
+            <AppInput
+              :id="`catalog-amount-${index}`"
+              v-model.number="price.amount_minor"
+              :label="$t('operator.catalogEditor.amount')"
+              inputmode="numeric"
+              min="0"
+              type="number"
+            />
+            <AppDropdown
+              :id="`catalog-period-${index}`"
+              :model-value="price.billing_period"
+              :label="$t('operator.catalogEditor.period')"
+              :options="periodOptions"
+              show-label
+              @update:model-value="price.billing_period = String($event)"
+            />
             <AppButton
               icon="close"
               :label="$t('operator.catalogEditor.removePrice')"
@@ -617,7 +617,7 @@ onMounted(load);
 }
 .catalog-editor__status {
   display: inline-block;
-  padding: 2px 8px;
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-badge-pill);
   background: var(--surface-2);
   color: var(--text-2);
@@ -669,44 +669,7 @@ onMounted(load);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
 }
-.catalog-editor__input,
-.catalog-editor__select {
-  min-height: 40px;
-  width: 100%;
-  padding: 0 var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-s);
-  background: var(--card);
-  color: var(--text-1);
-  font-family: var(--font-sans);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-.catalog-editor__hint {
-  color: var(--text-3);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
-}
-.catalog-editor__form-actions {
-  display: flex;
-  gap: var(--space-8);
-  flex-wrap: wrap;
-}
-.catalog-editor__error {
-  padding: var(--space-12);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-card-s);
-  color: var(--danger-text);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
 @media (max-width: 900px) {
-  .catalog-editor__layout {
-    grid-template-columns: 1fr;
-  }
   .catalog-editor__row {
     grid-template-columns: 1fr;
   }

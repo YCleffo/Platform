@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref } from 'vue';
 import {
@@ -67,34 +67,34 @@ function statusLabel(lesson: StudentDiaryLesson): string {
       v-if="schedule"
       class="edu-form-actions"
     >
-      <button
-        v-tooltip="true"
-        :aria-label="t('education.previousWeek')"
+      <AppButton
+        :label="t('education.previousWeek')"
         type="button"
-        class="edu-button"
         @click="weekOffset--"
+        variant="soft"
+        tooltip
       >
         <AppIcon
           name="chevron-left"
           :size="18"
         />
-      </button>
+      </AppButton>
       <p role="status">
         {{ formatCalendarDate(week[0]!, locale, { dateStyle: 'medium' }) }} –
         {{ formatCalendarDate(week[6]!, locale, { dateStyle: 'medium' }) }}
       </p>
-      <button
-        v-tooltip="true"
-        :aria-label="t('education.nextWeek')"
+      <AppButton
+        :label="t('education.nextWeek')"
         type="button"
-        class="edu-button"
         @click="weekOffset++"
+        variant="soft"
+        tooltip
       >
         <AppIcon
           name="chevron-right"
           :size="18"
         />
-      </button>
+      </AppButton>
     </div>
     <HomeworkSummary
       v-else
@@ -155,22 +155,22 @@ function statusLabel(lesson: StudentDiaryLesson): string {
         </li>
       </ul>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-if="offset"
           type="button"
-          class="edu-button"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="data.nextOffset !== null"
           type="button"
-          class="edu-button"
           @click="offset = data.nextOffset ?? 0"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
+        </AppButton>
       </div>
     </template>
   </section>

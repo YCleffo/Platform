@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => mocks.auth }));
-vi.mock('vue-router', () => ({ useRoute: () => mocks.route, useRouter: () => ({ replace: mocks.replace }) }));
+vi.mock('vue-router', () => ({
+  useRoute: () => mocks.route,
+  useRouter: () => ({ replace: mocks.replace }),
+}));
 vi.mock('../api', () => ({ educationApi: { context: mocks.context } }));
 
 const global = { stubs: ['RouterLink'], plugins: [i18n] };
@@ -23,7 +26,9 @@ beforeEach(() => {
   const auth = reactive({
     isAuthenticated: false,
     status: 'anonymous',
-    login: vi.fn(async () => { auth.isAuthenticated = true; }),
+    login: vi.fn(async () => {
+      auth.isAuthenticated = true;
+    }),
     cancelPendingAuthentication: vi.fn(),
   });
   mocks.auth = auth;
@@ -31,16 +36,21 @@ beforeEach(() => {
 });
 
 describe('existing Core parent login', () => {
-  it.each(['/parent/activate', '/education/student-activate'])('opens %s before requesting Education permissions', async (target) => {
-    mocks.route.query.redirect = target;
-    mocks.context.mockRejectedValue(new Error('Education permission is not granted until activation'));
-    const wrapper = mount(EducationLoginView, { global });
-    await wrapper.get('form').trigger('submit');
-    await flushPromises();
-    expect(mocks.context).not.toHaveBeenCalled();
-    expect(mocks.replace).toHaveBeenCalledWith(target);
-    wrapper.unmount();
-  });
+  it.each(['/parent/activate', '/education/student-activate'])(
+    'opens %s before requesting Education permissions',
+    async (target) => {
+      mocks.route.query.redirect = target;
+      mocks.context.mockRejectedValue(
+        new Error('Education permission is not granted until activation'),
+      );
+      const wrapper = mount(EducationLoginView, { global });
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(mocks.context).not.toHaveBeenCalled();
+      expect(mocks.replace).toHaveBeenCalledWith(target);
+      wrapper.unmount();
+    },
+  );
 
   it('keeps the normal role-based destination for an already activated parent', async () => {
     mocks.context.mockResolvedValue({ organizations: [{ parent: true }] });
@@ -54,7 +64,9 @@ describe('existing Core parent login', () => {
 
   it('retranslates the current login error without losing form input or retrying', async () => {
     const login = (mocks.auth as { login: ReturnType<typeof vi.fn> }).login;
-    login.mockRejectedValueOnce(new ApiError(422, 'auth.invalid_credentials', 'Private API detail'));
+    login.mockRejectedValueOnce(
+      new ApiError(422, 'auth.invalid_credentials', 'Private API detail'),
+    );
     const wrapper = mount(EducationLoginView, { global });
     try {
       await wrapper.get('#education-email').setValue('student@example.test');
@@ -65,7 +77,9 @@ describe('existing Core parent login', () => {
       await wrapper.get('button[lang="ru"]').trigger('click');
       expect(wrapper.get('[role="alert"]').text()).toBe('Проверьте заполненные поля.');
       expect(wrapper.get('button[lang="ru"]').attributes('aria-pressed')).toBe('true');
-      expect(wrapper.get<HTMLInputElement>('#education-email').element.value).toBe('student@example.test');
+      expect(wrapper.get<HTMLInputElement>('#education-email').element.value).toBe(
+        'student@example.test',
+      );
       expect(login).toHaveBeenCalledOnce();
       expect(document.documentElement.lang).toBe('ru');
     } finally {

@@ -183,7 +183,7 @@ async function upload(): Promise<void> {
 }
 .branding-settings .config-card {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .branding-settings__icon img {
   object-fit: contain;
@@ -197,6 +197,6 @@ async function upload(): Promise<void> {
 .branding-settings .config-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 </style>

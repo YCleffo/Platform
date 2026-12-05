@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import { ref, watch } from 'vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource, useEducationMutation, useEducationError } from './resources';
+import { useEducationResource, useEducationMutation } from './resources';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
+import EducationActionError from './EducationActionError.vue';
 const props = defineProps<{ groupId: string; archived?: boolean }>();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
-const issue = useEducationError();
 const selected = ref<string[]>([]);
 const { data, loading, error, refresh } = useEducationResource(
   (org, signal) => educationApi.groupTeachers(org, props.groupId, signal),
@@ -26,9 +29,17 @@ async function save(): Promise<void> {
     () => refresh(),
   );
 }
+function setTeacher(accountId: string, checked: boolean): void {
+  selected.value = checked
+    ? [...new Set([...selected.value, accountId])]
+    : selected.value.filter((id) => id !== accountId);
+}
 </script>
 <template>
-  <article class="edu-card edu-module">
+  <AppCard
+    class="edu-module"
+    as="article"
+  >
     <h2>{{ t('education.teacherAssignments') }}</h2>
     <EducationState
       :loading="loading && !data"
@@ -45,48 +56,28 @@ async function save(): Promise<void> {
         v-for="teacher in data.items"
         :key="teacher.accountId"
       >
-        <label
+        <AppCheckbox
           v-if="(data.canAssign && !archived) || teacher.assigned"
-          :for="`teacher-${teacher.accountId}`"
-          class="edu-teacher-choice"
-        >
-          <input
-            :id="`teacher-${teacher.accountId}`"
-            v-model="selected"
-            type="checkbox"
-            :value="teacher.accountId"
-            :disabled="!data.canAssign || archived || busy || uncertain"
-          />
-          {{ teacher.name }}
-        </label>
+          :id="`teacher-${teacher.accountId}`"
+          :model-value="selected.includes(teacher.accountId)"
+          :label="teacher.name"
+          :disabled="!data.canAssign || archived || busy || uncertain"
+          @update:model-value="setTeacher(teacher.accountId, $event)"
+        />
       </template>
-      <p
-        v-if="actionError"
-        class="edu-error"
-        role="alert"
-      >
-        {{ uncertain ? t('education.uncertain') : issue(actionError) }}
-      </p>
-      <button
+      <EducationActionError
+        :error="actionError"
+        :uncertain="uncertain"
+        @retry="refresh"
+      />
+      <AppButton
         v-if="data.canAssign && !archived"
-        class="edu-button"
+        type="submit"
         :disabled="busy || uncertain"
+        variant="soft"
       >
         {{ t('education.save') }}
-      </button>
+      </AppButton>
     </form>
-  </article>
+  </AppCard>
 </template>
-<style scoped>
-.edu-teacher-choice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-}
-.edu-teacher-choice input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--accent);
-}
-</style>

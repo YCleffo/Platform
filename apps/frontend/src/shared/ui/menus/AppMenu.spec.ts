@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import AppDropdown from '../fields/AppDropdown.vue';
 import AppContextMenu from './AppContextMenu.vue';
 import AppMenu from './AppMenu.vue';
@@ -8,10 +9,23 @@ import { searchMenu, type MenuItem } from './types';
 import { i18n } from '@/shared/i18n';
 
 const global = { plugins: [i18n] };
-async function flush() { await nextTick(); await new Promise(resolve => setTimeout(resolve, 20)); }
-const options = [{ value: 'one', label: 'One' }, { value: 'disabled', label: 'Disabled', disabled: true }, { value: 'two', label: 'Two' }];
-function click(selector: string) { document.querySelector<HTMLButtonElement>(selector)!.click(); }
-function key(key: string) { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); }
+async function flush() {
+  await nextTick();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+const options = [
+  { value: 'one', label: 'One' },
+  { value: 'disabled', label: 'Disabled', disabled: true },
+  { value: 'two', label: 'Two' },
+];
+function click(selector: string) {
+  document.querySelector<HTMLButtonElement>(selector)!.click();
+}
+function key(key: string) {
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+  );
+}
 
 describe('shared menus', () => {
   it('emits a mobile selection after returning from the menu history entry', async () => {
@@ -44,123 +58,254 @@ describe('shared menus', () => {
   });
 
   it('returns focus to search after its clear button disappears', async () => {
-    const wrapper = mount(AppDropdown, { attachTo: document.body, props: { id: 'clear-search-unit', label: 'Choice', modelValue: 'two', options, searchable: true }, global });
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: {
+        id: 'clear-search-unit',
+        label: 'Choice',
+        modelValue: 'two',
+        options,
+        searchable: true,
+      },
+      global,
+    });
     try {
-      click('#clear-search-unit'); await flush();
+      click('#clear-search-unit');
+      await flush();
       const input = document.querySelector<HTMLInputElement>('.app-menu input')!;
-      input.value = 'one'; input.dispatchEvent(new Event('input', { bubbles: true })); await flush();
+      input.value = 'one';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
       const button = document.querySelector<HTMLButtonElement>('.app-menu__search button')!;
-      button.focus(); button.click(); await flush();
+      button.focus();
+      button.click();
+      await flush();
       expect(document.activeElement).toBe(document.querySelector('.app-menu input'));
       expect(document.querySelectorAll('[data-menu-id]')).toHaveLength(3);
-    } finally { wrapper.unmount(); }
+    } finally {
+      wrapper.unmount();
+    }
   });
   it('focuses the selected item when a non-searchable dropdown is reopened', async () => {
-    const wrapper = mount(AppDropdown, { attachTo: document.body, props: { id: 'selected-unit', label: 'Choice', modelValue: 'two', options }, global });
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: { id: 'selected-unit', label: 'Choice', modelValue: 'two', options },
+      global,
+    });
     try {
-      click('#selected-unit'); await flush();
+      click('#selected-unit');
+      await flush();
       expect(document.activeElement?.getAttribute('data-menu-id')).toBe('two');
-    } finally { wrapper.unmount(); }
+    } finally {
+      wrapper.unmount();
+    }
   });
   it('searches nested labels and descriptions, carrying inherited restrictions', () => {
-    const items: MenuItem[] = [{ id: 'folder', label: 'Design', disabled: true, children: [{ id: 'leaf', label: 'Color', description: 'HEX' }] }];
-    expect(searchMenu(items, 'hex')[0]).toMatchObject({ id: 'leaf', disabled: true, description: 'Design · HEX' });
+    const items: MenuItem[] = [
+      {
+        id: 'folder',
+        label: 'Design',
+        disabled: true,
+        children: [{ id: 'leaf', label: 'Color', description: 'HEX' }],
+      },
+    ];
+    expect(searchMenu(items, 'hex')[0]).toMatchObject({
+      id: 'leaf',
+      disabled: true,
+      description: 'Design · HEX',
+    });
     expect(searchMenu(items, 'design')).toHaveLength(1);
     expect(searchMenu(items, 'absent')).toEqual([]);
   });
 
   it('opens from the keyboard, skips structural entries, protects disabled choices and restores focus', async () => {
-    const wrapper = mount(AppDropdown, { attachTo: document.body, props: { id: 'unit', label: 'Choice', modelValue: 'one', options }, global });
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: { id: 'unit', label: 'Choice', modelValue: 'one', options },
+      global,
+    });
     try {
-      const trigger = document.querySelector<HTMLButtonElement>('#unit')!; trigger.focus();
-      key('ArrowDown'); await flush();
+      const trigger = document.querySelector<HTMLButtonElement>('#unit')!;
+      trigger.focus();
+      key('ArrowDown');
+      await flush();
       expect(document.activeElement?.getAttribute('data-menu-id')).toBe('one');
-      key('ArrowDown'); await flush();
+      key('ArrowDown');
+      await flush();
       expect(document.activeElement?.getAttribute('aria-disabled')).toBe('true');
-      click('[data-menu-id="disabled"]'); await flush();
+      click('[data-menu-id="disabled"]');
+      await flush();
       expect(wrapper.emitted('update:modelValue')).toBeUndefined();
-      key('End'); await flush();
+      key('End');
+      await flush();
       expect(document.activeElement?.getAttribute('data-menu-id')).toBe('two');
-      click('[data-menu-id="two"]'); await flush();
+      click('[data-menu-id="two"]');
+      await flush();
       expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['two']);
       expect(document.activeElement).toBe(trigger);
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    } finally { wrapper.unmount(); }
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('searches with an empty state and closes on Escape without leaking to a dialog', async () => {
-    const wrapper = mount(AppDropdown, { attachTo: document.body, props: { id: 'search-unit', label: 'Choice', modelValue: 'one', options, searchable: true }, global });
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: { id: 'search-unit', label: 'Choice', modelValue: 'one', options, searchable: true },
+      global,
+    });
     let escapes = 0;
-    const listener = (event: KeyboardEvent) => { if (event.key === 'Escape') escapes++; };
+    const listener = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') escapes++;
+    };
     document.addEventListener('keydown', listener);
     try {
-      click('#search-unit'); await flush();
+      click('#search-unit');
+      await flush();
       const input = document.querySelector<HTMLInputElement>('.app-menu input')!;
       expect(document.activeElement).toBe(input);
-      input.value = 'missing'; input.dispatchEvent(new Event('input', { bubbles: true })); await flush();
+      input.value = 'missing';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
       expect(document.querySelector('.app-menu__empty')).not.toBeNull();
-      key('Escape'); await flush();
+      key('Escape');
+      await flush();
       expect(escapes).toBe(0);
       expect(document.querySelector('.app-menu')).toBeNull();
-    } finally { wrapper.unmount(); document.removeEventListener('keydown', listener); }
+    } finally {
+      wrapper.unmount();
+      document.removeEventListener('keydown', listener);
+    }
   });
 
   it('keeps multiple selection open and clears without submitting a form', async () => {
-    const wrapper = mount(AppDropdown, { attachTo: document.body, props: { id: 'multi-unit', label: 'Choice', modelValue: ['one'], options, multiple: true, clearable: true }, global });
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: {
+        id: 'multi-unit',
+        label: 'Choice',
+        modelValue: ['one'],
+        options,
+        multiple: true,
+        clearable: true,
+      },
+      global,
+    });
     try {
-      click('#multi-unit'); await flush(); click('[data-menu-id="two"]'); await flush();
+      click('#multi-unit');
+      await flush();
+      click('[data-menu-id="two"]');
+      await flush();
       expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([['one', 'two']]);
       expect(document.querySelector('.app-menu')).not.toBeNull();
-      key('Escape'); await flush();
+      key('Escape');
+      await flush();
       expect(document.querySelector('.app-dropdown__clear')?.getAttribute('type')).toBe('button');
-      click('.app-dropdown__clear'); await flush();
+      click('.app-dropdown__clear');
+      await flush();
       expect(wrapper.emitted('update:modelValue')?.[1]).toEqual([[]]);
       expect(document.querySelector('.app-dropdown__clear')).toBeNull();
-    } finally { wrapper.unmount(); }
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('opens a submenu with ArrowRight and returns to its parent with ArrowLeft', async () => {
-    const wrapper = mount(AppMenu, { attachTo: document.body, props: { modelValue: true, label: 'Tree', items: [{ id: 'parent', label: 'Folder', children: [{ id: 'child', label: 'Child' }] }] }, global });
+    const wrapper = mount(AppMenu, {
+      attachTo: document.body,
+      props: {
+        modelValue: true,
+        label: 'Tree',
+        items: [{ id: 'parent', label: 'Folder', children: [{ id: 'child', label: 'Child' }] }],
+      },
+      global,
+    });
     try {
-      await flush(); key('ArrowRight'); await flush();
+      await flush();
+      key('ArrowRight');
+      await flush();
       expect(document.activeElement?.getAttribute('data-menu-id')).toBe('child');
       expect(document.querySelector('[data-menu-depth="1"]')).not.toBeNull();
-      key('ArrowLeft'); await flush();
+      key('ArrowLeft');
+      await flush();
       expect(document.activeElement?.getAttribute('data-menu-id')).toBe('parent');
-    } finally { wrapper.unmount(); }
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('closes on outside pointerdown and disables an open dropdown', async () => {
-    const wrapper = mount(AppDropdown, { attachTo: document.body, props: { id: 'outside-unit', label: 'Choice', modelValue: 'one', options }, global });
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: { id: 'outside-unit', label: 'Choice', modelValue: 'one', options },
+      global,
+    });
     try {
-      click('#outside-unit'); await flush();
-      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await flush();
+      click('#outside-unit');
+      await flush();
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      await flush();
       expect(document.querySelector('.app-menu')).toBeNull();
-      click('#outside-unit'); await flush(); await wrapper.setProps({ disabled: true }); await flush();
+      click('#outside-unit');
+      await flush();
+      await wrapper.setProps({ disabled: true });
+      await flush();
       expect(document.querySelector('.app-menu')).toBeNull();
       expect(document.querySelector<HTMLButtonElement>('#outside-unit')?.disabled).toBe(true);
-    } finally { wrapper.unmount(); }
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('preserves native editing/link context menus and permits the browser escape hatch', async () => {
-    const wrapper = mount(AppContextMenu, { attachTo: document.body, props: { items: [{ id: 'act', label: 'Action' }], label: 'Context' }, slots: { default: '<div id="area" tabindex="0">Area<input id="native" /><a id="link" href="/">Link</a></div>' }, global });
+    const wrapper = mount(AppContextMenu, {
+      attachTo: document.body,
+      props: { items: [{ id: 'act', label: 'Action' }], label: 'Context' },
+      slots: {
+        default:
+          '<div id="area" tabindex="0">Area<input id="native" /><a id="link" href="/">Link</a></div>',
+      },
+      global,
+    });
     try {
       for (const selector of ['#native', '#link']) {
         const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-        document.querySelector(selector)!.dispatchEvent(event); expect(event.defaultPrevented).toBe(false);
+        document.querySelector(selector)!.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
       }
-      const escape = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, shiftKey: true });
-      document.querySelector('#area')!.dispatchEvent(escape); expect(escape.defaultPrevented).toBe(false);
-      const event = new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true });
-      document.querySelector('#area')!.dispatchEvent(event); await flush();
+      const escape = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        shiftKey: true,
+      });
+      document.querySelector('#area')!.dispatchEvent(escape);
+      expect(escape.defaultPrevented).toBe(false);
+      const event = new KeyboardEvent('keydown', {
+        key: 'F10',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.querySelector('#area')!.dispatchEvent(event);
+      await flush();
       expect(event.defaultPrevented).toBe(true);
       expect(document.querySelector('[data-menu-id="act"]')).not.toBeNull();
-    } finally { wrapper.unmount(); }
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('renders a visible label and supports sizes s, m, l on dropdown', async () => {
     const wrapper = mount(AppDropdown, {
-      props: { id: 'label-unit', label: 'Plan label', modelValue: 'one', options, showLabel: true, size: 'l' },
+      props: {
+        id: 'label-unit',
+        label: 'Plan label',
+        modelValue: 'one',
+        options,
+        showLabel: true,
+        size: 'l',
+      },
       global,
     });
     expect(wrapper.get('.app-dropdown__label').text()).toBe('Plan label');
@@ -184,7 +329,12 @@ describe('shared menus', () => {
     document.body.appendChild(anchor);
     const wrapper = mount(AppMenu, {
       attachTo: document.body,
-      props: { modelValue: true, label: 'Wide menu', anchor, items: [{ id: 'opt1', label: 'Option 1' }] },
+      props: {
+        modelValue: true,
+        label: 'Wide menu',
+        anchor,
+        items: [{ id: 'opt1', label: 'Option 1' }],
+      },
       global,
     });
     try {
@@ -195,6 +345,176 @@ describe('shared menus', () => {
     } finally {
       wrapper.unmount();
       anchor.remove();
+    }
+  });
+
+  it('closes an open menu when the route changes', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: { template: '<div />' } },
+        { path: '/next', name: 'next', component: { template: '<div />' } },
+      ],
+    });
+    await router.push('/');
+    await router.isReady();
+    const wrapper = mount(AppMenu, {
+      attachTo: document.body,
+      props: {
+        modelValue: true,
+        id: 'route-unit',
+        label: 'Route menu',
+        items: [{ id: 'item', label: 'Item' }],
+      },
+      global: { plugins: [router, i18n] },
+    });
+    try {
+      await flush();
+      expect(document.querySelector('.app-menu')).not.toBeNull();
+      await router.push('/next');
+      await flush();
+      expect(document.querySelector('.app-menu')).toBeNull();
+      expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('removes its mobile history marker when unmounted while open', async () => {
+    vi.stubGlobal('innerWidth', 393);
+    window.history.replaceState({}, '');
+    const wrapper = mount(AppMenu, {
+      attachTo: document.body,
+      props: {
+        modelValue: true,
+        id: 'unmount-unit',
+        label: 'Unmount menu',
+        items: [{ id: 'item', label: 'Item' }],
+      },
+      global,
+    });
+    try {
+      await flush();
+      expect(window.history.state.appMenu).toBe('unmount-unit');
+    } finally {
+      wrapper.unmount();
+      expect(window.history.state.appMenu).toBeUndefined();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('opens a context menu from a touch long press and suppresses the trailing click', async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(AppContextMenu, {
+      attachTo: document.body,
+      props: { items: [{ id: 'act', label: 'Action' }], label: 'Context' },
+      slots: { default: '<div id="touch-area" tabindex="0">Touch area</div>' },
+      global,
+    });
+    try {
+      const area = document.querySelector<HTMLElement>('#touch-area')!;
+      area.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerType: 'touch',
+          pointerId: 7,
+          button: 0,
+          clientX: 40,
+          clientY: 30,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(500);
+      await nextTick();
+      expect(document.querySelector('[data-menu-id="act"]')).not.toBeNull();
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      area.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels a touch long press when the pointer moves', async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(AppContextMenu, {
+      attachTo: document.body,
+      props: { items: [{ id: 'act', label: 'Action' }], label: 'Context' },
+      slots: { default: '<div id="move-area" tabindex="0">Move area</div>' },
+      global,
+    });
+    try {
+      const area = document.querySelector<HTMLElement>('#move-area')!;
+      area.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerType: 'touch',
+          pointerId: 8,
+          button: 0,
+          clientX: 20,
+          clientY: 20,
+        }),
+      );
+      area.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerType: 'touch',
+          pointerId: 8,
+          clientX: 60,
+          clientY: 20,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(500);
+      await nextTick();
+      expect(document.querySelector('[data-menu-id="act"]')).toBeNull();
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a single menu across rapid close and reopen', async () => {
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: { id: 'rapid-unit', label: 'Rapid', modelValue: 'one', options },
+      global,
+    });
+    try {
+      click('#rapid-unit');
+      await flush();
+      key('Escape');
+      click('#rapid-unit');
+      await flush();
+      expect(document.querySelectorAll('.app-menu')).toHaveLength(1);
+      expect(document.querySelector('#rapid-unit')?.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('finishes a closing menu before another one becomes visible', async () => {
+    const wrapper = mount(
+      {
+        components: { AppDropdown },
+        template:
+          '<div><AppDropdown id="first-unit" label="First" model-value="one" :options="options" /><AppDropdown id="second-unit" label="Second" model-value="one" :options="options" /></div>',
+        setup: () => ({ options }),
+      },
+      { attachTo: document.body, global },
+    );
+    try {
+      click('#first-unit');
+      await flush();
+      expect(document.querySelectorAll('.app-menu')).toHaveLength(1);
+      click('#second-unit');
+      await flush();
+      expect(document.querySelector('#first-unit')?.getAttribute('aria-expanded')).toBe('false');
+      expect(document.querySelectorAll('.app-menu')).toHaveLength(1);
+      expect(document.querySelector('#second-unit')?.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      wrapper.unmount();
     }
   });
 });

@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+﻿import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import AppButton from './AppButton.vue';
 
 describe('AppButton', () => {
@@ -36,8 +37,57 @@ describe('AppButton', () => {
     expect(classes).toContain('app-button--l');
   });
 
+  it('renders a link with the shared button appearance and preserves its href', () => {
+    const wrapper = mount(AppButton, {
+      props: { href: '/catalog', variant: 'soft', size: 'xs' },
+      slots: { default: 'Catalog' },
+    });
+    const link = wrapper.get('a');
+    expect(link.attributes('href')).toBe('/catalog');
+    expect(link.classes()).toContain('app-button');
+    expect(link.classes()).toContain('app-button--soft');
+    expect(link.classes()).toContain('app-button--xs');
+    expect(link.attributes('type')).toBeUndefined();
+  });
+
+  it('blocks a disabled link without native disabled attributes', async () => {
+    const onClick = vi.fn();
+    const wrapper = mount(AppButton, {
+      props: { href: '/catalog', disabled: true },
+      attrs: { onClick },
+    });
+    const link = wrapper.get('a');
+    expect(link.attributes('aria-disabled')).toBe('true');
+    expect(link.attributes('tabindex')).toBe('-1');
+    expect(link.attributes('disabled')).toBeUndefined();
+    await link.trigger('click');
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('renders a router link for typed in-app navigation', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: { template: '<div />' } },
+        { path: '/plans', name: 'plans', component: { template: '<div />' } },
+      ],
+    });
+    await router.push('/');
+    await router.isReady();
+    const wrapper = mount(AppButton, {
+      props: { to: { name: 'plans' } },
+      slots: { default: 'Plans' },
+      global: { plugins: [router] },
+    });
+    const link = wrapper.get('a');
+    expect(link.attributes('href')).toBe('/plans');
+    expect(link.classes()).toContain('app-button--primary');
+  });
+
   it('keeps an accessible name when rendering a compact action', () => {
-    const wrapper = mount(AppButton, { props: { icon: 'download', label: 'Download', loading: true } });
+    const wrapper = mount(AppButton, {
+      props: { icon: 'download', label: 'Download', loading: true },
+    });
     const button = wrapper.get('button');
     expect(button.attributes('aria-label')).toBe('Download');
     expect(button.attributes('aria-busy')).toBe('true');

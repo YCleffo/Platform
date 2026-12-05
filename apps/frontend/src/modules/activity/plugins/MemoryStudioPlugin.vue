@@ -113,16 +113,16 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .uact-mem__top {
   display: flex;
-  gap: 14px;
+  gap: var(--space-12);
   align-items: center;
 }
 .uact-mem__grid {
   display: grid;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .uact-mem__cell {
   width: 54px;

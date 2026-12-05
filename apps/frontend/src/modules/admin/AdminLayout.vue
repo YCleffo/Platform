@@ -404,6 +404,12 @@ onBeforeUnmount(() => {
     :class="{ 'admin--collapsed': collapsed, 'admin--resizing': resizing }"
     :style="sidebarStyle"
   >
+    <a
+      class="admin__skip"
+      href="#admin-main"
+    >
+      {{ $t('nav.skipToContent') }}
+    </a>
     <aside
       class="admin__sidebar"
       :aria-label="$t('admin.navigation')"
@@ -548,10 +554,10 @@ onBeforeUnmount(() => {
         </div>
         <div class="admin__topbar-actions">
           <WorkspaceShellControls
-            :show-search-input="true"
             :show-search-link="true"
             :show-notifications="true"
             :show-back="true"
+            compact
           />
           <span
             class="admin__identity"
@@ -592,7 +598,12 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <main class="admin__main">
+      <main
+        id="admin-main"
+        class="admin__main"
+        tabindex="-1"
+        data-route-focus
+      >
         <RouterView
           v-if="auth.isAuthenticated"
           :key="`${coreAdminSessionEpoch}:${route.path}`"
@@ -600,61 +611,65 @@ onBeforeUnmount(() => {
       </main>
     </div>
 
-    <div
-      v-if="menuOpen"
-      id="admin-navigation-drawer"
-      ref="drawer"
-      class="admin__drawer"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="$t('admin.navigation')"
-      tabindex="-1"
-    >
-      <div class="admin__drawer-head">
-        <span class="admin__brand">
-          <span
-            class="admin__mark"
-            aria-hidden="true"
-          >
-            <ShieldCheck :size="20" />
+    <Transition name="admin-drawer">
+      <div
+        v-if="menuOpen"
+        id="admin-navigation-drawer"
+        ref="drawer"
+        class="admin__drawer"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="$t('admin.navigation')"
+        :aria-hidden="menuOpen ? undefined : 'true'"
+        :inert="menuOpen ? undefined : true"
+        tabindex="-1"
+      >
+        <div class="admin__drawer-head">
+          <span class="admin__brand">
+            <span
+              class="admin__mark"
+              aria-hidden="true"
+            >
+              <ShieldCheck :size="20" />
+            </span>
+            <strong>{{ $t('admin.title') }}</strong>
           </span>
-          <strong>{{ $t('admin.title') }}</strong>
-        </span>
-        <AppIconButton
-          :label="$t('common.close')"
-          @click="closeMenu"
-        >
-          <X
-            :size="22"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-      </div>
-      <nav class="admin__drawer-nav">
-        <div
-          v-for="section in visibleSections"
-          :key="section.key"
-        >
-          <p class="admin__section-title">{{ section.title }}</p>
-          <RouterLink
-            v-for="item in section.items"
-            :key="item.name"
-            class="admin__link"
-            :class="{ 'admin__link--active': activeRoute === item.name }"
-            :to="{ name: item.name }"
-            :aria-current="activeRoute === item.name ? 'page' : undefined"
+          <AppIconButton
+            :label="$t('common.close')"
             @click="closeMenu"
           >
-            <component
-              :is="item.icon"
-              :size="18"
+            <X
+              :size="22"
               aria-hidden="true"
             />
-            <span>{{ item.label }}</span>
-          </RouterLink>
+          </AppIconButton>
         </div>
-      </nav>
-    </div>
+        <nav class="admin__drawer-nav">
+          <div
+            v-for="section in visibleSections"
+            :key="section.key"
+          >
+            <p class="admin__section-title">{{ section.title }}</p>
+            <RouterLink
+              v-for="item in section.items"
+              :key="item.name"
+              class="admin__link"
+              :class="{ 'admin__link--active': activeRoute === item.name }"
+              :to="{ name: item.name }"
+              :aria-current="activeRoute === item.name ? 'page' : undefined"
+              @click="closeMenu"
+            >
+              <component
+                :is="item.icon"
+                :size="18"
+                aria-hidden="true"
+              />
+              <span>{{ item.label }}</span>
+            </RouterLink>
+          </div>
+        </nav>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -718,7 +733,7 @@ onBeforeUnmount(() => {
 }
 .admin__brand-copy {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
   max-width: 150px;
   overflow: hidden;
@@ -909,7 +924,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: var(--space-12);
   min-height: 68px;
-  padding: var(--space-8) var(--space-20);
+  padding: calc(var(--space-8) + env(safe-area-inset-top)) var(--space-20) var(--space-8);
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
@@ -954,6 +969,35 @@ onBeforeUnmount(() => {
   margin: 0 auto;
   padding: var(--space-20);
 }
+
+.admin__main:focus {
+  outline: none;
+}
+
+.admin__skip {
+  position: fixed;
+  top: calc(var(--space-8) + env(safe-area-inset-top));
+  left: var(--space-8);
+  z-index: 1200;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-control-m);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--type-body-medium-emphasis-size);
+  font-weight: var(--type-body-medium-emphasis-weight);
+  line-height: var(--type-body-medium-emphasis-line);
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition:
+    var(--theme-transition),
+    transform var(--motion-fast-duration) var(--motion-ease);
+}
+
+.admin__skip:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--focus-border);
+  outline-offset: 2px;
+}
 .admin__menu-button {
   flex: none;
   display: inline-flex;
@@ -961,7 +1005,7 @@ onBeforeUnmount(() => {
 .admin__hamburger {
   display: inline-flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
   width: 18px;
 }
 .admin__hamburger span {
@@ -976,10 +1020,29 @@ onBeforeUnmount(() => {
   z-index: 800;
   display: none;
   flex-direction: column;
-  padding: max(var(--space-12), env(safe-area-inset-top)) var(--page-pad-x)
+  padding: max(var(--space-12), env(safe-area-inset-top)) var(--pad-page-mobile-horizontal)
     max(var(--space-16), env(safe-area-inset-bottom));
   background: var(--bg);
   overflow-y: auto;
+}
+
+.admin-drawer-enter-active,
+.admin-drawer-leave-active {
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-enter-duration) var(--motion-ease);
+}
+
+.admin-drawer-leave-active {
+  pointer-events: none;
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-leave-duration) var(--motion-ease);
+}
+
+.admin-drawer-enter-from,
+.admin-drawer-leave-to {
+  opacity: 0;
 }
 .admin__drawer-head {
   display: flex;
@@ -992,11 +1055,6 @@ onBeforeUnmount(() => {
   display: grid;
   gap: var(--space-16);
   padding-top: var(--space-16);
-}
-@media (max-width: 1200px) {
-  .admin__topbar-actions :deep(.ws-shell-controls__search) {
-    display: none;
-  }
 }
 @media (max-width: 960px) {
   .admin {
@@ -1011,6 +1069,9 @@ onBeforeUnmount(() => {
   }
   .admin__drawer {
     display: flex;
+  }
+  .admin__drawer .admin__link {
+    min-height: 44px;
   }
   .admin__main {
     padding: var(--space-16);
@@ -1027,14 +1088,6 @@ onBeforeUnmount(() => {
   .admin__topbar-start,
   .admin__topbar-actions {
     gap: var(--space-4);
-  }
-  .admin__topbar-actions :deep(.ws-shell-controls__icon-link) {
-    display: none;
-  }
-}
-@media (max-width: 359px) {
-  .admin__topbar-actions :deep(.ws-shell-controls__back) {
-    display: none;
   }
 }
 @media (min-width: 961px) {

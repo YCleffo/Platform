@@ -809,21 +809,21 @@ onBeforeUnmount(() => {
 .uact-runner {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
+  gap: var(--space-16);
+  padding: var(--space-16);
 }
 .uact-runner__head {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .uact-runner__title-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .uact-runner__title-row h1 {
   margin: 0;
@@ -832,7 +832,7 @@ onBeforeUnmount(() => {
   line-height: var(--type-h1-line);
 }
 .uact-runner__timer {
-  padding: 4px 10px;
+  padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-control-s);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -845,10 +845,10 @@ onBeforeUnmount(() => {
 .uact-runner__btns {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .uact-result {
-  padding: 14px;
+  padding: var(--space-12);
   border: 1px solid var(--accent);
   border-radius: var(--radius-control-m);
   background: var(--surface);

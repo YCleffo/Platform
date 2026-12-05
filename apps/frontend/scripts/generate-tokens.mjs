@@ -40,7 +40,24 @@ export function buildTokensCss() {
 
   const css = [];
   const w = (line) => css.push(line);
-  const color = (name, value) => w(`  --color-${name}: ${value};`);
+  let colorBlock = '';
+  const colorValues = new Map();
+  const beginColorBlock = (name) => {
+    colorBlock = name;
+    colorValues.clear();
+  };
+  const color = (name, value) => {
+    const property = `--color-${name}`;
+    const previous = colorValues.get(property);
+    if (previous !== undefined) {
+      if (previous !== value) {
+        throw new Error(`Conflicting ${colorBlock} values for ${property}: ${previous} and ${value}`);
+      }
+      return;
+    }
+    colorValues.set(property, value);
+    w(`  ${property}: ${value};`);
+  };
   const shadow = (name, value) => {
     const { color: c, x, y, blur, spread } = value;
     const color = name !== 'focus-ring' && /^#[\da-f]{8}$/i.test(c)
@@ -53,6 +70,7 @@ export function buildTokensCss() {
   w('');
   w(':root,');
   w("[data-theme='light'] {");
+  beginColorBlock('light theme');
   w('  /* Primary */');
   for (const [step, v] of Object.entries(colors.Primary)) color(`primary-${step}`, v.$value);
   w('');
@@ -121,6 +139,7 @@ export function buildTokensCss() {
   w('}');
   w('');
   w("[data-theme='dark'] {");
+  beginColorBlock('dark theme');
   const dark = colors.Dark;
   color('app-background', dark['Background'].$value);
   color('surface', dark['Surface'].$value);
@@ -206,11 +225,6 @@ export function buildTokensCss() {
     w(`  --icon-${kebab(size)}: ${v.$value}px;`);
   }
   w(`  --bottom-nav-h: max(${numbers.Size['Mobile Bottom Nav'].$value}px, calc(${numbers.Size['Mobile Bottom Nav'].$value}px * var(--ui-font-scale, 1)));`);
-  const pagePadding = numbers.Padding.Page;
-  w(`  --page-pad-x: ${pagePadding['Mobile Horizontal'].$value}px;`);
-  w(`  --page-pad-y: ${pagePadding['Mobile Vertical'].$value}px;`);
-  w(`  --page-pad-x-tablet: ${pagePadding.Tablet.$value}px;`);
-  w(`  --page-pad-x-desktop: ${pagePadding.Desktop.$value}px;`);
   w('}');
   w('');
 

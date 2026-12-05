@@ -7,6 +7,7 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import { AppIcon } from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
@@ -219,12 +220,17 @@ onBeforeUnmount(() => {
           {{ t('admin.create') }}
         </AppButton>
         <AppButton
-          icon="restart"
           :label="t('configuration.refresh')"
           variant="secondary"
           :loading="refreshing"
           @click="load"
-        />
+        >
+          <AppIcon
+            name="restart"
+            :size="18"
+          />
+          {{ t('configuration.refresh') }}
+        </AppButton>
       </div>
     </header>
     <form
@@ -275,17 +281,22 @@ onBeforeUnmount(() => {
       :columns="Math.min(6, Math.max(3, (config.columns?.length ?? 4) + 1))"
     />
     <template v-else-if="canRead && (!error || items.length > 0)">
-      <div class="admin-resource__table-wrap">
+      <div
+        class="admin-resource__table-wrap"
+        tabindex="0"
+        :aria-label="config.title"
+      >
         <table v-if="shown.length">
           <thead>
             <tr>
               <th
                 v-for="column in config.columns"
                 :key="column"
+                scope="col"
               >
                 {{ label(column) }}
               </th>
-              <th>{{ t('admin.actions') }}</th>
+              <th scope="col">{{ t('admin.actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -329,8 +340,9 @@ onBeforeUnmount(() => {
         <p
           v-else
           class="admin-resource__empty"
+          role="status"
         >
-          {{ t('workbench.noRecords') }}
+          {{ t(query ? 'workbench.noMatches' : 'workbench.noRecords') }}
         </p>
       </div>
       <div class="admin-resource__pager">
@@ -407,9 +419,15 @@ onBeforeUnmount(() => {
 }
 .admin-resource__table-wrap {
   overflow-x: auto;
+  overscroll-behavior-inline: contain;
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m);
   background: var(--surface);
+}
+
+.admin-resource__table-wrap:focus-visible {
+  outline: 2px solid var(--focus-border);
+  outline-offset: 2px;
 }
 table {
   width: 100%;
@@ -430,13 +448,13 @@ th {
   font-weight: var(--type-body-small-emphasis-weight);
   color: var(--text-2);
 }
-.admin-resource__row-actions :deep(.app-dropdown) {
+.admin-resource__row-actions .app-dropdown {
   min-width: 150px;
 }
 .admin-resource__pager {
   justify-content: end;
 }
-.admin-resource__pager :deep(.app-dropdown) {
+.admin-resource__pager .app-dropdown {
   width: calc(var(--space-24) * 4);
   flex: 0 0 calc(var(--space-24) * 4);
 }
@@ -447,7 +465,7 @@ th {
   display: grid;
   gap: var(--space-12);
 }
-.admin-resource__filters :deep(.wb-fields) {
+.admin-resource__filters .wb-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
 }
 </style>

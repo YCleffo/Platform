@@ -117,11 +117,11 @@ function handlePointerUp(event: PointerEvent): void {
 .app-audio-waveform {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-2);
   height: 28px;
   min-width: 100px;
   width: 100%;
-  padding: 2px 0;
+  padding: var(--space-2) 0;
   box-sizing: border-box;
   touch-action: none;
 }

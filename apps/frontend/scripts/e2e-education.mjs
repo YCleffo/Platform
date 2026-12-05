@@ -7,7 +7,10 @@ import { request as playwrightRequest } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { evaluateCoreMutationGate } from './core-e2e-guard.mjs';
 import { launchBrowser, selectDropdown, stableScreenshot } from './e2e-support.mjs';
-import { captureAuthenticated, observeAuthenticated } from './frontend09-authenticated-evidence.mjs';
+import {
+  captureAuthenticated,
+  observeAuthenticated,
+} from './frontend09-authenticated-evidence.mjs';
 
 const env = process.env;
 if (process.argv.includes('--check-guard')) {
@@ -32,7 +35,14 @@ function fixture(command) {
     return JSON.parse(
       execFileSync(
         'docker',
-        ['exec', env.CORE_TEST_CONTAINER, 'php', 'tests/e2e/education-fixture.php', command, env.E2E_ISOLATION_PROOF],
+        [
+          'exec',
+          env.CORE_TEST_CONTAINER,
+          'php',
+          'tests/e2e/education-fixture.php',
+          command,
+          env.E2E_ISOLATION_PROOF,
+        ],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
       ),
     );
@@ -94,7 +104,9 @@ async function session(actor, width = 393) {
       }
     }
   });
-  await page.goto(`${env.APP_URL}/education/login?redirect=/today`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${env.APP_URL}/education/login?redirect=/today`, {
+    waitUntil: 'domcontentloaded',
+  });
   const emailInput = page.locator('#education-email');
   await emailInput.waitFor({ state: 'visible', timeout: 30000 });
   await emailInput.fill(actor.email);
@@ -108,18 +120,22 @@ async function session(actor, width = 393) {
     assert.ok(access, 'A real Core access token was not observed.');
     const result = await page.evaluate(
       async ({ path, method, body, organization, access, headers }) => {
-        const response = await fetch((path.startsWith('/chat/') ? '/api' : '/api/education') + path, {
-          method,
-          credentials: 'omit',
-          headers: {
-            ...headers,
-            Authorization: `Bearer ${access}`,
-            [path.startsWith('/chat/') ? 'X-Platform-Organization' : 'X-Education-Organization']: organization,
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        const response = await fetch(
+          (path.startsWith('/chat/') ? '/api' : '/api/education') + path,
+          {
+            method,
+            credentials: 'omit',
+            headers: {
+              ...headers,
+              Authorization: `Bearer ${access}`,
+              [path.startsWith('/chat/') ? 'X-Platform-Organization' : 'X-Education-Organization']:
+                organization,
+              ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
           },
-          body: body === undefined ? undefined : JSON.stringify(body),
-          signal: AbortSignal.timeout(15000),
-        });
+        );
         return {
           status: response.status,
           cache: response.headers.get('Cache-Control'),
@@ -172,7 +188,9 @@ async function eventually(action, message) {
 const teacherSidebar = '.education-shell .edu-sidebar__nav';
 const teacherBottomNav = '.education-shell .app-bottom-nav';
 function workspaceLink(page, path) {
-  return page.locator(`${teacherSidebar}:visible a[href="${path}"], ${teacherBottomNav}:visible a[href="${path}"]`);
+  return page.locator(
+    `${teacherSidebar}:visible a[href="${path}"], ${teacherBottomNav}:visible a[href="${path}"]`,
+  );
 }
 async function today(page) {
   await workspaceLink(page, '/today').click();
@@ -210,16 +228,22 @@ async function inspect(page, label, expectedSection = '/today') {
         return { width, height };
       }),
     );
-    assert.ok(targets.every(({ width, height }) => width >= 44 && height >= 44), label + ': undersized navigation target');
+    assert.ok(
+      targets.every(({ width, height }) => width >= 44 && height >= 44),
+      label + ': undersized navigation target',
+    );
   }
-  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  const axe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
   assert.deepEqual(
     axe.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })),
     [],
     label + ': axe',
   );
   await stableScreenshot(page, `${artifact}/${label}.png`);
-  const screen = label.startsWith('lesson-edit') ? 'lesson-edit'
+  const screen = label.startsWith('lesson-edit')
+    ? 'lesson-edit'
     : { '/today': 'today', '/people': 'group', '/calendar': 'lesson' }[expectedSection];
   if (screen) await captureAuthenticated(page, { suite: 'education-teacher', screen });
 }
@@ -228,9 +252,21 @@ try {
   const { page, api } = main;
   await observeAuthenticated(page);
   await page.getByText('На этот день ничего не запланировано', { exact: true }).waitFor();
-  assert.deepEqual(await page.locator('.edu-quick__action').evaluateAll(links => links.map(link => link.getAttribute('href'))), [
-    '/lessons/current', '/lessons/new', '/groups/new', '/students/new', '/homework/new', '/assessments', '/materials/upload', '/messages/new',
-  ]);
+  assert.deepEqual(
+    await page
+      .locator('.edu-quick__action')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+    [
+      '/lessons/current',
+      '/lessons/new',
+      '/groups/new',
+      '/students/new',
+      '/homework/new',
+      '/assessments',
+      '/materials/upload',
+      '/messages/new',
+    ],
+  );
   assert.equal(await page.locator('.edu-attention').count(), 0);
   await api('/today/header', { organization: seeded.otherOrganizationId, status: 403 });
   report('real empty day, no fabricated next lesson/attention; organization scope denied');
@@ -240,7 +276,8 @@ try {
     ['/people', '/students/new'],
     ['/people?tab=groups', '/groups/new'],
   ]) {
-    if (source.includes('?')) await page.locator('.edu-toolbar a[href="/people?tab=groups"]').click();
+    if (source.includes('?'))
+      await page.locator('.edu-toolbar a[href="/people?tab=groups"]').click();
     await page.waitForURL((url) => url.pathname + url.search === source);
     await page.locator(`.edu-page-title a[href="${destination}"]`).click();
     await page.waitForURL((url) => url.pathname === destination);
@@ -248,14 +285,20 @@ try {
     await page.waitForURL((url) => url.pathname + url.search === source);
     await workspaceLink(page, '/people').and(page.locator('[aria-current="page"]')).waitFor();
   }
-  report('Navigation: People list branches reach group and student forms; form header returns to the matching list and query');
+  report(
+    'Navigation: People list branches reach group and student forms; form header returns to the matching list and query',
+  );
   await today(page);
 
   await page.locator('[data-action="createGroup"]').click();
   await page.waitForURL((url) => url.pathname === '/groups/new' && !url.search);
   await page.locator('#education-create-title').fill('Группа ВС 11:00');
   await page.locator('form button[type=submit]').click();
-  await page.waitForURL((url) => url.pathname !== '/groups/new' && (url.pathname === '/people' || /^\/groups\/[0-9a-f-]+$/.test(url.pathname)));
+  await page.waitForURL(
+    (url) =>
+      url.pathname !== '/groups/new' &&
+      (url.pathname === '/people' || /^\/groups\/[0-9a-f-]+$/.test(url.pathname)),
+  );
   let group;
   await eventually(async () => {
     group = (await api('/groups')).items.find((item) => item.name === 'Группа ВС 11:00');
@@ -306,10 +349,12 @@ try {
 
   const teacherChoice = page.locator(`#teacher-${seeded.accounts.colleague.id}`);
   const teacherForm = page.locator('form').filter({ has: teacherChoice });
-  const saveTeachers = () => teacherForm.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  const hasColleague = async () => (await api(`/groups/${group.id}/teachers`)).items.some(
-    (item) => item.accountId === seeded.accounts.colleague.id && item.assigned,
-  );
+  const saveTeachers = () =>
+    teacherForm.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  const hasColleague = async () =>
+    (await api(`/groups/${group.id}/teachers`)).items.some(
+      (item) => item.accountId === seeded.accounts.colleague.id && item.assigned,
+    );
   await teacherChoice.check();
   await saveTeachers();
   await eventually(hasColleague, 'Teacher delegation did not persist');
@@ -319,13 +364,18 @@ try {
   await saveTeachers();
   await eventually(async () => !(await hasColleague()), 'Teacher delegation was not revoked');
   await delegated.api(`/groups/${group.id}`, { status: 404 });
-  report('group owner delegates and revokes access through the teacher panel; colleague scope follows the saved assignment');
+  report(
+    'group owner delegates and revokes access through the teacher panel; colleague scope follows the saved assignment',
+  );
 
   await page.getByRole('link', { name: 'Создать программу', exact: true }).click();
   await page.getByRole('button', { name: 'Создать программу', exact: true }).click();
   await page.locator('#program-name').fill('Программа занятия');
-  await page.locator('form').filter({ has: page.locator('#program-name') })
-    .getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await page
+    .locator('form')
+    .filter({ has: page.locator('#program-name') })
+    .getByRole('button', { name: 'Сохранить', exact: true })
+    .click();
   await page.waitForURL((url) => /^\/programs\/[a-f0-9-]+$/.test(url.pathname));
   const programId = new URL(page.url()).pathname.split('/').at(-1);
   await page.locator('#new-module-name').fill('Практические занятия');
@@ -348,7 +398,10 @@ try {
   await selectDropdown(page, 'group-program', programId);
   await page.getByRole('button', { name: 'Назначить программу', exact: true }).click();
   await eventually(
-    async () => (await api(`/groups/${group.id}/programs`)).items.some(item => item.programId === programId),
+    async () =>
+      (await api(`/groups/${group.id}/programs`)).items.some(
+        (item) => item.programId === programId,
+      ),
     'Group program assignment did not persist',
   );
 
@@ -432,7 +485,9 @@ try {
   assert.equal(completed.status, 'completed');
   assert.ok(completed.completedAt);
   assert.equal(completed.curriculumLessonId, secondTopic.id);
-  report('Program, module, two topics, group assignment and scheduled lesson re-link persisted through completion.');
+  report(
+    'Program, module, two topics, group assignment and scheduled lesson re-link persisted through completion.',
+  );
   const history = await api(`/lessons/${lessonId}/participants`);
   assert.equal(history.items.find((item) => item.id === roster[0].id)?.status, 'present');
   assert.equal((await api(`/lessons/${lessonId}/materials`)).items[0].name, 'lesson-material.txt');
@@ -517,6 +572,43 @@ try {
     timeline.items.map((item) => item.startsAt).sort(),
   );
   assert.equal((await api('/attention')).items.length, 2);
+  await page.getByRole('button', { name: 'Месяц', exact: true }).click();
+  await page.locator('.edu-month').waitFor();
+  assert.ok(
+    (await page.locator('.edu-month__count').count()) > 0,
+    'month view lost scheduled days',
+  );
+  await page.getByRole('button', { name: 'Список', exact: true }).click();
+  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await page.getByRole('button', { name: /^События/ }).click();
+  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  assert.equal(
+    await page.locator('.edu-agenda__title', { hasText: 'Python + Ai помощник' }).count(),
+    0,
+  );
+  await page.getByRole('button', { name: /^Занятия/ }).click();
+  await page.locator('.edu-agenda__title', { hasText: 'Python + Ai помощник' }).waitFor();
+  assert.equal(
+    await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).count(),
+    0,
+  );
+  await page.getByRole('button', { name: /^Все/ }).click();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('#education-email').fill(seeded.accounts.teacher.email);
+  await page.locator('#education-password').fill(seeded.accounts.teacher.password);
+  await page.locator('form button[type=submit]').click();
+  await page.waitForURL((url) => url.pathname === '/calendar');
+  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  const calendarDate = page.locator('#education-calendar-date');
+  const calendarValue = await calendarDate.inputValue();
+  await page.locator('.app-input:has(#education-calendar-date) .temporal-trigger').click();
+  await page.locator('.app-temporal').waitFor();
+  await page.locator('.app-temporal .app-calendar-grid__day--selected').click();
+  await page.locator('.app-temporal').waitFor({ state: 'hidden' });
+  assert.equal(await calendarDate.inputValue(), calendarValue);
+  report(
+    'calendar month, agenda, real category filters and repeated picker selection survived reload',
+  );
   await today(page);
   await page.locator('.edu-attention__item').first().waitFor();
   report('calendar form and real timeline sort; attention derives from persisted absence records');
@@ -528,7 +620,11 @@ try {
   await page.getByRole('link', { name: 'Открыть группу', exact: true }).click();
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
   await page.getByRole('link', { name: 'Открыть журнал', exact: true }).click();
-  await page.locator('.edu-journal__entry').filter({ hasText: 'Python + Ai помощник' }).first().waitFor();
+  await page
+    .locator('.edu-journal__entry')
+    .filter({ hasText: 'Python + Ai помощник' })
+    .first()
+    .waitFor();
   await page.getByRole('link', { name: 'Группа', exact: true }).click();
   report('completed lesson is visible through the group journal');
   await page.getByRole('button', { name: 'Архивировать', exact: true }).click();
@@ -557,10 +653,15 @@ try {
 
   await today(page);
   await page.locator('[data-action="writeMessage"]').click();
-  await page.locator(`.uchat__modal input[value="${seeded.accounts.colleague.personId}"]`).check();
+  await page.locator(`#chat-contact-${seeded.accounts.colleague.personId}`).check();
   await page.locator('#uchat-new-title').fill('После занятия');
   await page.locator('#uchat-new-body').fill('Встречаемся после занятия.');
-  await page.locator('.uchat__modal').getByRole('button', { name: /\u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0447\u0430\u0442|create chat/i }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', {
+      name: /\u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0447\u0430\u0442|create chat/i,
+    })
+    .click();
   await page.waitForURL((url) => /^\/messages\/[a-f0-9-]+$/.test(url.pathname));
   const threadPath = new URL(page.url()).pathname;
   const threadId = threadPath.split('/').at(-1);
@@ -572,14 +673,19 @@ try {
   await colleague.page.locator('.edu-greeting').waitFor();
   assert.equal((await colleague.api('/today/header')).unreadCount, 1);
   await workspaceLink(colleague.page, '/messages').click();
-  await colleague.page.locator('.uchat__rooms').getByRole('button').filter({ hasText: openingMessage }).click();
+  await colleague.page
+    .locator('.uchat__rooms')
+    .getByRole('button')
+    .filter({ hasText: openingMessage })
+    .click();
   await colleague.page.waitForURL((url) => url.pathname === threadPath);
   await messages(colleague.page).getByText(openingMessage, { exact: true }).waitFor();
   const composer = colleague.page.locator('.uchat__composer');
   await composer.getByRole('textbox').fill(reply);
-  const sendResponse = colleague.page.waitForResponse((response) =>
-    new URL(response.url()).pathname === `/api/chat/rooms/${threadId}/messages` &&
-    response.request().method() === 'POST',
+  const sendResponse = colleague.page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `/api/chat/rooms/${threadId}/messages` &&
+      response.request().method() === 'POST',
   );
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
   const sent = await sendResponse;
@@ -633,7 +739,11 @@ try {
   for (const language of ['ru-RU', 'en-US']) {
     await workspaceLink(page, '/more').click();
     await selectDropdown(page, 'education-language', language);
-    await page.locator('form').filter({ has: page.locator('#education-language') }).locator('button[type=submit]').click();
+    await page
+      .locator('form')
+      .filter({ has: page.locator('#education-language') })
+      .locator('button[type=submit]')
+      .click();
     await page
       .getByRole('status')
       .filter({ hasText: language === 'ru-RU' ? 'Сохранено' : 'Saved' })

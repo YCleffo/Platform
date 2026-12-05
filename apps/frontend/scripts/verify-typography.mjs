@@ -27,6 +27,49 @@ const organizationId = uuid(30);
 const roomId = uuid(31);
 const activityId = uuid(32);
 const attemptId = uuid(33);
+const educationOrganizationId = uuid(40);
+const educationPersonId = uuid(41);
+const educationLessonId = uuid(42);
+const educationGroupId = uuid(43);
+const educationStudentId = uuid(44);
+const educationStudentPersonId = uuid(45);
+const educationAttentionId = uuid(46);
+const chatMessageId = uuid(47);
+const chatSenderId = uuid(48);
+const educationLesson = {
+  id: educationLessonId,
+  groupId: educationGroupId,
+  groupName: 'Style group',
+  title: 'Style fixture lesson',
+  startsAt: '2026-11-04T10:00:00Z',
+  endsAt: '2026-11-04T11:00:00Z',
+  location: 'Room 1',
+  status: 'scheduled',
+  studentCount: 12,
+};
+const chatMessage = {
+  id: chatMessageId,
+  roomId,
+  seq: 1,
+  senderPersonId: chatSenderId,
+  senderName: 'Alexandra Fixture',
+  body: 'A representative chat message with enough text to wrap on narrow screens without hiding the sender or timestamp.',
+  kind: 'text',
+  mediaAssetId: null,
+  replyToId: null,
+  forwardedFromMessageId: null,
+  forwardedFromRoomId: null,
+  metadata: {},
+  editedAt: null,
+  deletedAt: null,
+  deletedForAll: false,
+  pinnedAt: null,
+  createdAt: now,
+  media: null,
+  replyTo: null,
+  isReadByPeer: false,
+  reactions: [],
+};
 const activity = {
   id: activityId,
   pluginCode: 'platform-assessment',
@@ -114,7 +157,8 @@ const setting = {
 let mfa = false;
 await context.route('**/api/**', async (route) => {
   const req = route.request();
-  const path = new URL(req.url()).pathname;
+  const url = new URL(req.url());
+  const path = url.pathname;
   if (!path.startsWith('/api/')) return route.continue();
   const send = (data) => route.fulfill({ status: 200, json: data });
   const core = (data) => send({ status: 'success', data });
@@ -137,19 +181,91 @@ await context.route('**/api/**', async (route) => {
   if (
     path === '/api/workspace/trash' ||
     path === '/api/workspace/operations' ||
-    path === `/api/chat/rooms/${roomId}/messages` ||
     path === '/api/activity/plugins'
   )
     return core({ items: [], total: 0, hasMore: false, offset: 0 });
+  if (path === `/api/chat/rooms/${roomId}/messages`)
+    return core({ items: [chatMessage], total: 1, hasMore: false, offset: 0 });
+  if (path === '/api/education/context')
+    return core({
+      organizations: [{ id: educationOrganizationId, name: 'Style fixture school', teacher: true }],
+      personId: educationPersonId,
+      displayName: 'Style Teacher',
+      locale: 'en',
+      timezone: 'UTC',
+    });
+  if (path === '/api/education/today/header')
+    return core({
+      displayName: 'Style Teacher',
+      avatarFileId: null,
+      personId: educationPersonId,
+      date: '2026-11-04',
+      now: '2026-11-04T10:00:00Z',
+      greeting: 'morning',
+      locale: 'en',
+      timezone: 'UTC',
+      unreadCount: 3,
+    });
+  if (path === '/api/education/schedule') {
+    const from = url.searchParams.get('from') ?? '2026-11-02';
+    const to = url.searchParams.get('to') ?? '2026-11-08';
+    return core({ from, to, timezone: 'UTC', lessons: [educationLesson], events: [] });
+  }
+  if (path === '/api/education/timeline') {
+    const date = url.searchParams.get('date') ?? '2026-11-04';
+    return core({
+      date,
+      timezone: 'UTC',
+      items: [{ ...educationLesson, kind: 'lesson' }],
+    });
+  }
+  if (path === '/api/education/lessons/next') return core(educationLesson);
+  if (path === '/api/education/attention')
+    return core({
+      date: '2026-11-04',
+      items: [
+        {
+          id: educationAttentionId,
+          title: 'Attendance needs review',
+          absentCount: 2,
+        },
+      ],
+    });
+  if (path === '/api/education/students')
+    return core({
+      items: [
+        {
+          id: educationStudentId,
+          personId: educationStudentPersonId,
+          name: 'Alexandra Style',
+          createdAt: now,
+        },
+      ],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+    });
+  if (path === '/api/education/groups')
+    return core({
+      items: [{ id: educationGroupId, name: 'Style group', studentCount: 3, archivedAt: null }],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+    });
   if (path === '/api/activity/items') return core({ items: [activity] });
   if (path === `/api/activity/items/${activityId}`) return core(activity);
   if (path === '/api/activity/analytics') return core({ summary: {}, recentAttempts: [] });
-  if (path === '/api/notifications')
-    return core({ items: [], unreadCount: 0, total: 0 });
+  if (path === '/api/notifications') return core({ items: [], unreadCount: 0, total: 0 });
   if (path === '/api/notifications/summary') return core({ unreadCount: 0 });
   if (path === '/api/notifications/preferences') return core({ items: [] });
   if (path === '/api/notifications/delivery-settings')
-    return core({ quietStart: null, quietEnd: null, timezone: 'UTC', displayToasts: true, vibrate: false });
+    return core({
+      quietStart: null,
+      quietEnd: null,
+      timezone: 'UTC',
+      displayToasts: true,
+      vibrate: false,
+    });
   if (path === '/api/auth/login')
     return core({
       status: 'authenticated',
@@ -244,19 +360,50 @@ await context.route('**/api/**', async (route) => {
     return send({
       plans: [
         {
-          id: uuid(21), code: 'start', version: 1, name: 'Старт',
+          id: uuid(21),
+          code: 'start',
+          version: 1,
+          name: 'Старт',
           prices: [{ id: uuid(22), currency: 'RUB', amount_minor: 99000, billing_period: 'month' }],
-          features: { seats: 3, analytics: false, sso: false, support: 'email', audit_retention_days: 30 },
+          features: {
+            seats: 3,
+            analytics: false,
+            sso: false,
+            support: 'email',
+            audit_retention_days: 30,
+          },
         },
         {
-          id: uuid(23), code: 'business', version: 1, name: 'Бизнес',
-          prices: [{ id: uuid(24), currency: 'RUB', amount_minor: 299000, billing_period: 'month' }],
-          features: { seats: 25, analytics: true, sso: true, support: 'priority', audit_retention_days: 180 },
+          id: uuid(23),
+          code: 'business',
+          version: 1,
+          name: 'Бизнес',
+          prices: [
+            { id: uuid(24), currency: 'RUB', amount_minor: 299000, billing_period: 'month' },
+          ],
+          features: {
+            seats: 25,
+            analytics: true,
+            sso: true,
+            support: 'priority',
+            audit_retention_days: 180,
+          },
         },
         {
-          id: uuid(25), code: 'enterprise', version: 1, name: 'Корпоративный',
-          prices: [{ id: uuid(26), currency: 'RUB', amount_minor: 999000, billing_period: 'month' }],
-          features: { seats: 100, analytics: true, sso: true, support: 'dedicated', audit_retention_days: 365 },
+          id: uuid(25),
+          code: 'enterprise',
+          version: 1,
+          name: 'Корпоративный',
+          prices: [
+            { id: uuid(26), currency: 'RUB', amount_minor: 999000, billing_period: 'month' },
+          ],
+          features: {
+            seats: 100,
+            analytics: true,
+            sso: true,
+            support: 'dedicated',
+            audit_retention_days: 365,
+          },
         },
       ],
     });
@@ -312,7 +459,8 @@ async function inspect(label) {
     const invalid = [];
     const roleChecks = [
       ['body', '--type-body-medium'],
-      ['.admin-dashboard__title,.config-head h2,.core-preferences h2', '--type-h2'],
+      ['.admin-dashboard__title', '--type-h1'],
+      ['.config-head h2,.core-preferences h2', '--type-h2'],
       ['.config-card h3', '--type-h3'],
       [
         '.config-note,.config-value-text,.app-input__control--m .app-input__native',
@@ -323,6 +471,15 @@ async function inspect(label) {
         '.app-input__label,.app-checkbox__label,.app-switch__label,.core-preferences__fields label',
         '--type-body-medium-emphasis',
       ],
+      ['.edu-page-title h1,.edu-greeting h1', '--type-h1'],
+      ['.edu-section-title h2', '--type-h2'],
+      ['.edu-next__body h2', '--type-h3'],
+      ['.edu-date,.edu-caption,.edu-status', '--type-body-caption'],
+      ['.edu-subtle', '--type-body-small'],
+      ['.edu-button', '--type-button-s'],
+      ['.edu-journal__matrix th', '--type-table-header'],
+      ['.uchat__msg-sender', '--type-body-small-emphasis'],
+      ['.app-bottom-nav__badge', '--type-overline-label'],
     ];
     for (const [selector, prefix] of roleChecks) {
       const expected = types.find((type) => type.name === prefix);
@@ -345,6 +502,31 @@ async function inspect(label) {
         }
       }
     }
+    const luminance = (value) => {
+      const channels =
+        value
+          .match(/[\d.]+/g)
+          ?.slice(0, 3)
+          .map(Number) ?? [];
+      if (channels.length !== 3) return null;
+      const linear = channels.map((channel) => {
+        const v = channel / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+    };
+    for (const selector of ['.app-bottom-nav__badge', '.edu-dot']) {
+      for (const el of document.querySelectorAll(selector)) {
+        if (!el.getClientRects().length) continue;
+        const c = getComputedStyle(el);
+        const foreground = luminance(c.color);
+        const background = luminance(c.backgroundColor);
+        if (foreground === null || background === null) continue;
+        const ratio =
+          (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        if (ratio < 4.5) invalid.push({ role: 'contrast', selector, ratio });
+      }
+    }
     let checked = 0;
     for (const el of selected) {
       const c = getComputedStyle(el);
@@ -353,8 +535,8 @@ async function inspect(label) {
       const size = parseFloat(c.fontSize);
       const line = parseFloat(c.lineHeight);
       // Chromium exposes the platform line height of native selects as "normal".
-      const nativeSelectLine = el instanceof HTMLSelectElement &&
-        c.appearance === 'auto' && c.lineHeight === 'normal';
+      const nativeSelectLine =
+        el instanceof HTMLSelectElement && c.appearance === 'auto' && c.lineHeight === 'normal';
       checked++;
       const match = types.some(
         (type) =>
@@ -435,6 +617,22 @@ async function matrix(label) {
         scale,
       );
       await inspect(`${label} ${language} ${theme} ${width}px ${scale * 100}%`);
+      if (
+        label.startsWith('/chat/') &&
+        width === 393 &&
+        scale === 1.4 &&
+        theme === 'light' &&
+        language === 'ru'
+      )
+        await stableScreenshot(page, 'screenshots/typography-chat-room-mobile-ru-140.png');
+      if (
+        label === '/chat' &&
+        width === 393 &&
+        scale === 1.4 &&
+        theme === 'light' &&
+        language === 'ru'
+      )
+        await stableScreenshot(page, 'screenshots/typography-chat-mobile-ru-140.png');
     }
   }
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
@@ -453,6 +651,135 @@ async function commercialLogin() {
   await page.locator('form button[type=submit]').click();
   await page.waitForURL((u) => u.pathname === (mfa ? '/mfa' : '/cabinet'));
 }
+async function setTouchEmulation(enabled) {
+  const client = await page.context().newCDPSession(page);
+  await client.send('Emulation.setTouchEmulationEnabled', {
+    enabled,
+    maxTouchPoints: enabled ? 5 : 1,
+  });
+  await page.waitForFunction(
+    (enabled) => matchMedia('(pointer: coarse)').matches === enabled,
+    enabled,
+  );
+}
+
+async function assertTouchTargets(selectors, label) {
+  const failures = await page.evaluate((selectors) => {
+    const seen = new Set();
+    const failures = [];
+    for (const selector of selectors) {
+      for (const element of document.querySelectorAll(selector)) {
+        if (seen.has(element) || !element.getClientRects().length) continue;
+        seen.add(element);
+        const rect = element.getBoundingClientRect();
+        if (rect.width < 43.5 || rect.height < 43.5)
+          failures.push({
+            selector,
+            width: Math.round(rect.width * 10) / 10,
+            height: Math.round(rect.height * 10) / 10,
+          });
+      }
+    }
+    return failures;
+  }, selectors);
+  assert.deepEqual(failures, [], `${label} touch targets below 44px`);
+}
+
+async function setAppearance(theme, language, appearance = null) {
+  await page.evaluate(
+    ({ theme, language, appearance }) => {
+      localStorage.setItem('platform.theme', theme);
+      localStorage.setItem('platform.locale', language);
+      if (appearance) {
+        const stored = JSON.parse(localStorage.getItem('platform.appearance.v1') ?? 'null') ?? {};
+        localStorage.setItem(
+          'platform.appearance.v1',
+          JSON.stringify({ ...stored, ...appearance }),
+        );
+      }
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'platform.theme', storageArea: localStorage }),
+      );
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'platform.locale', storageArea: localStorage }),
+      );
+      if (appearance)
+        window.dispatchEvent(
+          new StorageEvent('storage', {
+            key: 'platform.appearance.v1',
+            storageArea: localStorage,
+          }),
+        );
+    },
+    { theme, language, appearance },
+  );
+  await page.waitForFunction(
+    ({ theme, language, appearance }) =>
+      document.documentElement.dataset.theme === theme &&
+      document.documentElement.lang === language &&
+      !document.documentElement.hasAttribute('data-theme-changing') &&
+      (!appearance?.density || document.documentElement.dataset.density === appearance.density) &&
+      (!appearance?.colorMode ||
+        (document.documentElement.dataset.colorMode ?? 'default') === appearance.colorMode),
+    { theme, language, appearance },
+  );
+}
+
+async function educationMatrix(label) {
+  const base = {
+    density: 'comfortable',
+    spacingScale: 1,
+    radiusScale: 1,
+    colorMode: 'default',
+    accentColor: '#2260FF',
+    backgroundColor: '#F6F8FC',
+  };
+  const states = [
+    { theme: 'light', language: 'en', appearance: { ...base } },
+    { theme: 'dark', language: 'ru', appearance: { ...base } },
+    {
+      theme: 'dark',
+      language: 'ru',
+      custom: true,
+      appearance: {
+        ...base,
+        density: 'compact',
+        spacingScale: 1.15,
+        radiusScale: 0.5,
+        colorMode: 'custom',
+        accentColor: '#FACC15',
+        backgroundColor: '#0F172A',
+      },
+    },
+  ];
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const state of states) {
+      await setAppearance(state.theme, state.language, state.appearance);
+      for (const scale of [1, 1.4]) {
+        await page.evaluate(
+          (scale) => document.documentElement.style.setProperty('--ui-font-scale', String(scale)),
+          scale,
+        );
+        await inspect(
+          `${label} ${state.language} ${state.theme}${state.custom ? ' compact custom' : ''} ${width}px ${scale * 100}%`,
+        );
+        if (
+          label === '/today' &&
+          width === 320 &&
+          scale === 1.4 &&
+          state.theme === 'dark' &&
+          state.language === 'ru' &&
+          !state.custom
+        )
+          await stableScreenshot(page, 'screenshots/typography-education-mobile-ru-140.png');
+      }
+    }
+  }
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
+  await setAppearance('dark', 'en', base);
+}
+
 const coreRoutes = [
   ['/admin', '.admin-dashboard'],
   ['/admin/organizations', '.admin-resource'],
@@ -526,30 +853,51 @@ const publicRoutes = [
   '/admin/forgot-password',
   '/admin/mfa-recovery',
 ];
+const educationRoutes = [
+  ['/today', '.edu-next'],
+  ['/calendar', '.edu-time-grid'],
+  ['/people', '.edu-list'],
+  ['/people?tab=groups', '.edu-people-grid'],
+];
 mkdirSync('screenshots', { recursive: true });
 try {
   await page.goto(base + '/', { waitUntil: 'networkidle' });
   // Read the registered routes, including records built with map/spread.
-  const named = new Map(await page.evaluate(() => {
-    const router = document.querySelector('#app').__vue_app__.config.globalProperties.$router;
-    return router.getRoutes().filter(route => typeof route.name === 'string' && !route.name.startsWith('education-'))
-      .map(route => [route.name, route.path.replace(/\/$/, '') || '/']);
-  }));
-  const tested = [...coreRoutes, ...commercialRoutes]
+  const named = new Map(
+    await page.evaluate(() => {
+      const router = document.querySelector('#app').__vue_app__.config.globalProperties.$router;
+      return router
+        .getRoutes()
+        .filter((route) => typeof route.name === 'string' && !route.name.startsWith('education-'))
+        .map((route) => [route.name, route.path.replace(/\/$/, '') || '/']);
+    }),
+  );
+  const tested = [...coreRoutes, ...commercialRoutes, ...educationRoutes]
     .map(([path]) => path)
     .concat(
       publicRoutes.map((path) => path.split('?')[0]),
       '/mfa',
     );
-  const resolved = await page.evaluate(paths => {
+  const resolved = await page.evaluate((paths) => {
     const router = document.querySelector('#app').__vue_app__.config.globalProperties.$router;
-    return paths.map(path => {
+    return paths.map((path) => {
       const name = router.resolve(path).name;
-      return { path, name: name === 'not-found' && path !== '/does-not-exist' ? null : name ?? null };
+      return {
+        path,
+        name: name === 'not-found' && path !== '/does-not-exist' ? null : (name ?? null),
+      };
     });
   }, tested);
-  const covered = new Set(resolved.map(route => route.name));
-  assert.deepEqual(resolved.filter(route => route.name === null).map(route => route.path), [], 'Unknown routes in style matrix');
+  const covered = new Set(
+    resolved
+      .filter((route) => !String(route.name).startsWith('education-'))
+      .map((route) => route.name),
+  );
+  assert.deepEqual(
+    resolved.filter((route) => route.name === null).map((route) => route.path),
+    [],
+    'Unknown routes in style matrix',
+  );
   assert.deepEqual(
     [...covered].sort(),
     [...named.keys()].sort(),
@@ -566,6 +914,32 @@ try {
     if (path === '/admin')
       await stableScreenshot(page, 'screenshots/typography-dashboard-desktop.png');
   }
+  for (const [path, selector] of educationRoutes) {
+    await navigateClientSide(page, path);
+    await page.locator(selector).first().waitFor();
+    await page.waitForFunction(
+      () => !document.querySelector('main .app-skeleton,main [aria-busy=true]'),
+    );
+    await educationMatrix(path);
+    if (path === '/today')
+      await stableScreenshot(page, 'screenshots/typography-education-desktop.png');
+  }
+  await page.setViewportSize({ width: 393, height: 900 });
+  await setTouchEmulation(true);
+  await navigateClientSide(page, '/chat');
+  await page.locator('.uchat__tab').first().waitFor();
+  await assertTouchTargets(['.uchat__tab'], '/chat');
+  await navigateClientSide(page, `/chat/${roomId}`);
+  await page.locator('.uchat__composer textarea').waitFor();
+  await assertTouchTargets(['.uchat__composer textarea'], `/chat/${roomId}`);
+  await navigateClientSide(page, '/today');
+  await page.locator('.edu-next').waitFor();
+  await assertTouchTargets(
+    ['.edu-next__actions .edu-button', '.edu-attention__item', '.app-bottom-nav__link'],
+    '/today',
+  );
+  await setTouchEmulation(false);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await navigateClientSide(page, '/admin/settings');
   await page.locator('#config-setting-search').waitFor();
   await stableScreenshot(page, 'screenshots/typography-settings-desktop.png');
@@ -600,7 +974,10 @@ try {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   assert.ok(planOverflow <= 1, `plans mobile overflow: ${planOverflow}px`);
-  const planFont = await page.locator('.plans__feature').first().evaluate((element) => getComputedStyle(element).fontFamily);
+  const planFont = await page
+    .locator('.plans__feature')
+    .first()
+    .evaluate((element) => getComputedStyle(element).fontFamily);
   assert.match(planFont, /Inter/);
   assert.match(planFont, /system-ui/);
   await stableScreenshot(page, 'screenshots/typography-plans-mobile.png');

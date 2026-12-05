@@ -12,6 +12,11 @@ const state = vi.hoisted(() => ({ route: undefined as unknown, push: vi.fn(), re
 vi.mock('vue-router', () => ({
   useRoute: () => state.route,
   useRouter: () => ({ push: state.push, replace: state.replace }),
+  RouterLink: {
+    name: 'RouterLink',
+    props: ['to'],
+    template: '<a><slot /></a>',
+  },
 }));
 vi.mock('@/core/admin/adminAuthStore', () => ({
   useAdminAuthStore: () => ({ isAuthenticated: true, logout: vi.fn() }),
@@ -101,7 +106,9 @@ describe('parent child navigation', () => {
     const route = state.route as { query: { child: string; organization: string } };
     route.query = { child: first.id, organization: first.organizationId };
     let resolveContext!: (value: ParentContext) => void;
-    const pending = new Promise<ParentContext>((resolve) => { resolveContext = resolve; });
+    const pending = new Promise<ParentContext>((resolve) => {
+      resolveContext = resolve;
+    });
     vi.mocked(parentApi.context).mockReturnValueOnce(pending);
     const wrapper = open();
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed } from 'vue';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
@@ -23,7 +24,7 @@ function date(value: string): string {
 }
 </script>
 <template>
-  <section class="edu-card">
+  <AppCard as="section">
     <h2>{{ t('education.homeworkReviewHistory') }}</h2>
     <article
       v-for="review in submission.reviews"
@@ -87,5 +88,5 @@ function date(value: string): string {
         :title="t('education.homeworkAttachments')"
       />
     </details>
-  </section>
+  </AppCard>
 </template>

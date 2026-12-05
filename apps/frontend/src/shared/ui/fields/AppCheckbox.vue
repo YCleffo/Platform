@@ -13,6 +13,7 @@ const props = withDefaults(
     name?: string;
     value?: string;
     required?: boolean;
+    hideLabel?: boolean;
   }>(),
   {
     disabled: false,
@@ -21,6 +22,7 @@ const props = withDefaults(
     description: undefined,
     name: undefined,
     value: undefined,
+    hideLabel: false,
   },
 );
 const model = defineModel<boolean>({ default: false });
@@ -63,7 +65,10 @@ onBeforeUnmount(() => {
 <template>
   <label
     class="app-checkbox"
-    :class="{ 'app-checkbox--disabled': disabled }"
+    :class="{
+      'app-checkbox--disabled': disabled,
+      'app-checkbox--icon-only': hideLabel,
+    }"
     :for="id"
   >
     <span class="app-checkbox__control">
@@ -90,7 +95,10 @@ onBeforeUnmount(() => {
         <span class="app-checkbox__dash" />
       </span>
     </span>
-    <span class="app-checkbox__copy">
+    <span
+      class="app-checkbox__copy"
+      :class="{ 'visually-hidden': hideLabel }"
+    >
       <span
         :id="`${id}-label`"
         class="app-checkbox__label"
@@ -120,6 +128,11 @@ onBeforeUnmount(() => {
   position: relative;
   min-width: 0;
 }
+.app-checkbox--icon-only {
+  min-width: var(--control-h-l);
+  justify-content: center;
+}
+
 .app-checkbox__control {
   display: grid;
   place-items: center;

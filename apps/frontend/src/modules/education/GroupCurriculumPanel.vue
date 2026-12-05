@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref } from 'vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource, useEducationMutation, useEducationError } from './resources';
+import { useEducationResource, useEducationMutation } from './resources';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
+import EducationActionError from './EducationActionError.vue';
 const props = defineProps<{ groupId: string; archived?: boolean }>();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
-const issue = useEducationError();
 const programId = ref('');
 const { data, loading, error, refresh } = useEducationResource(
   async (org, signal) => {
@@ -33,7 +35,10 @@ async function assign(): Promise<void> {
 }
 </script>
 <template>
-  <article class="edu-card edu-module">
+  <AppCard
+    class="edu-module"
+    as="article"
+  >
     <div class="edu-section-title">
       <h2>{{ t('education.assignedPrograms') }}</h2>
       <RouterLink
@@ -95,37 +100,38 @@ async function assign(): Promise<void> {
           id="group-program"
           v-model="programId"
           :label="t('education.programs')"
+          show-label
           :options="programs.map((p) => ({ value: p.id, label: p.name }))"
           :disabled="busy || uncertain"
         />
-        <button
-          class="edu-button"
+        <AppButton
+          type="submit"
           :disabled="!programId || busy || uncertain"
+          variant="soft"
         >
           {{ t('education.assignProgram') }}
-        </button>
+        </AppButton>
       </form>
-      <RouterLink
+      <AppButton
         v-else-if="!archived"
         to="/programs"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.createProgram') }}
-      </RouterLink>
-      <RouterLink
+      </AppButton>
+      <AppButton
         v-if="!archived && data.assigned.items.length"
         :to="`/lessons/new?group=${groupId}`"
-        class="edu-button edu-module"
+        class="edu-module"
+        variant="soft"
       >
         {{ t('education.createLesson') }}
-      </RouterLink>
+      </AppButton>
     </template>
-    <p
-      v-if="actionError"
-      class="edu-error"
-      role="alert"
-    >
-      {{ uncertain ? t('education.uncertain') : issue(actionError) }}
-    </p>
-  </article>
+    <EducationActionError
+      :error="actionError"
+      :uncertain="uncertain"
+      @retry="refresh"
+    />
+  </AppCard>
 </template>

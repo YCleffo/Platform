@@ -55,6 +55,10 @@ try {
   await page.locator('.appearance-view').waitFor();
   check((await page.locator('.app-layout__nav-link--active').getAttribute('href')) === '/settings', 'Settings navigation is not active');
   const initialFont = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+  const initialSpacing = await page.evaluate(() => ({
+    page: parseFloat(getComputedStyle(document.querySelector('.app-layout__main')).paddingLeft),
+    card: parseFloat(getComputedStyle(document.querySelector('.appearance-view__preview .app-card')).paddingLeft),
+  }));
   await page.evaluate(() => {
     window.__viewTransitionDurations = [];
     window.__themeTransitionCalls = 0;
@@ -121,11 +125,14 @@ try {
   const measured = await page.evaluate(() => ({
     font: parseFloat(getComputedStyle(document.body).fontSize),
     padding: parseFloat(getComputedStyle(document.querySelector('.appearance-view__preview .app-button--primary')).paddingLeft),
+    pagePadding: parseFloat(getComputedStyle(document.querySelector('.app-layout__main')).paddingLeft),
+    cardPadding: parseFloat(getComputedStyle(document.querySelector('.appearance-view__preview .app-card')).paddingLeft),
     shadow: getComputedStyle(document.querySelector('.appearance-view__preview .app-card')).boxShadow,
     radius: getComputedStyle(document.querySelector('.appearance-view__preview .app-card')).borderRadius,
   }));
   check(measured.font > initialFont && Math.abs(measured.padding - 36.8) < .2, `Font/button settings not applied: ${JSON.stringify(measured)}`);
   check(measured.shadow === 'none' && measured.radius === '0px', 'Shadow/radius settings not applied');
+  check(measured.pagePadding > initialSpacing.page * 1.4 && measured.cardPadding > initialSpacing.card * 1.4, `Spacing settings do not scale page/card padding: ${JSON.stringify({ initialSpacing, measured })}`);
   for (const width of [320, 393, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await overflow(page, `${width}px spacious + largest font`);
@@ -246,6 +253,63 @@ try {
   await blockedPage.getByRole('radio', { name: 'Light', exact: true }).check();
   await themeIs(blockedPage, 'light');
   await blocked.close();
+
+  for (const theme of ['light', 'dark']) {
+    const custom = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await custom.addInitScript(
+      ({ theme }) => {
+        localStorage.setItem('platform.locale', 'en');
+        localStorage.setItem('platform.theme', theme);
+        localStorage.setItem(
+          'platform.appearance.v1',
+          JSON.stringify({
+            colorMode: 'custom',
+            accentColor: '#FACC15',
+            backgroundColor: theme === 'dark' ? '#101A2B' : '#FFF7E6',
+          }),
+        );
+      },
+      { theme },
+    );
+    const customPage = await custom.newPage();
+    track(customPage);
+    await customPage.goto(`${base}/settings`, { waitUntil: 'networkidle' });
+    await customPage.locator('.appearance-view').waitFor();
+    const customMeasured = await customPage.evaluate(() => {
+      const rgb = (value) => value.match(/[\d.]+/g)?.slice(0, 3).map(Number) ?? [];
+      const luminance = (value) => {
+        const channels = rgb(value);
+        if (channels.length !== 3) return null;
+        const linear = channels.map((channel) => {
+          const v = channel / 255;
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+      };
+      const contrast = (a, b) => {
+        const first = luminance(a);
+        const second = luminance(b);
+        if (first === null || second === null) return 0;
+        return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+      };
+      const button = getComputedStyle(
+        document.querySelector('.appearance-view__preview .app-button--primary'),
+      );
+      const card = getComputedStyle(document.querySelector('.appearance-view__preview .app-card'));
+      return {
+        button: contrast(button.color, button.backgroundColor),
+        text: contrast(card.color, card.backgroundColor),
+        theme: document.documentElement.dataset.theme,
+      };
+    });
+    check(customMeasured.theme === theme, `Custom palette theme mismatch: ${JSON.stringify(customMeasured)}`);
+    check(
+      customMeasured.button >= 4.5 && customMeasured.text >= 4.5,
+      `Custom palette contrast is unreadable: ${JSON.stringify(customMeasured)}`,
+    );
+    await custom.close();
+  }
+
   check(errors.length === 0, errors.join('\n'));
   console.log('APPEARANCE CHECKS PASSED: synchronized theme, ten rapid changes, zero-duration and fallback switches, system/reduced motion, density/font/padding/radius/shadows, persistence, multi-tab RU/EN without dialog, draft or focus reset, 320–1440px, guards and blocked storage.');
 } catch (error) { console.error(errors.join('\n')); throw error; }

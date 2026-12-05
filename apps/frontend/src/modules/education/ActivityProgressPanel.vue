@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { useEducationI18n } from './i18n';
 import type { ActivityProgress } from './activityTypes';
 import ActivityTrendChart from './ActivityTrendChart.vue';
@@ -14,7 +15,7 @@ const { t } = useEducationI18n();
     {{ t('education.activityHistoryLimit', { count: progress.historyLimit ?? 500 }) }}
   </p>
   <div class="edu-activity-summary">
-    <div class="edu-card">
+    <AppCard>
       <strong>Platform Typing</strong>
       <p>{{ t('education.completedAttempts') }}: {{ progress.typing.attempts }}</p>
       <p>
@@ -22,27 +23,24 @@ const { t } = useEducationI18n();
         {{ t('education.wpm') }}
       </p>
       <p>{{ t('education.averageAccuracy') }}: {{ progress.typing.averageAccuracy ?? '—' }}%</p>
-    </div>
-    <div class="edu-card">
+    </AppCard>
+    <AppCard>
       <strong>Platform Logic</strong>
       <p>{{ t('education.completedAttempts') }}: {{ progress.logic.attempts }}</p>
       <p>{{ t('education.bestScore') }}: {{ progress.logic.bestScore ?? '—' }}</p>
-    </div>
-    <div
-      v-if="progress.assessments"
-      class="edu-card"
-    >
+    </AppCard>
+    <AppCard v-if="progress.assessments">
       <strong>{{ t('education.assessmentStudio') }}</strong>
       <p>{{ t('education.completedAttempts') }}: {{ progress.assessments.attempts }}</p>
       <p>
         {{ t('education.averageAccuracy') }}:
         {{ progress.assessments.avgScore !== null ? `${progress.assessments.avgScore}%` : '—' }}
       </p>
-    </div>
-    <div class="edu-card">
+    </AppCard>
+    <AppCard>
       <strong>{{ t('education.completedAssignments') }}</strong>
       <p>{{ progress.completedAssignments }}</p>
-    </div>
+    </AppCard>
   </div>
   <div class="edu-activity-charts">
     <ActivityTrendChart

@@ -356,7 +356,7 @@ onMounted(load);
   display: grid;
   gap: var(--space-16);
 }
-.core-mfa :deep(.app-card) {
+.core-mfa .app-card {
   display: grid;
   justify-items: start;
   gap: var(--space-12);

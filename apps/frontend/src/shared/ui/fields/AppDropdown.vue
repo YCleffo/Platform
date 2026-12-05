@@ -301,7 +301,7 @@ watch(
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  padding: 2px var(--space-8);
+  padding: var(--space-2) var(--space-8);
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-text);

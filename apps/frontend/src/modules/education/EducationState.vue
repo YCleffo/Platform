@@ -1,7 +1,19 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import { useEducationI18n } from './i18n';
 import { useEducationError } from './resources';
-defineProps<{ loading?: boolean; error?: unknown; empty?: string }>();
+withDefaults(
+  defineProps<{
+    loading?: boolean;
+    error?: unknown;
+    empty?: string;
+    variant?: 'card' | 'list' | 'table';
+  }>(),
+  { loading: false, error: undefined, empty: undefined, variant: 'card' },
+);
 defineEmits<{ retry: [] }>();
 const { t } = useEducationI18n();
 const issue = useEducationError();
@@ -9,29 +21,28 @@ const issue = useEducationError();
 <template>
   <div
     v-if="loading"
-    class="edu-state"
+    class="education-state"
     role="status"
+    :aria-label="t('education.loading')"
   >
-    {{ t('education.loading') }}
+    <AppSkeleton :variant="variant" />
   </div>
-  <div
+  <AppErrorState
     v-else-if="error"
-    class="edu-state edu-state--error"
-    role="alert"
+    class="education-state"
+    :message="issue(error)"
   >
-    <p>{{ issue(error) }}</p>
-    <button
+    <AppButton
       type="button"
-      class="edu-button"
       @click="$emit('retry')"
+      variant="soft"
     >
       {{ t('education.retry') }}
-    </button>
-  </div>
-  <p
+    </AppButton>
+  </AppErrorState>
+  <AppEmptyState
     v-else-if="empty"
-    class="edu-state"
-  >
-    {{ empty }}
-  </p>
+    class="education-state"
+    :title="empty"
+  />
 </template>

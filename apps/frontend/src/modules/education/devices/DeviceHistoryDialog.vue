@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -110,17 +111,16 @@ onScopeDispose(() => controller?.abort());
   >
     <template #toolbar>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-for="tab in tabs"
           :key="tab"
           type="button"
-          class="edu-button"
-          :class="{ 'edu-button--primary': activeTab === tab }"
+          :variant="activeTab === tab ? 'primary' : 'soft'"
           :aria-pressed="activeTab === tab"
           @click="selectTab(tab)"
         >
           {{ t(`education.${tab}`) }}
-        </button>
+        </AppButton>
       </div>
     </template>
     <EducationState
@@ -154,36 +154,34 @@ onScopeDispose(() => controller?.abort());
     </ul>
     <template #footer>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-if="offset > 0"
           type="button"
-          class="edu-button"
           :disabled="loading"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="nextOffset !== null"
           type="button"
-          class="edu-button"
           @click="offset = nextOffset ?? offset"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
-        <button
-          v-tooltip="true"
-          :aria-label="t('education.refresh')"
-          type="button"
-          class="edu-button"
+        </AppButton>
+        <AppIconButton
+          :label="t('education.refresh')"
           :disabled="loading"
           @click="load"
         >
           <AppIcon
             name="restart"
             :size="18"
+            aria-hidden="true"
           />
-        </button>
+        </AppIconButton>
       </div>
     </template>
   </AppDialog>

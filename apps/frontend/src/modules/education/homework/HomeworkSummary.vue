@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed } from 'vue';
 import { useEducationWorkspace } from '../workspace';
 import { studentSession } from '../student/session';
@@ -21,6 +22,7 @@ const filters = computed(() => ({
   ...(props.studentId ? { studentId: props.studentId } : {}),
   ...(props.groupId ? { groupId: props.groupId } : {}),
 }));
+
 const {
   data: loaded,
   loading,
@@ -59,7 +61,10 @@ function date(value: string): string {
 }
 </script>
 <template>
-  <section class="edu-card edu-homework-summary">
+  <AppCard
+    class="edu-homework-summary"
+    as="section"
+  >
     <header class="edu-section-title">
       <h2>{{ t('education.homeworkProgress') }}</h2>
       <RouterLink
@@ -99,7 +104,7 @@ function date(value: string): string {
       </nav>
       <ul
         v-if="!compact"
-        class="edu-list"
+        class="edu-list edu-list--flush"
       >
         <li
           v-for="row in data.tasks.items.slice(0, 5)"
@@ -129,11 +134,11 @@ function date(value: string): string {
         v-if="!data.tasks.items.length"
         class="edu-subtle"
       >
-        {{ t('education.noHomework') }}
+        {{ t('education.noHomeworkAtAll') }}
       </p>
       <template v-if="student && data.recent?.items.length && !compact">
         <h3>{{ t('education.homeworkRecentResults') }}</h3>
-        <ul class="edu-list">
+        <ul class="edu-list edu-list--flush">
           <li
             v-for="row in data.recent.items.slice(0, 3)"
             :key="studentAssignment(row).id"
@@ -158,5 +163,5 @@ function date(value: string): string {
         </ul>
       </template>
     </template>
-  </section>
+  </AppCard>
 </template>

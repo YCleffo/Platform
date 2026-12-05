@@ -37,6 +37,7 @@
   --danger-text: var(--color-danger-700);
   --danger-solid: var(--color-danger-700);
   --danger-solid-hover: var(--color-danger-800);
+  --on-danger: var(--color-white);
   --success: var(--color-success-500);
   --success-soft: var(--color-success-50);
   --success-text: var(--color-success-700);
@@ -95,6 +96,7 @@
   --danger-text: var(--color-danger-text);
   --danger-solid: var(--color-danger-700);
   --danger-solid-hover: var(--color-danger-800);
+  --on-danger: var(--color-white);
   --success: var(--color-success-text);
   --success-soft: var(--color-success-surface);
   --success-text: var(--color-success-text);

@@ -135,4 +135,83 @@ describe('AppDialog', () => {
       wrapper.unmount();
     }
   });
+
+  it('prefers an autofocus field and closes on a backdrop press', async () => {
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Form' },
+      slots: { default: '<input id="first-field" autofocus />' },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await flush();
+      expect(document.activeElement?.id).toBe('first-field');
+      document
+        .querySelector('.app-dialog')
+        ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      await flush();
+      expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([false]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('returns to a clean open state after a rapid close and reopen', async () => {
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Rapid' },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await flush();
+      await wrapper.setProps({ modelValue: false });
+      await wrapper.setProps({ modelValue: true });
+      await flush();
+      const overlay = document.querySelector('.app-dialog');
+      expect(overlay).not.toBeNull();
+      expect(overlay?.hasAttribute('inert')).toBe(false);
+      expect(overlay?.getAttribute('aria-hidden')).toBeNull();
+      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('unlocks scroll when unmounted while open', async () => {
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Unmount' },
+      attachTo: document.body,
+      global,
+    });
+    await flush();
+    expect(document.body.style.overflow).toBe('hidden');
+    wrapper.unmount();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('compensates for the disappearing scrollbar without losing existing padding', async () => {
+    const innerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const clientWidth = Object.getOwnPropertyDescriptor(document.documentElement, 'clientWidth');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1185 });
+    document.body.style.paddingRight = '5px';
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Scrollbar' },
+      attachTo: document.body,
+      global,
+    });
+    try {
+      await flush();
+      expect(document.body.style.paddingRight).toBe('20px');
+      await wrapper.setProps({ modelValue: false });
+      await flush();
+      expect(document.body.style.paddingRight).toBe('5px');
+    } finally {
+      wrapper.unmount();
+      document.body.style.paddingRight = '';
+      if (innerWidth) Object.defineProperty(window, 'innerWidth', innerWidth);
+      if (clientWidth) Object.defineProperty(document.documentElement, 'clientWidth', clientWidth);
+    }
+  });
 });

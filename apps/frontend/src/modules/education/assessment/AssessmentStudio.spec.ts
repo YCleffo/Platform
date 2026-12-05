@@ -1,4 +1,5 @@
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { activityApi } from '@/modules/activity/activityApi';
@@ -75,6 +76,8 @@ vi.mock('./assessmentApi', () => ({
   },
 }));
 
+config.global.plugins = [i18n];
+config.global.mocks = { $t: (key: string) => key };
 const wrappers: VueWrapper[] = [];
 
 afterEach(() => {
@@ -124,7 +127,9 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.text()).toContain('84.5%');
 
     // Emits create on button click
-    const createBtn = wrapper.find('button.edu-btn--primary');
+    const createBtn = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('education.createAssessment'))!;
     await createBtn.trigger('click');
     expect(wrapper.emitted('create')).toBeTruthy();
   });
@@ -139,12 +144,16 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.text()).toContain('education.createAssessment');
 
     // Add a single choice question
-    const addSingleBtn = wrapper.findAll('button').find((b) => b.text().includes('questionType_single_choice'));
+    const addSingleBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('questionType_single_choice'));
     expect(addSingleBtn).toBeDefined();
     await addSingleBtn!.trigger('click');
 
     // Add a numeric question
-    const addNumericBtn = wrapper.findAll('button').find((b) => b.text().includes('questionType_numeric'));
+    const addNumericBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('questionType_numeric'));
     expect(addNumericBtn).toBeDefined();
     await addNumericBtn!.trigger('click');
 
@@ -200,15 +209,23 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.text()).toContain('education.editNewVersion');
 
     // Unlock as new version
-    const editNewVerBtn = wrapper.findAll('button').find((b) => b.text().includes('editNewVersion'));
+    const editNewVerBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('editNewVersion'));
     await editNewVerBtn!.trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('education.publishNewVersion');
 
     // Add all remaining question types including ordering & long_text
-    const addOrderingBtn = wrapper.findAll('button').find((b) => b.text().includes('questionType_ordering'));
-    const addLongTextBtn = wrapper.findAll('button').find((b) => b.text().includes('questionType_long_text'));
-    const addSingleBtn = wrapper.findAll('button').find((b) => b.text().includes('questionType_single_choice'));
+    const addOrderingBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('questionType_ordering'));
+    const addLongTextBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('questionType_long_text'));
+    const addSingleBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('questionType_single_choice'));
     await addOrderingBtn!.trigger('click');
     await addLongTextBtn!.trigger('click');
     await addSingleBtn!.trigger('click');
@@ -221,11 +238,15 @@ describe('Assessment Studio Components', () => {
     await addOptBtn!.trigger('click');
     await flushPromises();
     const singleCard = wrapper.findAll('.edu-question-card')[3]!;
-    const radioValuesBefore = singleCard.findAll('input[type="radio"]').map((r) => r.attributes('value'));
+    const radioValuesBefore = singleCard
+      .findAll('input[type="radio"]')
+      .map((r) => r.attributes('value'));
     expect(new Set(radioValuesBefore).size).toBe(3);
 
     // Toggle preview mode
-    const previewBtn = wrapper.findAll('button').find((b) => b.text().includes('assessmentPreview'));
+    const previewBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('assessmentPreview'));
     await previewBtn!.trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('education.previewBanner');
@@ -299,7 +320,9 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.text()).toContain('Kernel');
 
     // Select option
-    const optionLabel = wrapper.findAll('.uact-assess__opt').find((b) => b.text().includes('Kernel'));
+    const optionLabel = wrapper
+      .findAll('.uact-assess__opt')
+      .find((b) => b.text().includes('Kernel'));
     expect(optionLabel).toBeDefined();
     await optionLabel!.find('input').setValue(true);
     await flushPromises();
@@ -351,6 +374,13 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.text()).toContain('80%');
     expect(wrapper.findAll('.edu-breakdown-card')).toHaveLength(2);
     expect(wrapper.text()).toContain('RAM is volatile memory');
+    expect(wrapper.get('.edu-result-banner__icon use').attributes('href')).toMatch(/#confetti$/);
+    const statusIcons = wrapper.findAll('.edu-breakdown-card__status use');
+    expect(statusIcons.map((icon) => icon.attributes('href') ?? '')).toEqual([
+      expect.stringMatching(/#check$/),
+      expect.stringMatching(/#close$/),
+    ]);
+    expect(wrapper.text()).toContain('education.correctAnswer');
+    expect(wrapper.text()).toContain('education.incorrectAnswer');
   });
 });
-

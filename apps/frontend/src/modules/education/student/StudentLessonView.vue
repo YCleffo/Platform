@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
@@ -66,13 +67,13 @@ function date(value: string): string {
         {{ date(data.startsAt) }} · {{ time(data.startsAt) }} – {{ time(data.endsAt) }} ·
         {{ data.groupName }}
       </p>
-      <article class="edu-card">
+      <AppCard as="article">
         <h2>{{ t('education.attendanceHistory') }}</h2>
         <p>
           {{ t(`education.${data.attendance === 'absent' ? 'absentStatus' : data.attendance}`) }}
         </p>
-      </article>
-      <article class="edu-card">
+      </AppCard>
+      <AppCard as="article">
         <h2>{{ t('education.results') }}</h2>
         <p v-if="data.resultStatus !== 'pending'">
           {{
@@ -91,8 +92,8 @@ function date(value: string): string {
           v-if="data.resultStatus === 'pending' && !data.resultComment"
           :empty="t('education.noLessonResults')"
         />
-      </article>
-      <article class="edu-card">
+      </AppCard>
+      <AppCard as="article">
         <h2>{{ t('education.materials') }}</h2>
         <p
           v-if="downloadError"
@@ -116,36 +117,34 @@ function date(value: string): string {
           >
             <strong>{{ material.name }}</strong>
             <span>{{ material.sizeBytes }}</span>
-            <button
-              v-tooltip="true"
-              :aria-label="t('media.preview')"
+            <AppButton
+              :label="t('media.preview')"
               type="button"
-              class="edu-button"
               @click="preview(material, data.materials)"
+              variant="soft"
+              tooltip
             >
               <AppIcon
                 name="eye"
                 :size="18"
               />
-            </button>
-            <button
-              v-tooltip="true"
-              :aria-label="
-                t(downloading === material.id ? 'education.loading' : 'education.download')
-              "
+            </AppButton>
+            <AppButton
+              :label="t(downloading === material.id ? 'education.loading' : 'education.download')"
               type="button"
-              class="edu-button"
               :disabled="!!downloading"
               @click="download(material)"
+              variant="soft"
+              tooltip
             >
               <AppIcon
                 :name="downloading === material.id ? 'spinner' : 'download'"
                 :size="18"
               />
-            </button>
+            </AppButton>
           </li>
         </ul>
-      </article>
+      </AppCard>
     </template>
   </section>
 </template>

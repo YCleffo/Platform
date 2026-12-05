@@ -414,7 +414,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   background: color-mix(in srgb, var(--color-black) 65%, transparent);
   color: var(--color-white);
-  padding: 16px;
+  padding: var(--space-16);
   text-align: center;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
@@ -426,21 +426,21 @@ onBeforeUnmount(() => {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  padding: 6px 14px;
-  border-radius: 999px;
+  padding: var(--space-6) var(--space-12);
+  border-radius: var(--radius-badge-pill);
   background: color-mix(in srgb, var(--color-black) 72%, transparent);
   color: var(--color-white);
-  font-size: var(--type-body-large-size);
-  line-height: var(--type-body-large-line);
-  font-weight: var(--type-h3-weight);
+  font-size: var(--type-body-large-emphasis-size);
+  line-height: var(--type-body-large-emphasis-line);
+  font-weight: var(--type-body-large-emphasis-weight);
   pointer-events: none;
 }
 
 .app-video-player__controls {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
   background: var(--surface);
   color: var(--text-1);
   flex-wrap: wrap;
@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
   color: var(--text-1);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: var(--space-4) var(--space-8);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);

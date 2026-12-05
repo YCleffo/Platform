@@ -172,7 +172,7 @@ function choose(accountId: string): void {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
-  gap: 2px var(--space-8);
+  gap: var(--space-2) var(--space-8);
   width: 100%;
   padding: var(--space-12);
   border: 1px solid var(--border);

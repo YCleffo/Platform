@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watchEffect } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useAttrs,
+  watch,
+  watchEffect,
+} from 'vue';
 import AppTemporalPicker from './AppTemporalPicker.vue';
 import type { TemporalMode } from '@/shared/formatting/temporal';
 
@@ -14,9 +23,15 @@ interface Props {
   inputmode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
   hint?: string;
   error?: string;
+  invalid?: boolean;
   required?: boolean;
   disabled?: boolean;
   size?: 's' | 'm' | 'l';
+  multiline?: boolean;
+  rows?: number;
+  autoGrow?: boolean;
+  maxRows?: number;
+  hideLabel?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -27,23 +42,56 @@ const props = withDefaults(defineProps<Props>(), {
   inputmode: undefined,
   hint: undefined,
   error: undefined,
+  invalid: false,
   required: false,
   disabled: false,
   size: 'l',
+  multiline: false,
+  rows: 3,
+  autoGrow: false,
+  maxRows: 6,
+  hideLabel: false,
 });
 
-const model = defineModel<string | number>({ default: '' });
+const [model, modifiers] = defineModel<string | number>({ default: '' });
 const attrs = useAttrs();
-const input = ref<HTMLInputElement | null>(null);
+const inputEl = ref<HTMLInputElement | null>(null);
+const textareaEl = ref<HTMLTextAreaElement | null>(null);
 const picker = ref<InstanceType<typeof AppTemporalPicker> | null>(null);
 const focused = ref(false);
 const editText = ref('');
 const temporal = computed<TemporalMode | null>(() =>
-  ['date', 'time', 'datetime-local'].includes(props.type) ? (props.type as TemporalMode) : null,
+  !props.multiline && ['date', 'time', 'datetime-local'].includes(props.type)
+    ? (props.type as TemporalMode)
+    : null,
+);
+const controlEl = computed<HTMLInputElement | HTMLTextAreaElement | null>(() =>
+  props.multiline ? textareaEl.value : inputEl.value,
+);
+
+function resizeTextarea(): void {
+  const element = textareaEl.value;
+  if (!props.autoGrow || !element) return;
+  element.style.height = 'auto';
+  const computedStyle = getComputedStyle(element);
+  const lineHeight = Number.parseFloat(computedStyle.lineHeight) || 20;
+  const padding =
+    (Number.parseFloat(computedStyle.paddingTop) || 0) +
+    (Number.parseFloat(computedStyle.paddingBottom) || 0);
+  const maxHeight = Math.max(lineHeight, lineHeight * props.maxRows + padding);
+  const nextHeight = Math.min(element.scrollHeight, maxHeight);
+  if (nextHeight > 0) element.style.height = `${nextHeight}px`;
+  element.style.overflowY = element.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+watch(
+  () => [props.autoGrow, props.maxRows, model.value] as const,
+  () => void nextTick(resizeTextarea),
 );
 const fieldError = computed(
   () => props.error || (!focused.value ? picker.value?.invalid : undefined),
 );
+const controlInvalid = computed(() => !!fieldError.value || props.invalid);
 const inputModel = computed<string | number>({
   get: () =>
     temporal.value
@@ -53,11 +101,20 @@ const inputModel = computed<string | number>({
       : model.value,
   set: (value) => {
     editText.value = String(value);
-    model.value = temporal.value ? (picker.value?.parse(String(value)) ?? value) : value;
+    if (temporal.value) {
+      model.value = picker.value?.parse(String(value)) ?? value;
+    } else if (modifiers.number) {
+      const parsed = Number(value);
+      model.value = value === '' || Number.isNaN(parsed) ? value : parsed;
+    } else if (modifiers.trim) {
+      model.value = String(value).trim();
+    } else {
+      model.value = value;
+    }
   },
 });
 watchEffect(() => {
-  if (temporal.value) input.value?.setCustomValidity(picker.value?.invalid ?? '');
+  if (temporal.value) inputEl.value?.setCustomValidity(picker.value?.invalid ?? '');
 });
 let form: HTMLFormElement | null = null;
 let resetTimer: ReturnType<typeof setTimeout> | undefined;
@@ -76,7 +133,7 @@ const ariaDescribedBy = computed(() => {
 });
 
 function focusInput(): void {
-  if (!props.disabled) input.value?.focus();
+  if (!props.disabled) controlEl.value?.focus();
 }
 
 function nativeAttrs(): Record<string, unknown> {
@@ -88,17 +145,18 @@ function nativeAttrs(): Record<string, unknown> {
 function onReset(): void {
   clearTimeout(resetTimer);
   resetTimer = setTimeout(() => {
-    if (input.value !== null) {
+    if (controlEl.value !== null) {
       model.value = temporal.value
-        ? (picker.value?.parse(input.value.value) ?? input.value.value)
-        : input.value.value;
+        ? (picker.value?.parse(controlEl.value.value) ?? controlEl.value.value)
+        : controlEl.value.value;
     }
   }, 0);
 }
 
 onMounted(() => {
-  form = input.value?.form ?? null;
+  form = controlEl.value?.form ?? null;
   form?.addEventListener('reset', onReset);
+  void nextTick(resizeTextarea);
 });
 
 onBeforeUnmount(() => {
@@ -115,7 +173,9 @@ onBeforeUnmount(() => {
     :style="$attrs.style as import('vue').StyleValue"
   >
     <label
+      v-if="label !== undefined || required"
       class="app-input__label"
+      :class="{ 'visually-hidden': hideLabel }"
       :for="id"
     >
       {{ label }}
@@ -132,7 +192,12 @@ onBeforeUnmount(() => {
       @click="focusInput"
       :class="[
         `app-input__control--${size}`,
-        { 'app-input__control--error': fieldError, 'app-input__control--disabled': disabled },
+        {
+          'app-input__control--error': controlInvalid,
+          'app-input__control--disabled': disabled,
+          'app-input__control--multiline': multiline,
+          'app-input__control--autogrow': multiline && autoGrow,
+        },
       ]"
     >
       <span
@@ -142,7 +207,8 @@ onBeforeUnmount(() => {
         <slot name="leading" />
       </span>
       <input
-        ref="input"
+        v-if="!multiline"
+        ref="inputEl"
         v-bind="nativeAttrs()"
         :id="id"
         v-model="inputModel"
@@ -153,7 +219,7 @@ onBeforeUnmount(() => {
         :inputmode="inputmode"
         :required="required"
         :disabled="disabled"
-        :aria-invalid="fieldError ? 'true' : 'false'"
+        :aria-invalid="controlInvalid ? 'true' : 'false'"
         :aria-describedby="ariaDescribedBy"
         @focus="
           editText = picker?.formatted ?? String(model);
@@ -162,11 +228,30 @@ onBeforeUnmount(() => {
         @blur="focused = false"
         @keydown.alt.down.prevent="picker?.show()"
       />
+      <textarea
+        v-else
+        ref="textareaEl"
+        v-bind="nativeAttrs()"
+        :id="id"
+        v-model="inputModel"
+        class="app-input__native app-input__native--multiline"
+        :class="{ 'app-input__native--autogrow': autoGrow }"
+        :rows="rows"
+        :placeholder="placeholder"
+        :autocomplete="autocomplete"
+        :required="required"
+        :disabled="disabled"
+        :aria-invalid="controlInvalid ? 'true' : 'false'"
+        :aria-describedby="ariaDescribedBy"
+        @input="resizeTextarea"
+        @focus="focused = true"
+        @blur="focused = false"
+      />
       <AppTemporalPicker
         v-if="temporal"
         ref="picker"
         v-model="model"
-        :input="input"
+        :input="inputEl"
         :mode="temporal"
         :disabled="disabled"
         :readonly="attrs.readonly !== undefined && attrs.readonly !== false"
@@ -217,7 +302,7 @@ onBeforeUnmount(() => {
 
 .app-input__required {
   color: var(--danger);
-  margin-left: 2px;
+  margin-left: var(--space-2);
   transition: var(--theme-transition);
 }
 
@@ -275,6 +360,27 @@ onBeforeUnmount(() => {
 .app-input__control--error {
   border-color: var(--danger);
   transition: var(--theme-transition);
+}
+
+.app-input__control--multiline {
+  height: auto;
+  align-items: stretch;
+}
+
+.app-input__control--autogrow {
+  min-height: var(--control-h-l);
+}
+
+.app-input__native--multiline {
+  width: 100%;
+  resize: vertical;
+  min-height: calc(var(--control-h-l) + var(--space-16));
+  padding-block: var(--space-2);
+}
+
+.app-input__native--autogrow {
+  min-height: 44px;
+  resize: none;
 }
 
 .app-input__control--disabled {

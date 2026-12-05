@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { educationApi } from './api';
 import { useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
@@ -14,7 +15,10 @@ const { data, loading, error, refresh } = useEducationResource(
 );
 </script>
 <template>
-  <article class="edu-card edu-module">
+  <AppCard
+    class="edu-module"
+    as="article"
+  >
     <h2>{{ t('education.programs') }}</h2>
     <EducationState
       :loading="loading && !data"
@@ -52,5 +56,5 @@ const { data, loading, error, refresh } = useEducationResource(
         </li>
       </ul>
     </div>
-  </article>
+  </AppCard>
 </template>

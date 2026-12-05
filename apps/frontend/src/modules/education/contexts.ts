@@ -8,9 +8,7 @@ export function isEducationActivationTarget(path: string): boolean {
 }
 
 export function safeEducationRedirect(path: string): string | null {
-  return isEducationActivationTarget(path) || EDUCATION_REDIRECT_PATTERN.test(path)
-    ? path
-    : null;
+  return isEducationActivationTarget(path) || EDUCATION_REDIRECT_PATTERN.test(path) ? path : null;
 }
 
 export function educationContexts(

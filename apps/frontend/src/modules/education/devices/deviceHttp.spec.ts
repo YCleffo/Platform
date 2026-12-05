@@ -11,12 +11,27 @@ it('sends one /api prefix and serializes device mutation objects once through th
   const org = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
   const id = '11111111-2222-3333-4444-555555555555';
   const device = {
-    id, name: 'Classroom PC', number: '5', status: 'OFFLINE', enrollmentState: 'pending',
-    lastSeenAt: null, classroomId: null, classroomName: null, createdAt: '2026-03-08T10:00:00Z',
+    id,
+    name: 'Classroom PC',
+    number: '5',
+    status: 'OFFLINE',
+    enrollmentState: 'pending',
+    lastSeenAt: null,
+    classroomId: null,
+    classroomName: null,
+    createdAt: '2026-03-08T10:00:00Z',
   };
-  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => Response.json({ status: 'success', data: device }));
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockImplementation(async () => Response.json({ status: 'success', data: device }));
   vi.stubGlobal('fetch', fetch);
-  coreAdminSession.set({ accessToken: 'core-access', refreshToken: 'refresh', accessExpiresAt: '', sessionExpiresAt: '', sessionId: id });
+  coreAdminSession.set({
+    accessToken: 'core-access',
+    refreshToken: 'refresh',
+    accessExpiresAt: '',
+    sessionExpiresAt: '',
+    sessionId: id,
+  });
 
   const payload = { name: device.name, number: device.number };
   await expect(deviceApi.createDevice(org, payload)).resolves.toMatchObject({ id });

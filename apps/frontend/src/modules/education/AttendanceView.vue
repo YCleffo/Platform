@@ -1,21 +1,45 @@
 <script setup lang="ts">
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import { calendarWeek, formatCalendarDate, isoToZonedDateTime } from '@/shared/formatting/calendar';
+import {
+  addCalendarDays,
+  calendarWeek,
+  formatCalendarDate,
+  isoToZonedDateTime,
+} from '@/shared/formatting/calendar';
 import { educationApi, type Participant } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource, useEducationMutation, useEducationError } from './resources';
+import { useEducationResource, useEducationMutation } from './resources';
 import { useEducationI18n } from './i18n';
 import { lessonStarted } from './status';
 import EducationState from './EducationState.vue';
+import EducationActionError from './EducationActionError.vue';
 const route = useRoute();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const issue = useEducationError();
+const attendanceOptions = computed(() => [
+  { value: 'pending', label: t('education.pending') },
+  { value: 'present', label: t('education.present') },
+  { value: 'absent', label: t('education.absentStatus') },
+]);
 const id = computed(() => String(route.params.id));
 const selected = ref(workspace.header!.date);
 const week = computed(() => calendarWeek(selected.value));
+const weekRange = computed(
+  () =>
+    `${formatCalendarDate(week.value[0]!, locale.value, { dateStyle: 'medium' })} – ${formatCalendarDate(week.value[6]!, locale.value, { dateStyle: 'medium' })}`,
+);
+function moveWeek(days: number): void {
+  selected.value = addCalendarDays(selected.value, days);
+}
+function resetWeek(): void {
+  selected.value = workspace.header!.date;
+}
 const { data, loading, error, refresh } = useEducationResource(
   async (org, signal) => {
     const [group, schedule] = await Promise.all([
@@ -99,163 +123,174 @@ async function reconcile(): Promise<void> {
 <template>
   <section>
     <header class="edu-page-title">
-      <h1>{{ data?.group.name }} · {{ t('education.attendance') }}</h1>
-      <RouterLink
-        :to="`/groups/${id}`"
-        class="edu-link"
-      >
-        {{ t('education.group') }}
-      </RouterLink>
+      <div>
+        <h1>{{ data?.group.name }} · {{ t('education.attendance') }}</h1>
+        <p class="edu-page-description">{{ t('education.attendanceDescription') }}</p>
+        <RouterLink
+          :to="`/groups/${id}`"
+          class="edu-link"
+        >
+          {{ t('education.group') }}
+        </RouterLink>
+      </div>
+      <div class="edu-page-title__actions">
+        <AppButton
+          :to="`/groups/${id}/journal`"
+          variant="soft"
+        >
+          {{ t('education.openJournal') }}
+        </AppButton>
+      </div>
     </header>
-    <div class="edu-toolbar">
-      <AppInput
-        id="attendance-week"
-        v-model="selected"
-        type="date"
-        :label="t('education.week')"
-      />
-      <RouterLink
-        :to="`/groups/${id}/journal`"
-        class="edu-button"
-      >
-        {{ t('education.openJournal') }}
-      </RouterLink>
+    <div class="edu-filter-bar">
+      <div class="edu-filter-bar__fields">
+        <div class="edu-week-nav">
+          <AppIconButton
+            :label="t('education.previousWeek')"
+            variant="secondary"
+            @click="moveWeek(-7)"
+          >
+            <AppIcon
+              name="chevron-left"
+              :size="18"
+            />
+          </AppIconButton>
+          <AppInput
+            id="attendance-week"
+            v-model="selected"
+            type="date"
+            :label="t('education.week')"
+          />
+          <AppIconButton
+            :label="t('education.nextWeek')"
+            variant="secondary"
+            @click="moveWeek(7)"
+          >
+            <AppIcon
+              name="chevron-right"
+              :size="18"
+            />
+          </AppIconButton>
+        </div>
+        <AppButton
+          type="button"
+          variant="soft"
+          @click="resetWeek"
+        >
+          {{ t('education.currentWeek') }}
+        </AppButton>
+      </div>
+      <p class="edu-filter-summary">{{ weekRange }}</p>
     </div>
     <EducationState
       :loading="loading && !data"
       :error="error"
-      :empty="data && !data.lessons.length ? t('education.noJournalPeriod') : undefined"
+      variant="table"
       @retry="refresh"
     />
-    <p
-      v-if="actionError"
-      class="edu-error"
-      role="alert"
-    >
-      {{ uncertain ? t('education.uncertain') : issue(actionError) }}
-    </p>
-    <button
-      v-if="uncertain"
-      type="button"
-      class="edu-button"
-      @click="reconcile"
-    >
-      {{ t('education.checkList') }}
-    </button>
-    <div
-      v-if="data?.lessons.length"
-      class="edu-attendance-scroll"
-      tabindex="0"
-      :aria-label="t('education.attendance')"
-    >
-      <table class="edu-attendance-table">
-        <caption>{{ t('education.attendance') }} · {{ week[0] }} · {{ week[6] }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ t('education.students') }}</th>
-            <th
-              v-for="column in data.lessons"
-              :key="column.lesson.id"
-              scope="col"
+    <EducationActionError
+      :error="actionError"
+      :uncertain="uncertain"
+      @retry="reconcile"
+    />
+    <EducationState
+      v-if="data && !data.lessons.length"
+      :empty="t('education.noJournalPeriod')"
+    />
+    <EducationState
+      v-else-if="data && data.lessons.length && !roster.length"
+      :empty="t('education.noGroupStudents')"
+    />
+    <template v-if="data?.lessons.length && roster.length">
+      <div
+        class="edu-attendance-scroll edu-table-wrap"
+        tabindex="0"
+        :aria-label="t('education.attendance')"
+      >
+        <table class="edu-table edu-attendance-table">
+          <caption class="edu-sr-only">{{ t('education.attendance') }} · {{ weekRange }}</caption>
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                class="edu-table__sticky"
+              >
+                {{ t('education.students') }}
+              </th>
+              <th
+                v-for="column in data.lessons"
+                :key="column.lesson.id"
+                scope="col"
+              >
+                <RouterLink
+                  :to="`/lessons/${column.lesson.id}/participants`"
+                  class="edu-link"
+                >
+                  {{ date(column.lesson.startsAt) }}
+                </RouterLink>
+                <p>{{ column.lesson.title }}</p>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="student in roster"
+              :key="student.id"
             >
-              <RouterLink
-                :to="`/lessons/${column.lesson.id}/participants`"
-                class="edu-link"
+              <th
+                scope="row"
+                class="edu-table__sticky"
               >
-                {{ date(column.lesson.startsAt) }}
-              </RouterLink>
-              <p>{{ column.lesson.title }}</p>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="student in roster"
-            :key="student.id"
-          >
-            <th scope="row">
-              <RouterLink
-                :to="`/students/${student.id}`"
-                class="edu-link"
+                <RouterLink
+                  :to="`/students/${student.id}`"
+                  class="edu-link"
+                >
+                  {{ student.name }}
+                </RouterLink>
+              </th>
+              <td
+                v-for="column in data.lessons"
+                :key="column.lesson.id"
               >
-                {{ student.name }}
-              </RouterLink>
-            </th>
-            <td
-              v-for="column in data.lessons"
-              :key="column.lesson.id"
-            >
-              <select
-                v-if="status(column.lesson.id, student.id)"
-                :aria-label="`${student.name} · ${date(column.lesson.startsAt)} · ${column.lesson.title}`"
-                :value="status(column.lesson.id, student.id)"
-                :disabled="
-                  busy ||
-                  uncertain ||
-                  column.lesson.status === 'cancelled' ||
-                  !lessonStarted(column.lesson, workspace.header!.now)
-                "
-                @change="
-                  save(column.lesson.id, student.id, ($event.target as HTMLSelectElement).value)
-                "
-              >
-                <option value="pending">{{ t('education.pending') }}</option>
-                <option value="present">{{ t('education.present') }}</option>
-                <option value="absent">{{ t('education.absentStatus') }}</option>
-              </select>
-              <template v-else>
-                <span aria-hidden="true">—</span>
-                <span class="visually-hidden">{{ t('education.noParticipation') }}</span>
-              </template>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+                <AppDropdown
+                  v-if="status(column.lesson.id, student.id)"
+                  :id="`attendance-${column.lesson.id}-${student.id}`"
+                  :label="`${student.name} · ${date(column.lesson.startsAt)} · ${column.lesson.title}`"
+                  :model-value="status(column.lesson.id, student.id) ?? 'pending'"
+                  :options="attendanceOptions"
+                  :disabled="
+                    busy ||
+                    uncertain ||
+                    column.lesson.status === 'cancelled' ||
+                    !lessonStarted(column.lesson, workspace.header!.now)
+                  "
+                  size="s"
+                  @update:model-value="save(column.lesson.id, student.id, String($event))"
+                />
+                <template v-else>
+                  <span aria-hidden="true">—</span>
+                  <span class="visually-hidden">{{ t('education.noParticipation') }}</span>
+                </template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="edu-table-scroll-hint">{{ t('education.tableScrollHint') }}</p>
+    </template>
   </section>
 </template>
 <style scoped>
-.edu-attendance-scroll {
-  overflow: auto;
-  max-width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
-}
-.edu-attendance-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--surface);
-}
-.edu-attendance-table caption {
-  text-align: left;
-  padding: 14px;
-  color: var(--text-2);
-}
 .edu-attendance-table :is(th, td) {
-  min-width: 155px;
-  border: 1px solid var(--border);
-  padding: 12px;
-  text-align: left;
-}
-.edu-attendance-table thead th {
-  background: var(--surface-2);
-  vertical-align: top;
-}
-.edu-attendance-table tbody th {
-  position: sticky;
-  left: 0;
-  background: var(--surface);
   min-width: 180px;
-  max-width: 260px;
 }
-.edu-attendance-table select {
-  min-height: 44px;
-  max-width: 100%;
-  padding: 8px;
-  color: var(--text-1);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control-m);
-  font: inherit;
+
+.edu-attendance-table tbody th {
+  min-width: 220px;
+  max-width: 280px;
+}
+
+.edu-attendance-table thead th {
+  vertical-align: top;
 }
 </style>

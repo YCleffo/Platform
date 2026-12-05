@@ -181,24 +181,10 @@ onMounted(() => {
       :disabled="!hasSource || Boolean(errorMessage)"
       @click="togglePlay"
     >
-      <svg
-        v-if="!canPause"
-        class="app-audio-player__icon"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <path d="M8 5v14l11-7z" />
-      </svg>
-      <svg
-        v-else
-        class="app-audio-player__icon"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-      </svg>
+      <AppIcon
+        :name="canPause ? 'pause' : 'play'"
+        :size="18"
+      />
     </button>
 
     <div class="app-audio-player__content">
@@ -284,31 +270,17 @@ onMounted(() => {
       />
     </button>
     <a
+      v-tooltip="true"
       v-else-if="showDownload && effectiveSrc"
       :href="effectiveSrc"
       download
       class="app-audio-player__download-btn"
       :aria-label="t('media.download')"
     >
-      <svg
-        class="app-audio-player__icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-        <polyline points="7 10 12 15 17 10" />
-        <line
-          x1="12"
-          y1="15"
-          x2="12"
-          y2="3"
-        />
-      </svg>
+      <AppIcon
+        name="download"
+        :size="18"
+      />
     </a>
     <span
       v-if="downloadError"
@@ -323,12 +295,13 @@ onMounted(() => {
 .app-audio-player {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   background-color: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m, 12px);
-  padding: 8px 12px;
-  min-width: 240px;
+  padding: var(--space-8) var(--space-12);
+  width: 100%;
+  min-width: 0;
   max-width: 420px;
   box-sizing: border-box;
   color: var(--text-1);
@@ -371,30 +344,25 @@ onMounted(() => {
   transform: scale(1.05);
 }
 
-.app-audio-player__icon {
-  width: 18px;
-  height: 18px;
-}
-
 .app-audio-player__content {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .app-audio-player__meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .app-audio-player__actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .app-audio-player__volume {
@@ -403,9 +371,9 @@ onMounted(() => {
 }
 
 .app-audio-player__time {
-  font-size: var(--type-detail-size, 11px);
-  line-height: var(--type-detail-line, 14px);
-  font-weight: var(--type-detail-weight, 400);
+  font-size: var(--type-body-caption-size);
+  line-height: var(--type-body-caption-line);
+  font-weight: var(--type-body-caption-weight);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
@@ -415,10 +383,10 @@ onMounted(() => {
   background: var(--surface-2);
   border: none;
   border-radius: var(--radius-card-s, 4px);
-  padding: 2px 6px;
-  font-size: var(--type-detail-size, 11px);
-  line-height: var(--type-detail-line, 14px);
-  font-weight: var(--type-detail-weight, 500);
+  padding: var(--space-2) var(--space-6);
+  font-size: var(--type-button-s-size);
+  line-height: var(--type-button-s-line);
+  font-weight: var(--type-button-s-weight);
   color: var(--text-2);
   cursor: pointer;
   transition:
@@ -437,12 +405,32 @@ onMounted(() => {
   justify-content: center;
   color: var(--text-2);
   cursor: pointer;
-  padding: 4px;
+  padding: var(--space-4);
   border-radius: var(--radius-card-s, 4px);
   transition: color var(--theme-transition);
 }
 
 .app-audio-player__download-btn:hover {
   color: var(--text-1);
+}
+
+@media (max-width: 560px) {
+  .app-audio-player:not(.app-audio-player--compact) .app-audio-player__volume {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .app-audio-player__play-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .app-audio-player__mute-btn,
+  .app-audio-player__speed-btn,
+  .app-audio-player__download-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 </style>

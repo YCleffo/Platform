@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { activityApi } from '@/modules/activity/activityApi';
 import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { invalidateEducationCache } from '../cache';
 import { homeworkApi } from '../homework/api';
 import { useHomeworkMutation, useHomeworkResource } from '../homework/resources';
@@ -15,6 +17,20 @@ import { studentPortalApi } from './api';
 import { studentSession } from './session';
 
 const { t } = useEducationI18n();
+const languageOptions = [
+  { value: 'ru', label: 'RU' },
+  { value: 'en', label: 'EN' },
+];
+const difficultyOptions = [
+  { value: '1', label: '1' },
+  { value: '2', label: '2' },
+  { value: '3', label: '3' },
+];
+const roundOptions = [
+  { value: '5', label: '5' },
+  { value: '8', label: '8' },
+  { value: '10', label: '10' },
+];
 const route = useRoute();
 const router = useRouter();
 const org = computed(() => studentSession.organizationId);
@@ -164,33 +180,33 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
       >
         {{ t('education.learningAssignmentUnavailable') }}
       </p>
-      <div
+      <AppCard
         v-if="learning.allowed.value && !learning.selected.value"
-        class="edu-card edu-logic-practice-bar"
+        class="edu-logic-practice-bar"
       >
-        <label class="edu-field">
-          <span>{{ t('education.language') }}</span>
-          <select v-model="practiceLanguage">
-            <option value="ru">RU</option>
-            <option value="en">EN</option>
-          </select>
-        </label>
-        <label class="edu-field">
-          <span>{{ t('education.difficulty') }}</span>
-          <select v-model.number="practiceDifficulty">
-            <option :value="1">1</option>
-            <option :value="2">2</option>
-            <option :value="3">3</option>
-          </select>
-        </label>
-        <label class="edu-field">
-          <span>{{ t('education.rounds') }}</span>
-          <select v-model.number="practiceRounds">
-            <option :value="5">5</option>
-            <option :value="8">8</option>
-            <option :value="10">10</option>
-          </select>
-        </label>
+        <AppDropdown
+          id="logic-practice-language"
+          v-model="practiceLanguage"
+          :label="t('education.language')"
+          :options="languageOptions"
+          show-label
+        />
+        <AppDropdown
+          id="logic-practice-difficulty"
+          :model-value="String(practiceDifficulty)"
+          :label="t('education.difficulty')"
+          :options="difficultyOptions"
+          show-label
+          @update:model-value="practiceDifficulty = Number($event)"
+        />
+        <AppDropdown
+          id="logic-practice-rounds"
+          :model-value="String(practiceRounds)"
+          :label="t('education.rounds')"
+          :options="roundOptions"
+          show-label
+          @update:model-value="practiceRounds = Number($event)"
+        />
         <AppButton
           variant="secondary"
           :disabled="!canMountRunner"
@@ -198,23 +214,20 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
         >
           {{ t('education.nextExercise') }}
         </AppButton>
-      </div>
+      </AppCard>
     </template>
 
-    <div
-      v-if="!attemptId && !homeworkId && learning.allowed.value && resumable.length"
-      class="edu-card"
-    >
+    <AppCard v-if="!attemptId && !homeworkId && learning.allowed.value && resumable.length">
       <h3>{{ t('education.unfinishedAttempts') }}</h3>
-      <RouterLink
+      <AppButton
         v-for="attempt in resumable"
         :key="attempt.id"
         :to="{ query: { ...route.query, attempt: attempt.id } }"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.restoreAttempt') }} · {{ new Date(attempt.startedAt).toLocaleString() }}
-      </RouterLink>
-    </div>
+      </AppButton>
+    </AppCard>
 
     <EducationState
       :loading="bootstrap.loading.value"
@@ -251,13 +264,8 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
 .edu-logic-practice-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-12);
   align-items: flex-end;
-  margin-bottom: 12px;
-}
-.edu-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  margin-bottom: var(--space-12);
 }
 </style>

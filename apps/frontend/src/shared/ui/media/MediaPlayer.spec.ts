@@ -116,7 +116,7 @@ describe('Media UI Kit', () => {
 
     expect(wrapper.findComponent(FileAttachment).exists()).toBe(true);
     expect(wrapper.text()).toContain('assignment_guide.pdf');
-    expect(wrapper.text()).toContain('200.0 KB');
+    expect(wrapper.text()).toContain('200 KB');
   });
 
   it('handles seeking in AudioWaveform correctly', async () => {

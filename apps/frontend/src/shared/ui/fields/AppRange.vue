@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AppIcon } from '@/shared/ui/icons';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, watch } from 'vue';
 
@@ -98,7 +99,10 @@ function change(delta: number): void {
         :disabled="disabled || model <= min"
         @click="change(-1)"
       >
-        −
+        <AppIcon
+          name="minus"
+          :size="18"
+        />
       </button>
       <div class="app-range__slider">
         <span
@@ -134,7 +138,10 @@ function change(delta: number): void {
         :disabled="disabled || model >= max"
         @click="change(1)"
       >
-        +
+        <AppIcon
+          name="plus"
+          :size="18"
+        />
       </button>
     </div>
     <p
@@ -170,10 +177,10 @@ function change(delta: number): void {
 }
 .app-range output {
   font-family: var(--font-mono);
-  font-size: var(--type-body-small-size);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
+  font-size: var(--type-body-small-emphasis-size);
+  letter-spacing: var(--type-body-small-emphasis-tracking);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
   font-variant-numeric: tabular-nums;
   color: var(--accent-text);
   background: var(--accent-soft);

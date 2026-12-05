@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { AppIcon } from '@/shared/ui/icons';
+import { AppIcon, TransferHorizontal } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -138,13 +141,19 @@ onBeforeUnmount(() => {
           show-notifications
           :show-search-link="true"
           :show-back="true"
+          :show-command-palette="false"
+          :show-operations="false"
+          compact
         />
-        <RouterLink
+        <AppIconButton
+          :label="t('education.changeContext')"
           to="/education/contexts"
-          class="edu-link"
         >
-          {{ t('education.changeContext') }}
-        </RouterLink>
+          <TransferHorizontal
+            :size="18"
+            aria-hidden="true"
+          />
+        </AppIconButton>
         <button
           v-tooltip="true"
           :aria-label="t(isDark ? 'education.lightTheme' : 'education.darkTheme')"
@@ -177,24 +186,25 @@ onBeforeUnmount(() => {
         >
           EN
         </button>
-        <button
-          v-tooltip="true"
-          :aria-label="t('education.signOut')"
+        <AppButton
+          :label="t('education.signOut')"
           type="button"
-          class="edu-button"
           @click="auth.logout()"
+          variant="soft"
+          tooltip
         >
           <AppIcon
             name="logout"
             :size="18"
           />
-        </button>
+        </AppButton>
       </div>
     </header>
     <main
       id="parent-main"
       class="edu-main"
       tabindex="-1"
+      data-route-focus
     >
       <header class="edu-page-title">
         <div>
@@ -214,10 +224,10 @@ onBeforeUnmount(() => {
         @retry="refreshContext"
       />
       <template v-if="workspace.context">
-        <aside
+        <AppCard
           v-if="workspace.context.notices?.length"
-          class="edu-card"
           :aria-label="t('education.familyHistory')"
+          as="aside"
         >
           <details>
             <summary>{{ t('education.parentAccessNotices') }}</summary>
@@ -230,7 +240,7 @@ onBeforeUnmount(() => {
               </li>
             </ul>
           </details>
-        </aside>
+        </AppCard>
         <AppDropdown
           v-if="choices.length"
           id="education-parent-child"
@@ -252,17 +262,19 @@ onBeforeUnmount(() => {
             class="edu-parent-nav"
             :aria-label="t('education.parentCabinet')"
           >
-            <RouterLink
+            <AppButton
               v-for="tab in tabs"
               :key="tab"
               :to="{
                 path: `/parent/${tab}`,
                 query: { child: workspace.child.id, organization: workspace.child.organizationId },
               }"
+              :variant="activeSection === tab ? 'soft' : 'ghost'"
               :aria-current="activeSection === tab ? 'page' : undefined"
+              size="l"
             >
               {{ t(`education.parent${tab}`) }}
-            </RouterLink>
+            </AppButton>
           </nav>
           <RouterView :key="`${workspace.revision}:${workspace.selectedKey}:${route.path}`" />
         </template>

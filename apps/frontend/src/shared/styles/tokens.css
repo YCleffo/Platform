@@ -124,7 +124,6 @@
   --color-success-accent: #6CE9A6;
   --color-focus-ring: #5B86FF59;
 
-  --color-success-surface: #0D2B20;
   --color-success-text: #6CE9A6;
   --color-success-border: #32D583;
   --color-warning-surface: #33260D;
@@ -223,10 +222,6 @@
   --icon-l: 24px;
   --icon-xl: 32px;
   --bottom-nav-h: max(72px, calc(72px * var(--ui-font-scale, 1)));
-  --page-pad-x: 18px;
-  --page-pad-y: 16px;
-  --page-pad-x-tablet: 24px;
-  --page-pad-x-desktop: 32px;
 }
 
 :root {

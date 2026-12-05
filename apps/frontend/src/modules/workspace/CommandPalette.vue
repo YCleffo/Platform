@@ -442,7 +442,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: clamp(24px, 8vh, 88px) var(--space-16) var(--space-16);
+  padding: clamp(var(--space-24), 8vh, 88px) var(--space-16) var(--space-16);
   background: var(--backdrop);
 }
 

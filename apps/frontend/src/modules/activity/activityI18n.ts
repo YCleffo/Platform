@@ -67,6 +67,8 @@ const dict = {
     typingNotPassed: 'Порог не достигнут',
     pendingReviewNote: 'Попытка отправлена на ручную проверку преподавателем.',
     scoreSummary: 'Результат',
+    correctLabel: 'Верно',
+    incorrectLabel: 'Неверно',
     revisionSynced: 'Черновик синхронизирован.',
     pluginLabel: 'Тип активности (плагин)',
     titleLabel: 'Название',

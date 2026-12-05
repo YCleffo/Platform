@@ -14,14 +14,20 @@ const props = withDefaults(
     showSearchLink?: boolean;
     showNotifications?: boolean;
     showWorkspaceLinks?: boolean;
+    showCommandPalette?: boolean;
+    showOperations?: boolean;
     showBack?: boolean;
+    compact?: boolean;
   }>(),
   {
     showSearchInput: false,
     showSearchLink: true,
     showNotifications: false,
     showWorkspaceLinks: false,
+    showCommandPalette: true,
+    showOperations: true,
     showBack: false,
+    compact: false,
   },
 );
 
@@ -64,6 +70,10 @@ function submitQuickSearch(): void {
 <template>
   <div
     class="ws-shell-controls"
+    :class="{
+      'ws-shell-controls--compact': compact,
+      'ws-shell-controls--has-search-input': showSearchInput,
+    }"
     data-testid="workspace-shell-controls"
   >
     <AppIconButton
@@ -104,7 +114,7 @@ function submitQuickSearch(): void {
       v-tooltip="true"
       v-if="showSearchLink"
       :to="{ name: 'search' }"
-      class="ws-shell-controls__icon-link"
+      class="ws-shell-controls__icon-link ws-shell-controls__search-link"
       :aria-label="t('nav.search')"
       data-testid="shell-search-link"
     >
@@ -115,6 +125,7 @@ function submitQuickSearch(): void {
     </RouterLink>
 
     <button
+      v-if="showCommandPalette"
       v-tooltip="`${t('nav.commandPalette')} (${t('workspace.shortcutHint')})`"
       type="button"
       class="ws-shell-controls__palette-btn"
@@ -131,9 +142,10 @@ function submitQuickSearch(): void {
     </button>
 
     <button
+      v-if="showOperations"
       v-tooltip="true"
       type="button"
-      class="ws-shell-controls__icon-btn"
+      class="ws-shell-controls__icon-btn ws-shell-controls__operations-btn"
       :aria-label="`${t('nav.operations')}: ${operations.activeBadgeCount}`"
       data-testid="operations-drawer-trigger"
       @click="operations.drawerOpen = true"
@@ -276,6 +288,13 @@ function submitQuickSearch(): void {
   border-color: var(--border);
 }
 
+.ws-shell-controls__icon-link:focus-visible,
+.ws-shell-controls__icon-btn:focus-visible,
+.ws-shell-controls__palette-btn:focus-visible {
+  outline: 2px solid var(--focus-border);
+  outline-offset: 2px;
+}
+
 .ws-shell-controls__palette-btn {
   display: inline-flex;
   align-items: center;
@@ -304,9 +323,13 @@ function submitQuickSearch(): void {
   font-weight: var(--type-body-caption-weight);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .ws-shell-controls__kbd {
     display: inline;
+  }
+
+  .ws-shell-controls--has-search-input .ws-shell-controls__search-link {
+    display: none;
   }
 }
 
@@ -335,6 +358,25 @@ function submitQuickSearch(): void {
 @media (min-width: 768px) {
   .ws-shell-controls__desktop-only {
     display: inline-flex;
+  }
+}
+
+@media (max-width: 1279px) {
+  .ws-shell-controls--compact .ws-shell-controls__palette-btn,
+  .ws-shell-controls--compact .ws-shell-controls__operations-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 599px) {
+  .ws-shell-controls--compact .ws-shell-controls__icon-link {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .ws-shell-controls--compact .ws-shell-controls__back {
+    display: none;
   }
 }
 </style>

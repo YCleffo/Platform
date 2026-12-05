@@ -32,11 +32,15 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
   }
   watch(coreAdminSessionEpoch, reset, { flush: 'sync' });
   let lastChild = '';
-  watch(selectedKey, (next) => {
-    if (!next) return;
-    if (lastChild && next !== lastChild) mediaController.reset();
-    lastChild = next;
-  }, { flush: 'sync' });
+  watch(
+    selectedKey,
+    (next) => {
+      if (!next) return;
+      if (lastChild && next !== lastChild) mediaController.reset();
+      lastChild = next;
+    },
+    { flush: 'sync' },
+  );
 
   function chooseChild(key: string): void {
     if (
@@ -83,9 +87,11 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
       if (!current()) return;
       selectedKey.value = result.children.some((item) => parentChildKey(item) === previous)
         ? previous
-        : preferredKey ? '' : result.children[0]
-          ? parentChildKey(result.children[0])
-          : '';
+        : preferredKey
+          ? ''
+          : result.children[0]
+            ? parentChildKey(result.children[0])
+            : '';
       // The layout reconciles the latest URL synchronously when the context arrives.
       context.value = result;
       applyContextLocale(result.locale);

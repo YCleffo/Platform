@@ -718,6 +718,6 @@ onBeforeUnmount(() => {
   background: var(--accent-soft-2);
   color: var(--text-1);
   border-radius: var(--radius-control-s);
-  padding: 0 2px;
+  padding: 0 var(--space-2);
 }
 </style>

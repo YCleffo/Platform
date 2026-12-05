@@ -158,7 +158,7 @@ onMounted(load);
   <section class="admin-dashboard">
     <header class="admin-dashboard__head">
       <div>
-        <h2 class="admin-dashboard__title">{{ $t('admin.dashboardTitle') }}</h2>
+        <h1 class="admin-dashboard__title">{{ $t('admin.dashboardTitle') }}</h1>
         <p class="admin-dashboard__subtitle">{{ $t('admin.dashboardSubtitle') }}</p>
       </div>
       <p class="admin-dashboard__roles">{{ auth.roles.join(' · ') }}</p>
@@ -248,10 +248,10 @@ onMounted(load);
   gap: var(--space-8);
 }
 .admin-dashboard__title {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
+  font-size: var(--type-h1-size);
+  letter-spacing: var(--type-h1-tracking);
+  line-height: var(--type-h1-line);
+  font-weight: var(--type-h1-weight);
   color: var(--text-1);
 }
 .admin-dashboard__subtitle {

@@ -1,63 +1,123 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const directory = join(root, 'src/shared/ui/icons');
-const sources = join(directory, 'svg');
 const pack = join(root, 'src/shared/Solar icons');
 const solarLinear = {
+  'alert-circle': 'ui/danger-circle',
+  'alert-triangle': 'ui/danger-triangle',
+  archive: 'notes/archive-minimalistic',
   'arrow-down': 'arrows/arrow-down',
   'arrow-left': 'arrows/arrow-left',
+  'arrow-right': 'arrows/arrow-right',
   'arrow-up': 'arrows/arrow-up',
+  backpack: 'school/backpack',
+  bell: 'notifications/bell',
+  book: 'school/book',
+  building: 'building/buildings-2',
+  calendar: 'time/calendar',
+  check: 'ui/check',
+  'check-circle': 'ui/check-circle',
+  'chevron-down': 'arrows/alt-arrow-down',
+  'chevron-left': 'arrows/alt-arrow-left',
+  'chevron-right': 'arrows/alt-arrow-right',
   'chevron-up': 'arrows/alt-arrow-up',
+  clock: 'time/clock-circle',
+  close: 'ui/close',
+  command: 'it/command',
+  confetti: 'ui/confetti',
   copy: 'ui/copy',
   download: 'arrows-action/download',
   'exit-fullscreen': 'video/quit-full-screen',
   'external-link': 'arrows/square-arrow-right-up',
+  eye: 'security/eye',
+  'eye-off': 'security/eye-closed',
+  'file-text': 'files/file-text',
   'folder-open': 'folders/folder-open',
   'folder-plus': 'folders/add-folder',
   forward: 'arrows-action/forward',
   fullscreen: 'video/full-screen',
+  grid: 'settings/widget',
+  hands: 'users/user-hands',
+  heart: 'like/heart',
   history: 'time/history',
+  home: 'ui/home-2',
+  image: 'video/gallery-minimalistic',
+  inbox: 'messages/inbox',
+  info: 'ui/info-circle',
+  layers: 'tools/layers',
+  lightbulb: 'devices/lightbulb',
+  like: 'like/like',
+  link: 'text-formatting/link',
+  login: 'arrows-action/login-2',
+  logout: 'arrows-action/logout-2',
+  mail: 'messages/letter',
+  message: 'messages/chat-round-line',
+  microphone: 'video/microphone',
+  minus: 'ui/minus',
+  moon: 'weather/moon',
   'more-horizontal': 'ui/menu-dots',
   'move-folder': 'folders/folder-with-files',
+  paperclip: 'messages/paperclip',
+  paste: 'notes/clipboard-paste',
   pause: 'video/pause',
+  pencil: 'messages/pen-2',
+  people: 'users/users-group-rounded',
   'picture-in-picture': 'video/pip',
   pin: 'ui/pin',
   play: 'video/play',
+  plus: 'ui/add',
+  reaction: 'faces/smile-circle',
   'read-all': 'messages/check-read',
+  record: 'video/record',
+  reorder: 'ui/reorder',
   reply: 'arrows-action/reply',
+  restart: 'arrows/restart',
+  scissors: 'ui/scissors',
+  search: 'search/magnifier',
   send: 'messages/plane',
+  settings: 'settings/settings',
+  share: 'ui/share',
+  'shield-check': 'security/shield-check',
   'skip-back': 'video/skip-previous',
   'skip-forward': 'video/skip-next',
+  spinner: 'settings/loader',
   star: 'like/star',
-  'volume-off': 'video/volume-cross',
+  'star-off': 'like/star-off',
+  stop: 'video/stop',
+  sun: 'weather/sun',
+  tag: 'money/tag',
+  'transfer-horizontal': 'arrows/transfer-horizontal',
+  trash: 'ui/trash-bin-trash',
+  undo: 'arrows-action/undo-left',
+  upload: 'arrows-action/upload',
+  'user-plus': 'users/user-plus',
+  'video-camera': 'video/videocamera',
   volume: 'video/volume-loud',
+  'volume-off': 'video/volume-cross',
   'zoom-in': 'search/magnifier-zoom-in',
   'zoom-out': 'search/magnifier-zoom-out',
 };
 
-const files = [
-  ...readdirSync(sources).filter((file) => file.endsWith('.svg')),
-  ...Object.keys(solarLinear).map((id) => `${id}.svg`),
-].sort();
-const names = files.map((file) => file.slice(0, -4));
-if (names.length !== new Set(names).size) throw new Error('Duplicate icon name in svg/ and Solar mappings');
-
+const names = Object.keys(solarLinear);
 const symbols = names.map((id) => {
   if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Error(`Invalid icon name: ${id}`);
-  const solarPath = Object.hasOwn(solarLinear, id) ? solarLinear[id] : undefined;
-  let file = join(sources, `${id}.svg`);
-  if (solarPath) {
-    const [category, name] = solarPath.split('/');
-    file = join(pack, category, 'Linear', `${name}.svg`);
-  }
-  let source = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trim();
-  if (solarPath) source = source.replace(/#1c274c\b/gi, 'currentColor');
+  const [category, name] = solarLinear[id].split('/');
+  const file = join(pack, category, 'Linear', name + '.svg');
+  const source = readFileSync(file, 'utf8')
+    .replace(/\r\n/g, '\n')
+    .trim()
+    .replace(/#1c274c\b/gi, 'currentColor');
   const match = /^<svg\b([^>]*)>([\s\S]*)<\/svg>$/.exec(source);
-  if (match === null || !/viewBox="0 0 24 24"/.test(match[1])) throw new Error(`Invalid SVG: ${file}`);
-  if (/<(?:script|foreignObject|style|image)\b|\bon[a-z]+\s*=|\bhref\s*=|\bid\s*=|url\s*\(/i.test(source)) {
+  if (match === null || !/viewBox="0 0 24 24"/.test(match[1]))
+    throw new Error(`Invalid SVG: ${file}`);
+  if (
+    /<(?:script|foreignObject|style|image)\b|\bon[a-z]+\s*=|\bhref\s*=|\bid\s*=|url\s*\(/i.test(
+      source,
+    )
+  ) {
     throw new Error(`Icon must contain only self-contained SVG artwork: ${file}`);
   }
   if (/#[0-9a-f]{3,8}\b/i.test(source)) throw new Error(`Use currentColor: ${file}`);
@@ -65,13 +125,28 @@ const symbols = names.map((id) => {
 });
 const output = `<!-- Generated by npm run generate:icons. Solar artwork: ./NOTICE.md -->\n<svg xmlns="http://www.w3.org/2000/svg">\n${symbols.join('\n')}\n</svg>\n`;
 const target = join(directory, 'sprite.svg');
-const references = [...readFileSync(join(directory, 'index.ts'), 'utf8').matchAll(/icon\('([^']+)'\)/g)]
-  .map((match) => match[1]);
-if (references.some((name) => !names.includes(name)) || names.some((name) => !references.includes(name))) {
+const references = [
+  ...readFileSync(join(directory, 'index.ts'), 'utf8').matchAll(/icon\('([^']+)'\)/g),
+].map((match) => match[1]);
+if (
+  references.some((name) => !names.includes(name)) ||
+  names.some((name) => !references.includes(name))
+) {
   throw new Error('Named icon exports must match the selected SVG sources');
 }
 if (process.argv.includes('--check')) {
-  if (readFileSync(target, 'utf8') !== output) throw new Error('SVG sprite is stale; run npm run generate:icons');
+  if (readFileSync(target, 'utf8') !== output)
+    throw new Error('SVG sprite is stale; run npm run generate:icons');
+  const sourceRoot = join(root, 'src');
+  const emoji = /[\p{Extended_Pictographic}\p{Emoji_Presentation}]|\uFE0F|\u20E3/u;
+  const emojiFiles = readdirSync(sourceRoot, { recursive: true })
+    .filter((file) => /\.(vue|css|ts|html|json)$/.test(file) && !/\.(spec|test)\.ts$/.test(file))
+    .filter((file) => emoji.test(readFileSync(join(sourceRoot, file), 'utf8')));
+  if (emojiFiles.length > 0) {
+    throw new Error(
+      `Use Solar Linear icons instead of emoji in:\n${emojiFiles.map((file) => file.split(sep).join('/')).join('\n')}`,
+    );
+  }
   console.log(`PASS local SVG sprite: ${symbols.length} symbols`);
 } else {
   writeFileSync(target, output);

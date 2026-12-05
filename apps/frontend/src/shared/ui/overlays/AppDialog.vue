@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { X } from '@/shared/ui/icons';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
@@ -30,9 +30,35 @@ const descriptionId = `${uid}-description`;
 
 const dialogEl = ref<HTMLElement | null>(null);
 const { activate, deactivate, isActive } = useFocusTrap(dialogEl);
+const viewportHeight = ref<number | null>(null);
+const viewportTop = ref(0);
+const overlayStyle = computed<Record<string, string> | undefined>(() => {
+  if (viewportHeight.value === null) {
+    return undefined;
+  }
+  return {
+    top: `${Math.round(viewportTop.value)}px`,
+    height: `${Math.round(viewportHeight.value)}px`,
+    bottom: 'auto',
+    '--app-dialog-viewport-height': `${Math.round(viewportHeight.value)}px`,
+  };
+});
 
 let overlayActive = false;
 let scrollLocked = false;
+
+function syncViewport(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const viewport = window.visualViewport;
+  const height = viewport?.height ?? window.innerHeight;
+  if (!Number.isFinite(height) || height <= 0) {
+    return;
+  }
+  viewportHeight.value = height;
+  viewportTop.value = viewport?.offsetTop ?? 0;
+}
 
 function requestClose(): void {
   if (props.persistent) {
@@ -53,7 +79,11 @@ function activateOverlay(): void {
     return;
   }
   overlayActive = true;
+  syncViewport();
   document.addEventListener('keydown', onKeydown);
+  window.addEventListener('resize', syncViewport);
+  window.visualViewport?.addEventListener('resize', syncViewport);
+  window.visualViewport?.addEventListener('scroll', syncViewport);
   lockScroll();
   scrollLocked = true;
   void nextTick(() => {
@@ -65,10 +95,15 @@ function activateOverlay(): void {
 
 function deactivateOverlay(): void {
   document.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('resize', syncViewport);
+  window.visualViewport?.removeEventListener('resize', syncViewport);
+  window.visualViewport?.removeEventListener('scroll', syncViewport);
   if (overlayActive) {
     deactivate();
     overlayActive = false;
   }
+  viewportHeight.value = null;
+  viewportTop.value = 0;
   if (scrollLocked) {
     unlockScroll();
     scrollLocked = false;
@@ -110,6 +145,7 @@ function markEntering(element: Element): void {
         v-if="open"
         class="app-dialog"
         :class="{ 'app-dialog--full': size === 'full' }"
+        :style="overlayStyle"
         @mousedown.self="closeOnBackdrop ? requestClose() : undefined"
       >
         <div
@@ -201,6 +237,7 @@ function markEntering(element: Element): void {
   transform: translateY(var(--space-12));
 }
 .app-dialog {
+  --app-dialog-viewport-height: 100dvh;
   position: fixed;
   inset: 0;
   z-index: 1000;
@@ -215,8 +252,9 @@ function markEntering(element: Element): void {
 
 .app-dialog__panel {
   position: relative;
+  box-sizing: border-box;
   width: 100%;
-  max-height: 92dvh;
+  max-height: calc(var(--app-dialog-viewport-height, 100dvh) - var(--space-8));
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, var(--accent-soft), transparent 96px), var(--overlay-surface);
@@ -224,7 +262,9 @@ function markEntering(element: Element): void {
   border-radius: var(--radius-overlay-modal) var(--radius-overlay-modal) 0 0;
   box-shadow: var(--shadow-modal);
   overflow: hidden;
+  padding-right: env(safe-area-inset-right);
   padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
   transition: var(--theme-transition);
 }
 
@@ -311,9 +351,11 @@ function markEntering(element: Element): void {
 
   .app-dialog__panel {
     max-width: 480px;
-    max-height: calc(100dvh - 48px);
+    max-height: calc(var(--app-dialog-viewport-height, 100dvh) - 48px);
     border-radius: var(--radius-overlay-modal);
+    padding-right: 0;
     padding-bottom: 0;
+    padding-left: 0;
   }
 
   .app-dialog__panel--s {
@@ -346,9 +388,9 @@ function markEntering(element: Element): void {
 
 .app-dialog__panel.app-dialog__panel--full {
   width: 100%;
-  height: 100dvh;
+  height: var(--app-dialog-viewport-height, 100dvh);
   max-width: none;
-  max-height: 100dvh;
+  max-height: var(--app-dialog-viewport-height, 100dvh);
   border-radius: 0;
   border: 0;
   padding-bottom: 0;

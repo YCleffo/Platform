@@ -150,6 +150,12 @@ async function logout(): Promise<void> {
 
 <template>
   <div class="app-layout">
+    <a
+      class="app-layout__skip"
+      href="#main-content"
+    >
+      {{ $t('nav.skipToContent') }}
+    </a>
     <AppHeader>
       <template #leading>
         <RouterLink
@@ -197,7 +203,10 @@ async function logout(): Promise<void> {
           :show-search-link="adminAuth.isAuthenticated"
           :show-notifications="adminAuth.isAuthenticated"
           :show-workspace-links="adminAuth.isAuthenticated"
+          :show-command-palette="adminAuth.isAuthenticated"
+          :show-operations="adminAuth.isAuthenticated"
           :show-back="true"
+          compact
         />
         <AppIconButton
           class="app-layout__desktop-action"
@@ -267,7 +276,10 @@ async function logout(): Promise<void> {
 
     <SiteContextMenu>
       <main
+        id="main-content"
         class="app-layout__main"
+        tabindex="-1"
+        data-route-focus
         @touchstart.passive="onTouchStart"
         @touchmove.passive="onTouchMove"
         @touchend.passive="onTouchEnd"
@@ -301,6 +313,31 @@ async function logout(): Promise<void> {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+}
+
+.app-layout__skip {
+  position: fixed;
+  top: calc(var(--space-8) + env(safe-area-inset-top));
+  left: var(--space-8);
+  z-index: 1200;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-control-m);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--type-body-medium-emphasis-size);
+  font-weight: var(--type-body-medium-emphasis-weight);
+  line-height: var(--type-body-medium-emphasis-line);
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition:
+    var(--theme-transition),
+    transform var(--motion-fast-duration) var(--motion-ease);
+}
+
+.app-layout__skip:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--focus-border);
+  outline-offset: 2px;
 }
 
 .brand {
@@ -365,7 +402,7 @@ async function logout(): Promise<void> {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   width: 16px;
   height: 16px;
 }
@@ -414,8 +451,12 @@ async function logout(): Promise<void> {
   flex: 1;
   width: 100%;
   overflow-x: hidden;
-  padding: var(--page-pad-y) var(--page-pad-x)
+  padding: var(--pad-page-mobile-vertical) var(--pad-page-mobile-horizontal)
     calc(var(--bottom-nav-h) + var(--space-24) + env(safe-area-inset-bottom));
+}
+
+.app-layout__main:focus {
+  outline: none;
 }
 
 /* Page swipe transitions */
@@ -509,16 +550,12 @@ async function logout(): Promise<void> {
   }
 
   .app-layout__main {
-    padding: var(--space-24) var(--page-pad-x-desktop) var(--space-40);
+    padding: var(--space-24) var(--pad-page-desktop) var(--space-40);
   }
 }
 
 @media (max-width: 479px) {
   .brand__name {
-    display: none;
-  }
-
-  .app-layout :deep(.ws-shell-controls__icon-link) {
     display: none;
   }
 }

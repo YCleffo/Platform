@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { ref } from 'vue';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
@@ -94,22 +95,22 @@ const { data, loading, error, refresh } = useHomeworkResource(
         </li>
       </ul>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-if="offset"
           type="button"
-          class="edu-button"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="data.nextOffset !== null"
           type="button"
-          class="edu-button"
           @click="offset = data.nextOffset ?? 0"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
+        </AppButton>
       </div>
     </template>
   </section>

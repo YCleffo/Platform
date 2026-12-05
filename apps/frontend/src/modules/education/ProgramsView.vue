@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { ref } from 'vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { educationApi } from './api';
@@ -39,19 +42,22 @@ async function create(): Promise<void> {
         <h1>{{ t('education.programs') }}</h1>
         <p class="edu-subtle">{{ t('education.catalogHistoryHint') }}</p>
       </div>
-      <button
-        class="edu-button edu-button--primary"
-        type="button"
-        :aria-expanded="creating"
-        @click="creating = !creating"
-      >
-        {{ t('education.createProgram') }}
-      </button>
+      <div class="edu-page-title__actions">
+        <AppButton
+          type="button"
+          :aria-expanded="creating"
+          @click="creating = !creating"
+          variant="primary"
+        >
+          {{ t('education.createProgram') }}
+        </AppButton>
+      </div>
     </header>
-    <form
+    <AppCard
       v-if="creating"
-      class="edu-form edu-card"
+      class="edu-form"
       @submit.prevent="create"
+      as="form"
     >
       <AppInput
         id="program-name"
@@ -61,15 +67,15 @@ async function create(): Promise<void> {
         required
         :disabled="busy || uncertain"
       />
-      <label for="program-description">
-        {{ t('education.description') }}
-        <textarea
-          id="program-description"
-          v-model="description"
-          maxlength="5000"
-          :disabled="busy || uncertain"
-        ></textarea>
-      </label>
+      <AppInput
+        id="program-description"
+        v-model="description"
+        :label="t('education.description')"
+        multiline
+        :rows="4"
+        maxlength="5000"
+        :disabled="busy || uncertain"
+      />
       <p
         v-if="actionError"
         class="edu-error"
@@ -77,17 +83,19 @@ async function create(): Promise<void> {
       >
         {{ uncertain ? t('education.uncertain') : issue(actionError) }}
       </p>
-      <button
-        class="edu-button edu-button--primary"
+      <AppButton
+        type="submit"
         :disabled="busy || uncertain"
+        variant="primary"
       >
         {{ t(busy ? 'education.loading' : 'education.save') }}
-      </button>
-    </form>
+      </AppButton>
+    </AppCard>
     <EducationState
       :loading="loading && !data"
       :error="error"
       :empty="data && !data.items.length ? t('education.noPrograms') : undefined"
+      variant="list"
       @retry="refresh"
     />
     <ul
@@ -106,33 +114,33 @@ async function create(): Promise<void> {
             <strong>{{ program.name }}</strong>
             <p class="edu-subtle">{{ program.description }}</p>
           </div>
-          <span
+          <EducationStatusBadge
             v-if="program.archivedAt"
-            class="edu-status"
+            status="archived"
           >
             {{ t('education.archived') }}
-          </span>
+          </EducationStatusBadge>
           <span class="edu-link">{{ t('education.open') }}</span>
         </RouterLink>
       </li>
     </ul>
     <div class="edu-form-actions">
-      <button
+      <AppButton
         v-if="offset"
         type="button"
-        class="edu-button"
         @click="offset = Math.max(0, offset - 50)"
+        variant="soft"
       >
         {{ t('education.back') }}
-      </button>
-      <button
+      </AppButton>
+      <AppButton
         v-if="data?.nextOffset !== null && data?.nextOffset !== undefined"
         type="button"
-        class="edu-button"
         @click="offset = data!.nextOffset!"
+        variant="soft"
       >
         {{ t('education.loadMore') }}
-      </button>
+      </AppButton>
     </div>
   </section>
 </template>

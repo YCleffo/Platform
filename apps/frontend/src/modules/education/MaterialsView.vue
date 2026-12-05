@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { ref } from 'vue';
 import { educationApi } from './api';
 import { useEducationResource } from './resources';
@@ -15,17 +16,22 @@ const { data, loading, error, refresh } = useEducationResource(
 <template>
   <section>
     <header class="edu-page-title">
-      <h1>{{ t('education.materials') }}</h1>
-      <RouterLink
-        to="/materials/upload"
-        class="edu-button edu-button--primary"
-      >
-        {{ t('education.uploadMaterials') }}
-      </RouterLink>
+      <div>
+        <h1>{{ t('education.materials') }}</h1>
+      </div>
+      <div class="edu-page-title__actions">
+        <AppButton
+          to="/materials/upload"
+          variant="primary"
+        >
+          {{ t('education.uploadMaterials') }}
+        </AppButton>
+      </div>
     </header>
     <EducationState
       :loading="loading"
       :error="error"
+      variant="list"
       @retry="refresh"
     />
     <MaterialList
@@ -34,13 +40,13 @@ const { data, loading, error, refresh } = useEducationResource(
       @more="(value) => (offset = value)"
       @refresh="refresh"
     />
-    <button
+    <AppButton
       v-if="offset"
       type="button"
-      class="edu-button"
       @click="offset = Math.max(0, offset - 50)"
+      variant="soft"
     >
       {{ t('education.back') }}
-    </button>
+    </AppButton>
   </section>
 </template>

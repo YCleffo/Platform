@@ -244,7 +244,7 @@ onBeforeUnmount(finishDrag);
   display: grid;
   grid-template-columns: repeat(2, 3px);
   grid-template-rows: repeat(3, 3px);
-  gap: 2px;
+  gap: var(--space-2);
 }
 .sortable__grip span {
   width: 3px;

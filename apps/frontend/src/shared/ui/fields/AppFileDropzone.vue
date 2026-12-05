@@ -19,6 +19,8 @@ const props = withDefaults(
     label?: string;
     hint?: string;
     error?: string;
+    retryable?: boolean;
+    retryLabel?: string;
   }>(),
   {
     modelValue: null,
@@ -34,6 +36,8 @@ const props = withDefaults(
     label: '',
     hint: '',
     error: '',
+    retryable: false,
+    retryLabel: '',
   },
 );
 
@@ -42,6 +46,7 @@ const emit = defineEmits<{
   select: [files: File[]];
   clear: [];
   cancel: [];
+  retry: [];
 }>();
 
 function t(key: string, params?: Record<string, unknown>): string {
@@ -289,20 +294,32 @@ function clearSelection(): void {
       </div>
     </div>
 
-    <p
+    <div
       v-if="error"
-      class="app-dropzone__error"
-      role="alert"
+      class="app-dropzone__error-row"
     >
-      {{ error }}
-    </p>
+      <p
+        class="app-dropzone__error"
+        role="alert"
+      >
+        {{ error }}
+      </p>
+      <button
+        v-if="retryable && !busy"
+        type="button"
+        class="app-dropzone__retry"
+        @click="emit('retry')"
+      >
+        {{ retryLabel || t('common.retry') }}
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .app-dropzone {
   display: grid;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
   width: 100%;
 }
@@ -328,9 +345,9 @@ function clearSelection(): void {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 76px;
-  padding: 12px 16px;
+  padding: var(--space-12) var(--space-16);
   border: 1.5px dashed var(--border-strong);
   border-radius: var(--radius-control-m);
   background: var(--surface-2);
@@ -343,8 +360,8 @@ function clearSelection(): void {
 
 .app-dropzone--compact .app-dropzone__zone {
   min-height: 54px;
-  padding: 10px 14px;
-  gap: 10px;
+  padding: var(--space-10) var(--space-12);
+  gap: var(--space-10);
 }
 
 .app-dropzone__zone:hover:not([aria-disabled='true']),
@@ -393,15 +410,16 @@ function clearSelection(): void {
 
 .app-dropzone__copy {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
   flex: 1;
 }
 
 .app-dropzone__title {
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  font-size: var(--type-body-medium-emphasis-size);
+  line-height: var(--type-body-medium-emphasis-line);
+  font-weight: var(--type-body-medium-emphasis-weight);
+  letter-spacing: var(--type-body-medium-emphasis-tracking);
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
@@ -416,20 +434,20 @@ function clearSelection(): void {
 
 .app-dropzone__replace {
   flex-shrink: 0;
-  padding: 4px 10px;
+  padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-badge-pill);
   background: var(--surface);
   border: 1px solid var(--border);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  font-size: var(--type-link-small-size);
+  line-height: var(--type-link-small-line);
+  font-weight: var(--type-link-small-weight);
   color: var(--accent-text);
   white-space: nowrap;
 }
 
 .app-dropzone__files {
   display: grid;
-  gap: 6px;
+  gap: var(--space-6);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -438,8 +456,8 @@ function clearSelection(): void {
 .app-dropzone__file {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-s);
   background: var(--surface);
@@ -495,8 +513,8 @@ function clearSelection(): void {
 
 .app-dropzone__progress-wrap {
   display: grid;
-  gap: 6px;
-  padding: 8px 12px;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-s);
   background: var(--surface);
@@ -505,7 +523,7 @@ function clearSelection(): void {
 .app-dropzone__progress-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .app-dropzone__progress-text {
@@ -518,9 +536,9 @@ function clearSelection(): void {
 }
 
 .app-dropzone__progress-pct {
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
   color: var(--accent-text);
   font-variant-numeric: tabular-nums;
 }
@@ -530,10 +548,10 @@ function clearSelection(): void {
   background: transparent;
   color: var(--danger-text);
   border-radius: var(--radius-control-s);
-  padding: 2px 8px;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  padding: var(--space-2) var(--space-8);
+  font-size: var(--type-button-s-size);
+  line-height: var(--type-button-s-line);
+  font-weight: var(--type-button-s-weight);
   cursor: pointer;
   transition: var(--theme-transition);
 }
@@ -567,11 +585,44 @@ function clearSelection(): void {
   }
 }
 
+.app-dropzone__error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
 .app-dropzone__error {
   margin: 0;
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
   color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+
+.app-dropzone__retry {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-1);
+  border-radius: var(--radius-control-s);
+  padding: var(--space-2) var(--space-8);
+  font-size: var(--type-button-s-size);
+  line-height: var(--type-button-s-line);
+  font-weight: var(--type-button-s-weight);
+  cursor: pointer;
+  transition: var(--theme-transition);
+}
+
+.app-dropzone__retry:hover {
+  background: var(--surface-hover);
+}
+
+@media (pointer: coarse) {
+  .app-dropzone__cancel,
+  .app-dropzone__retry {
+    min-height: 44px;
+  }
 }
 </style>

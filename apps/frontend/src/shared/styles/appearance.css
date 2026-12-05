@@ -14,25 +14,30 @@
   --motion-color-duration: var(--motion-theme-duration);
   --motion-fast-duration: calc(120ms * var(--ui-motion-scale));
   --motion-control-duration: calc(240ms * var(--ui-motion-scale));
-  --motion-spring-ease: cubic-bezier(.22, 1.35, .36, 1);
+  --motion-spring-ease: cubic-bezier(0.22, 1.35, 0.36, 1);
   --motion-enter-duration: calc(180ms * var(--ui-motion-scale));
   --motion-leave-duration: calc(120ms * var(--ui-motion-scale));
   --motion-spinner-duration: calc(800ms * var(--ui-motion-scale));
   --motion-skeleton-duration: calc(1400ms * var(--ui-motion-scale));
   --motion-caret-duration: calc(1000ms * var(--ui-motion-scale));
-  --motion-ease: cubic-bezier(.2, 0, 0, 1);
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
   --motion-linear: linear;
   --motion-pulse-ease: ease-in-out;
   --button-height-m: max(var(--control-h-m), calc(44px * var(--ui-density-scale)));
-  --theme-transition: background-color var(--motion-color-duration) var(--motion-ease),
+  --theme-transition:
+    background-color var(--motion-color-duration) var(--motion-ease),
     color var(--motion-color-duration) var(--motion-ease),
     border-color var(--motion-color-duration) var(--motion-ease),
     box-shadow var(--motion-color-duration) var(--motion-ease);
 }
 
 /* New/old snapshots crossfade together; element transitions must not run underneath. */
-:root[data-theme-changing] { --motion-color-duration: 0ms; }
-::view-transition { pointer-events: none; }
+:root[data-theme-changing] {
+  --motion-color-duration: 0ms;
+}
+::view-transition {
+  pointer-events: none;
+}
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -62,11 +67,32 @@ html[data-motion='reduced'] *::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --ui-motion-scale: 0; }
-  *, *::before, *::after { animation: none !important; transition-duration: 0ms !important; scroll-behavior: auto !important; }
+  :root {
+    --ui-motion-scale: 0;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media (pointer: coarse) {
-  .app-button, .app-icon-button, .app-input__control, .app-dropdown__trigger, .app-dropdown__clear, .app-menu__item, .app-menu__back, .app-menu__search input, .appearance-view input[type='range'] { min-height: 44px; }
-  .app-icon-button { min-width: 44px; }
+  .app-button,
+  .app-icon-button,
+  .app-input__control,
+  .app-dropdown__trigger,
+  .app-dropdown__clear,
+  .app-menu__item,
+  .app-menu__back,
+  .app-menu__search input,
+  .appearance-view input[type='range'] {
+    min-height: 44px;
+  }
+  .app-icon-button,
+  .app-button--icon {
+    min-width: 44px;
+  }
 }

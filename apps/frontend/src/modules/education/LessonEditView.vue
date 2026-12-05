@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -142,14 +144,15 @@ async function submit(): Promise<void> {
     <template v-if="data && !loading && !error">
       <p
         v-if="locked"
-        class="edu-state"
+        class="edu-notice"
       >
         {{ t('education.lessonLocked') }}
       </p>
-      <form
+      <AppCard
         v-else
-        class="edu-form edu-card"
+        class="edu-form"
         @submit.prevent="submit"
+        as="form"
       >
         <AppInput
           id="education-edit-title"
@@ -163,6 +166,7 @@ async function submit(): Promise<void> {
           id="education-edit-group"
           v-model="groupId"
           :label="t('education.group')"
+          show-label
           :options="
             groupOptions
               .filter((item) => !item.archivedAt)
@@ -175,6 +179,7 @@ async function submit(): Promise<void> {
           id="education-edit-curriculum-lesson"
           v-model="curriculumLessonId"
           :label="t('education.curriculumLesson')"
+          show-label
           :options="curriculumOptions"
           :disabled="busy || uncertain || curriculum.loading.value"
         />
@@ -215,22 +220,22 @@ async function submit(): Promise<void> {
           {{ localError || (uncertain ? t('education.uncertain') : issue(actionError)) }}
         </p>
         <div class="edu-form-actions">
-          <button
+          <AppButton
             type="submit"
-            class="edu-button edu-button--primary"
             :disabled="busy || uncertain"
+            variant="primary"
           >
             {{ t(busy ? 'education.loading' : 'education.save') }}
-          </button>
-          <RouterLink
+          </AppButton>
+          <AppButton
             v-if="uncertain"
             :to="`/lessons/${id}`"
-            class="edu-button"
+            variant="soft"
           >
             {{ t('education.checkList') }}
-          </RouterLink>
+          </AppButton>
         </div>
-      </form>
+      </AppCard>
     </template>
   </section>
 </template>

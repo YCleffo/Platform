@@ -10,6 +10,7 @@ import { formatDateTime } from '@/shared/formatting/date';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -45,6 +46,14 @@ const assignedRoles = ref<AccountRoleAssignment[]>([]);
 const auditLog = ref<RoleAuditRecord[]>([]);
 
 const selectedRoleId = ref('');
+const roleOptions = computed(() => [
+  { value: '', label: t('admin.selectRolePlaceholder'), disabled: true },
+  ...availableRoles.value.map((role) => ({
+    value: role.id,
+    label: `${role.name} (${role.code})`,
+    disabled: assignedRoles.value.some((assignment) => assignment.roleId === role.id),
+  })),
+]);
 
 async function loadAvailableRoles(): Promise<void> {
   try {
@@ -198,26 +207,13 @@ watch(
             {{ $t('admin.assignRoleHeading') }}
           </h3>
           <div class="role-assign__picker">
-            <select
+            <AppDropdown
+              id="role-assign-role"
               v-model="selectedRoleId"
               class="role-assign__select"
-              :aria-label="$t('admin.selectRole')"
-            >
-              <option
-                value=""
-                disabled
-              >
-                {{ $t('admin.selectRolePlaceholder') }}
-              </option>
-              <option
-                v-for="role in availableRoles"
-                :key="role.id"
-                :value="role.id"
-                :disabled="assignedRoles.some((a) => a.roleId === role.id)"
-              >
-                {{ role.name }} ({{ role.code }})
-              </option>
-            </select>
+              :label="$t('admin.selectRole')"
+              :options="roleOptions"
+            />
             <AppButton
               variant="primary"
               size="m"
@@ -349,15 +345,7 @@ watch(
 
 .role-assign__select {
   flex: 1;
-  min-height: 40px;
-  padding: 0 var(--space-12);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  color: var(--text-1);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
+  min-width: 0;
 }
 
 .role-assign__tags {

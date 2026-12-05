@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -247,7 +248,12 @@ async function onSubmit(): Promise<void> {
           :disabled="isSuccess"
           block
         >
-          {{ isSuccess ? '✓' : $t('auth.mfaSubmit') }}
+          <AppIcon
+            v-if="isSuccess"
+            name="check"
+            :size="18"
+          />
+          {{ $t('auth.mfaSubmit') }}
         </AppButton>
 
         <p class="auth-form__aux">

@@ -175,23 +175,23 @@ onMounted(() => void loadData());
 .uact-studio {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 1.5rem 1rem;
+  padding: var(--space-24) var(--space-16);
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 
 .uact-studio__head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: var(--space-16);
   flex-wrap: wrap;
 }
 
 .uact-studio__actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .uact-studio__plugin-bar {
@@ -201,6 +201,6 @@ onMounted(() => void loadData());
 .uact-studio__form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 </style>

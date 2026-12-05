@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineComponent, h, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { useTheme, type Theme } from '@/app/theme';
@@ -13,10 +13,15 @@ import QrCode from '@/shared/ui/media/QrCode.vue';
 import {
   ChevronLeft,
   ChevronRight,
+  Copy,
   LayoutGrid,
+  Link,
   Moon,
+  Paste,
   RotateCw,
+  Scissors,
   Settings,
+  Share,
   Sun,
 } from '@/shared/ui/icons';
 
@@ -28,62 +33,6 @@ const { appearance, updateAppearance } = useAppearance();
 
 const themes: Theme[] = ['light', 'dark', 'system'];
 const densities: Density[] = ['compact', 'comfortable', 'spacious'];
-
-function makeIcon(name: string, render: () => ReturnType<typeof h>[]) {
-  return defineComponent({
-    name,
-    props: { size: { type: [Number, String], default: 18 } },
-    setup(props) {
-      return () =>
-        h(
-          'svg',
-          {
-            width: props.size,
-            height: props.size,
-            viewBox: '0 0 24 24',
-            fill: 'none',
-            stroke: 'currentColor',
-            strokeWidth: '2',
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-            'aria-hidden': 'true',
-          },
-          render(),
-        );
-    },
-  });
-}
-
-const CopyIcon = makeIcon('IconCopy', () => [
-  h('rect', { x: 9, y: 9, width: 13, height: 13, rx: 2, ry: 2 }),
-  h('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }),
-]);
-
-const CutIcon = makeIcon('IconCut', () => [
-  h('circle', { cx: 6, cy: 6, r: 3 }),
-  h('circle', { cx: 6, cy: 18, r: 3 }),
-  h('line', { x1: 20, y1: 4, x2: 8.12, y2: 15.88 }),
-  h('line', { x1: 14.47, y1: 14.48, x2: 20, y2: 20 }),
-  h('line', { x1: 8.12, y1: 8.12, x2: 12, y2: 12 }),
-]);
-
-const PasteIcon = makeIcon('IconPaste', () => [
-  h('path', { d: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2' }),
-  h('rect', { x: 8, y: 2, width: 8, height: 4, rx: 1, ry: 1 }),
-]);
-
-const ShareIcon = makeIcon('IconShare', () => [
-  h('circle', { cx: 18, cy: 5, r: 3 }),
-  h('circle', { cx: 6, cy: 12, r: 3 }),
-  h('circle', { cx: 18, cy: 19, r: 3 }),
-  h('line', { x1: 8.59, y1: 13.51, x2: 15.42, y2: 17.49 }),
-  h('line', { x1: 15.41, y1: 6.51, x2: 8.59, y2: 10.49 }),
-]);
-
-const LinkIcon = makeIcon('IconLink', () => [
-  h('path', { d: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71' }),
-  h('path', { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' }),
-]);
 
 const selectedText = ref('');
 const targetResourceUrl = ref('');
@@ -157,21 +106,21 @@ const items = computed<MenuItem[]>(() => {
     {
       id: 'copy',
       label: hasSelection ? t('menus.copy') : isTargetUrl ? t('menus.copyLink') : t('menus.copy'),
-      icon: CopyIcon,
+      icon: Copy,
       shortcut: 'Ctrl+C',
       disabled: !hasSelection && !isTargetUrl,
     },
     {
       id: 'cut',
       label: t('menus.cut'),
-      icon: CutIcon,
+      icon: Scissors,
       shortcut: 'Ctrl+X',
       disabled: !canCut.value,
     },
     {
       id: 'paste',
       label: t('menus.paste'),
-      icon: PasteIcon,
+      icon: Paste,
       shortcut: 'Ctrl+V',
       disabled: !hasClipboard.value,
     },
@@ -184,13 +133,13 @@ const items = computed<MenuItem[]>(() => {
     {
       id: 'share',
       label: t('menus.share'),
-      icon: ShareIcon,
+      icon: Share,
       description: isTargetUrl ? t('menus.shareResource') : t('menus.sharePage'),
     },
     {
       id: 'copy-link',
       label: isTargetUrl ? t('menus.copyLink') : t('menus.copyPageLink'),
-      icon: LinkIcon,
+      icon: Link,
     },
     { id: 'sep-share', kind: 'separator', label: '' },
     {
@@ -388,11 +337,7 @@ async function shareViaNavigator(): Promise<void> {
           variant="secondary"
           @click="copyShareUrl"
         >
-          <component
-            :is="CopyIcon"
-            :size="16"
-            aria-hidden="true"
-          />
+          <Copy :size="16" />
           {{ $t('menus.copyUrl') }}
         </AppButton>
 

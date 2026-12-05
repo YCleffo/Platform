@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAccountStore } from '@/core/account/accountStore';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { ApiError } from '@/shared/api/errors';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -12,6 +13,7 @@ import AccountStatus from './AccountStatus.vue';
 import AccountSwitcher from './AccountSwitcher.vue';
 
 const store = useAccountStore();
+const adminAuth = useAdminAuthStore();
 const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
@@ -101,13 +103,13 @@ function switchAccount(id: string): void {
         {{ detail.display_name }}
       </span>
       <RouterLink
-        v-if="detail"
+        v-if="detail && adminAuth.isAuthenticated"
         :to="{ name: 'universal-chat' }"
       >
         {{ $t('navigation.chat') }}
       </RouterLink>
       <RouterLink
-        v-if="detail"
+        v-if="detail && adminAuth.isAuthenticated"
         :to="{ name: 'universal-notifications' }"
       >
         {{ $t('nav.notifications') }}

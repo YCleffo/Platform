@@ -65,7 +65,10 @@ describe('ParentAnalyticsPanel', () => {
     });
 
     // Average of 5 and 4 = 4.5
-    expect(wrapper.text()).toContain('★ 4.5 / 5.0');
+    expect(wrapper.get('.edu-parent-analytics__score-pill--academic').text()).toBe('4.5 / 5.0');
+    expect(
+      wrapper.get('.edu-parent-analytics__score-pill--academic use').attributes('href'),
+    ).toMatch(/#star$/);
     expect(wrapper.findAll('.edu-parent-analytics__chart-dot').length).toBe(2);
     expect(wrapper.text()).toContain('«Отличная работа на занятии»');
   });
@@ -90,7 +93,9 @@ describe('ParentAnalyticsPanel', () => {
       props: { homework },
     });
 
-    expect(wrapper.find('.edu-parent-analytics__debt-banner--alert').exists()).toBe(true);
+    expect(wrapper.get('.edu-parent-analytics__debt-banner--alert use').attributes('href')).toMatch(
+      /#alert-triangle$/,
+    );
     expect(wrapper.text()).toContain('Домашнее задание: Списки');
     expect(wrapper.text()).toContain('education.parentHomeworkDebtsTitle:1');
   });
@@ -120,7 +125,9 @@ describe('ParentAnalyticsPanel', () => {
       props: { homework },
     });
 
-    expect(wrapper.find('.edu-parent-analytics__debt-banner--ok').exists()).toBe(true);
+    expect(wrapper.get('.edu-parent-analytics__debt-banner--ok use').attributes('href')).toMatch(
+      /#check-circle$/,
+    );
     expect(wrapper.text()).toContain('education.parentNoDebtsTitle');
   });
 });

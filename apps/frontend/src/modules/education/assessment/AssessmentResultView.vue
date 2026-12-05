@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { AppIcon } from '@/shared/ui/icons';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { useEducationI18n } from '../i18n';
 import type { AssessmentResult } from '../activityTypes';
 
@@ -26,9 +28,11 @@ function formatTime(sec: number): string {
       class="edu-result-banner"
       :class="result.passed ? 'edu-result-banner--passed' : 'edu-result-banner--failed'"
     >
-      <div class="edu-result-banner__icon">
-        {{ result.passed ? '🎉' : '⚠️' }}
-      </div>
+      <AppIcon
+        :name="result.passed ? 'confetti' : 'alert-triangle'"
+        :size="32"
+        class="edu-result-banner__icon"
+      />
       <div>
         <h1 class="edu-result-banner__title">
           {{ result.passed ? t('education.assessmentPassed') : t('education.assessmentFailed') }}
@@ -84,11 +88,11 @@ function formatTime(sec: number): string {
         >
           <header class="edu-breakdown-card__header">
             <span class="edu-breakdown-card__status">
-              {{
-                evalQ.correct
-                  ? '✓ ' + t('education.correctAnswer')
-                  : '✗ ' + t('education.incorrectAnswer')
-              }}
+              <AppIcon
+                :name="evalQ.correct ? 'check' : 'close'"
+                :size="16"
+              />
+              {{ t(evalQ.correct ? 'education.correctAnswer' : 'education.incorrectAnswer') }}
             </span>
             <span class="edu-breakdown-card__score">
               {{ evalQ.earnedPoints }} / {{ evalQ.possiblePoints }} {{ t('education.score') }}
@@ -116,20 +120,24 @@ function formatTime(sec: number): string {
             v-if="evalQ.explanation"
             class="edu-breakdown-card__exp"
           >
-            <em>💡 {{ evalQ.explanation }}</em>
+            <AppIcon
+              name="lightbulb"
+              :size="16"
+            />
+            <em>{{ evalQ.explanation }}</em>
           </p>
         </article>
       </div>
     </section>
 
     <footer class="edu-result-view__footer">
-      <button
-        class="edu-btn edu-btn--primary"
-        type="button"
-        @click="emit('close')"
-      >
-        ← {{ t('education.assessments') }}
-      </button>
+      <AppButton @click="emit('close')">
+        <AppIcon
+          name="arrow-left"
+          :size="18"
+        />
+        {{ t('education.assessments') }}
+      </AppButton>
     </footer>
   </div>
 </template>
@@ -139,18 +147,19 @@ function formatTime(sec: number): string {
   max-width: 800px;
   margin: 0 auto;
   width: 100%;
-  padding: 2rem 1.5rem;
+  padding: var(--space-32) var(--space-24);
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: var(--space-32);
   color: var(--text-1);
 }
 
 .edu-result-banner {
   display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 1.75rem 2rem;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+  gap: var(--space-24);
+  padding: var(--space-24) var(--space-32);
   border-radius: 12px;
   border: 1px solid var(--border);
 }
@@ -166,9 +175,7 @@ function formatTime(sec: number): string {
 }
 
 .edu-result-banner__icon {
-  font-size: var(--type-display-size);
-  font-weight: var(--type-display-weight);
-  line-height: var(--type-display-line);
+  flex: none;
 }
 
 .edu-result-banner__title {
@@ -182,26 +189,26 @@ function formatTime(sec: number): string {
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   line-height: var(--type-body-medium-line);
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   opacity: 0.9;
 }
 
 .edu-result-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--space-16);
 }
 
 .edu-stat-box {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 1.25rem;
+  padding: var(--space-20);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 
 .edu-stat-box__val {
@@ -228,7 +235,7 @@ function formatTime(sec: number): string {
 .edu-result-breakdown {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 
 .edu-result-breakdown__title {
@@ -241,17 +248,17 @@ function formatTime(sec: number): string {
 .edu-result-breakdown__list {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 
 .edu-breakdown-card {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface-2);
-  padding: 1rem 1.25rem;
+  padding: var(--space-16) var(--space-20);
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .edu-breakdown-card--correct {
@@ -269,9 +276,12 @@ function formatTime(sec: number): string {
 }
 
 .edu-breakdown-card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
   font-size: var(--type-body-small-emphasis-size);
   font-weight: var(--type-body-small-emphasis-weight);
-  line-height: var(--type-body-small-line);
+  line-height: var(--type-body-small-emphasis-line);
 }
 
 .edu-breakdown-card--correct .edu-breakdown-card__status {
@@ -292,7 +302,7 @@ function formatTime(sec: number): string {
 .edu-breakdown-card__answers {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);
@@ -301,7 +311,7 @@ function formatTime(sec: number): string {
 .edu-breakdown-label {
   font-weight: var(--type-body-small-emphasis-weight);
   color: var(--text-2);
-  margin-right: 0.375rem;
+  margin-right: var(--space-6);
 }
 
 .edu-breakdown-card__correct-answer {
@@ -312,7 +322,14 @@ function formatTime(sec: number): string {
   color: var(--danger-text);
 }
 
+.edu-breakdown-card__exp > svg {
+  flex: none;
+}
+
 .edu-breakdown-card__exp {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
   font-size: var(--type-body-caption-size);
   font-weight: var(--type-body-caption-weight);
   line-height: var(--type-body-caption-line);
@@ -323,6 +340,6 @@ function formatTime(sec: number): string {
 .edu-result-view__footer {
   display: flex;
   justify-content: center;
-  padding-top: 1rem;
+  padding-top: var(--space-16);
 }
 </style>

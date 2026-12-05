@@ -27,7 +27,7 @@ export const operatorEn = {
     prices: 'Prices',
     currency: 'Currency',
     amount: 'Amount, minor units',
-    amountHint: 'For RUB, 149000 means 1490.00 в‚Ѕ.',
+    amountHint: 'For RUB, 149000 means 1490.00 ₽.',
     period: 'Billing period',
     features: 'Features',
     featureCode: 'Feature code',

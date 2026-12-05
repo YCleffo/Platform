@@ -409,7 +409,7 @@ onMounted(() => {
   display: grid;
   gap: var(--space-16);
 }
-.core-preferences :deep(.app-card) {
+.core-preferences .app-card {
   display: grid;
   gap: var(--space-12);
 }
@@ -448,7 +448,7 @@ onMounted(() => {
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
 }
-.core-preferences__grid :deep(.app-card) {
+.core-preferences__grid .app-card {
   align-content: start;
 }
 .core-preferences__actions {

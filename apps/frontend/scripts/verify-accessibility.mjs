@@ -44,8 +44,10 @@ async function verifySettingsRanges() {
       for (const [rangeName, decrease, increase] of rangeNames[locale]) {
         const range = page.getByRole('group', { name: rangeName, exact: true });
         assert.equal(await range.getByRole('slider', { name: rangeName, exact: true }).count(), 1);
-        assert.equal((await range.getByRole('button', { name: decrease, exact: true }).innerText()).trim(), '−');
-        assert.equal((await range.getByRole('button', { name: increase, exact: true }).innerText()).trim(), '+');
+        const decrement = range.getByRole('button', { name: decrease, exact: true });
+        const increment = range.getByRole('button', { name: increase, exact: true });
+        assert.match(await decrement.locator('svg[aria-hidden="true"] use').getAttribute('href') ?? '', /#minus$/);
+        assert.match(await increment.locator('svg[aria-hidden="true"] use').getAttribute('href') ?? '', /#plus$/);
       }
       const contrast = await fontRange.evaluate((range) => {
         function luminance(color) {

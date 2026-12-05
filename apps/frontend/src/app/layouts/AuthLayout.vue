@@ -15,6 +15,12 @@ function toggleLocale(): void {
 
 <template>
   <div class="auth-layout">
+    <a
+      class="auth-layout__skip"
+      href="#auth-main"
+    >
+      {{ $t('nav.skipToContent') }}
+    </a>
     <header class="auth-layout__header">
       <RouterLink
         class="brand"
@@ -54,7 +60,12 @@ function toggleLocale(): void {
       </div>
     </header>
 
-    <main class="auth-layout__main">
+    <main
+      id="auth-main"
+      class="auth-layout__main"
+      tabindex="-1"
+      data-route-focus
+    >
       <div class="auth-layout__card">
         <RouterView />
       </div>
@@ -76,10 +87,36 @@ function toggleLocale(): void {
   align-items: center;
   justify-content: space-between;
   gap: var(--gap-l);
-  padding: var(--space-8) var(--page-pad-x);
+  padding: calc(var(--space-8) + env(safe-area-inset-top)) var(--pad-page-mobile-horizontal)
+    var(--space-8);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   transition: var(--theme-transition);
+}
+
+.auth-layout__skip {
+  position: fixed;
+  top: calc(var(--space-8) + env(safe-area-inset-top));
+  left: var(--space-8);
+  z-index: 1200;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-control-m);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--type-body-medium-emphasis-size);
+  font-weight: var(--type-body-medium-emphasis-weight);
+  line-height: var(--type-body-medium-emphasis-line);
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition:
+    var(--theme-transition),
+    transform var(--motion-fast-duration) var(--motion-ease);
+}
+
+.auth-layout__skip:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--focus-border);
+  outline-offset: 2px;
 }
 
 .brand {
@@ -127,7 +164,11 @@ function toggleLocale(): void {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: var(--space-24) var(--page-pad-x);
+  padding: var(--space-24) var(--pad-page-mobile-horizontal);
+}
+
+.auth-layout__main:focus {
+  outline: none;
 }
 
 .auth-layout__card {
@@ -143,12 +184,12 @@ function toggleLocale(): void {
 
 @media (min-width: 768px) {
   .auth-layout__header {
-    padding: var(--space-12) var(--page-pad-x-desktop);
+    padding: var(--space-12) var(--pad-page-desktop);
   }
 
   .auth-layout__main {
     align-items: center;
-    padding: var(--space-48) var(--page-pad-x-tablet);
+    padding: var(--space-48) var(--pad-page-desktop);
   }
 }
 @media (max-width: 479px) {

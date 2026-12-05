@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { ApiError } from '@/shared/api/errors';
 import { activityApi, type ActivityAttempt } from '../activityApi';
 import { actT } from '../activityI18n';
@@ -284,25 +285,23 @@ async function regrade(): Promise<void> {
           v-if="canReview && item.questionId && drafts[String(item.questionId)]"
           class="uact-breakdown-item__review-row"
         >
-          <label class="uact-field">
-            <span>{{ actT('questionScoreLabel') }} (0–{{ item.maxPoints ?? 1 }})</span>
-            <input
-              v-model.number="drafts[String(item.questionId)]!.pointsEarned"
-              type="number"
-              step="0.5"
-              min="0"
-              :max="Number(item.maxPoints ?? 100)"
-              class="uact-input uact-input--sm"
-            />
-          </label>
-          <label class="uact-field uact-field--grow">
-            <span>{{ actT('teacherCommentLabel') }}</span>
-            <input
-              v-model="drafts[String(item.questionId)]!.comment"
-              type="text"
-              class="uact-input"
-            />
-          </label>
+          <AppInput
+            :id="`attempt-score-${item.questionId}`"
+            v-model.number="drafts[String(item.questionId)]!.pointsEarned"
+            class="uact-score-input"
+            :label="`${actT('questionScoreLabel')} (0\u2013${item.maxPoints ?? 1})`"
+            type="number"
+            size="s"
+            step="0.5"
+            min="0"
+            :max="Number(item.maxPoints ?? 100)"
+          />
+          <AppInput
+            :id="`attempt-comment-${item.questionId}`"
+            v-model="drafts[String(item.questionId)]!.comment"
+            class="uact-comment-input"
+            :label="actT('teacherCommentLabel')"
+          />
         </div>
       </article>
     </div>
@@ -319,14 +318,13 @@ async function regrade(): Promise<void> {
       v-if="canReview"
       class="uact-result-panel__grader"
     >
-      <label class="uact-field">
-        <span>{{ actT('overallFeedbackLabel') }}</span>
-        <textarea
-          v-model="reviewNotes"
-          rows="3"
-          class="uact-textarea"
-        />
-      </label>
+      <AppInput
+        id="attempt-review-notes"
+        v-model="reviewNotes"
+        :label="actT('overallFeedbackLabel')"
+        multiline
+        :rows="3"
+      />
 
       <p
         v-if="errorMsg"
@@ -406,7 +404,7 @@ async function regrade(): Promise<void> {
 .uact-result-panel {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--space-20);
   color: var(--text-1);
 }
 
@@ -414,7 +412,7 @@ async function regrade(): Promise<void> {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 1rem;
+  gap: var(--space-16);
   flex-wrap: wrap;
 }
 
@@ -426,7 +424,7 @@ async function regrade(): Promise<void> {
 }
 
 .uact-result-panel__meta {
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--text-2);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
@@ -435,13 +433,13 @@ async function regrade(): Promise<void> {
 
 .uact-result-panel__badges {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
   flex-wrap: wrap;
 }
 
 .uact-result-panel__notice {
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: var(--space-12) var(--space-16);
   border-radius: 0.5rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -457,17 +455,17 @@ async function regrade(): Promise<void> {
 .uact-result-panel__stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 
 .uact-stat-card {
-  padding: 0.875rem 1rem;
+  padding: var(--space-12) var(--space-16);
   border-radius: 0.5rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 
 .uact-stat-card__value {
@@ -486,17 +484,17 @@ async function regrade(): Promise<void> {
 .uact-result-panel__breakdown {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 
 .uact-breakdown-item {
-  padding: 1rem;
+  padding: var(--space-16);
   border-radius: 0.5rem;
   background: var(--surface);
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: var(--space-10);
 }
 
 .uact-breakdown-item--correct {
@@ -515,14 +513,14 @@ async function regrade(): Promise<void> {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-12);
   flex-wrap: wrap;
 }
 
 .uact-breakdown-item__q {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   font-weight: var(--type-h3-weight);
   flex-wrap: wrap;
 }
@@ -534,7 +532,7 @@ async function regrade(): Promise<void> {
 .uact-breakdown-item__answers {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: var(--space-6);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
   line-height: var(--type-body-large-line);
@@ -542,7 +540,7 @@ async function regrade(): Promise<void> {
 
 .uact-breakdown-item__exp,
 .uact-breakdown-item__comment {
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
   line-height: var(--type-body-large-line);
@@ -551,58 +549,39 @@ async function regrade(): Promise<void> {
 
 .uact-breakdown-item__review-row {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--space-12);
   flex-wrap: wrap;
-  padding-top: 0.5rem;
+  padding-top: var(--space-8);
   border-top: 1px dashed var(--border);
 }
 
 .uact-result-panel__grader {
-  padding: 1rem;
+  padding: var(--space-16);
   border-radius: 0.5rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 
 .uact-result-panel__actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
   flex-wrap: wrap;
 }
 
-.uact-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  line-height: var(--type-body-medium-line);
+.uact-score-input {
+  width: 110px;
 }
 
-.uact-field--grow {
+.uact-comment-input {
   flex: 1;
   min-width: 220px;
 }
 
-.uact-input,
-.uact-textarea {
-  padding: 0.5rem 0.65rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-1);
-  font: inherit;
-}
-
-.uact-input--sm {
-  width: 110px;
-}
-
 .uact-result-panel__history h3 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-8);
   font-size: var(--type-h3-size);
   font-weight: var(--type-h3-weight);
   line-height: var(--type-h3-line);
@@ -614,17 +593,17 @@ async function regrade(): Promise<void> {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: var(--space-6);
 }
 
 .uact-history-item {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--space-12);
   flex-wrap: wrap;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   line-height: var(--type-body-medium-line);
-  padding: 0.4rem 0.65rem;
+  padding: var(--space-6) var(--space-10);
   border-radius: 0.375rem;
   background: var(--surface-2);
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { AppIcon } from '@/shared/ui/icons';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { ref, onMounted, watch } from 'vue';
 import { useEducationI18n } from '../i18n';
 import { assessmentApi } from './assessmentApi';
@@ -141,186 +143,143 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    v-if="open"
-    class="edu-bank-drawer__backdrop"
-    @click.self="emit('close')"
+  <AppDialog
+    :model-value="open"
+    :title="t('education.questionBank')"
+    size="l"
+    @update:model-value="
+      (value) => {
+        if (!value) emit('close');
+      }
+    "
   >
-    <div
-      class="edu-bank-drawer"
-      role="dialog"
-      :aria-label="t('education.questionBank')"
-    >
-      <header class="edu-bank-drawer__header">
-        <h2 class="edu-bank-drawer__title">{{ t('education.questionBank') }}</h2>
-        <button
-          v-tooltip="true"
-          class="edu-btn edu-btn--ghost edu-bank-drawer__close"
-          type="button"
-          :aria-label="t('education.cancelTransfer')"
-          @click="emit('close')"
-        >
-          <AppIcon
-            name="close"
-            :size="18"
-          />
-        </button>
-      </header>
-
-      <div class="edu-bank-drawer__filters">
-        <input
+    <template #toolbar>
+      <div class="edu-bank__filters">
+        <AppInput
+          id="question-bank-search"
           v-model="search"
           type="search"
-          class="edu-input edu-bank-drawer__search"
+          class="edu-bank__search"
+          :label="t('education.quizPromptPlaceholder')"
+          hide-label
+          autofocus
           :placeholder="t('education.quizPromptPlaceholder')"
-          @input="loadQuestions"
+          @update:model-value="loadQuestions"
         />
-        <div class="edu-bank-drawer__diff-pills">
-          <button
+        <div class="edu-bank__diff-pills">
+          <AppButton
             v-for="d in [null, 1, 2, 3]"
             :key="String(d)"
             type="button"
-            class="edu-btn edu-btn--sm"
-            :class="selectedDifficulty === d ? 'edu-btn--primary' : 'edu-btn--secondary'"
+            :variant="selectedDifficulty === d ? 'primary' : 'secondary'"
             @click="
               selectedDifficulty = d;
               loadQuestions();
             "
+            size="s"
           >
             {{ d === null ? t('education.wholeGroup') : `${d} · ${t(`education.difficulty${d}`)}` }}
-          </button>
+          </AppButton>
         </div>
       </div>
+    </template>
 
-      <div class="edu-bank-drawer__body">
-        <div
-          v-if="loading"
-          class="edu-bank-drawer__loading"
-        >
-          {{ t('education.transfer_verifying') }}…
-        </div>
-        <div
-          v-else-if="items.length === 0"
-          class="edu-bank-drawer__empty"
-        >
-          {{ t('education.noResultsYet') }}
-        </div>
-        <ul
-          v-else
-          class="edu-bank-drawer__list"
-        >
-          <li
-            v-for="item in items"
-            :key="item.id"
-            class="edu-bank-item"
-          >
-            <div class="edu-bank-item__main">
-              <div class="edu-bank-item__badges">
-                <span class="edu-badge edu-badge--neutral">
-                  {{ t(`education.questionType_${item.questionType}`) }}
-                </span>
-                <span class="edu-badge edu-badge--primary">
-                  {{ item.defaultPoints }} {{ t('education.score') }}
-                </span>
-                <span class="edu-badge edu-badge--accent">
-                  {{ t(`education.difficulty${item.difficulty}`) }}
-                </span>
-              </div>
-              <p class="edu-bank-item__prompt">{{ item.content.prompt }}</p>
-              <p
-                v-if="item.explanation"
-                class="edu-bank-item__exp"
-              >
-                <em>{{ item.explanation }}</em>
-              </p>
-            </div>
-            <button
-              class="edu-btn edu-btn--sm edu-btn--primary"
-              type="button"
-              @click="handleSelect(item)"
-            >
-              + {{ t('education.addQuestion') }}
-            </button>
-          </li>
-        </ul>
+    <div class="edu-bank__body">
+      <div
+        v-if="loading"
+        class="edu-bank__loading"
+      >
+        {{ t('education.transfer_verifying') }}…
       </div>
+      <div
+        v-else-if="items.length === 0"
+        class="edu-bank__empty"
+      >
+        {{ t('education.noResultsYet') }}
+      </div>
+      <ul
+        v-else
+        class="edu-bank__list"
+      >
+        <li
+          v-for="item in items"
+          :key="item.id"
+          class="edu-bank-item"
+        >
+          <div class="edu-bank-item__main">
+            <div class="edu-bank-item__badges">
+              <AppBadge
+                variant="neutral"
+                size="s"
+              >
+                {{ t(`education.questionType_${item.questionType}`) }}
+              </AppBadge>
+              <AppBadge
+                variant="neutral"
+                size="s"
+              >
+                {{ item.defaultPoints }} {{ t('education.score') }}
+              </AppBadge>
+              <AppBadge
+                variant="neutral"
+                size="s"
+              >
+                {{ t(`education.difficulty${item.difficulty}`) }}
+              </AppBadge>
+            </div>
+            <p class="edu-bank-item__prompt">{{ item.content.prompt }}</p>
+            <p
+              v-if="item.explanation"
+              class="edu-bank-item__exp"
+            >
+              <em>{{ item.explanation }}</em>
+            </p>
+          </div>
+          <AppButton
+            type="button"
+            @click="handleSelect(item)"
+            variant="primary"
+            size="s"
+          >
+            + {{ t('education.addQuestion') }}
+          </AppButton>
+        </li>
+      </ul>
     </div>
-  </div>
+  </AppDialog>
 </template>
 
 <style scoped>
-.edu-bank-drawer__backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+.edu-bank__filters {
   display: flex;
-  justify-content: flex-end;
-  z-index: 1000;
-}
-
-.edu-bank-drawer {
   width: 100%;
-  max-width: 520px;
-  height: 100%;
-  background: var(--surface);
-  color: var(--text-1);
-  display: flex;
   flex-direction: column;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+  gap: var(--space-12);
 }
 
-.edu-bank-drawer__header {
+.edu-bank__diff-pills {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.edu-bank-drawer__title {
-  font-size: var(--type-h3-size);
-  font-weight: var(--type-h3-weight);
-  line-height: var(--type-h3-line);
-  margin: 0;
-}
-
-.edu-bank-drawer__filters {
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.edu-bank-drawer__diff-pills {
-  display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
   flex-wrap: wrap;
 }
 
-.edu-bank-drawer__body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 1rem 1.5rem;
-}
-
-.edu-bank-drawer__list {
+.edu-bank__list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 
 .edu-bank-item {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem;
+  gap: var(--space-16);
+  padding: var(--space-16);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-control-s);
   background: var(--surface-2);
 }
 
@@ -331,16 +290,16 @@ onMounted(() => {
 
 .edu-bank-item__badges {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--space-6);
   flex-wrap: wrap;
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-8);
 }
 
 .edu-bank-item__prompt {
   font-size: var(--type-body-medium-emphasis-size);
   font-weight: var(--type-body-medium-emphasis-weight);
   line-height: var(--type-body-medium-emphasis-line);
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--space-4);
   word-break: break-word;
 }
 
@@ -352,10 +311,10 @@ onMounted(() => {
   margin: 0;
 }
 
-.edu-bank-drawer__empty,
-.edu-bank-drawer__loading {
+.edu-bank__empty,
+.edu-bank__loading {
   text-align: center;
-  padding: 3rem 1rem;
+  padding: var(--space-48) var(--space-16);
   color: var(--text-2);
 }
 </style>

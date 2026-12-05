@@ -65,6 +65,21 @@ try {
   check(sortableAfter[0] === sortableBefore[1] && sortableAfter[1] === sortableBefore[0], 'Sortable list reorders with Alt+ArrowDown');
   check(await page.evaluate(() => getComputedStyle(document.querySelector('label')).userSelect) === 'none', 'Labels are protected from text selection');
 
+  const softButton = page.locator('#demo-soft-button');
+  check(await softButton.evaluate(el => el.classList.contains('app-button--soft')), 'Soft button variant is owned by AppButton');
+  check(await page.locator('#demo-xs-button').evaluate(el => el.classList.contains('app-button--xs')), 'Compact button size is a typed AppButton variant');
+  const linkedButton = page.locator('#demo-link-button');
+  check(await linkedButton.evaluate(el => el.tagName === 'A' && el.getAttribute('href') === '/settings' && !el.hasAttribute('type')), 'Linked action renders a real anchor with its href');
+  await page.locator('#demo-xs-button').focus();
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => document.activeElement?.id === 'demo-link-button'), 'Keyboard Tab reaches the linked action');
+  check(await linkedButton.evaluate(el => getComputedStyle(el).outlineStyle !== 'none'), 'Linked action keeps a visible keyboard focus ring');
+  const linkedIcon = page.locator('#demo-icon-link');
+  check(await linkedIcon.evaluate(el => el.tagName === 'A' && el.getAttribute('href') === '/settings' && el.getAttribute('aria-label') === 'Open settings'), 'Icon action supports links and keeps its accessible label');
+  check(await page.locator('#demo-article-card').evaluate(el => el.tagName === 'ARTICLE' && el.classList.contains('app-card')), 'AppCard keeps semantic article markup');
+  check(await page.locator('#demo-multiline').evaluate(el => el.tagName === 'TEXTAREA'), 'Multiline field renders a native textarea');
+  check(await page.locator('label[for="demo-multiline"]').count() === 1, 'Multiline field keeps its label association');
+  check(await page.locator('#demo-article-card .app-badge').count() === 6, 'Badge variants are rendered by the shared AppBadge owner');
   const control = page.locator('label[for="demo-switch"] .app-switch__control');
   await control.scrollIntoViewIfNeeded();
   const thumb = page.locator('#demo-switch + .app-switch__track .app-switch__thumb');
@@ -119,6 +134,15 @@ try {
   await mobile.addInitScript(() => { localStorage.setItem('platform.locale', 'ru'); localStorage.setItem('platform.theme', 'dark'); });
   const touch = await mobile.newPage(); observe(touch);
   await touch.goto(`${base}/settings/components`, { waitUntil: 'networkidle' });
+  const touchTargets = await touch.locator('.app-button, .app-icon-button').evaluateAll(elements =>
+    elements
+      .filter(element => element.getClientRects().length)
+      .map(element => {
+        const rect = element.getBoundingClientRect();
+        return { width: rect.width, height: rect.height, label: element.getAttribute('aria-label') ?? element.textContent?.trim() };
+      }),
+  );
+  check(touchTargets.every(target => target.width >= 43.5 && target.height >= 43.5), `Coarse-pointer controls keep 44px targets: ${JSON.stringify(touchTargets.filter(target => target.width < 43.5 || target.height < 43.5))}`);
   await touch.locator('label[for="demo-switch"]').tap();
   check(!await touch.locator('#demo-switch').isChecked(), 'Switch responds to touch across the whole label');
   await touch.locator('label[for="demo-check-all"]').tap();

@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { addCalendarDays, formatCalendarDate, formatZonedTime } from '@/shared/formatting/calendar';
 import { educationApi } from './api';
@@ -101,20 +104,22 @@ async function reconcileAccount(): Promise<void> {
 <template>
   <section>
     <header class="edu-page-title">
-      <h1>{{ data?.card.name ?? t('education.studentCard') }}</h1>
-      <div class="edu-form-actions">
-        <RouterLink
-          :to="{ name: 'education-create-message', query: { recipient: data?.card.personId } }"
-          class="edu-button"
-        >
-          {{ t('education.writeMessage') }}
-        </RouterLink>
+      <div>
+        <h1>{{ data?.card.name ?? t('education.studentCard') }}</h1>
         <RouterLink
           to="/people"
           class="edu-link"
         >
           {{ t('education.students') }}
         </RouterLink>
+      </div>
+      <div class="edu-page-title__actions">
+        <AppButton
+          :to="{ name: 'education-create-message', query: { recipient: data?.card.personId } }"
+          variant="soft"
+        >
+          {{ t('education.writeMessage') }}
+        </AppButton>
       </div>
     </header>
     <EducationState
@@ -124,9 +129,12 @@ async function reconcileAccount(): Promise<void> {
     />
     <template v-if="data">
       <StudentFamilyPanel :student-id="id" />
-      <article class="edu-card">
+      <AppCard
+        as="article"
+        class="edu-detail-card"
+      >
         <h2>{{ t('education.groups') }}</h2>
-        <ul class="edu-list">
+        <ul class="edu-list edu-list--flush">
           <li
             v-for="group in data.card.groups"
             :key="group.id"
@@ -144,18 +152,21 @@ async function reconcileAccount(): Promise<void> {
                 {{ t('education.archived') }}
               </p>
             </RouterLink>
-            <RouterLink
+            <AppButton
               :to="`/groups/${group.id}/journal`"
-              class="edu-button"
+              variant="soft"
             >
               {{ t('education.journal') }}
-            </RouterLink>
+            </AppButton>
           </li>
         </ul>
-      </article>
+      </AppCard>
       <HomeworkSummary :student-id="id" />
       <StudentCurriculumProgress :student-id="id" />
-      <article class="edu-card">
+      <AppCard
+        as="article"
+        class="edu-detail-card"
+      >
         <h2>{{ t('education.studentCabinet') }}</h2>
         <p v-if="data.card.account && !data.card.account.revokedAt">
           {{ t('education.accountActive') }}
@@ -173,23 +184,23 @@ async function reconcileAccount(): Promise<void> {
           {{ t('education.studentInviteTeacherHint') }}
         </p>
         <div class="edu-form-actions">
-          <button
+          <AppButton
             type="button"
-            class="edu-button"
             :disabled="busy || uncertain"
             @click="invite"
+            variant="soft"
           >
             {{ t('education.inviteStudent') }}
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             v-if="data.card.account && !data.card.account.revokedAt"
             type="button"
-            class="edu-button"
             :disabled="busy || uncertain"
             @click="confirmRevoke = true"
+            variant="soft"
           >
             {{ t('education.revokeAccount') }}
-          </button>
+          </AppButton>
         </div>
         <p
           v-if="inviteCode"
@@ -218,7 +229,7 @@ async function reconcileAccount(): Promise<void> {
             :size="18"
           />
         </button>
-      </article>
+      </AppCard>
       <AppConfirmDialog
         v-model="confirmRevoke"
         :title="t('education.revokeAccount')"
@@ -236,37 +247,33 @@ async function reconcileAccount(): Promise<void> {
           {{ uncertain ? t('education.uncertain') : issue(actionError) }}
         </p>
       </AppConfirmDialog>
-      <form
-        class="edu-form edu-card"
+      <AppCard
+        class="edu-form"
         @submit.prevent="refresh"
+        as="form"
       >
         <div class="edu-form-actions">
-          <AppInput
-            id="education-student-from"
-            v-model="from"
-            type="date"
-            :label="t('education.periodFrom')"
-            :error="periodInvalid ? t('education.invalidTime') : undefined"
+          <AppDateRangeField
+            id="education-student"
+            v-model:from="from"
+            v-model:to="to"
+            :from-label="t('education.periodFrom')"
+            :to-label="t('education.periodTo')"
+            :invalid="periodInvalid"
           />
-          <AppInput
-            id="education-student-to"
-            v-model="to"
-            type="date"
-            :label="t('education.periodTo')"
-            :error="periodInvalid ? t('education.invalidTime') : undefined"
-          />
-          <button
+          <AppButton
             type="submit"
-            class="edu-button"
             :disabled="periodInvalid"
+            variant="soft"
           >
             {{ t('education.refresh') }}
-          </button>
+          </AppButton>
         </div>
-      </form>
-      <article
+      </AppCard>
+      <AppCard
         v-if="data.progress"
-        class="edu-card"
+        as="article"
+        class="edu-detail-card"
       >
         <h2>{{ t('education.progress') }}</h2>
         <p class="edu-subtle">
@@ -280,7 +287,7 @@ async function reconcileAccount(): Promise<void> {
         </p>
         <p>{{ t('education.presentCount', { count: data.progress.attendance.present }) }}</p>
         <p>{{ t('education.absentCount', { count: data.progress.attendance.absent }) }}</p>
-      </article>
+      </AppCard>
       <div class="edu-section-title">
         <h2>{{ t('education.attendanceHistory') }}</h2>
       </div>
@@ -307,22 +314,22 @@ async function reconcileAccount(): Promise<void> {
           </li>
         </ul>
         <div class="edu-form-actions">
-          <button
+          <AppButton
             v-if="attendanceOffset"
             type="button"
-            class="edu-button"
             @click="attendanceOffset = Math.max(0, attendanceOffset - 50)"
+            variant="soft"
           >
             {{ t('education.back') }}
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             v-if="data.attendance.nextOffset !== null"
             type="button"
-            class="edu-button"
             @click="attendanceOffset = data.attendance.nextOffset ?? 0"
+            variant="soft"
           >
             {{ t('education.loadMore') }}
-          </button>
+          </AppButton>
         </div>
       </template>
       <EducationState
@@ -350,31 +357,28 @@ async function reconcileAccount(): Promise<void> {
             <p class="edu-subtle">{{ date(entry.startsAt) }} · {{ time(entry.startsAt) }}</p>
             <p v-if="entry.comment">{{ entry.comment }}</p>
           </div>
-          <span
-            class="edu-status"
-            :class="`edu-status--${resultStatusTone(entry.status)}`"
-          >
+          <EducationStatusBadge :status="resultStatusTone(entry.status)">
             {{ statusLabel(entry.status) }}
-          </span>
+          </EducationStatusBadge>
         </li>
       </ul>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-if="resultsOffset"
           type="button"
-          class="edu-button"
           @click="resultsOffset = Math.max(0, resultsOffset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="data.results.nextOffset !== null"
           type="button"
-          class="edu-button"
           @click="resultsOffset = data.results.nextOffset ?? 0"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
+        </AppButton>
       </div>
       <div class="edu-section-title">
         <h2>{{ t('education.teacherComments') }}</h2>

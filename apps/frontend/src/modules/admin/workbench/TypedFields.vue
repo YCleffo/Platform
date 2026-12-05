@@ -5,6 +5,8 @@ import type { Field, FormData, FormValue } from './form';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import { AppIcon } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import EntityPicker from './EntityPicker.vue';
 const props = defineProps<{
@@ -109,9 +111,10 @@ function add(field: Field): void {
             :key="value"
           >
             <span>{{ value }}</span>
-            <button
-              type="button"
-              :aria-label="t('workbench.removeValue', { value })"
+            <AppIconButton
+              size="s"
+              :label="t('workbench.removeValue', { value })"
+              :disabled="disabled"
               @click="
                 set(
                   field.name,
@@ -119,8 +122,11 @@ function add(field: Field): void {
                 )
               "
             >
-              ×
-            </button>
+              <AppIcon
+                name="close"
+                :size="16"
+              />
+            </AppIconButton>
           </li>
         </ul>
       </fieldset>
@@ -170,7 +176,7 @@ function add(field: Field): void {
   gap: var(--space-8);
   align-items: end;
 }
-.wb-fields__token-entry :deep(.app-input) {
+.wb-fields__token-entry .app-input {
   flex: 1;
   min-width: 0;
 }
@@ -192,9 +198,6 @@ function add(field: Field): void {
 }
 .wb-fields__chips button {
   flex: none;
-  min-width: 32px;
-  min-height: 32px;
-  color: var(--accent-text);
 }
 .wb-fields__error {
   color: var(--danger);

@@ -99,9 +99,9 @@ const tabs = computed(() => [
 .admin-tabs__nav button:hover {
   color: var(--text-1);
 }
-.admin-tabs__tab--active {
-  background: var(--selected-surface) !important;
-  color: var(--text-1) !important;
-  font-weight: var(--type-body-large-emphasis-weight) !important;
+.admin-tabs__nav button.admin-tabs__tab--active {
+  background: var(--selected-surface);
+  color: var(--text-1);
+  font-weight: var(--type-button-s-weight);
 }
 </style>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import type { Router } from 'vue-router';
 import { Check, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
 import { searchMenu, type MenuItem } from './types';
+import { liveMenus, type MenuLifecycle } from './menuRegistry';
 
 const props = withDefaults(
   defineProps<{
@@ -13,6 +15,7 @@ const props = withDefaults(
     id?: string;
     searchable?: boolean;
     closeOnSelect?: boolean;
+    closeOnRouteChange?: boolean;
     initialFocus?: 'first' | 'last' | 'selected';
     size?: 'm' | 's';
     closeOnAnchor?: boolean;
@@ -23,16 +26,21 @@ const props = withDefaults(
     id: undefined,
     searchable: false,
     closeOnSelect: true,
+    closeOnRouteChange: true,
     initialFocus: 'first',
     size: 'm',
     closeOnAnchor: false,
   },
 );
+const router = (getCurrentInstance()?.appContext.config.globalProperties.$router ??
+  null) as Router | null;
 const open = defineModel<boolean>({ default: false });
 const emit = defineEmits<{ select: [item: MenuItem] }>();
 const uid = useId();
 const menuId = computed(() => props.id ?? `menu-${uid}`);
 const layer = ref<HTMLElement | null>(null);
+const rendered = ref(false);
+const closing = ref(false);
 const query = ref('');
 const path = ref<MenuItem[]>([]);
 const viewport = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
@@ -62,10 +70,14 @@ let keyboardNavigation = false;
 let focusedItemId = '';
 let disposed = false;
 let historyPushed = false;
+let historyToken = '';
+let historySerial = 0;
+let historyReleaseUntil = 0;
 let pendingSelection: AbortController | undefined;
 let touchStartX = 0;
 let touchStartY = 0;
 let touchDepth = 0;
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function panels(): HTMLElement[] {
   return Array.from(layer.value?.querySelectorAll<HTMLElement>('.app-menu__panel') ?? []);
@@ -90,13 +102,45 @@ function row(id: string): HTMLButtonElement | undefined {
     .flatMap(buttons)
     .find((button) => button.dataset.menuId === id);
 }
-function releaseHistory(afterRelease?: () => void): void {
-  const ownsEntry = historyPushed && window.history.state?.appMenu === menuId.value;
+function historyState(): Record<string, unknown> | null {
+  const state = window.history.state;
+  return state !== null && typeof state === 'object' ? state : null;
+}
+function ownsHistoryEntry(): boolean {
+  const state = historyState();
+  return historyPushed && state?.appMenu === menuId.value && state?.appMenuToken === historyToken;
+}
+function pushHistory(): void {
+  historySerial += 1;
+  historyToken = `${menuId.value}:${historySerial}`;
+  window.history.pushState(
+    { ...window.history.state, appMenu: menuId.value, appMenuToken: historyToken },
+    '',
+  );
+  historyPushed = true;
+}
+function dropHistory(): void {
+  if (!ownsHistoryEntry()) {
+    historyPushed = false;
+    historyToken = '';
+    return;
+  }
+  const state: Record<string, unknown> = { ...(historyState() ?? {}) };
+  delete state.appMenu;
+  delete state.appMenuToken;
+  window.history.replaceState(state, '');
   historyPushed = false;
+  historyToken = '';
+}
+function releaseHistory(afterRelease?: () => void): void {
+  const ownsEntry = ownsHistoryEntry();
+  historyPushed = false;
+  historyToken = '';
   if (!ownsEntry) {
     afterRelease?.();
     return;
   }
+  historyReleaseUntil = Date.now() + 500;
   if (afterRelease) {
     // Let the router process the overlay's Back before a selection can navigate.
     const selection = new AbortController();
@@ -118,10 +162,15 @@ function close(restore = true, afterRelease?: () => void): void {
   if (restore) (props.anchor && props.anchor.tabIndex >= 0 ? props.anchor : previousFocus)?.focus();
 }
 function closeFromHistory(): void {
+  if (Date.now() < historyReleaseUntil) {
+    // This popstate belongs to the Back we requested, not to the user's Back.
+    return;
+  }
   if (!open.value || !historyPushed) return;
   historyPushed = false;
+  historyToken = '';
   if (drill.value && path.value.length > 0) void back(path.value.length);
-  else close(false);
+  else close();
 }
 function touchStart(event: TouchEvent): void {
   if (!drill.value || event.touches.length !== 1) return;
@@ -187,27 +236,36 @@ function hover(item: MenuItem, depth: number, event: PointerEvent): void {
   if (path.value[depth]?.id !== item.id) void enter(item, depth, false);
 }
 function layout(): void {
-  const width = window.innerWidth;
+  const visual = window.visualViewport;
+  const viewportLeft = visual?.offsetLeft ?? 0;
+  const viewportTop = visual?.offsetTop ?? 0;
+  const width = visual?.width ?? window.innerWidth;
+  const height = visual?.height ?? window.innerHeight;
+  const margin = 12;
+  const gap = 8;
   viewport.value = width;
   const rect = props.anchor?.getBoundingClientRect();
   const anchorWidth = rect?.width ?? 0;
   panelWidth.value = props.point
-    ? Math.min(280, width - 24)
-    : Math.min(Math.max(anchorWidth, 220), width - 24);
+    ? Math.min(280, width - 2 * margin)
+    : Math.min(Math.max(anchorWidth, 220), width - 2 * margin);
   const elements = panels();
   const count = Math.max(1, elements.length);
-  const maxEach = Math.max(180, Math.floor((width - 24 - (count - 1) * 8) / count));
+  const maxEach = Math.max(180, Math.floor((width - 2 * margin - (count - 1) * gap) / count));
   panelWidth.value = Math.min(panelWidth.value, maxEach);
   const w = panelWidth.value;
-  const total = count * (w + 8) - 8;
-  const x = props.point?.x ?? rect?.left ?? 12;
-  const right = x + total <= width - 12;
-  const left = x + w - total >= 12;
+  const total = count * (w + gap) - gap;
+  const x = props.point?.x ?? rect?.left ?? viewportLeft + margin;
+  const right = x + total <= viewportLeft + width - margin;
+  const left = x + w - total >= viewportLeft + margin;
   const origin =
     right || !left
-      ? Math.min(Math.max(12, x), Math.max(12, width - total - 12))
-      : Math.min(x, width - w - 12);
-  const down = props.point?.y ?? rect?.bottom ?? 12;
+      ? Math.min(
+          Math.max(viewportLeft + margin, x),
+          Math.max(viewportLeft + margin, viewportLeft + width - total - margin),
+        )
+      : Math.min(x, viewportLeft + width - w - margin);
+  const down = props.point?.y ?? rect?.bottom ?? viewportTop + margin;
   let top = down + (props.point ? 0 : 6);
   positions.value = elements.map((panel, index) => {
     if (index > 0) {
@@ -221,13 +279,16 @@ function layout(): void {
     } else if (
       !props.point &&
       rect &&
-      top + panel.offsetHeight > window.innerHeight - 12 &&
-      rect.top - panel.offsetHeight - 6 >= 12
+      top + panel.offsetHeight > viewportTop + height - margin &&
+      rect.top - panel.offsetHeight - 6 >= viewportTop + margin
     ) {
       top = rect.top - panel.offsetHeight - 6;
     }
-    top = Math.max(12, Math.min(top, window.innerHeight - panel.offsetHeight - 12));
-    return { left: origin + (right || !left ? index : -index) * (w + 8), top };
+    top = Math.max(
+      viewportTop + margin,
+      Math.min(top, viewportTop + height - panel.offsetHeight - margin),
+    );
+    return { left: origin + (right || !left ? index : -index) * (w + gap), top };
   });
 }
 function scheduleLayout(event?: Event): void {
@@ -345,12 +406,59 @@ function onKeydown(event: KeyboardEvent): void {
   items[index]?.focus({ preventScroll: true });
   items[index]?.scrollIntoView({ block: 'nearest' });
 }
+function clearCloseTimer(): void {
+  if (closeTimer !== undefined) {
+    clearTimeout(closeTimer);
+    closeTimer = undefined;
+  }
+}
+function finishClose(): void {
+  clearCloseTimer();
+  closing.value = false;
+  rendered.value = false;
+  liveMenus.delete(lifecycle);
+}
+function transitionDuration(value: string): number {
+  return value.split(',').reduce((longest, part) => {
+    const trimmed = part.trim();
+    const numeric = Number.parseFloat(trimmed) || 0;
+    const duration = trimmed.endsWith('ms') ? numeric : numeric * 1000;
+    return Math.max(longest, duration);
+  }, 0);
+}
+function beginClose(): void {
+  if (!rendered.value) {
+    finishClose();
+    return;
+  }
+  closing.value = true;
+  void nextTick(() => {
+    if (open.value || !rendered.value) return;
+    const duration =
+      layer.value === null
+        ? 120
+        : transitionDuration(getComputedStyle(layer.value).transitionDuration);
+    if (duration <= 0) {
+      finishClose();
+      return;
+    }
+    closeTimer = setTimeout(finishClose, duration + 40);
+  });
+}
+const lifecycle: MenuLifecycle = {
+  dismiss(): void {
+    if (open.value) open.value = false;
+    finishClose();
+  },
+};
 function cleanup(): void {
   document.removeEventListener('pointerdown', outside, true);
   document.removeEventListener('keydown', onKeydown, true);
   window.removeEventListener('resize', scheduleLayout);
   window.removeEventListener('scroll', scheduleLayout, true);
   window.removeEventListener('popstate', closeFromHistory);
+  window.visualViewport?.removeEventListener('resize', scheduleLayout);
+  window.visualViewport?.removeEventListener('scroll', scheduleLayout);
   observer?.disconnect();
   cancelAnimationFrame(frame);
 }
@@ -360,8 +468,16 @@ watch(
     cleanup();
     if (!value) {
       releaseHistory();
+      beginClose();
       return;
     }
+    clearCloseTimer();
+    closing.value = false;
+    liveMenus.forEach((menu) => {
+      if (menu !== lifecycle) menu.dismiss();
+    });
+    liveMenus.add(lifecycle);
+    rendered.value = true;
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     query.value = '';
     path.value = [];
@@ -388,9 +504,14 @@ watch(
     window.addEventListener('resize', scheduleLayout);
     window.addEventListener('scroll', scheduleLayout, true);
     window.addEventListener('popstate', closeFromHistory);
-    if (window.innerWidth < 768 && !historyPushed) {
-      window.history.pushState({ ...window.history.state, appMenu: menuId.value }, '');
-      historyPushed = true;
+    window.visualViewport?.addEventListener('resize', scheduleLayout);
+    window.visualViewport?.addEventListener('scroll', scheduleLayout);
+    if (
+      window.innerWidth < 768 &&
+      !historyPushed &&
+      typeof window.history.pushState === 'function'
+    ) {
+      pushHistory();
     }
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => scheduleLayout());
@@ -436,9 +557,21 @@ watch(
     if (open.value) scheduleLayout();
   },
 );
+watch(
+  () => router?.currentRoute.value.fullPath,
+  (value, previous) => {
+    if (props.closeOnRouteChange && value !== previous && open.value) {
+      dropHistory();
+      open.value = false;
+    }
+  },
+);
 onBeforeUnmount(() => {
   disposed = true;
   pendingSelection?.abort();
+  dropHistory();
+  liveMenus.delete(lifecycle);
+  clearCloseTimer();
   cleanup();
 });
 </script>
@@ -446,10 +579,13 @@ onBeforeUnmount(() => {
 <template>
   <Teleport :to="teleportTarget">
     <div
-      v-if="open"
+      v-if="rendered"
       :id="`${menuId}-layer`"
       ref="layer"
       class="app-menu"
+      :class="{ 'app-menu--closing': closing }"
+      :aria-hidden="closing ? 'true' : undefined"
+      :inert="closing || undefined"
       @contextmenu.prevent
       @touchstart.passive="touchStart"
       @touchend="touchEnd"
@@ -612,16 +748,38 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-control-l);
   box-shadow: var(--shadow-popover);
   transition: var(--theme-transition);
-  animation: menu-enter var(--motion-enter-duration) var(--motion-ease);
 }
-@keyframes menu-enter {
+.app-menu {
+  animation: menu-layer-enter var(--motion-enter-duration) var(--motion-ease);
+}
+.app-menu__panel {
+  animation: menu-panel-enter var(--motion-enter-duration) var(--motion-ease);
+}
+.app-menu--closing {
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-leave-duration) var(--motion-ease);
+}
+.app-menu--closing .app-menu__panel {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(var(--space-4));
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-leave-duration) var(--motion-ease),
+    transform var(--motion-leave-duration) var(--motion-ease);
+}
+@keyframes menu-layer-enter {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes menu-panel-enter {
   from {
     opacity: 0;
     transform: translateY(var(--space-4));
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 .app-menu__header {

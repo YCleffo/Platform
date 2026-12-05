@@ -87,7 +87,7 @@ function choose(item: MenuItem): void {
         />
       </li>
       <li
-        v-if="items.length > 1"
+        v-if="items.length > 1 && !compact"
         class="app-breadcrumbs__separator"
       >
         <ChevronRight
@@ -171,6 +171,8 @@ function choose(item: MenuItem): void {
 }
 .app-breadcrumbs .app-breadcrumbs__current {
   display: block;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

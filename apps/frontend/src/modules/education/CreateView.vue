@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -104,6 +108,11 @@ watch(
 );
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
+const formError = computed(() => {
+  if (localError.value) return localError.value;
+  if (!actionError.value) return '';
+  return uncertain.value ? t('education.uncertain') : issue(actionError.value);
+});
 const listPath = computed(() =>
   props.kind === 'group'
     ? '/people?tab=groups'
@@ -211,8 +220,7 @@ async function submit(): Promise<void> {
 </script>
 <template>
   <section>
-    <header class="edu-page-title">
-      <h1>{{ title }}</h1>
+    <header class="edu-page-title edu-page-title--back">
       <RouterLink
         :to="listPath"
         class="edu-link"
@@ -220,226 +228,235 @@ async function submit(): Promise<void> {
         {{ t('education.back') }}
       </RouterLink>
     </header>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
-    <template v-if="data && !loading && !error">
-      <div
-        v-if="data.groups && !data.groups.items.length"
-        class="edu-state"
-      >
-        <p>{{ t('education.noGroups') }}</p>
-        <RouterLink
-          to="/groups/new"
-          class="edu-button"
+    <AppFormShell
+      :title="title"
+      :subtitle="t('education.createHint')"
+      :error="formError"
+    >
+      <EducationState
+        :loading="loading"
+        :error="error"
+        @retry="refresh"
+      />
+      <template v-if="data && !loading && !error">
+        <AppEmptyState
+          v-if="data.groups && !data.groups.items.length"
+          :title="t('education.noGroups')"
         >
-          {{ t('education.createGroup') }}
-        </RouterLink>
-      </div>
-      <form
-        v-else
-        class="edu-form edu-card"
-        @submit.prevent="submit"
-      >
-        <AppInput
-          v-if="kind !== 'student' && kind !== 'material'"
-          id="education-create-title"
-          v-model="name"
-          :label="t('education.name')"
-          :maxlength="160"
-          required
-          :disabled="busy || uncertain"
-        />
-        <template v-if="kind === 'student'">
-          <div
-            class="edu-pills"
-            role="group"
-            :aria-label="t('education.addStudent')"
+          <AppButton
+            to="/groups/new"
+            variant="soft"
           >
-            <button
-              type="button"
-              :aria-pressed="studentMode === 'new'"
-              @click="studentMode = 'new'"
+            {{ t('education.createGroup') }}
+          </AppButton>
+        </AppEmptyState>
+        <AppCard
+          v-else
+          class="edu-form"
+          @submit.prevent="submit"
+          as="form"
+        >
+          <AppInput
+            v-if="kind !== 'student' && kind !== 'material'"
+            id="education-create-title"
+            v-model="name"
+            :label="t('education.name')"
+            :maxlength="160"
+            required
+            :disabled="busy || uncertain"
+          />
+          <template v-if="kind === 'student'">
+            <div
+              class="edu-segmented"
+              role="group"
+              :aria-label="t('education.addStudent')"
             >
-              {{ t('education.newStudent') }}
-            </button>
+              <AppButton
+                type="button"
+                :variant="studentMode === 'new' ? 'primary' : 'ghost'"
+                :aria-pressed="studentMode === 'new'"
+                size="s"
+                @click="studentMode = 'new'"
+              >
+                {{ t('education.newStudent') }}
+              </AppButton>
+              <AppButton
+                type="button"
+                :variant="studentMode === 'existing' ? 'primary' : 'ghost'"
+                :aria-pressed="studentMode === 'existing'"
+                size="s"
+                @click="studentMode = 'existing'"
+              >
+                {{ t('education.existingStudent') }}
+              </AppButton>
+            </div>
+            <template v-if="studentMode === 'new'">
+              <AppInput
+                id="student-family-name"
+                v-model="familyName"
+                :label="t('education.familyName')"
+                :maxlength="160"
+                required
+                :disabled="busy || uncertain"
+              />
+              <AppInput
+                id="student-given-name"
+                v-model="givenName"
+                :label="t('education.givenName')"
+                :maxlength="160"
+                required
+                :disabled="busy || uncertain"
+              />
+              <AppInput
+                id="student-middle-name"
+                v-model="middleName"
+                :label="t('education.middleName')"
+                :maxlength="160"
+                :disabled="busy || uncertain"
+              />
+              <AppInput
+                id="student-birth-date"
+                v-model="birthDate"
+                type="date"
+                :label="t('education.birthDate')"
+                :disabled="busy || uncertain"
+              />
+            </template>
+          </template>
+          <div v-if="data.groups">
+            <AppDropdown
+              id="education-create-group"
+              v-model="groupId"
+              :label="t('education.group')"
+              show-label
+              :placeholder="t('education.chooseGroup')"
+              :options="groupOptions.map((item) => ({ value: item.id, label: item.name }))"
+              :disabled="busy || uncertain"
+            />
             <button
+              v-if="data.groups.nextOffset !== null"
               type="button"
-              :aria-pressed="studentMode === 'existing'"
-              @click="studentMode = 'existing'"
+              class="edu-link"
+              :disabled="moreBusy"
+              @click="more('groups')"
             >
-              {{ t('education.existingStudent') }}
+              {{ t('education.loadMore') }}
             </button>
           </div>
-          <template v-if="studentMode === 'new'">
+          <div v-if="data.candidates && studentMode === 'existing'">
+            <EducationState
+              v-if="!data.candidates.items.length"
+              :empty="t('education.noCandidates')"
+            />
+            <AppDropdown
+              id="education-create-person"
+              v-model="personId"
+              :label="t('education.choosePerson')"
+              show-label
+              :options="data.candidates.items.map((item) => ({ value: item.id, label: item.name }))"
+              :disabled="busy || uncertain"
+            />
+            <button
+              v-if="data.candidates.nextOffset !== null"
+              type="button"
+              class="edu-link"
+              :disabled="moreBusy"
+              @click="more('candidates')"
+            >
+              {{ t('education.loadMore') }}
+            </button>
+          </div>
+          <AppDropdown
+            v-if="kind === 'lesson' && groupId"
+            id="education-curriculum-lesson"
+            v-model="curriculumLessonId"
+            :label="t('education.curriculumLesson')"
+            show-label
+            :options="curriculumOptions"
+            :disabled="busy || uncertain || curriculum.loading.value"
+          />
+          <EducationState
+            v-if="kind === 'lesson' && curriculum.error.value"
+            :error="curriculum.error.value"
+            @retry="curriculum.refresh"
+          />
+          <template v-if="kind === 'lesson' || kind === 'event'">
+            <p class="edu-subtle">
+              {{ t('education.timezone') }}: {{ workspace.header!.timezone }}
+            </p>
             <AppInput
-              id="student-family-name"
-              v-model="familyName"
-              :label="t('education.familyName')"
-              :maxlength="160"
+              id="education-starts-at"
+              v-model="startsAt"
+              type="datetime-local"
+              :label="t('education.startsAt')"
               required
               :disabled="busy || uncertain"
             />
             <AppInput
-              id="student-given-name"
-              v-model="givenName"
-              :label="t('education.givenName')"
-              :maxlength="160"
+              id="education-ends-at"
+              v-model="endsAt"
+              type="datetime-local"
+              :label="t('education.endsAt')"
               required
               :disabled="busy || uncertain"
             />
             <AppInput
-              id="student-middle-name"
-              v-model="middleName"
-              :label="t('education.middleName')"
-              :maxlength="160"
-              :disabled="busy || uncertain"
-            />
-            <AppInput
-              id="student-birth-date"
-              v-model="birthDate"
-              type="date"
-              :label="t('education.birthDate')"
+              id="education-location"
+              v-model="location"
+              :label="t('education.location')"
+              :maxlength="240"
               :disabled="busy || uncertain"
             />
           </template>
-        </template>
-        <div v-if="data.groups">
           <AppDropdown
-            id="education-create-group"
-            v-model="groupId"
-            :label="t('education.group')"
+            v-if="kind === 'event'"
+            id="education-event-kind"
+            v-model="eventKind"
+            :label="t('education.kind')"
             show-label
-            :placeholder="t('education.chooseGroup')"
-            :options="groupOptions.map((item) => ({ value: item.id, label: item.name }))"
+            :options="
+              ['meeting', 'birthday', 'other'].map((value) => ({
+                value,
+                label: t(`education.${value}`),
+              }))
+            "
             :disabled="busy || uncertain"
           />
-          <button
-            v-if="data.groups.nextOffset !== null"
-            type="button"
-            class="edu-link"
-            :disabled="moreBusy"
-            @click="more('groups')"
+          <AppFileDropzone
+            v-if="kind === 'material'"
+            v-model="file"
+            :accept="educationFileAccept"
+            :label="t('education.file')"
+            :hint="t('education.fileHint')"
+            :disabled="busy || uncertain"
+            :busy="busy"
+          />
+          <p
+            v-if="moreError"
+            role="alert"
+            class="edu-error"
           >
-            {{ t('education.loadMore') }}
-          </button>
-        </div>
-        <div v-if="data.candidates && studentMode === 'existing'">
-          <EducationState
-            v-if="!data.candidates.items.length"
-            :empty="t('education.noCandidates')"
-          />
-          <AppDropdown
-            id="education-create-person"
-            v-model="personId"
-            :label="t('education.choosePerson')"
-            :options="data.candidates.items.map((item) => ({ value: item.id, label: item.name }))"
-            :disabled="busy || uncertain"
-          />
-          <button
-            v-if="data.candidates.nextOffset !== null"
-            type="button"
-            class="edu-link"
-            :disabled="moreBusy"
-            @click="more('candidates')"
-          >
-            {{ t('education.loadMore') }}
-          </button>
-        </div>
-        <AppDropdown
-          v-if="kind === 'lesson' && groupId"
-          id="education-curriculum-lesson"
-          v-model="curriculumLessonId"
-          :label="t('education.curriculumLesson')"
-          :options="curriculumOptions"
-          :disabled="busy || uncertain || curriculum.loading.value"
-        />
-        <EducationState
-          v-if="kind === 'lesson' && curriculum.error.value"
-          :error="curriculum.error.value"
-          @retry="curriculum.refresh"
-        />
-        <template v-if="kind === 'lesson' || kind === 'event'">
-          <p class="edu-subtle">{{ t('education.timezone') }}: {{ workspace.header!.timezone }}</p>
-          <AppInput
-            id="education-starts-at"
-            v-model="startsAt"
-            type="datetime-local"
-            :label="t('education.startsAt')"
-            required
-            :disabled="busy || uncertain"
-          />
-          <AppInput
-            id="education-ends-at"
-            v-model="endsAt"
-            type="datetime-local"
-            :label="t('education.endsAt')"
-            required
-            :disabled="busy || uncertain"
-          />
-          <AppInput
-            id="education-location"
-            v-model="location"
-            :label="t('education.location')"
-            :maxlength="240"
-            :disabled="busy || uncertain"
-          />
-        </template>
-        <AppDropdown
-          v-if="kind === 'event'"
-          id="education-event-kind"
-          v-model="eventKind"
-          :label="t('education.kind')"
-          :options="
-            ['meeting', 'birthday', 'other'].map((value) => ({
-              value,
-              label: t(`education.${value}`),
-            }))
-          "
-          :disabled="busy || uncertain"
-        />
-        <AppFileDropzone
-          v-if="kind === 'material'"
-          v-model="file"
-          :accept="educationFileAccept"
-          :label="t('education.file')"
-          :hint="t('education.fileHint')"
-          :disabled="busy || uncertain"
-          :busy="busy"
-        />
-        <p
-          v-if="moreError"
-          role="alert"
-          class="edu-error"
-        >
-          {{ issue(moreError) }}
-        </p>
-        <p
-          v-if="localError || actionError"
-          role="alert"
-          class="edu-error"
-        >
-          {{ localError || (uncertain ? t('education.uncertain') : issue(actionError)) }}
-        </p>
-        <div class="edu-form-actions">
-          <button
-            type="submit"
-            class="edu-button edu-button--primary"
-            :disabled="busy || uncertain"
-          >
-            {{ t(busy ? 'education.loading' : 'education.save') }}
-          </button>
-          <RouterLink
-            v-if="uncertain"
-            :to="listPath"
-            class="edu-button"
-          >
-            {{ t('education.checkList') }}
-          </RouterLink>
-        </div>
-      </form>
-    </template>
+            {{ issue(moreError) }}
+          </p>
+          <div class="edu-form-actions">
+            <AppButton
+              type="submit"
+              :loading="busy"
+              :disabled="uncertain"
+              variant="primary"
+            >
+              {{ t('education.save') }}
+            </AppButton>
+            <AppButton
+              v-if="uncertain"
+              :to="listPath"
+              variant="soft"
+            >
+              {{ t('education.checkList') }}
+            </AppButton>
+          </div>
+        </AppCard>
+      </template>
+    </AppFormShell>
   </section>
 </template>

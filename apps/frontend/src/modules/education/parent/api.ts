@@ -269,7 +269,8 @@ const progressGuard: Guard<ParentProgress> = (v): v is ParentProgress =>
       record(item) && numeric(item.wpm) && numeric(item.accuracy),
   ) &&
   arrayOf(v.activities, (item): item is ParentProgress['activities'][number] => record(item)) &&
-  arrayOf(v.achievements, achievementGuard) && activityProgressGuard(v.activityProgress);
+  arrayOf(v.achievements, achievementGuard) &&
+  activityProgressGuard(v.activityProgress);
 const guardianGuard: Guard<Guardian> = (v): v is Guardian =>
   record(v) &&
   uuid(v.personId) &&

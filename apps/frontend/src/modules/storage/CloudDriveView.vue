@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -7,6 +8,7 @@ import { workspaceApi } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import { formatDateTime } from '@/shared/formatting/date';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import { ArrowUp, FolderOpen } from '@/shared/ui/icons';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import {
@@ -14,6 +16,7 @@ import {
   type UploadTrackerHandle,
 } from '@/modules/workspace/useOperationsCenter';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
@@ -24,7 +27,8 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
+import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import type { MenuItem } from '@/shared/ui/menus/types';
 import { mediaController } from '@/shared/media/mediaController';
 import { assetPlayback, isPlayableMedia } from '@/shared/media/assetPlayback';
@@ -39,7 +43,7 @@ type SortField = 'name' | 'size' | 'date';
 type SortDir = 'asc' | 'desc';
 type KindFilter = 'all' | 'image' | 'video' | 'audio' | 'document';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const toast = useToast();
 const operations = useOperationsCenter();
 
@@ -55,12 +59,15 @@ const searchQuery = ref('');
 const kindFilter = ref<KindFilter>('all');
 const sortField = ref<SortField>('date');
 const sortDir = ref<SortDir>('desc');
+const viewMode = ref<'list' | 'grid'>('list');
 
 // Multi-selection
 const selectedIds = ref<string[]>([]);
 
 // Upload state
 const uploadProgress = ref<number | null>(null);
+const uploadError = ref('');
+const retryFiles = ref<File[]>([]);
 let uploadController: AbortController | null = null;
 let currentUploadHandle: UploadTrackerHandle | null = null;
 
@@ -87,6 +94,9 @@ let listRequest: AbortController | null = null;
 
 // Context menu
 const contextTarget = ref<MediaAsset | null>(null);
+const assetMenuOpen = ref(false);
+const assetMenuAnchor = ref<HTMLElement | null>(null);
+const assetMenuPoint = ref<{ x: number; y: number } | null>(null);
 
 const activeOrgId = computed(() => props.organizationId || operations.organizationId || '');
 function getAssetFolder(asset: MediaAsset): string {
@@ -103,11 +113,25 @@ function inferKind(file: File): MediaKind {
 }
 
 function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+  return formatFileSize(bytes, locale.value);
+}
+
+function kindLabel(kind: string): string {
+  if (kind === 'image') return t('drive.kindImage');
+  if (kind === 'video') return t('drive.kindVideo');
+  if (kind === 'audio' || kind === 'voice') return t('drive.kindAudio');
+  return t('drive.kindDocument');
+}
+
+function kindIcon(kind: string): string {
+  if (kind === 'image') return 'image';
+  if (kind === 'video') return 'video-camera';
+  if (kind === 'audio' || kind === 'voice') return 'volume';
+  return 'file-text';
+}
+
+function isReady(asset: MediaAsset): boolean {
+  return asset.status === 'READY';
 }
 
 const breadcrumbs = computed(() => {
@@ -196,17 +220,33 @@ const allVisibleSelected = computed(
 
 const totalBytes = computed(() => assets.value.reduce((sum, a) => sum + (a.sizeBytes || 0), 0));
 
-const contextMenuItems = computed<MenuItem[]>(() => [
-  { id: 'preview', label: t('media.preview') },
-  { id: 'download', label: t('drive.download') },
-  { id: 'info', label: t('drive.fileInfo') },
-  { id: 'sep-1', label: '', kind: 'separator' },
-  { id: 'rename', label: t('drive.renameFile') },
-  { id: 'move', label: t('drive.moveFile') },
-  { id: 'copy', label: t('drive.copyFile') },
-  { id: 'sep-2', label: '', kind: 'separator' },
-  { id: 'delete', label: t('drive.deleteSelected') },
-]);
+const contextMenuItems = computed<MenuItem[]>(() => {
+  const asset = contextTarget.value;
+  const ready = asset ? isReady(asset) : false;
+  return [
+    { id: 'preview', label: t('media.preview'), disabled: !ready },
+    { id: 'download', label: t('drive.download'), disabled: !ready },
+    { id: 'info', label: t('drive.fileInfo') },
+    { id: 'sep-1', label: '', kind: 'separator' },
+    { id: 'rename', label: t('drive.renameFile') },
+    { id: 'move', label: t('drive.moveFile') },
+    { id: 'copy', label: t('drive.copyFile') },
+    { id: 'sep-2', label: '', kind: 'separator' },
+    { id: 'delete', label: t('drive.deleteSelected') },
+  ];
+});
+
+function openAssetMenu(asset: MediaAsset, event?: MouseEvent): void {
+  contextTarget.value = asset;
+  assetMenuAnchor.value = null;
+  assetMenuPoint.value = null;
+  if (event?.type === 'contextmenu') {
+    assetMenuPoint.value = { x: event.clientX, y: event.clientY };
+  } else if (event?.currentTarget instanceof HTMLElement) {
+    assetMenuAnchor.value = event.currentTarget;
+  }
+  assetMenuOpen.value = true;
+}
 
 const kindOptions = computed(() => [
   { value: 'all', label: t('drive.filterAll') },
@@ -254,16 +294,16 @@ async function loadFiles(): Promise<void> {
   }
 }
 
-function toggleSelect(id: string): void {
-  if (selectedIds.value.includes(id)) {
-    selectedIds.value = selectedIds.value.filter((x) => x !== id);
-  } else {
-    selectedIds.value = [...selectedIds.value, id];
-  }
+function toggleSelect(id: string, selected?: boolean): void {
+  const shouldSelect = selected ?? !selectedIds.value.includes(id);
+  selectedIds.value = shouldSelect
+    ? Array.from(new Set([...selectedIds.value, id]))
+    : selectedIds.value.filter((x) => x !== id);
 }
 
-function toggleSelectAll(): void {
-  if (allVisibleSelected.value) {
+function toggleSelectAll(selected?: boolean): void {
+  const shouldSelect = selected ?? !allVisibleSelected.value;
+  if (!shouldSelect) {
     const visibleSet = new Set(visibleAssets.value.map((a) => a.id));
     selectedIds.value = selectedIds.value.filter((id) => !visibleSet.has(id));
   } else {
@@ -303,6 +343,8 @@ function handleCreateFolder(): void {
 }
 
 function cancelActiveUpload(): void {
+  retryFiles.value = [];
+  uploadError.value = '';
   if (currentUploadHandle) {
     void operations.cancelUpload(currentUploadHandle.id);
   } else {
@@ -310,13 +352,21 @@ function cancelActiveUpload(): void {
   }
 }
 
+function retryUpload(): void {
+  if (!retryFiles.value.length || saving.value) return;
+  void handleFilesSelected([...retryFiles.value]);
+}
+
 async function handleFilesSelected(selected: File[]): Promise<void> {
   if (!selected.length) return;
   const orgId = activeOrgId.value;
   if (!orgId) return;
 
+  uploadError.value = '';
+  retryFiles.value = [];
   saving.value = true;
   uploadProgress.value = 0;
+  let currentIndex = 0;
   const controller = new AbortController();
   uploadController = controller;
   const totalBytes = selected.reduce((sum, f) => sum + f.size, 0);
@@ -332,6 +382,7 @@ async function handleFilesSelected(selected: File[]): Promise<void> {
   try {
     let completedBytes = 0;
     for (let i = 0; i < selected.length; i += 1) {
+      currentIndex = i;
       if (controller.signal.aborted) {
         throw new DOMException('The operation was aborted.', 'AbortError');
       }
@@ -392,6 +443,8 @@ async function handleFilesSelected(selected: File[]): Promise<void> {
     } else {
       const msg = resolveErrorMessage(caught);
       tracker.markFailed(msg);
+      uploadError.value = msg;
+      retryFiles.value = selected.slice(currentIndex);
       toast.error(msg);
     }
   } finally {
@@ -599,6 +652,7 @@ onBeforeUnmount(() => {
 });
 
 onMounted(() => {
+  if (window.matchMedia('(max-width: 599px)').matches) viewMode.value = 'grid';
   void loadFiles();
 });
 </script>
@@ -614,6 +668,38 @@ onMounted(() => {
         <p class="cloud-drive__subtitle">{{ $t('drive.subtitle') }}</p>
       </div>
       <div class="cloud-drive__header-actions">
+        <div
+          class="cloud-drive__view-switch"
+          role="group"
+          :aria-label="$t('drive.viewMode')"
+        >
+          <AppIconButton
+            :label="$t('drive.viewList')"
+            size="s"
+            :variant="viewMode === 'list' ? 'secondary' : 'ghost'"
+            :aria-pressed="viewMode === 'list'"
+            data-testid="drive-view-list"
+            @click="viewMode = 'list'"
+          >
+            <AppIcon
+              name="reorder"
+              :size="18"
+            />
+          </AppIconButton>
+          <AppIconButton
+            :label="$t('drive.viewGrid')"
+            size="s"
+            :variant="viewMode === 'grid' ? 'secondary' : 'ghost'"
+            :aria-pressed="viewMode === 'grid'"
+            data-testid="drive-view-grid"
+            @click="viewMode = 'grid'"
+          >
+            <AppIcon
+              name="grid"
+              :size="18"
+            />
+          </AppIconButton>
+        </div>
         <AppButton
           icon="folder-plus"
           :label="$t('drive.newFolder')"
@@ -649,8 +735,12 @@ onMounted(() => {
       :busy="saving"
       :progress="uploadProgress"
       :cancellable="saving"
+      :error="uploadError"
+      :retryable="retryFiles.length > 0"
+      :retry-label="$t('drive.retryUpload')"
       @select="handleFilesSelected"
       @cancel="cancelActiveUpload"
+      @retry="retryUpload"
     />
 
     <!-- Breadcrumbs + Search + Filter + Sort -->
@@ -684,26 +774,35 @@ onMounted(() => {
       </nav>
 
       <div class="cloud-drive__controls">
-        <AppInput
-          id="drive-search-input"
-          v-model="searchQuery"
-          type="search"
-          :placeholder="$t('drive.searchPlaceholder')"
-          data-testid="drive-search-input"
-        />
-        <AppDropdown
-          v-model="kindFilter"
-          :label="$t('drive.filterAll')"
-          :options="kindOptions"
-        />
-        <AppDropdown
-          v-model="sortField"
-          :label="$t('drive.sortBy')"
-          :options="sortOptions"
-        />
+        <div class="cloud-drive__search">
+          <AppInput
+            id="drive-search-input"
+            v-model="searchQuery"
+            type="search"
+            :label="$t('drive.searchPlaceholder')"
+            hide-label
+            :placeholder="$t('drive.searchPlaceholder')"
+            data-testid="drive-search-input"
+          />
+        </div>
+        <div class="cloud-drive__filter">
+          <AppDropdown
+            v-model="kindFilter"
+            :label="$t('drive.filterAll')"
+            :options="kindOptions"
+          />
+        </div>
+        <div class="cloud-drive__filter">
+          <AppDropdown
+            v-model="sortField"
+            :label="$t('drive.sortBy')"
+            :options="sortOptions"
+          />
+        </div>
         <AppButton
           :icon="sortDir === 'asc' ? 'arrow-up' : 'arrow-down'"
           :label="$t(sortDir === 'asc' ? 'drive.sortDescending' : 'drive.sortAscending')"
+          class="cloud-drive__sort-dir"
           variant="secondary"
           size="s"
           @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
@@ -733,6 +832,17 @@ onMounted(() => {
           size="s"
           @click="bulkDeleteSelected"
         />
+        <AppIconButton
+          :label="$t('drive.clearSelection')"
+          size="s"
+          variant="ghost"
+          @click="selectedIds = []"
+        >
+          <AppIcon
+            name="close"
+            :size="18"
+          />
+        </AppIconButton>
       </div>
     </div>
 
@@ -758,77 +868,90 @@ onMounted(() => {
       v-else-if="childFolders.length > 0 || visibleAssets.length > 0 || currentFolder"
       class="cloud-drive__table-wrapper"
     >
-      <AppContextMenu
-        :items="contextMenuItems"
-        :label="$t('admin.actions')"
-        @select="handleContextSelect"
+      <table
+        v-if="viewMode === 'list'"
+        class="cloud-drive__table"
       >
-        <table class="cloud-drive__table">
-          <thead>
-            <tr>
-              <th class="cloud-drive__check-col">
-                <input
-                  type="checkbox"
-                  :checked="allVisibleSelected"
-                  :aria-label="$t('drive.fileName')"
-                  @change="toggleSelectAll"
+        <thead>
+          <tr>
+            <th class="cloud-drive__check-col">
+              <AppCheckbox
+                id="drive-select-all"
+                :label="$t('drive.fileName')"
+                hide-label
+                :model-value="allVisibleSelected"
+                @update:model-value="toggleSelectAll"
+              />
+            </th>
+            <th>{{ $t('drive.fileName') }}</th>
+            <th class="cloud-drive__col-secondary">{{ $t('drive.fileSize') }}</th>
+            <th class="cloud-drive__col-secondary">{{ $t('drive.status') }}</th>
+            <th class="cloud-drive__col-secondary">{{ $t('drive.lastModified') }}</th>
+            <th class="cloud-drive__align-right">{{ $t('admin.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="currentFolder">
+            <td class="cloud-drive__check-col" />
+            <td class="cloud-drive__file-cell">
+              <button
+                v-tooltip="true"
+                type="button"
+                class="cloud-drive__folder-btn"
+                :aria-label="$t('drive.parentFolder')"
+                @click="goUpFolder"
+              >
+                <ArrowUp :size="18" />
+              </button>
+            </td>
+            <td class="cloud-drive__col-secondary" />
+            <td class="cloud-drive__col-secondary" />
+            <td class="cloud-drive__col-secondary" />
+            <td />
+          </tr>
+          <tr
+            v-for="folder in childFolders"
+            :key="`folder-${folder.path}`"
+            class="cloud-drive__folder-row"
+          >
+            <td class="cloud-drive__check-col" />
+            <td class="cloud-drive__file-cell">
+              <button
+                type="button"
+                class="cloud-drive__folder-btn"
+                @click="openFolder(folder.path)"
+              >
+                <FolderOpen :size="18" />
+                {{ folder.name }}
+              </button>
+            </td>
+            <td class="cloud-drive__col-secondary" />
+            <td class="cloud-drive__col-secondary" />
+            <td class="cloud-drive__col-secondary" />
+            <td />
+          </tr>
+          <tr
+            v-for="asset in visibleAssets"
+            :key="asset.id"
+            data-testid="drive-file-row"
+            @contextmenu.prevent="openAssetMenu(asset, $event)"
+          >
+            <td class="cloud-drive__check-col">
+              <AppCheckbox
+                :id="`drive-select-${asset.id}`"
+                :label="asset.originalName"
+                hide-label
+                :model-value="selectedIds.includes(asset.id)"
+                @update:model-value="toggleSelect(asset.id, $event)"
+              />
+            </td>
+            <td class="cloud-drive__file-cell">
+              <div class="cloud-drive__file-cell-inner">
+                <AppIcon
+                  :name="kindIcon(asset.kind)"
+                  :size="20"
+                  class="cloud-drive__file-icon"
                 />
-              </th>
-              <th>{{ $t('drive.fileName') }}</th>
-              <th>{{ $t('drive.fileSize') }}</th>
-              <th>{{ $t('drive.status') }}</th>
-              <th>{{ $t('drive.lastModified') }}</th>
-              <th class="cloud-drive__align-right">{{ $t('admin.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="currentFolder">
-              <td />
-              <td colspan="5">
-                <button
-                  v-tooltip="true"
-                  type="button"
-                  class="cloud-drive__folder-btn"
-                  :aria-label="$t('drive.parentFolder')"
-                  @click="goUpFolder"
-                >
-                  <ArrowUp :size="18" />
-                </button>
-              </td>
-            </tr>
-            <tr
-              v-for="folder in childFolders"
-              :key="`folder-${folder.path}`"
-              class="cloud-drive__folder-row"
-            >
-              <td />
-              <td colspan="5">
-                <button
-                  type="button"
-                  class="cloud-drive__folder-btn"
-                  @click="openFolder(folder.path)"
-                >
-                  <FolderOpen :size="18" />
-                  {{ folder.name }}
-                </button>
-              </td>
-            </tr>
-            <tr
-              v-for="asset in visibleAssets"
-              :key="asset.id"
-              data-testid="drive-file-row"
-              @contextmenu="contextTarget = asset"
-            >
-              <td class="cloud-drive__check-col">
-                <input
-                  type="checkbox"
-                  :checked="selectedIds.includes(asset.id)"
-                  :aria-label="asset.originalName"
-                  @change="toggleSelect(asset.id)"
-                />
-              </td>
-              <td class="cloud-drive__file-cell">
-                <span class="cloud-drive__file-icon">📄</span>
                 <div class="cloud-drive__file-meta">
                   <strong class="cloud-drive__file-name">{{ asset.originalName }}</strong>
                   <span class="cloud-drive__file-path">
@@ -836,76 +959,159 @@ onMounted(() => {
                     {{ asset.verifiedMime || asset.originalMime }}
                   </span>
                 </div>
-              </td>
-              <td class="cloud-drive__muted-cell">{{ formatBytes(asset.sizeBytes) }}</td>
-              <td>
-                <AppBadge
-                  variant="neutral"
+              </div>
+            </td>
+            <td class="cloud-drive__muted-cell cloud-drive__col-secondary">
+              {{ formatBytes(asset.sizeBytes) }}
+            </td>
+            <td class="cloud-drive__col-secondary">
+              <AppBadge
+                variant="neutral"
+                size="s"
+              >
+                {{ kindLabel(asset.kind) }}
+              </AppBadge>
+            </td>
+            <td class="cloud-drive__muted-cell cloud-drive__col-secondary">
+              {{ formatDateTime(asset.updatedAt ?? asset.createdAt) }}
+            </td>
+            <td class="cloud-drive__align-right">
+              <div class="cloud-drive__btn-group">
+                <AppIconButton
+                  :label="$t('media.preview')"
                   size="s"
+                  :disabled="!isReady(asset)"
+                  @click="openPreviewModal(asset)"
                 >
-                  {{ asset.kind }}
-                </AppBadge>
-              </td>
-              <td class="cloud-drive__muted-cell">
-                {{ formatDateTime(asset.updatedAt ?? asset.createdAt) }}
-              </td>
-              <td class="cloud-drive__align-right">
-                <div class="cloud-drive__btn-group">
-                  <AppButton
-                    icon="eye"
-                    :label="$t('media.preview')"
-                    variant="secondary"
-                    size="s"
-                    @click="openPreviewModal(asset)"
+                  <AppIcon
+                    name="eye"
+                    :size="18"
                   />
-                  <AppButton
-                    icon="download"
-                    :label="$t('drive.download')"
-                    variant="secondary"
-                    size="s"
-                    @click="downloadAsset(asset)"
+                </AppIconButton>
+                <AppIconButton
+                  :label="$t('drive.download')"
+                  class="cloud-drive__row-action"
+                  size="s"
+                  :disabled="!isReady(asset)"
+                  @click="downloadAsset(asset)"
+                >
+                  <AppIcon
+                    name="download"
+                    :size="18"
                   />
-                  <AppButton
-                    icon="info"
-                    :label="$t('drive.fileInfo')"
-                    variant="secondary"
-                    size="s"
-                    @click="openInfoModal(asset)"
+                </AppIconButton>
+                <AppIconButton
+                  :label="$t('admin.actions')"
+                  size="s"
+                  @click.stop="openAssetMenu(asset, $event)"
+                >
+                  <AppIcon
+                    name="more-horizontal"
+                    :size="18"
                   />
-                  <AppButton
-                    icon="pencil"
-                    :label="$t('drive.renameFile')"
-                    variant="secondary"
-                    size="s"
-                    @click="openRenameModal(asset)"
-                  />
-                  <AppButton
-                    icon="move-folder"
-                    :label="$t('drive.moveFile')"
-                    variant="secondary"
-                    size="s"
-                    @click="openMoveModal([asset])"
-                  />
-                  <AppButton
-                    icon="copy"
-                    :label="$t('drive.copyFile')"
-                    variant="secondary"
-                    size="s"
-                    @click="handleCopyFile(asset)"
-                  />
-                  <AppButton
-                    icon="trash"
-                    :label="$t('admin.delete')"
-                    variant="danger"
-                    size="s"
-                    @click="openDeleteModal([asset])"
-                  />
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </AppContextMenu>
+                </AppIconButton>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div
+        v-else
+        class="cloud-drive__grid"
+        data-testid="drive-file-grid"
+      >
+        <button
+          v-if="currentFolder"
+          type="button"
+          class="cloud-drive__grid-folder"
+          @click="goUpFolder"
+        >
+          <ArrowUp :size="18" />
+          <span>{{ $t('drive.parentFolder') }}</span>
+        </button>
+        <button
+          v-for="folder in childFolders"
+          :key="`grid-folder-${folder.path}`"
+          type="button"
+          class="cloud-drive__grid-folder"
+          @click="openFolder(folder.path)"
+        >
+          <FolderOpen :size="18" />
+          <span>{{ folder.name }}</span>
+        </button>
+        <article
+          v-for="asset in visibleAssets"
+          :key="`grid-${asset.id}`"
+          class="cloud-drive__grid-card"
+          data-testid="drive-file-card"
+          @contextmenu.prevent="openAssetMenu(asset, $event)"
+        >
+          <div class="cloud-drive__grid-card-top">
+            <AppCheckbox
+              :id="`drive-grid-select-${asset.id}`"
+              :label="asset.originalName"
+              hide-label
+              :model-value="selectedIds.includes(asset.id)"
+              @update:model-value="toggleSelect(asset.id, $event)"
+            />
+            <span class="cloud-drive__grid-icon">
+              <AppIcon
+                :name="kindIcon(asset.kind)"
+                :size="28"
+              />
+            </span>
+            <AppIconButton
+              :label="$t('admin.actions')"
+              size="s"
+              @click.stop="openAssetMenu(asset, $event)"
+            >
+              <AppIcon
+                name="more-horizontal"
+                :size="18"
+              />
+            </AppIconButton>
+          </div>
+          <button
+            type="button"
+            class="cloud-drive__grid-open"
+            :disabled="!isReady(asset)"
+            :aria-label="`${$t('media.preview')} ${asset.originalName}`"
+            @click="openPreviewModal(asset)"
+          >
+            <strong class="cloud-drive__file-name">{{ asset.originalName }}</strong>
+            <span class="cloud-drive__file-path">
+              {{ kindLabel(asset.kind) }} · {{ formatBytes(asset.sizeBytes) }}
+            </span>
+            <span class="cloud-drive__file-path">
+              {{ formatDateTime(asset.updatedAt ?? asset.createdAt) }}
+            </span>
+          </button>
+          <div class="cloud-drive__grid-card-actions">
+            <AppIconButton
+              :label="$t('drive.download')"
+              size="s"
+              :disabled="!isReady(asset)"
+              @click="downloadAsset(asset)"
+            >
+              <AppIcon
+                name="download"
+                :size="18"
+              />
+            </AppIconButton>
+            <AppIconButton
+              :label="$t('drive.fileInfo')"
+              size="s"
+              @click="openInfoModal(asset)"
+            >
+              <AppIcon
+                name="info"
+                :size="18"
+              />
+            </AppIconButton>
+          </div>
+        </article>
+      </div>
     </div>
 
     <AppEmptyState
@@ -1077,6 +1283,15 @@ onMounted(() => {
       danger
       @confirm="handleDeleteFiles"
     />
+
+    <AppMenu
+      v-model="assetMenuOpen"
+      :items="contextMenuItems"
+      :label="$t('admin.actions')"
+      :anchor="assetMenuAnchor"
+      :point="assetMenuPoint"
+      @select="handleContextSelect"
+    />
   </div>
 </template>
 
@@ -1100,8 +1315,15 @@ onMounted(() => {
 
 .cloud-drive__header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
+}
+
+.cloud-drive__view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .cloud-drive__trash-link {
@@ -1185,6 +1407,44 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
+  width: 100%;
+}
+
+.cloud-drive__search {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.cloud-drive__filter {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+
+.cloud-drive__sort-dir {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 767px) {
+  .cloud-drive__search {
+    flex-basis: 100%;
+  }
+  .cloud-drive__table {
+    table-layout: fixed;
+  }
+  .cloud-drive__table th,
+  .cloud-drive__table td {
+    padding: var(--space-8);
+  }
+  .cloud-drive__check-col {
+    width: 48px;
+  }
+  .cloud-drive__align-right {
+    width: 84px;
+  }
+  .cloud-drive__col-secondary,
+  .cloud-drive__row-action {
+    display: none;
+  }
 }
 
 .cloud-drive__bulk-bar {
@@ -1232,12 +1492,23 @@ onMounted(() => {
 }
 
 .cloud-drive__file-cell {
+  min-width: 0;
+}
+
+.cloud-drive__file-cell-inner {
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  min-width: 0;
+}
+
+.cloud-drive__file-icon {
+  flex: none;
 }
 
 .cloud-drive__file-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
 }
@@ -1263,6 +1534,94 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: var(--space-6);
   justify-content: flex-end;
+}
+
+.cloud-drive__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-12);
+  padding: var(--space-12);
+}
+
+.cloud-drive__grid-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 88px;
+  padding: var(--space-12);
+  text-align: left;
+  color: var(--text-1);
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-control-m);
+  font-size: var(--type-body-small-emphasis-size);
+  font-weight: var(--type-body-small-emphasis-weight);
+  line-height: var(--type-body-small-emphasis-line);
+  overflow-wrap: anywhere;
+}
+
+.cloud-drive__grid-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-10);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control-m);
+}
+
+.cloud-drive__grid-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.cloud-drive__grid-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control-s);
+  background: var(--surface-2);
+  color: var(--accent-text);
+}
+
+.cloud-drive__grid-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.cloud-drive__grid-open .cloud-drive__file-name {
+  overflow-wrap: anywhere;
+}
+
+.cloud-drive__grid-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  margin-top: auto;
+}
+
+@media (max-width: 767px) {
+  .cloud-drive__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--space-8);
+  }
+}
+
+@media (max-width: 400px) {
+  .cloud-drive__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .cloud-drive__modal-actions {

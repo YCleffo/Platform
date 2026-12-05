@@ -893,7 +893,7 @@ onBeforeUnmount(() => {
 .uact-arena {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .uact-arena--zen-focus .uact-arena__toolbar,
@@ -907,8 +907,8 @@ onBeforeUnmount(() => {
 .uact-arena__toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -918,8 +918,8 @@ onBeforeUnmount(() => {
 .uact-arena__group {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding-right: 10px;
+  gap: var(--space-4);
+  padding-right: var(--space-10);
   border-right: 1px solid var(--border);
 }
 
@@ -932,7 +932,7 @@ onBeforeUnmount(() => {
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-2);
-  padding: 5px 10px;
+  padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-control-s);
   font-size: var(--type-body-medium-emphasis-size);
   line-height: var(--type-body-medium-emphasis-line);
@@ -956,8 +956,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: var(--space-12);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -970,13 +970,13 @@ onBeforeUnmount(() => {
 .uact-arena__custom-box {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
   align-items: flex-start;
 }
 
 .uact-arena__custom-input {
   width: 100%;
-  padding: 10px 12px;
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   border: 1px solid var(--border);
   background: var(--bg);
@@ -988,9 +988,9 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
+  gap: var(--space-16);
   min-height: 44px;
-  padding: 8px 14px;
+  padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1021,7 +1021,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-control-m);
   background: var(--card);
   border: 1px solid var(--border);
-  padding: 18px 20px;
+  padding: var(--space-16) var(--space-20);
   cursor: text;
   transition: var(--theme-transition);
 }
@@ -1102,7 +1102,7 @@ onBeforeUnmount(() => {
 }
 
 .uact-arena__zen-hint {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-8);
   font-family: inherit;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
@@ -1148,13 +1148,13 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .uact-arena__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .uact-arena__hint,
@@ -1169,8 +1169,8 @@ onBeforeUnmount(() => {
 .uact-arena__results {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 18px;
+  gap: var(--space-16);
+  padding: var(--space-16);
   border-radius: var(--radius-control-m);
   background: var(--card);
   border: 1px solid var(--border);
@@ -1180,7 +1180,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .uact-arena__results-head h2 {
@@ -1190,14 +1190,14 @@ onBeforeUnmount(() => {
 .uact-arena__result-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .uact-arena__metric-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px;
+  gap: var(--space-4);
+  padding: var(--space-12);
   border-radius: var(--radius-control-s);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1224,8 +1224,8 @@ onBeforeUnmount(() => {
 .uact-arena__chart-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px;
+  gap: var(--space-6);
+  padding: var(--space-12);
   border-radius: var(--radius-control-s);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1254,7 +1254,7 @@ onBeforeUnmount(() => {
 .uact-arena__history {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .uact-arena__history h3 {
@@ -1267,15 +1267,15 @@ onBeforeUnmount(() => {
 .uact-arena__history-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .uact-arena__history-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  padding: 8px 12px;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-control-s);
   background: var(--surface);
   border: 1px solid var(--border);

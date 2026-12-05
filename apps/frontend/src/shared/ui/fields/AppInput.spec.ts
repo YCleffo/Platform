@@ -3,13 +3,18 @@ import { defineComponent, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import AppInput from './AppInput.vue';
 
-const flushReset = () => new Promise(resolve => setTimeout(resolve, 0));
+const flushReset = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('AppInput', () => {
   it('applies layout class/style to the field while keeping native attributes on the input', () => {
     const wrapper = mount(AppInput, {
       props: { id: 'search', modelValue: '' },
-      attrs: { class: 'search-width', style: 'max-width: 30rem', name: 'search', inputmode: 'text' },
+      attrs: {
+        class: 'search-width',
+        style: 'max-width: 30rem',
+        name: 'search',
+        inputmode: 'text',
+      },
     });
     expect(wrapper.get('.app-input').classes()).toContain('search-width');
     expect(wrapper.get('.app-input').attributes('style')).toContain('max-width: 30rem');
@@ -97,7 +102,8 @@ describe('AppInput', () => {
     const Host = defineComponent({
       components: { AppInput },
       data: () => ({ value: 'Initial' }),
-      template: '<form @reset.prevent><AppInput id="username" v-model="value" name="username" /></form>',
+      template:
+        '<form @reset.prevent><AppInput id="username" v-model="value" name="username" /></form>',
     });
     const wrapper = mount(Host);
     try {
@@ -116,6 +122,90 @@ describe('AppInput', () => {
     } finally {
       wrapper.unmount();
     }
+  });
+
+  it('renders a labelled native textarea and keeps native form attributes', async () => {
+    const wrapper = mount(AppInput, {
+      props: {
+        id: 'notes',
+        label: 'Notes',
+        modelValue: 'Draft',
+        multiline: true,
+        rows: 5,
+        maxlength: 2000,
+        name: 'notes',
+      },
+    });
+    const textarea = wrapper.get('textarea');
+    expect(wrapper.get('label').attributes('for')).toBe('notes');
+    expect(textarea.attributes('id')).toBe('notes');
+    expect(textarea.attributes('rows')).toBe('5');
+    expect(textarea.attributes('maxlength')).toBe('2000');
+    expect(textarea.attributes('name')).toBe('notes');
+    expect(textarea.element.value).toBe('Draft');
+    await textarea.setValue('Updated');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['Updated']);
+  });
+
+  it('grows a multiline field only up to its configured row limit', async () => {
+    const wrapper = mount(AppInput, {
+      props: {
+        id: 'composer',
+        label: 'Message',
+        hideLabel: true,
+        modelValue: '',
+        multiline: true,
+        autoGrow: true,
+        maxRows: 2,
+        rows: 1,
+      },
+    });
+    const textarea = wrapper.get('textarea');
+    const style = getComputedStyle(textarea.element);
+    const lineHeight = Number.parseFloat(style.lineHeight) || 20;
+    const padding =
+      (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
+    const maxHeight = lineHeight * 2 + padding;
+
+    Object.defineProperty(textarea.element, 'scrollHeight', {
+      configurable: true,
+      value: 320,
+    });
+    await textarea.trigger('input');
+    expect(Number.parseFloat((textarea.element as HTMLTextAreaElement).style.height)).toBe(
+      maxHeight,
+    );
+    expect((textarea.element as HTMLTextAreaElement).style.overflowY).toBe('auto');
+
+    Object.defineProperty(textarea.element, 'scrollHeight', {
+      configurable: true,
+      value: 32,
+    });
+    await textarea.trigger('input');
+    expect((textarea.element as HTMLTextAreaElement).style.height).toBe('32px');
+    expect((textarea.element as HTMLTextAreaElement).style.overflowY).toBe('hidden');
+  });
+
+  it('can hide a label visually while keeping the accessible name', () => {
+    const wrapper = mount(AppInput, {
+      props: { id: 'points', label: 'Points', modelValue: 5, hideLabel: true },
+    });
+    const label = wrapper.get('label');
+    expect(label.classes()).toContain('visually-hidden');
+    expect(label.attributes('for')).toBe('points');
+  });
+
+  it('applies the number modifier for component v-model', async () => {
+    const wrapper = mount(AppInput, {
+      props: {
+        id: 'amount',
+        label: 'Amount',
+        modelValue: '1',
+        modelModifiers: { number: true },
+      },
+    });
+    await wrapper.get('input').setValue('2.5');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([2.5]);
   });
 
   it('supports size variations s, m, and l', () => {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { ref } from 'vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -8,6 +9,7 @@ import { useTheme } from '@/app/theme';
 import { applyAccountLocale, setLocale } from '@/shared/i18n';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
@@ -94,61 +96,84 @@ async function reconcile(): Promise<void> {
 <template>
   <section>
     <header class="edu-page-title">
-      <h1>{{ t('education.more') }}</h1>
-      <button
-        type="button"
-        class="edu-button"
-        @click="auth.logout()"
-      >
-        {{ t('education.signOut') }}
-      </button>
+      <div>
+        <h1>{{ t('education.more') }}</h1>
+        <p class="edu-page-description">{{ t('education.settingsDescription') }}</p>
+      </div>
+      <div class="edu-page-title__actions">
+        <AppButton
+          type="button"
+          @click="auth.logout()"
+          variant="soft"
+        >
+          {{ t('education.signOut') }}
+        </AppButton>
+      </div>
     </header>
     <nav
       class="edu-toolbar"
       :aria-label="t('education.more')"
     >
-      <RouterLink
+      <AppButton
         to="/programs"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.programs') }}
-      </RouterLink>
-      <RouterLink
+      </AppButton>
+      <AppButton
         to="/homework"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.homework') }}
-      </RouterLink>
-      <RouterLink
+      </AppButton>
+      <AppButton
         to="/messages"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.messages') }}
-      </RouterLink>
-      <RouterLink
+      </AppButton>
+      <AppButton
         to="/materials"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.materials') }}
-      </RouterLink>
-      <RouterLink
+      </AppButton>
+      <AppButton
+        to="/search"
+        variant="soft"
+      >
+        {{ t('nav.search') }}
+      </AppButton>
+      <AppButton
+        to="/workspace"
+        variant="soft"
+      >
+        {{ t('nav.workspace') }}
+      </AppButton>
+      <AppButton
+        to="/trash"
+        variant="soft"
+      >
+        {{ t('nav.trash') }}
+      </AppButton>
+      <AppButton
         to="/assessments"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.assessments') }}
-      </RouterLink>
-      <RouterLink
+      </AppButton>
+      <AppButton
         to="/notifications"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.notifications') }}
-      </RouterLink>
-      <RouterLink
+      </AppButton>
+      <AppButton
         to="/attention"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.attention') }}
-      </RouterLink>
+      </AppButton>
     </nav>
     <p
       v-if="error || localError"
@@ -157,30 +182,35 @@ async function reconcile(): Promise<void> {
     >
       {{ localError || (uncertain ? t('education.uncertain') : issue(error)) }}
     </p>
-    <button
-      v-tooltip="true"
-      :aria-label="t('education.refresh')"
+    <AppButton
+      :label="t('education.refresh')"
       v-if="uncertain"
       type="button"
-      class="edu-button"
       @click="reconcile"
+      variant="soft"
+      tooltip
     >
       <AppIcon
         name="restart"
         :size="18"
       />
-    </button>
+    </AppButton>
     <p
       v-if="saved"
+      class="edu-filter-summary"
       role="status"
     >
       {{ t('education.saved') }}
     </p>
-    <form
-      class="edu-form edu-card"
+    <AppCard
+      class="edu-form"
       @submit.prevent="save"
+      as="form"
     >
-      <h2>{{ t('education.profile') }}</h2>
+      <div>
+        <h2>{{ t('education.profile') }}</h2>
+        <p class="edu-page-description">{{ t('education.profileDescription') }}</p>
+      </div>
       <EducationAvatar />
       <AppInput
         id="education-display-name"
@@ -198,31 +228,35 @@ async function reconcile(): Promise<void> {
         :disabled="busy || uncertain"
         :busy="busy"
       />
-      <label v-if="avatar">
-        <input
-          type="checkbox"
-          v-model="removeAvatar"
-          :disabled="busy || uncertain"
-        />
-        {{ t('education.removeAvatar') }}
-      </label>
-      <button
-        type="submit"
-        class="edu-button edu-button--primary"
+      <AppCheckbox
+        v-if="avatar"
+        id="education-remove-avatar"
+        v-model="removeAvatar"
+        :label="t('education.removeAvatar')"
         :disabled="busy || uncertain"
+      />
+      <AppButton
+        type="submit"
+        :disabled="busy || uncertain"
+        variant="primary"
       >
         {{ t('education.save') }}
-      </button>
-    </form>
-    <form
-      class="edu-form edu-card"
+      </AppButton>
+    </AppCard>
+    <AppCard
+      class="edu-form"
       @submit.prevent="savePreferences"
+      as="form"
     >
-      <h2>{{ t('education.language') }}</h2>
+      <div>
+        <h2>{{ t('education.language') }}</h2>
+        <p class="edu-page-description">{{ t('education.languageDescription') }}</p>
+      </div>
       <AppDropdown
         id="education-language"
         v-model="locale"
         :label="t('education.language')"
+        show-label
         :options="[
           { value: 'ru-RU', label: 'Русский' },
           { value: 'en-US', label: 'English' },
@@ -236,34 +270,37 @@ async function reconcile(): Promise<void> {
         required
         :disabled="busy || uncertain"
       />
-      <button
+      <AppButton
         type="submit"
-        class="edu-button edu-button--primary"
         :disabled="busy || uncertain"
+        variant="primary"
       >
         {{ t('education.save') }}
-      </button>
-    </form>
-    <div class="edu-card">
-      <h2>{{ t('education.appearance') }}</h2>
+      </AppButton>
+    </AppCard>
+    <AppCard class="edu-form">
+      <div>
+        <h2>{{ t('education.appearance') }}</h2>
+        <p class="edu-page-description">{{ t('education.appearanceDescription') }}</p>
+      </div>
       <div class="edu-toolbar">
-        <button
+        <AppButton
           type="button"
-          class="edu-button"
           :aria-pressed="theme === 'light'"
           @click="setTheme('light')"
+          variant="soft"
         >
           {{ t('education.light') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           type="button"
-          class="edu-button"
           :aria-pressed="theme === 'dark'"
           @click="setTheme('dark')"
+          variant="soft"
         >
           {{ t('education.dark') }}
-        </button>
+        </AppButton>
       </div>
-    </div>
+    </AppCard>
   </section>
 </template>

@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
@@ -57,6 +62,22 @@ const revealAnswersPolicy = ref<'never' | 'immediate' | 'after_grading' | 'deadl
 );
 const gradingPolicy = ref<'highest' | 'latest' | 'average'>('highest');
 const questions = ref<AssessmentQuestion[]>([]);
+const mediaOptions = computed(() => [
+  { value: '', label: t('media.noMedia') },
+  { value: 'audio', label: t('media.audio') },
+  { value: 'video', label: t('media.video') },
+]);
+const gradingOptions = computed(() => [
+  { value: 'highest', label: t('education.gradingHighest') },
+  { value: 'latest', label: t('education.gradingLatest') },
+  { value: 'average', label: t('education.gradingAverage') },
+]);
+const revealOptions = computed(() => [
+  { value: 'after_grading', label: t('education.revealAfterGrading') },
+  { value: 'immediate', label: t('education.revealImmediate') },
+  { value: 'deadline', label: t('education.revealDeadline') },
+  { value: 'never', label: t('education.revealNever') },
+]);
 
 const loading = ref(false);
 const saving = ref(false);
@@ -261,8 +282,7 @@ function addQuestion(type: QuestionType): void {
   questions.value.push(newQ);
 }
 
-function setQuestionMedia(question: AssessmentQuestion, event: Event): void {
-  const kind = (event.target as HTMLSelectElement).value;
+function setQuestionMedia(question: AssessmentQuestion, kind: string): void {
   question.media =
     kind === 'audio' || kind === 'video' ? { kind, url: question.media?.url ?? '' } : undefined;
 }
@@ -841,66 +861,74 @@ onBeforeUnmount(() => {
     <!-- Top Sticky Bar -->
     <header class="edu-editor-bar">
       <div class="edu-editor-bar__left">
-        <button
+        <AppButton
           v-if="showBackButton"
           type="button"
-          class="edu-btn edu-btn--ghost edu-btn--sm"
           @click="handleCancel"
+          variant="secondary"
+          size="s"
         >
-          ← {{ t('education.backToList') }}
-        </button>
+          <AppIcon
+            name="arrow-left"
+            :size="16"
+          />
+          {{ t('education.backToList') }}
+        </AppButton>
         <div class="edu-editor-bar__title-wrap">
           <h1 class="edu-editor-bar__title">
             {{ currentId ? t('education.editAssessment') : t('education.createAssessment') }}
           </h1>
           <div class="edu-editor-bar__badges">
-            <span
-              class="edu-pill"
-              :class="status === 'PUBLISHED' ? 'edu-pill--success' : 'edu-pill--neutral'"
+            <AppBadge
+              :variant="status === 'PUBLISHED' ? 'success' : 'neutral'"
+              size="s"
             >
               {{ t(`education.status${status}`) }} · v{{ versionNumber }}
-            </span>
-            <span
+            </AppBadge>
+            <AppBadge
               v-if="isDirty"
-              class="edu-pill edu-pill--warn"
+              variant="neutral"
+              size="s"
             >
               {{ t('education.unsavedChangesBadge') }}
-            </span>
+            </AppBadge>
           </div>
         </div>
       </div>
 
       <div class="edu-editor-bar__actions">
-        <button
+        <AppButton
           type="button"
-          class="edu-btn edu-btn--ghost edu-btn--sm"
           @click="previewMode = !previewMode"
+          variant="secondary"
+          size="s"
         >
           {{ previewMode ? t('education.exitPreview') : t('education.assessmentPreview') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="currentId"
           type="button"
-          class="edu-btn edu-btn--ghost edu-btn--sm"
           @click="toggleVersionHistory"
+          variant="secondary"
+          size="s"
         >
           {{ t('education.versionHistory') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="!isReadOnly && status !== 'PUBLISHED'"
           type="button"
-          class="edu-btn edu-btn--secondary"
           :disabled="saving || publishing || loading"
           @click="saveDraft"
+          variant="secondary"
         >
           {{ saving ? t('education.savingLabel') : t('education.saveDraft') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="!isPublishedLocked"
           type="button"
-          class="edu-btn edu-btn--primary"
           :disabled="saving || publishing || loading"
           @click="publishTest"
+          variant="primary"
         >
           {{
             publishing
@@ -909,7 +937,7 @@ onBeforeUnmount(() => {
                 ? t('education.publishNewVersion')
                 : t('education.publishAssessment')
           }}
-        </button>
+        </AppButton>
       </div>
     </header>
 
@@ -951,44 +979,48 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <div class="edu-immutable-banner__actions">
-        <button
+        <AppButton
           type="button"
-          class="edu-btn edu-btn--secondary edu-btn--sm"
           :disabled="saving || publishing"
           @click="duplicateAsDraft"
+          variant="secondary"
+          size="s"
         >
           {{ t('education.duplicateAsDraft') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="!editingNewVersion"
           type="button"
-          class="edu-btn edu-btn--primary edu-btn--sm"
           @click="editingNewVersion = true"
+          variant="primary"
+          size="s"
         >
           {{ t('education.editNewVersion') }}
-        </button>
+        </AppButton>
       </div>
     </div>
 
     <!-- Version History Panel -->
-    <section
+    <AppCard
       v-if="showVersions"
-      class="edu-card edu-versions-panel"
+      class="edu-versions-panel edu-assessment-stack"
+      as="section"
     >
       <header class="edu-versions-panel__head">
         <h2>{{ t('education.versionHistory') }}</h2>
-        <button
-          v-tooltip="true"
-          :aria-label="t('common.close')"
+        <AppButton
+          :label="t('common.close')"
           type="button"
-          class="edu-btn edu-btn--ghost edu-btn--sm"
           @click="showVersions = false"
+          variant="secondary"
+          size="s"
+          tooltip
         >
           <AppIcon
             name="close"
             :size="18"
           />
-        </button>
+        </AppButton>
       </header>
       <ul class="edu-versions-list">
         <li
@@ -1006,7 +1038,7 @@ onBeforeUnmount(() => {
           </span>
         </li>
       </ul>
-    </section>
+    </AppCard>
 
     <div
       v-if="loading"
@@ -1023,7 +1055,7 @@ onBeforeUnmount(() => {
       <div class="edu-notice edu-notice--info">
         {{ t('education.previewBanner') }}
       </div>
-      <div class="edu-card">
+      <AppCard class="edu-assessment-stack">
         <h2>{{ title || t('education.createAssessment') }}</h2>
         <p v-if="description">{{ description }}</p>
         <p
@@ -1036,7 +1068,7 @@ onBeforeUnmount(() => {
           :exercise="previewExercise"
           :readonly="false"
         />
-      </div>
+      </AppCard>
     </section>
 
     <!-- Main Editor Grid -->
@@ -1046,56 +1078,37 @@ onBeforeUnmount(() => {
     >
       <!-- Left Column: Metadata & Questions -->
       <div class="edu-editor-main">
-        <section class="edu-card edu-meta-card">
-          <div class="edu-field">
-            <label
-              for="asm-title"
-              class="edu-field__label"
-            >
-              {{ t('education.quizTitlePlaceholder') }} *
-            </label>
-            <input
-              id="asm-title"
-              v-model="title"
-              type="text"
-              class="edu-input"
-              :disabled="isReadOnly"
-              :placeholder="t('education.quizTitlePlaceholder')"
-            />
-          </div>
+        <AppCard
+          class="edu-meta-card edu-assessment-stack"
+          as="section"
+        >
+          <AppInput
+            id="asm-title"
+            v-model="title"
+            :label="t('education.quizTitlePlaceholder')"
+            required
+            :disabled="isReadOnly"
+            :placeholder="t('education.quizTitlePlaceholder')"
+          />
 
-          <div class="edu-field">
-            <label
-              for="asm-desc"
-              class="edu-field__label"
-            >
-              {{ t('education.description') }}
-            </label>
-            <textarea
-              id="asm-desc"
-              v-model="description"
-              class="edu-input"
-              rows="2"
-              :disabled="isReadOnly"
-            />
-          </div>
+          <AppInput
+            id="asm-desc"
+            v-model="description"
+            :label="t('education.description')"
+            multiline
+            :rows="2"
+            :disabled="isReadOnly"
+          />
 
-          <div class="edu-field">
-            <label
-              for="asm-inst"
-              class="edu-field__label"
-            >
-              {{ t('education.homeworkInstructions') }}
-            </label>
-            <textarea
-              id="asm-inst"
-              v-model="instructions"
-              class="edu-input"
-              rows="2"
-              :disabled="isReadOnly"
-            />
-          </div>
-        </section>
+          <AppInput
+            id="asm-inst"
+            v-model="instructions"
+            :label="t('education.homeworkInstructions')"
+            multiline
+            :rows="2"
+            :disabled="isReadOnly"
+          />
+        </AppCard>
 
         <!-- Questions Header -->
         <div class="edu-questions-toolbar">
@@ -1105,156 +1118,157 @@ onBeforeUnmount(() => {
             <strong>{{ totalPoints }}</strong>
             {{ t('education.score') }}
           </div>
-          <button
+          <AppButton
             v-if="!isReadOnly"
             type="button"
-            class="edu-btn edu-btn--secondary edu-btn--sm"
             @click="showBankDrawer = true"
+            variant="secondary"
+            size="s"
           >
             + {{ t('education.importFromBank') }}
-          </button>
+          </AppButton>
         </div>
 
         <!-- Empty State -->
-        <div
+        <AppCard
           v-if="questions.length === 0"
-          class="edu-card edu-empty-questions"
+          class="edu-empty-questions edu-assessment-stack"
         >
           <p>{{ t('education.noQuestionsYet') }}</p>
-        </div>
+        </AppCard>
 
         <!-- Question Cards -->
-        <article
+        <AppCard
           v-for="(q, idx) in questions"
           :key="q.id"
-          class="edu-card edu-question-card"
+          class="edu-question-card edu-assessment-stack"
+          as="article"
         >
           <header class="edu-question-card__head">
             <div class="edu-question-card__meta">
               <span class="edu-question-num">#{{ idx + 1 }}</span>
-              <span class="edu-badge edu-badge--neutral">
+              <AppBadge
+                variant="neutral"
+                size="s"
+              >
                 {{ t(`education.questionType_${q.type}`) }}
-              </span>
+              </AppBadge>
             </div>
 
             <div class="edu-question-card__controls">
-              <label class="edu-points-input">
-                <span>{{ t('education.questionPointsLabel') }}</span>
-                <input
-                  v-model.number="q.points"
-                  type="number"
-                  min="1"
-                  max="100"
-                  class="edu-input edu-input--xs"
-                  :disabled="isReadOnly"
-                />
-              </label>
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.moveUp')"
+              <AppInput
+                :id="`asm-points-${q.id}`"
+                v-model.number="q.points"
+                class="edu-points-input"
+                :label="t('education.questionPointsLabel')"
+                type="number"
+                size="s"
+                min="1"
+                max="100"
+                :disabled="isReadOnly"
+              />
+              <AppButton
+                :label="t('education.moveUp')"
                 v-if="!isReadOnly"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 :disabled="idx === 0"
                 @click="moveQuestion(idx, -1)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="arrow-up"
                   :size="18"
                 />
-              </button>
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.moveDown')"
+              </AppButton>
+              <AppButton
+                :label="t('education.moveDown')"
                 v-if="!isReadOnly"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 :disabled="idx === questions.length - 1"
                 @click="moveQuestion(idx, 1)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="arrow-down"
                   :size="18"
                 />
-              </button>
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.duplicateQuestion')"
+              </AppButton>
+              <AppButton
+                :label="t('education.duplicateQuestion')"
                 v-if="!isReadOnly"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 @click="duplicateQuestion(idx)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="copy"
                   :size="18"
                 />
-              </button>
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.saveToBank')"
+              </AppButton>
+              <AppButton
+                :label="t('education.saveToBank')"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 @click="saveToBank(q)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="star"
                   :size="18"
                 />
-              </button>
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.deleteQuestion')"
+              </AppButton>
+              <AppButton
+                :label="t('education.deleteQuestion')"
                 v-if="!isReadOnly"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs edu-btn--danger"
                 @click="removeQuestion(idx)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="trash"
                   :size="18"
                 />
-              </button>
+              </AppButton>
             </div>
           </header>
 
           <!-- Prompt -->
-          <div class="edu-field">
-            <label class="edu-field__label">{{ t('education.questionPromptLabel') }}</label>
-            <textarea
-              v-model="q.prompt"
-              class="edu-input"
-              rows="2"
-              :disabled="isReadOnly"
-              :placeholder="t('education.quizPromptPlaceholder')"
-            />
-          </div>
+          <AppInput
+            :id="`asm-prompt-${q.id}`"
+            v-model="q.prompt"
+            :label="t('education.questionPromptLabel')"
+            multiline
+            :rows="2"
+            :disabled="isReadOnly"
+            :placeholder="t('education.quizPromptPlaceholder')"
+          />
 
-          <label class="edu-field">
-            <span class="edu-field__label">{{ t('media.questionMedia') }}</span>
-            <select
-              class="edu-input"
-              :value="q.media?.kind ?? ''"
-              :disabled="isReadOnly"
-              @change="setQuestionMedia(q, $event)"
-            >
-              <option value="">{{ t('media.noMedia') }}</option>
-              <option value="audio">{{ t('media.audio') }}</option>
-              <option value="video">{{ t('media.video') }}</option>
-            </select>
-          </label>
-          <label
+          <AppDropdown
+            :id="`asm-media-${q.id}`"
+            :model-value="q.media?.kind ?? ''"
+            :label="t('media.questionMedia')"
+            :options="mediaOptions"
+            show-label
+            :disabled="isReadOnly"
+            @update:model-value="setQuestionMedia(q, String($event))"
+          />
+          <AppInput
             v-if="q.media"
-            class="edu-field"
-          >
-            <span class="edu-field__label">{{ t('media.httpsUrl') }}</span>
-            <input
-              v-model="q.media.url"
-              class="edu-input"
-              type="url"
-              :disabled="isReadOnly"
-            />
-          </label>
+            :id="`asm-media-url-${q.id}`"
+            v-model="q.media.url"
+            :label="t('media.httpsUrl')"
+            type="url"
+            :disabled="isReadOnly"
+          />
 
           <!-- Visual Editor: Single Choice & Multi Choice -->
           <div
@@ -1268,7 +1282,7 @@ onBeforeUnmount(() => {
             >
               <input
                 v-if="q.type === 'single_choice'"
-                v-model="q.answerKey"
+                :model-value="q.answerKey as string"
                 type="radio"
                 :name="`ans-${q.id}`"
                 :value="opt.id"
@@ -1283,35 +1297,38 @@ onBeforeUnmount(() => {
                 :aria-label="t('education.correctOption')"
                 @change="toggleMultiOption(q, opt.id)"
               />
-              <input
+              <AppInput
+                :id="`asm-option-${q.id}-${opt.id}`"
                 v-model="opt.label"
-                type="text"
-                class="edu-input"
+                :label="t('education.quizOptionPlaceholder')"
+                hide-label
                 :disabled="isReadOnly"
                 :placeholder="`${t('education.quizOptionPlaceholder')} ${oi + 1}`"
               />
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.removeOption')"
+              <AppButton
+                :label="t('education.removeOption')"
                 v-if="!isReadOnly && (q.options?.length ?? 0) > 2"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 @click="removeOption(q, oi)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="close"
                   :size="18"
                 />
-              </button>
+              </AppButton>
             </div>
-            <button
+            <AppButton
               v-if="!isReadOnly"
               type="button"
-              class="edu-btn edu-btn--secondary edu-btn--sm"
               @click="addOption(q)"
+              variant="secondary"
+              size="s"
             >
               + {{ t('education.addOption') }}
-            </button>
+            </AppButton>
           </div>
 
           <!-- Visual Editor: True / False -->
@@ -1319,39 +1336,35 @@ onBeforeUnmount(() => {
             v-else-if="q.type === 'true_false'"
             class="edu-q-tf"
           >
-            <button
+            <AppButton
               type="button"
-              class="edu-btn edu-btn--sm"
-              :class="q.answerKey === true ? 'edu-btn--primary' : 'edu-btn--secondary'"
+              :variant="q.answerKey === true ? 'primary' : 'secondary'"
               :disabled="isReadOnly"
               @click="q.answerKey = true"
+              size="s"
             >
               {{ t('education.trueLabel') }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               type="button"
-              class="edu-btn edu-btn--sm"
-              :class="q.answerKey === false ? 'edu-btn--primary' : 'edu-btn--secondary'"
+              :variant="q.answerKey === false ? 'primary' : 'secondary'"
               :disabled="isReadOnly"
               @click="q.answerKey = false"
+              size="s"
             >
               {{ t('education.falseLabel') }}
-            </button>
+            </AppButton>
           </div>
 
           <!-- Visual Editor: Short Text -->
-          <div
+          <AppInput
             v-else-if="q.type === 'short_text'"
-            class="edu-field"
-          >
-            <label class="edu-field__label">{{ t('education.correctOption') }}</label>
-            <input
-              v-model="q.answerKey"
-              type="text"
-              class="edu-input"
-              :disabled="isReadOnly"
-            />
-          </div>
+            :id="`asm-answer-${q.id}`"
+            :model-value="q.answerKey as string"
+            :label="t('education.correctOption')"
+            @update:model-value="q.answerKey = String($event)"
+            :disabled="isReadOnly"
+          />
 
           <!-- Visual Editor: Long Text -->
           <div
@@ -1366,27 +1379,24 @@ onBeforeUnmount(() => {
             v-else-if="q.type === 'numeric'"
             class="edu-q-numeric"
           >
-            <div class="edu-field">
-              <label class="edu-field__label">{{ t('education.correctOption') }}</label>
-              <input
-                v-model.number="q.answerKey"
-                type="number"
-                step="any"
-                class="edu-input"
-                :disabled="isReadOnly"
-              />
-            </div>
-            <div class="edu-field">
-              <label class="edu-field__label">{{ t('education.toleranceLabel') }} (±)</label>
-              <input
-                v-model.number="q.tolerance"
-                type="number"
-                min="0"
-                step="any"
-                class="edu-input"
-                :disabled="isReadOnly"
-              />
-            </div>
+            <AppInput
+              :id="`asm-numeric-answer-${q.id}`"
+              :model-value="q.answerKey as number"
+              @update:model-value="q.answerKey = Number($event)"
+              :label="t('education.correctOption')"
+              type="number"
+              step="any"
+              :disabled="isReadOnly"
+            />
+            <AppInput
+              :id="`asm-numeric-tolerance-${q.id}`"
+              v-model.number="q.tolerance"
+              :label="`${t('education.toleranceLabel')} (±)`"
+              type="number"
+              min="0"
+              step="any"
+              :disabled="isReadOnly"
+            />
           </div>
 
           <!-- Visual Editor: Matching -->
@@ -1399,45 +1409,52 @@ onBeforeUnmount(() => {
               :key="pi"
               class="edu-q-pair-row"
             >
-              <input
+              <AppInput
+                :id="`asm-pair-left-${q.id}-${pi}`"
                 v-model="pair.left"
-                type="text"
-                class="edu-input"
+                :label="t('education.pairLeftPlaceholder')"
+                hide-label
                 :disabled="isReadOnly"
                 :placeholder="t('education.pairLeftPlaceholder')"
-                @input="syncMatchingAnswerKey(q)"
+                @update:model-value="syncMatchingAnswerKey(q)"
               />
-              <span class="edu-q-pair-arrow">↔</span>
-              <input
+              <AppIcon
+                name="transfer-horizontal"
+                :size="16"
+              />
+              <AppInput
+                :id="`asm-pair-right-${q.id}-${pi}`"
                 v-model="pair.right"
-                type="text"
-                class="edu-input"
+                :label="t('education.pairRightPlaceholder')"
+                hide-label
                 :disabled="isReadOnly"
                 :placeholder="t('education.pairRightPlaceholder')"
-                @input="syncMatchingAnswerKey(q)"
+                @update:model-value="syncMatchingAnswerKey(q)"
               />
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.removePair')"
+              <AppButton
+                :label="t('education.removePair')"
                 v-if="!isReadOnly && (q.pairs?.length ?? 0) > 2"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 @click="removePair(q, pi)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="close"
                   :size="18"
                 />
-              </button>
+              </AppButton>
             </div>
-            <button
+            <AppButton
               v-if="!isReadOnly"
               type="button"
-              class="edu-btn edu-btn--secondary edu-btn--sm"
               @click="addPair(q)"
+              variant="secondary"
+              size="s"
             >
               + {{ t('education.addPair') }}
-            </button>
+            </AppButton>
           </div>
 
           <!-- Visual Editor: Ordering -->
@@ -1452,227 +1469,182 @@ onBeforeUnmount(() => {
               class="edu-q-order-row"
             >
               <span class="edu-q-order-idx">{{ oi + 1 }}.</span>
-              <input
-                :value="item"
-                type="text"
-                class="edu-input"
+              <AppInput
+                :id="`asm-order-item-${q.id}-${oi}`"
+                :model-value="item"
+                :label="t('education.orderingItemPlaceholder')"
+                hide-label
                 :disabled="isReadOnly"
                 :placeholder="t('education.orderingItemPlaceholder')"
-                @input="
-                  q.items![oi] = ($event.target as HTMLInputElement).value;
+                @update:model-value="
+                  q.items![oi] = String($event);
                   syncOrderingAnswerKey(q);
                 "
               />
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.moveUp')"
+              <AppButton
+                :label="t('education.moveUp')"
                 v-if="!isReadOnly"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 :disabled="oi === 0"
                 @click="moveOrderingItem(q, oi, -1)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="arrow-up"
                   :size="18"
                 />
-              </button>
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.moveDown')"
+              </AppButton>
+              <AppButton
+                :label="t('education.moveDown')"
                 v-if="!isReadOnly"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 :disabled="oi === (q.items?.length ?? 1) - 1"
                 @click="moveOrderingItem(q, oi, 1)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="arrow-down"
                   :size="18"
                 />
-              </button>
-              <button
-                v-tooltip="true"
-                :aria-label="t('education.removeOrderingItem')"
+              </AppButton>
+              <AppButton
+                :label="t('education.removeOrderingItem')"
                 v-if="!isReadOnly && (q.items?.length ?? 0) > 2"
                 type="button"
-                class="edu-btn edu-btn--ghost edu-btn--xs"
                 @click="removeOrderingItem(q, oi)"
+                variant="secondary"
+                size="xs"
+                tooltip
               >
                 <AppIcon
                   name="close"
                   :size="18"
                 />
-              </button>
+              </AppButton>
             </div>
-            <button
+            <AppButton
               v-if="!isReadOnly"
               type="button"
-              class="edu-btn edu-btn--secondary edu-btn--sm"
               @click="addOrderingItem(q)"
+              variant="secondary"
+              size="s"
             >
               + {{ t('education.addOrderingItem') }}
-            </button>
+            </AppButton>
           </div>
 
           <!-- Explanation -->
-          <div class="edu-field edu-field--compact">
-            <label class="edu-field__label">{{ t('education.explanationLabel') }}</label>
-            <input
-              v-model="q.explanation"
-              type="text"
-              class="edu-input"
-              :disabled="isReadOnly"
-            />
-          </div>
-        </article>
+          <AppInput
+            :id="`asm-explanation-${q.id}`"
+            v-model="q.explanation"
+            :label="t('education.explanationLabel')"
+            :disabled="isReadOnly"
+          />
+        </AppCard>
 
         <!-- Add Question Palette -->
-        <section
+        <AppCard
           v-if="!isReadOnly"
-          class="edu-card edu-add-palette"
+          class="edu-add-palette edu-assessment-stack"
+          as="section"
         >
           <h2 class="edu-add-palette__title">{{ t('education.addQuestion') }}</h2>
           <div class="edu-add-palette__grid">
-            <button
+            <AppButton
               v-for="qt in QUESTION_TYPES"
               :key="qt"
               type="button"
-              class="edu-btn edu-btn--secondary edu-btn--sm"
               @click="addQuestion(qt)"
+              variant="secondary"
+              size="s"
             >
               + {{ t(`education.questionType_${qt}`) }}
-            </button>
+            </AppButton>
           </div>
-        </section>
+        </AppCard>
       </div>
 
       <!-- Right Column: Server-Supported Assessment Settings -->
       <aside class="edu-editor-sidebar">
-        <section class="edu-card edu-settings-card">
+        <AppCard
+          class="edu-settings-card edu-assessment-stack"
+          as="section"
+        >
           <h2 class="edu-settings-card__title">{{ t('education.exerciseSettings') }}</h2>
 
-          <div class="edu-field">
-            <label
-              for="asm-pass"
-              class="edu-field__label"
-            >
-              {{ t('education.assessmentPassingScore') }}
-            </label>
-            <input
-              id="asm-pass"
-              v-model.number="passingScorePercent"
-              type="number"
-              min="0"
-              max="100"
-              class="edu-input"
-              :disabled="isReadOnly"
-            />
-          </div>
+          <AppInput
+            id="asm-pass"
+            v-model.number="passingScorePercent"
+            :label="t('education.assessmentPassingScore')"
+            type="number"
+            min="0"
+            max="100"
+            :disabled="isReadOnly"
+          />
 
-          <div class="edu-field">
-            <label
-              for="asm-time"
-              class="edu-field__label"
-            >
-              {{ t('education.assessmentTimeLimit') }} ({{ t('education.minutes') }})
-            </label>
-            <input
-              id="asm-time"
-              v-model.number="timeLimitMinutes"
-              type="number"
-              min="1"
-              max="240"
-              class="edu-input"
-              :disabled="isReadOnly"
-              :placeholder="t('education.noTimeLimit')"
-            />
-          </div>
+          <AppInput
+            id="asm-time"
+            :model-value="timeLimitMinutes ?? ''"
+            @update:model-value="timeLimitMinutes = $event === '' ? null : Number($event)"
+            :label="`${t('education.assessmentTimeLimit')} (${t('education.minutes')})`"
+            type="number"
+            min="1"
+            max="240"
+            :disabled="isReadOnly"
+            :placeholder="t('education.noTimeLimit')"
+          />
 
-          <div class="edu-field">
-            <label
-              for="asm-attempts"
-              class="edu-field__label"
-            >
-              {{ t('education.assessmentMaxAttempts') }}
-            </label>
-            <input
-              id="asm-attempts"
-              v-model.number="maxAttempts"
-              type="number"
-              :min="props.mode === 'activity' ? 0 : 1"
-              max="20"
-              class="edu-input"
-              :disabled="isReadOnly"
-            />
-          </div>
+          <AppInput
+            id="asm-attempts"
+            v-model.number="maxAttempts"
+            :label="t('education.assessmentMaxAttempts')"
+            type="number"
+            :min="props.mode === 'activity' ? 0 : 1"
+            max="20"
+            :disabled="isReadOnly"
+          />
 
-          <div class="edu-field">
-            <label
-              for="asm-grading"
-              class="edu-field__label"
-            >
-              {{ t('education.assessmentGradingPolicy') }}
-            </label>
-            <select
-              id="asm-grading"
-              v-model="gradingPolicy"
-              class="edu-input"
-              :disabled="isReadOnly"
-            >
-              <option value="highest">{{ t('education.gradingHighest') }}</option>
-              <option value="latest">{{ t('education.gradingLatest') }}</option>
-              <option value="average">{{ t('education.gradingAverage') }}</option>
-            </select>
-          </div>
+          <AppDropdown
+            id="asm-grading"
+            v-model="gradingPolicy"
+            :label="t('education.assessmentGradingPolicy')"
+            :options="gradingOptions"
+            show-label
+            :disabled="isReadOnly"
+          />
 
-          <div class="edu-field">
-            <label
-              for="asm-reveal"
-              class="edu-field__label"
-            >
-              {{ t('education.assessmentRevealPolicy') }}
-            </label>
-            <select
-              id="asm-reveal"
-              v-model="revealAnswersPolicy"
-              class="edu-input"
-              :disabled="isReadOnly"
-            >
-              <option value="after_grading">{{ t('education.revealAfterGrading') }}</option>
-              <option value="immediate">{{ t('education.revealImmediate') }}</option>
-              <option value="deadline">{{ t('education.revealDeadline') }}</option>
-              <option value="never">{{ t('education.revealNever') }}</option>
-            </select>
-          </div>
+          <AppDropdown
+            id="asm-reveal"
+            v-model="revealAnswersPolicy"
+            :label="t('education.assessmentRevealPolicy')"
+            :options="revealOptions"
+            show-label
+            :disabled="isReadOnly"
+          />
 
-          <label class="edu-checkbox-row">
-            <input
-              v-model="shuffleQuestions"
-              type="checkbox"
-              :disabled="isReadOnly"
-            />
-            <span>{{ t('education.assessmentShuffleQuestions') }}</span>
-          </label>
-
-          <label class="edu-checkbox-row">
-            <input
-              v-model="shuffleOptions"
-              type="checkbox"
-              :disabled="isReadOnly"
-            />
-            <span>{{ t('education.assessmentShuffleOptions') }}</span>
-          </label>
-
-          <label class="edu-checkbox-row">
-            <input
-              v-model="openPractice"
-              type="checkbox"
-              :disabled="isReadOnly"
-            />
-            <span>{{ t('education.assessmentOpenPractice') }}</span>
-          </label>
-        </section>
+          <AppCheckbox
+            id="asm-shuffle-questions"
+            v-model="shuffleQuestions"
+            :label="t('education.assessmentShuffleQuestions')"
+            :disabled="isReadOnly"
+          />
+          <AppCheckbox
+            id="asm-shuffle-options"
+            v-model="shuffleOptions"
+            :label="t('education.assessmentShuffleOptions')"
+            :disabled="isReadOnly"
+          />
+          <AppCheckbox
+            id="asm-open-practice"
+            v-model="openPractice"
+            :label="t('education.assessmentOpenPractice')"
+            :disabled="isReadOnly"
+          />
+        </AppCard>
       </aside>
     </div>
 
@@ -1690,99 +1662,8 @@ onBeforeUnmount(() => {
 .edu-assessment-editor {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-16);
   color: var(--text-1);
-}
-
-.edu-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  padding: 0.5rem 0.9rem;
-  border-radius: var(--radius-md, 8px);
-  font-size: var(--type-body-large-emphasis-size);
-  line-height: var(--type-body-large-emphasis-line);
-  font-weight: var(--type-body-large-emphasis-weight);
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-1);
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-fast-duration) var(--motion-ease);
-}
-
-.edu-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.edu-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.edu-btn--primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-.edu-btn--secondary {
-  background: var(--surface-2);
-  color: var(--text-1);
-}
-
-.edu-btn--ghost {
-  background: transparent;
-  border-color: transparent;
-}
-
-.edu-btn--sm {
-  padding: 0.35rem 0.7rem;
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  line-height: var(--type-body-medium-line);
-}
-
-.edu-btn--xs {
-  padding: 0.2rem 0.45rem;
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  line-height: var(--type-body-small-line);
-}
-
-.edu-btn--danger {
-  color: var(--danger-text);
-}
-
-.edu-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-1);
-  font: inherit;
-}
-
-.edu-pill,
-.edu-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
-  font-size: var(--type-body-small-emphasis-size);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  background: var(--surface-2);
-  color: var(--text-1);
-}
-
-.edu-pill--success {
-  background: var(--success-soft);
-  color: var(--success-text);
 }
 
 .edu-editor-bar {
@@ -1790,18 +1671,18 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 12px);
+  border-radius: var(--radius-control-l);
 }
 
 .edu-editor-bar__left {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 
 .edu-editor-bar__title {
@@ -1814,50 +1695,34 @@ onBeforeUnmount(() => {
 .edu-editor-bar__badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
 }
 
 .edu-editor-bar__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .edu-editor-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 1rem;
+  gap: var(--space-16);
   align-items: start;
 }
 
 .edu-editor-main {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 
-.edu-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 12px);
-  padding: 1rem;
+.edu-assessment-stack {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-}
-
-.edu-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.edu-field__label {
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  color: var(--text-2);
+  gap: var(--space-12);
+  min-width: 0;
 }
 
 .edu-questions-toolbar {
@@ -1865,8 +1730,8 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0;
+  gap: var(--space-8);
+  padding: var(--space-4) 0;
 }
 
 .edu-question-card__head {
@@ -1874,9 +1739,9 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   border-bottom: 1px solid var(--border);
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--space-8);
 }
 
 .edu-question-card__meta,
@@ -1884,7 +1749,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-6);
 }
 
 .edu-question-num {
@@ -1892,18 +1757,7 @@ onBeforeUnmount(() => {
 }
 
 .edu-points-input {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-}
-
-.edu-input--xs {
-  width: 68px;
-  padding: 0.25rem 0.4rem;
+  width: 96px;
 }
 
 .edu-q-options,
@@ -1911,7 +1765,7 @@ onBeforeUnmount(() => {
 .edu-q-ordering {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .edu-q-option-row,
@@ -1919,18 +1773,18 @@ onBeforeUnmount(() => {
 .edu-q-order-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .edu-q-tf {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .edu-q-numeric {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 
 .edu-q-hint {
@@ -1952,22 +1806,12 @@ onBeforeUnmount(() => {
 .edu-add-palette__grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.edu-checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--type-body-large-size);
-  font-weight: var(--type-body-large-weight);
-  line-height: var(--type-body-large-line);
-  cursor: pointer;
+  gap: var(--space-8);
 }
 
 .edu-notice {
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-md, 8px);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-control-s);
   border: 1px solid var(--border);
 }
 
@@ -1991,15 +1835,15 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  border-radius: var(--radius-md, 8px);
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-control-s);
   border: 1px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 
 .edu-immutable-banner__text p {
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   line-height: var(--type-body-medium-line);
@@ -2009,12 +1853,7 @@ onBeforeUnmount(() => {
 .edu-immutable-banner__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.edu-pill--warn {
-  background: var(--warning-soft);
-  color: var(--text-1);
+  gap: var(--space-8);
 }
 
 .edu-versions-list {
@@ -2023,17 +1862,17 @@ onBeforeUnmount(() => {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: var(--space-6);
 }
 
 .edu-versions-list__item {
   display: flex;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--space-8);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
   line-height: var(--type-body-large-line);
-  padding: 0.4rem 0;
+  padding: var(--space-6) 0;
   border-bottom: 1px solid var(--border);
 }
 

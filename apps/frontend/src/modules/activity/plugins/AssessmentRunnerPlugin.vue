@@ -6,6 +6,8 @@ import { computed, ref, watch } from 'vue';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import { assessmentMedia } from '../assessmentMedia';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { actT } from '../activityI18n';
 
 interface QuestionView {
@@ -406,24 +408,33 @@ function confirmSubmit(): void {
       </div>
 
       <!-- Short Text / Numeric -->
-      <input
+      <AppInput
         v-else-if="
           currentQuestion.questionType === 'short_text' ||
           currentQuestion.questionType === 'numeric'
         "
-        v-model="answers[currentQuestion.id]"
+        :id="`assessment-answer-${currentQuestion.id}`"
+        :model-value="(answers[currentQuestion.id] as string | number | undefined) ?? ''"
         class="uact-assess__input"
+        :label="currentQuestion.content.prompt || actT('studentAnswerLabel')"
+        hide-label
         :type="currentQuestion.questionType === 'numeric' ? 'number' : 'text'"
         :disabled="readonly"
+        @update:model-value="answers[currentQuestion.id] = $event"
       />
 
       <!-- Long Text -->
-      <textarea
+      <AppInput
         v-else-if="currentQuestion.questionType === 'long_text'"
-        v-model="answers[currentQuestion.id] as string"
+        :id="`assessment-answer-${currentQuestion.id}`"
+        :model-value="(answers[currentQuestion.id] as string | undefined) ?? ''"
         class="uact-assess__input"
-        rows="4"
+        :label="currentQuestion.content.prompt || actT('studentAnswerLabel')"
+        hide-label
+        multiline
+        :rows="4"
         :disabled="readonly"
+        @update:model-value="answers[currentQuestion.id] = String($event)"
       />
 
       <!-- Matching -->
@@ -437,15 +448,16 @@ function confirmSubmit(): void {
           class="uact-assess__pair"
         >
           <span>{{ pair.left }}</span>
-          <input
+          <AppInput
+            :id="`assessment-match-${currentQuestion.id}-${pair.left}`"
             class="uact-assess__input uact-assess__pair-input"
-            :value="
+            :label="pair.left"
+            hide-label
+            :model-value="
               (answers[currentQuestion.id] as Record<string, string> | undefined)?.[pair.left] ?? ''
             "
             :disabled="readonly"
-            @input="
-              setMatch(currentQuestion.id, pair.left, ($event.target as HTMLInputElement).value)
-            "
+            @update:model-value="setMatch(currentQuestion.id, pair.left, String($event))"
           />
         </div>
       </div>
@@ -538,7 +550,11 @@ function confirmSubmit(): void {
           :disabled="currentIndex === 0"
           @click="goToQuestion(currentIndex - 1)"
         >
-          ← {{ actT('prevQuestion') }}
+          <AppIcon
+            name="arrow-left"
+            :size="16"
+          />
+          {{ actT('prevQuestion') }}
         </AppButton>
         <AppButton
           size="s"
@@ -546,7 +562,11 @@ function confirmSubmit(): void {
           :disabled="currentIndex >= questions.length - 1"
           @click="goToQuestion(currentIndex + 1)"
         >
-          {{ actT('nextQuestion') }} →
+          {{ actT('nextQuestion') }}
+          <AppIcon
+            name="arrow-right"
+            :size="16"
+          />
         </AppButton>
       </div>
 
@@ -560,47 +580,30 @@ function confirmSubmit(): void {
       </AppButton>
     </footer>
 
-    <!-- Submit Confirmation Modal -->
-    <div
-      v-if="showSubmitConfirm"
-      class="uact-assess__modal-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <AppConfirmDialog
+      v-model="showSubmitConfirm"
+      :title="actT('confirmSubmitTitle')"
+      :description="actT('confirmSubmitBody')"
+      :confirm-label="actT('confirmSubmitBtn')"
+      :cancel-label="actT('cancelBtn')"
+      :busy="submitting"
+      @confirm="confirmSubmit"
     >
-      <div class="uact-assess__modal">
-        <h3>{{ actT('confirmSubmitTitle') }}</h3>
-        <p>{{ actT('confirmSubmitBody') }}</p>
-        <ul class="uact-assess__summary">
-          <li>
-            {{ actT('answeredCount') }}:
-            <strong>{{ answeredCount }} / {{ questions.length }}</strong>
-          </li>
-          <li v-if="unansweredCount > 0">
-            {{ actT('unansweredLabel') }}:
-            <strong>{{ unansweredCount }}</strong>
-          </li>
-          <li v-if="flaggedCount > 0">
-            {{ actT('flaggedCount') }}:
-            <strong>{{ flaggedCount }}</strong>
-          </li>
-        </ul>
-        <div class="uact-assess__modal-actions">
-          <AppButton
-            variant="secondary"
-            @click="showSubmitConfirm = false"
-          >
-            {{ actT('cancelBtn') }}
-          </AppButton>
-          <AppButton
-            variant="primary"
-            :disabled="submitting"
-            @click="confirmSubmit"
-          >
-            {{ actT('confirmSubmitBtn') }}
-          </AppButton>
-        </div>
-      </div>
-    </div>
+      <ul class="uact-assess__summary">
+        <li>
+          {{ actT('answeredCount') }}:
+          <strong>{{ answeredCount }} / {{ questions.length }}</strong>
+        </li>
+        <li v-if="unansweredCount > 0">
+          {{ actT('unansweredLabel') }}:
+          <strong>{{ unansweredCount }}</strong>
+        </li>
+        <li v-if="flaggedCount > 0">
+          {{ actT('flaggedCount') }}:
+          <strong>{{ flaggedCount }}</strong>
+        </li>
+      </ul>
+    </AppConfirmDialog>
   </div>
 </template>
 
@@ -608,15 +611,15 @@ function confirmSubmit(): void {
 .uact-assess {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-12);
 }
 .uact-assess__banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
@@ -635,14 +638,14 @@ function confirmSubmit(): void {
 .uact-assess__progress-bar-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .uact-assess__progress-meta {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
   line-height: var(--type-body-large-line);
@@ -677,13 +680,13 @@ function confirmSubmit(): void {
 .uact-assess__nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .uact-assess__pill {
   position: relative;
   min-width: 34px;
   height: 34px;
-  padding: 0 8px;
+  padding: 0 var(--space-8);
   border-radius: var(--radius-control-s);
   border: 1px solid var(--border);
   background: var(--card);
@@ -717,26 +720,26 @@ function confirmSubmit(): void {
   background: var(--danger);
 }
 .uact-assess__card {
-  padding: 16px;
+  padding: var(--space-16);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--card);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .uact-assess__qhead {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .uact-assess__qmeta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .uact-assess__qindex {
   font-weight: var(--type-h3-weight);
@@ -758,15 +761,15 @@ function confirmSubmit(): void {
 .uact-assess__opts {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .uact-assess__opt,
 .uact-assess__pair {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-s);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -780,25 +783,20 @@ function confirmSubmit(): void {
 }
 .uact-assess__input {
   width: 100%;
-  padding: 10px 12px;
-  border-radius: var(--radius-control-s);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-1);
 }
 .uact-assess__pair-input {
   max-width: 260px;
 }
 .uact-assess__order-btns {
   display: flex;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .uact-mini-btn {
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--text-1);
   border-radius: var(--radius-control-s);
-  padding: 4px 10px;
+  padding: var(--space-4) var(--space-10);
   cursor: pointer;
 }
 .uact-mini-btn.is-flagged {
@@ -806,7 +804,7 @@ function confirmSubmit(): void {
   color: var(--danger-text);
 }
 .uact-assess__feedback {
-  padding: 10px 12px;
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-s);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -822,48 +820,18 @@ function confirmSubmit(): void {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .uact-assess__step-btns {
   display: flex;
-  gap: 8px;
-}
-.uact-assess__modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  z-index: 60;
-}
-.uact-assess__modal {
-  width: 100%;
-  max-width: 420px;
-  padding: 20px;
-  border-radius: var(--radius-control-m);
-  background: var(--card);
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.uact-assess__modal h3,
-.uact-assess__modal p {
-  margin: 0;
+  gap: var(--space-8);
 }
 .uact-assess__summary {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-16);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-.uact-assess__modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-4);
 }
 @media (max-width: 600px) {
   .uact-assess__pair {

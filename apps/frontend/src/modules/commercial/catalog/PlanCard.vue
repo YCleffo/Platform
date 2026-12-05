@@ -154,7 +154,7 @@ function priceText(price: PlanPrice): string {
 }
 
 .plan__price {
-  padding: 4px 10px;
+  padding: var(--space-4) var(--space-10);
   border: 1px solid var(--border);
   border-radius: var(--radius-badge-pill);
   font-size: var(--type-body-medium-emphasis-size);

@@ -334,7 +334,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
     await chooseFile(logoutName, replacement);
     await loggingOut.wait();
     const logout = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/auth/logout');
-    await page.locator('.edu-topbar').getByRole('button', { name: 'Выйти', exact: true }).click();
+    await page.locator('.edu-page-title').getByRole('button', { name: 'Выйти', exact: true }).click();
     assert.ok((await logout).ok(), 'Core did not acknowledge logout');
     await row(name).waitFor({ state: 'hidden' });
     await page.locator('#document-transfer-progress').waitFor({ state: 'hidden' });

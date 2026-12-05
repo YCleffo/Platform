@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
@@ -226,28 +230,26 @@ async function saveResult(studentId: string): Promise<void> {
       :error="error"
       @retry="refresh"
     />
-    <div
+    <AppEmptyState
       v-if="data && !data.lesson"
-      class="edu-state"
+      :title="t('education.noCurrent')"
     >
-      <p>{{ t('education.noCurrent') }}</p>
-      <RouterLink
+      <AppButton
         to="/lessons/new"
-        class="edu-button"
+        variant="soft"
       >
         {{ t('education.createLesson') }}
-      </RouterLink>
-    </div>
+      </AppButton>
+    </AppEmptyState>
     <template v-if="data?.lesson">
-      <article class="edu-card">
+      <AppCard as="article">
         <p>
-          <span
-            class="edu-status"
-            :class="`edu-status--${displayStatus}`"
+          <EducationStatusBadge
             data-lesson-status
+            :status="displayStatus"
           >
             {{ statusLabel(displayStatus) }}
-          </span>
+          </EducationStatusBadge>
         </p>
         <p>
           <RouterLink
@@ -281,66 +283,66 @@ async function saveResult(studentId: string): Promise<void> {
             )
           }}
         </p>
-      </article>
+      </AppCard>
       <nav
         class="edu-toolbar"
         :aria-label="t('education.openLesson')"
       >
-        <RouterLink
+        <AppButton
           :to="`/lessons/${data.lesson.id}`"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.openLesson') }}
-        </RouterLink>
-        <RouterLink
+        </AppButton>
+        <AppButton
           :to="`/lessons/${data.lesson.id}/participants`"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.participants') }}
-        </RouterLink>
-        <RouterLink
+        </AppButton>
+        <AppButton
           :to="`/lessons/${data.lesson.id}/results`"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.results') }}
-        </RouterLink>
-        <RouterLink
+        </AppButton>
+        <AppButton
           :to="`/lessons/${data.lesson.id}/materials`"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.materials') }}
-        </RouterLink>
-        <RouterLink
+        </AppButton>
+        <AppButton
           :to="`/homework/new?lessonId=${data.lesson.id}&groupId=${data.lesson.groupId}`"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.homeworkCreateFromLesson') }}
-        </RouterLink>
-        <RouterLink
+        </AppButton>
+        <AppButton
           v-if="data.lesson.status === 'scheduled'"
           :to="`/lessons/${data.lesson.id}/edit`"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.editLesson') }}
-        </RouterLink>
-        <button
+        </AppButton>
+        <AppButton
           v-if="data.lesson.status === 'scheduled'"
           type="button"
-          class="edu-button edu-button--primary"
           :disabled="busy || uncertain"
           @click="ask('complete')"
+          variant="primary"
         >
           {{ t('education.completeLesson') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="data.lesson.status === 'scheduled'"
           type="button"
-          class="edu-button"
           :disabled="busy || uncertain"
           @click="ask('cancel')"
+          variant="soft"
         >
           {{ t('education.cancelLesson') }}
-        </button>
+        </AppButton>
       </nav>
       <p
         v-if="data.lesson.status !== 'scheduled'"
@@ -361,14 +363,14 @@ async function saveResult(studentId: string): Promise<void> {
         >
           {{ uncertain ? t('education.uncertain') : issue(actionError) }}
         </p>
-        <button
+        <AppButton
           v-if="uncertain"
           type="button"
-          class="edu-button"
           @click="reconcile"
+          variant="soft"
         >
           {{ t('education.checkList') }}
-        </button>
+        </AppButton>
         <ul class="edu-list">
           <li
             v-for="person in data.participants.items"
@@ -405,14 +407,14 @@ async function saveResult(studentId: string): Promise<void> {
         >
           {{ uncertain ? t('education.uncertain') : issue(actionError) }}
         </p>
-        <button
+        <AppButton
           v-if="uncertain"
           type="button"
-          class="edu-button"
           @click="reconcile"
+          variant="soft"
         >
           {{ t('education.checkList') }}
-        </button>
+        </AppButton>
         <p
           v-if="data.lesson.status === 'scheduled'"
           class="edu-subtle"
@@ -426,9 +428,10 @@ async function saveResult(studentId: string): Promise<void> {
           {{ t('education.resultsCancelled') }}
         </p>
         <template v-if="data.lesson.status === 'completed'">
-          <form
-            class="edu-form edu-card"
+          <AppCard
+            class="edu-form"
             @submit.prevent="saveReport"
+            as="form"
           >
             <h3>{{ t('education.lessonReport') }}</h3>
             <AppInput
@@ -440,35 +443,37 @@ async function saveResult(studentId: string): Promise<void> {
               :disabled="busy || uncertain"
               @update:model-value="dirtyReport = true"
             />
-            <label>
-              {{ t('education.reportSummary') }}
-              <textarea
-                v-model="reportDraft.summary"
-                :maxlength="4000"
-                required
-                :disabled="busy || uncertain"
-                @input="dirtyReport = true"
-              />
-            </label>
-            <label>
-              {{ t('education.teacherComment') }}
-              <textarea
-                v-model="reportDraft.teacherComment"
-                :maxlength="4000"
-                :disabled="busy || uncertain"
-                @input="dirtyReport = true"
-              />
-            </label>
+            <AppInput
+              id="education-report-summary"
+              v-model="reportDraft.summary"
+              :label="t('education.reportSummary')"
+              multiline
+              :rows="4"
+              :maxlength="4000"
+              required
+              :disabled="busy || uncertain"
+              @update:model-value="dirtyReport = true"
+            />
+            <AppInput
+              id="education-report-comment"
+              v-model="reportDraft.teacherComment"
+              :label="t('education.teacherComment')"
+              multiline
+              :rows="4"
+              :maxlength="4000"
+              :disabled="busy || uncertain"
+              @update:model-value="dirtyReport = true"
+            />
             <div class="edu-form-actions">
-              <button
+              <AppButton
                 type="submit"
-                class="edu-button edu-button--primary"
                 :disabled="busy || uncertain"
+                variant="primary"
               >
                 {{ t('education.saveReport') }}
-              </button>
+              </AppButton>
             </div>
-          </form>
+          </AppCard>
           <h3>{{ t('education.students') }}</h3>
           <EducationState
             v-if="!data.results.items.length"
@@ -511,38 +516,40 @@ async function saveResult(studentId: string): Promise<void> {
                       }
                     "
                   />
-                  <label class="edu-subtle">
-                    {{ t('education.resultComment') }}
-                    <textarea
-                      :value="
-                        resultDrafts.get(draftKey(data.lesson.id, person.id))?.comment ??
-                        person.comment ??
-                        ''
-                      "
-                      :maxlength="1000"
-                      :disabled="busy || uncertain"
-                      @input="
-                        (event) => {
-                          const key = draftKey(data!.lesson!.id, person.id);
-                          dirtyResults.add(key);
-                          const draft = resultDrafts.get(key) ?? {
-                            status: person.status,
-                            comment: '',
-                          };
-                          draft.comment = String((event.target as HTMLTextAreaElement).value);
-                          resultDrafts.set(key, draft);
-                        }
-                      "
-                    />
-                  </label>
-                  <button
+                  <AppInput
+                    :id="`education-result-comment-${person.id}`"
+                    class="edu-subtle"
+                    :label="t('education.resultComment')"
+                    multiline
+                    :rows="2"
+                    :model-value="
+                      resultDrafts.get(draftKey(data.lesson.id, person.id))?.comment ??
+                      person.comment ??
+                      ''
+                    "
+                    :maxlength="1000"
+                    :disabled="busy || uncertain"
+                    @update:model-value="
+                      (value) => {
+                        const key = draftKey(data!.lesson!.id, person.id);
+                        dirtyResults.add(key);
+                        const draft = resultDrafts.get(key) ?? {
+                          status: person.status,
+                          comment: '',
+                        };
+                        draft.comment = String(value);
+                        resultDrafts.set(key, draft);
+                      }
+                    "
+                  />
+                  <AppButton
                     type="button"
-                    class="edu-button"
                     :disabled="busy || uncertain"
                     @click="saveResult(person.id)"
+                    variant="soft"
                   >
                     {{ t('education.saveResult') }}
-                  </button>
+                  </AppButton>
                 </div>
               </div>
             </li>
@@ -570,13 +577,13 @@ async function saveResult(studentId: string): Promise<void> {
         </ul>
       </template>
       <template v-if="data.materials">
-        <RouterLink
+        <AppButton
           v-if="data.lesson.status !== 'cancelled'"
           :to="`/materials/upload?lesson=${data.lesson.id}`"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.uploadMaterials') }}
-        </RouterLink>
+        </AppButton>
         <p
           v-if="data.lesson.status === 'completed'"
           class="edu-subtle"
@@ -589,14 +596,14 @@ async function saveResult(studentId: string): Promise<void> {
           @more="(value) => (offset = value)"
           @refresh="refresh"
         />
-        <button
+        <AppButton
           v-if="offset"
           type="button"
-          class="edu-button"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
+        </AppButton>
       </template>
     </template>
     <AppConfirmDialog

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import { AppIcon } from '@/shared/ui/icons';
 import { useEducationI18n } from './i18n';
 import type { Achievement } from './activityTypes';
 defineProps<{ items: Achievement[]; compact?: boolean }>();
@@ -16,17 +18,21 @@ const { t, locale } = useEducationI18n();
     class="edu-achievements"
     :class="{ 'edu-achievements--compact': compact }"
   >
-    <li
+    <AppCard
       v-for="item in items"
       :key="`${item.code}:${item.ruleVersion}`"
-      class="edu-card edu-achievement"
+      class="edu-achievement"
       :class="{ 'edu-achievement--unlocked': item.unlockedAt }"
+      as="li"
     >
       <span
         class="edu-achievement__badge"
         aria-hidden="true"
       >
-        {{ item.unlockedAt ? '★' : '☆' }}
+        <AppIcon
+          :name="item.unlockedAt ? 'star' : 'star-off'"
+          :size="20"
+        />
       </span>
       <div>
         <strong>{{ item.name }}</strong>
@@ -54,6 +60,6 @@ const { t, locale } = useEducationI18n();
           />
         </template>
       </div>
-    </li>
+    </AppCard>
   </ul>
 </template>

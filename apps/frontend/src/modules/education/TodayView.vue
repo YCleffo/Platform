@@ -1,6 +1,12 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref, useId, watch } from 'vue';
 import {
+  AppIcon,
   Bell,
   Calendar,
   ChevronRight,
@@ -149,10 +155,11 @@ const dateLine = computed(() =>
         </h1>
         <p class="edu-date">{{ dateLine }}</p>
       </div>
-      <RouterLink
+      <AppIconButton
         to="/notifications"
-        class="edu-icon-button"
-        :aria-label="`${t('education.notifications')}: ${workspace.header!.unreadCount}`"
+        :label="`${t('education.notifications')}: ${workspace.header!.unreadCount}`"
+        variant="secondary"
+        size="m"
       >
         <Bell
           :size="22"
@@ -165,7 +172,7 @@ const dateLine = computed(() =>
         >
           {{ Math.min(workspace.header!.unreadCount, 99) }}
         </span>
-      </RouterLink>
+      </AppIconButton>
       <EducationAvatar />
     </header>
     <div
@@ -195,16 +202,18 @@ const dateLine = computed(() =>
           {{ formatCalendarDate(day, locale, { dateStyle: 'full' }) }}
         </span>
       </template>
-      <RouterLink
+      <AppIconButton
         :to="`/calendar?date=${selected}`"
-        class="edu-icon-button edu-week__calendar"
-        :aria-label="t('education.calendar')"
+        class="edu-week__calendar"
+        :label="t('education.calendar')"
+        variant="secondary"
+        size="m"
       >
         <Calendar
           :size="19"
           aria-hidden="true"
         />
-      </RouterLink>
+      </AppIconButton>
     </div>
     <EducationState
       v-if="(loading && !data) || error"
@@ -213,9 +222,10 @@ const dateLine = computed(() =>
       @retry="refresh"
     />
     <template v-if="data">
-      <article
+      <AppCard
         v-if="!data.next && !data.schedule.lessons.length"
-        class="edu-card edu-onboarding"
+        class="edu-onboarding"
+        as="article"
       >
         <h2>{{ t('education.getStarted') }}</h2>
         <p class="edu-subtle">{{ t('education.onboardingHint') }}</p>
@@ -253,7 +263,7 @@ const dateLine = computed(() =>
             </RouterLink>
           </li>
         </ol>
-      </article>
+      </AppCard>
       <p
         v-if="loading"
         class="edu-subtle"
@@ -268,7 +278,12 @@ const dateLine = computed(() =>
             class="edu-next"
           >
             <div class="edu-next__top">
-              <span class="edu-tag">{{ t('education.nextLesson') }}</span>
+              <AppBadge
+                variant="neutral"
+                size="s"
+              >
+                {{ t('education.nextLesson') }}
+              </AppBadge>
               <span class="edu-next__when">
                 <Clock
                   :size="13"
@@ -303,41 +318,44 @@ const dateLine = computed(() =>
               />
             </RouterLink>
             <div class="edu-next__actions">
-              <RouterLink
+              <AppButton
                 :to="`/lessons/${data.next.id}`"
-                class="edu-button edu-button--primary"
+                variant="primary"
+                size="s"
               >
                 <ChevronRight
                   :size="13"
                   aria-hidden="true"
                 />
                 {{ t('education.openLesson') }}
-              </RouterLink>
-              <RouterLink
+              </AppButton>
+              <AppButton
                 :to="`/lessons/${data.next.id}/participants`"
-                class="edu-button"
+                variant="soft"
+                size="s"
               >
                 <People
                   :size="14"
                   aria-hidden="true"
                 />
                 {{ t('education.participants') }}
-              </RouterLink>
-              <RouterLink
+              </AppButton>
+              <AppButton
                 :to="`/lessons/${data.next.id}/materials`"
-                class="edu-button"
+                variant="soft"
               >
                 <Book
                   :size="14"
                   aria-hidden="true"
                 />
                 {{ t('education.materials') }}
-              </RouterLink>
+              </AppButton>
             </div>
           </article>
-          <article
+          <AppCard
             v-else
-            class="edu-card edu-empty-next"
+            class="edu-empty-next"
+            as="article"
           >
             <h2>{{ t('education.noNext') }}</h2>
             <RouterLink
@@ -346,7 +364,7 @@ const dateLine = computed(() =>
             >
               {{ t('education.createLesson') }}
             </RouterLink>
-          </article>
+          </AppCard>
           <section class="edu-timeline-section">
             <div class="edu-section-title">
               <h2>
@@ -404,13 +422,12 @@ const dateLine = computed(() =>
                       }}
                     </p>
                   </div>
-                  <span
+                  <EducationStatusBadge
                     v-if="item.kind === 'lesson'"
-                    class="edu-status"
-                    :class="`edu-status--${status(item)}`"
+                    :status="status(item)"
                   >
                     {{ t(`education.${status(item)}`) }}
-                  </span>
+                  </EducationStatusBadge>
                   <ChevronRight
                     v-else
                     :size="18"
@@ -657,12 +674,12 @@ const dateLine = computed(() =>
                       {{ item.body }}
                     </p>
                   </div>
-                  <span
+                  <EducationStatusBadge
                     v-if="!item.readAt"
-                    class="edu-status edu-status--now"
+                    status="now"
                   >
                     {{ t('education.unread') }}
-                  </span>
+                  </EducationStatusBadge>
                   <ChevronRight
                     v-else
                     :size="18"
@@ -695,7 +712,11 @@ const dateLine = computed(() =>
               :to="`/lessons/${item.id}/participants`"
               class="edu-attention__item"
             >
-              <span aria-hidden="true">!</span>
+              <AppIcon
+                name="alert-triangle"
+                :size="18"
+                class="edu-attention__icon"
+              />
               {{ t('education.absent', { count: item.absentCount }) }}
               <ChevronRight
                 :size="17"

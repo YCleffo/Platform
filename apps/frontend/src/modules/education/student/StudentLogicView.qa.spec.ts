@@ -42,20 +42,20 @@ vi.mock('./api', () => ({
 
 vi.mock('../homework/api', () => {
   const detail = {
-      assignment: {
-        id: '01950000-0000-7000-8000-000000000077',
-        title: 'Logic HW',
-        status: 'PUBLISHED',
-        type: 'activity',
-        activityCode: 'platform-logic',
-        maxAttempts: 3,
-      },
-      recipient: {
-        id: '01950000-0000-7000-8000-000000000088',
-        activityAssignmentId: '01950000-0000-7000-8000-000000000099',
-        activityId: '01950000-0000-7000-8000-000000000098',
-      },
-      submission: { state: 'IN_PROGRESS' },
+    assignment: {
+      id: '01950000-0000-7000-8000-000000000077',
+      title: 'Logic HW',
+      status: 'PUBLISHED',
+      type: 'activity',
+      activityCode: 'platform-logic',
+      maxAttempts: 3,
+    },
+    recipient: {
+      id: '01950000-0000-7000-8000-000000000088',
+      activityAssignmentId: '01950000-0000-7000-8000-000000000099',
+      activityId: '01950000-0000-7000-8000-000000000098',
+    },
+    submission: { state: 'IN_PROGRESS' },
   };
   return {
     homeworkApi: {
@@ -108,7 +108,8 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
           RouterLink: true,
           ActivityRunnerView: {
             props: ['organizationId', 'activityId', 'assignmentId', 'initialConfig'],
-            template: '<div data-test="canonical-runner" :data-aid="activityId" :data-asgn="assignmentId"></div>',
+            template:
+              '<div data-test="canonical-runner" :data-aid="activityId" :data-asgn="assignmentId"></div>',
           },
         },
       },
@@ -167,9 +168,7 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
     const wrapper = mount(LogicLabPlugin, {
       props: {
         exercise: {
-          rounds: [
-            { id: 'r1', prompt: 'Continue: 2, 4, 6, ?', options: ['7', '8', '9'] },
-          ],
+          rounds: [{ id: 'r1', prompt: 'Continue: 2, 4, 6, ?', options: ['7', '8', '9'] }],
         },
         readonly: true,
         initialAnswers: { r1: '7' },
@@ -190,5 +189,8 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
 
     expect(wrapper.text()).toContain('Each term adds +2.');
     expect(wrapper.text()).toContain('(8)');
+    const verdict = wrapper.get('.uact-logic__verdict');
+    expect(verdict.text()).toMatch(/Incorrect|Неверно/);
+    expect(verdict.get('use').attributes('href')).toMatch(/#close$/);
   });
 });

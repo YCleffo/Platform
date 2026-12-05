@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import { ApiError } from '@/shared/api/errors';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
@@ -170,44 +173,34 @@ const when = (value: string) =>
       :parent-student-id="workspace.child.id"
       @access-denied="workspace.denyChild()"
     />
-    <form
+    <AppCard
       v-if="['schedule', 'diary', 'progress'].includes(section)"
-      class="edu-form edu-card"
+      class="edu-form"
       @submit.prevent="
         offset = 0;
         refresh();
       "
+      as="form"
     >
       <div class="edu-form-actions">
-        <AppInput
-          id="parent-schedule-from"
-          v-model="from"
-          type="date"
-          :label="t('education.periodFrom')"
+        <AppDateRangeField
+          id="parent-schedule"
+          v-model:from="from"
+          v-model:to="to"
+          :from-label="t('education.periodFrom')"
+          :to-label="t('education.periodTo')"
+          :error="invalidPeriod ? t('education.parentPeriodHint') : undefined"
           required
         />
-        <AppInput
-          id="parent-schedule-to"
-          v-model="to"
-          type="date"
-          :label="t('education.periodTo')"
-          required
-        />
-        <button
+        <AppButton
           type="submit"
-          class="edu-button"
           :disabled="invalidPeriod || loading"
+          variant="soft"
         >
           {{ t('education.apply') }}
-        </button>
+        </AppButton>
       </div>
-      <p
-        v-if="invalidPeriod"
-        class="edu-error"
-      >
-        {{ t('education.parentPeriodHint') }}
-      </p>
-    </form>
+    </AppCard>
     <EducationState
       :loading="loading"
       :error="error"
@@ -222,14 +215,14 @@ const when = (value: string) =>
           :timezone="timezone"
         />
         <div class="edu-parent-grid">
-          <article class="edu-card">
+          <AppCard as="article">
             <h2>{{ t('education.nextLesson') }}</h2>
             <ParentLessonList
               :items="data.home.nextLesson ? [data.home.nextLesson] : []"
               :timezone="timezone"
             />
-          </article>
-          <article class="edu-card">
+          </AppCard>
+          <AppCard as="article">
             <h2>{{ t('education.attendanceHistory') }}</h2>
             <div class="edu-parent-stats">
               <div>
@@ -245,10 +238,10 @@ const when = (value: string) =>
                 {{ t('education.totalLessons') }}
               </div>
             </div>
-          </article>
+          </AppCard>
         </div>
-        <article class="edu-card">
-          <div class="edu-page-title">
+        <AppCard as="article">
+          <div>
             <h2>{{ t('education.resultsHistory') }}</h2>
             <RouterLink
               :to="childSection('/parent/diary')"
@@ -262,9 +255,9 @@ const when = (value: string) =>
             :timezone="timezone"
             diary
           />
-        </article>
-        <article class="edu-card">
-          <div class="edu-page-title">
+        </AppCard>
+        <AppCard as="article">
+          <div>
             <h2>{{ t('education.parentDeadlines') }}</h2>
             <RouterLink
               :to="childSection('/parent/homework')"
@@ -278,9 +271,9 @@ const when = (value: string) =>
             :timezone="timezone"
             compact
           />
-        </article>
+        </AppCard>
         <div class="edu-parent-grid">
-          <article class="edu-card">
+          <AppCard as="article">
             <h2>{{ t('education.parentUpcomingAssessments') }}</h2>
             <EducationState
               v-if="!upcomingAssessments.length"
@@ -302,11 +295,11 @@ const when = (value: string) =>
                     {{ item.dueAt ? when(item.dueAt) : t('education.homeworkNoDue') }}
                   </p>
                 </div>
-                <span class="edu-status">{{ item.pluginCode }}</span>
+                <EducationStatusBadge variant="neutral">{{ item.pluginCode }}</EducationStatusBadge>
               </li>
             </ul>
-          </article>
-          <article class="edu-card">
+          </AppCard>
+          <AppCard as="article">
             <h2>{{ t('education.parentActivityResults') }}</h2>
             <EducationState
               v-if="!homeActivityResults.length"
@@ -330,18 +323,18 @@ const when = (value: string) =>
                     {{ when(res.finishedAt) }}
                   </p>
                 </div>
-                <span class="edu-status">
+                <EducationStatusBadge variant="primary">
                   <template v-if="res.accuracy != null">{{ Math.round(res.accuracy) }}%</template>
                   <template v-else-if="res.rawScore != null && res.maxScore != null">
                     {{ res.rawScore }} / {{ res.maxScore }}
                   </template>
                   <template v-else>{{ res.status ?? 'finished' }}</template>
-                </span>
+                </EducationStatusBadge>
               </li>
             </ul>
-          </article>
+          </AppCard>
         </div>
-        <article class="edu-card">
+        <AppCard as="article">
           <h2>{{ t('education.notifications') }}</h2>
           <p>{{ t('education.parentUnread', { count: data.home.unreadCount }) }}</p>
           <ul
@@ -365,7 +358,7 @@ const when = (value: string) =>
           >
             {{ t('education.parentnotifications') }}
           </RouterLink>
-        </article>
+        </AppCard>
       </template>
       <ParentLessonList
         v-if="data.lessons"
@@ -388,7 +381,7 @@ const when = (value: string) =>
           :timezone="timezone"
           hide-debts
         />
-        <article class="edu-card">
+        <AppCard as="article">
           <h2>{{ t('education.programs') }}</h2>
           <EducationState
             v-if="!data.progress.programs.length"
@@ -422,14 +415,14 @@ const when = (value: string) =>
               </li>
             </ul>
           </div>
-        </article>
+        </AppCard>
         <div class="edu-parent-grid">
-          <article class="edu-card">
+          <AppCard as="article">
             <h2>{{ t('education.attendanceHistory') }}</h2>
             <p>{{ t('education.presentCount', { count: data.progress.attendance.present }) }}</p>
             <p>{{ t('education.absentCount', { count: data.progress.attendance.absent }) }}</p>
-          </article>
-          <article class="edu-card">
+          </AppCard>
+          <AppCard as="article">
             <h2>{{ t('education.homework') }}</h2>
             <p>{{ t('education.parentHomeworkTotal', { count: data.progress.homework.total }) }}</p>
             <p>
@@ -447,13 +440,13 @@ const when = (value: string) =>
                 t('education.parentHomeworkReturned', { count: data.progress.homework.returned })
               }}
             </p>
-          </article>
+          </AppCard>
         </div>
         <ActivityProgressPanel
           :progress="data.progress.activityProgress"
           show-achievements
         />
-        <article class="edu-card">
+        <AppCard as="article">
           <h2>{{ t('education.parentActivityResults') }}</h2>
           <EducationState
             v-if="!data.progress.activities.length"
@@ -478,28 +471,28 @@ const when = (value: string) =>
                 </p>
               </div>
               <div class="edu-form-actions">
-                <span
+                <EducationStatusBadge
                   v-if="act.rawScore != null && act.maxScore != null"
-                  class="edu-status"
+                  variant="primary"
                 >
                   {{ t('education.parentScore') }}: {{ act.rawScore }} / {{ act.maxScore }}
-                </span>
-                <span
+                </EducationStatusBadge>
+                <EducationStatusBadge
                   v-if="act.accuracy != null"
-                  class="edu-status"
+                  variant="primary"
                 >
                   {{ Math.round(act.accuracy) }}%
-                </span>
-                <span
+                </EducationStatusBadge>
+                <EducationStatusBadge
                   v-if="act.passed !== undefined && act.passed !== null"
-                  class="edu-status"
+                  :variant="act.passed ? 'success' : 'danger'"
                 >
                   {{ t(act.passed ? 'education.parentPassed' : 'education.parentNotPassed') }}
-                </span>
+                </EducationStatusBadge>
               </div>
             </li>
           </ul>
-        </article>
+        </AppCard>
       </template>
       <template v-if="section === 'messages'">
         <UniversalMessenger
@@ -517,22 +510,22 @@ const when = (value: string) =>
         v-if="offset || data.nextOffset != null"
         class="edu-form-actions"
       >
-        <button
+        <AppButton
           v-if="offset"
           type="button"
-          class="edu-button"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="data.nextOffset != null"
           type="button"
-          class="edu-button"
           @click="offset = data.nextOffset ?? 0"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
+        </AppButton>
       </div>
     </template>
   </section>

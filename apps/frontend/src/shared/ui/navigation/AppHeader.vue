@@ -25,6 +25,7 @@ withDefaults(defineProps<{ sticky?: boolean }>(), { sticky: true });
 .app-header {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top);
   transition: var(--theme-transition);
 }
 
@@ -39,7 +40,7 @@ withDefaults(defineProps<{ sticky?: boolean }>(), { sticky: true });
   align-items: center;
   gap: var(--space-12);
   min-height: 60px;
-  padding: var(--space-8) var(--page-pad-x);
+  padding: var(--space-8) var(--pad-page-mobile-horizontal);
 }
 
 .app-header__leading {
@@ -73,6 +74,13 @@ withDefaults(defineProps<{ sticky?: boolean }>(), { sticky: true });
 
   .app-header__center {
     justify-content: flex-start;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .app-header__inner {
+    gap: var(--space-16);
+    padding-inline: var(--space-24);
   }
 }
 </style>

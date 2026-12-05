@@ -12,7 +12,10 @@ vi.mock('vue-router', () => ({
 }));
 vi.mock('./workspace', () => ({
   useEducationWorkspace: () => ({
-    organizationId: 'school', revision: 0, header: { timezone: 'Asia/Yekaterinburg' }, refreshHeader,
+    organizationId: 'school',
+    revision: 0,
+    header: { timezone: 'Asia/Yekaterinburg' },
+    refreshHeader,
   }),
 }));
 vi.mock('./i18n', () => ({
@@ -32,7 +35,11 @@ const lesson: Lesson = {
   status: 'scheduled',
   studentCount: 1,
   curriculumLessonId: 'original',
-  curriculumSnapshot: { programName: 'Historical program', moduleName: 'Module A', title: 'Original lesson' },
+  curriculumSnapshot: {
+    programName: 'Historical program',
+    moduleName: 'Module A',
+    title: 'Original lesson',
+  },
 };
 const program: GroupProgram = {
   id: 'assignment',
@@ -40,31 +47,60 @@ const program: GroupProgram = {
   name: 'Mathematics',
   assignedAt: '2026-11-18T07:00:00Z',
   endedAt: null,
-  modules: [{
-    id: 'module', name: 'Arithmetic', description: '', position: 0, archivedAt: null,
-    lessons: [{ id: 'replacement', title: 'Mixed fractions', description: '', position: 0, archivedAt: null }],
-  }],
+  modules: [
+    {
+      id: 'module',
+      name: 'Arithmetic',
+      description: '',
+      position: 0,
+      archivedAt: null,
+      lessons: [
+        {
+          id: 'replacement',
+          title: 'Mixed fractions',
+          description: '',
+          position: 0,
+          archivedAt: null,
+        },
+      ],
+    },
+  ],
 };
 const dropdown = defineComponent({
   props: ['id', 'options', 'modelValue'],
   emits: ['update:modelValue'],
-  template: '<select :id="id" :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option></select>',
+  template:
+    '<select :id="id" :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option></select>',
 });
 const input = defineComponent({
   props: ['id', 'modelValue', 'type'],
   emits: ['update:modelValue'],
-  template: '<input :id="id" :type="type" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+  template:
+    '<input :id="id" :type="type" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  coreAdminSession.set({ accessToken: 'teacher', refreshToken: 'refresh', accessExpiresAt: '', sessionExpiresAt: '', sessionId: 'teacher' });
+  coreAdminSession.set({
+    accessToken: 'teacher',
+    refreshToken: 'refresh',
+    accessExpiresAt: '',
+    sessionExpiresAt: '',
+    sessionId: 'teacher',
+  });
   vi.mocked(educationApi.lesson).mockResolvedValue(lesson);
   vi.mocked(educationApi.groups).mockResolvedValue({
-    items: [{ id: 'group-a', name: 'Group A' }, { id: 'group-b', name: 'Group B' }],
-    limit: 50, offset: 0, nextOffset: null,
+    items: [
+      { id: 'group-a', name: 'Group A' },
+      { id: 'group-b', name: 'Group B' },
+    ],
+    limit: 50,
+    offset: 0,
+    nextOffset: null,
   });
-  vi.mocked(educationApi.groupPrograms).mockImplementation(async (_org, group) => ({ items: group === 'group-b' ? [program] : [] }));
+  vi.mocked(educationApi.groupPrograms).mockImplementation(async (_org, group) => ({
+    items: group === 'group-b' ? [program] : [],
+  }));
   vi.mocked(educationApi.updateLesson).mockResolvedValue(lesson);
 });
 afterEach(() => coreAdminSession.clear());
@@ -80,7 +116,9 @@ async function open() {
 describe('editing scheduled lesson curriculum', () => {
   it('keeps the historical curriculum link on a time-only edit', async () => {
     const wrapper = await open();
-    expect(wrapper.get('#education-edit-curriculum-lesson').text()).toContain('Historical program / Module A / Original lesson');
+    expect(wrapper.get('#education-edit-curriculum-lesson').text()).toContain(
+      'Historical program / Module A / Original lesson',
+    );
     await wrapper.get('#education-edit-starts-at').setValue('2026-11-24T12:30');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
@@ -100,9 +138,14 @@ describe('editing scheduled lesson curriculum', () => {
     await list.setValue('replacement');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
-    expect(educationApi.updateLesson).toHaveBeenCalledWith('school', 'lesson', expect.objectContaining({
-      groupId: 'group-b', curriculumLessonId: 'replacement',
-    }));
+    expect(educationApi.updateLesson).toHaveBeenCalledWith(
+      'school',
+      'lesson',
+      expect.objectContaining({
+        groupId: 'group-b',
+        curriculumLessonId: 'replacement',
+      }),
+    );
     wrapper.unmount();
   });
 
@@ -111,9 +154,14 @@ describe('editing scheduled lesson curriculum', () => {
     await wrapper.get('#education-edit-curriculum-lesson').setValue('');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
-    expect(educationApi.updateLesson).toHaveBeenCalledWith('school', 'lesson', expect.objectContaining({
-      groupId: 'group-a', curriculumLessonId: null,
-    }));
+    expect(educationApi.updateLesson).toHaveBeenCalledWith(
+      'school',
+      'lesson',
+      expect.objectContaining({
+        groupId: 'group-a',
+        curriculumLessonId: null,
+      }),
+    );
     wrapper.unmount();
   });
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { AppIcon } from '@/shared/ui/icons';
+import { AppIcon, Forward, Pencil, Pin, Reply, Trash2 } from '@/shared/ui/icons';
 import { useI18n } from 'vue-i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { realtimeClient, type RealtimeEventEnvelope } from '@/shared/realtime/realtimeClient';
@@ -13,10 +13,16 @@ import {
   useOperationsCenter,
   type UploadTrackerHandle,
 } from '@/modules/workspace/useOperationsCenter';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppMenu from '@/shared/ui/menus/AppMenu.vue';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import AudioPlayer from '@/shared/ui/media/AudioPlayer.vue';
 import VoiceMessagePlayer from '@/shared/ui/media/VoiceMessagePlayer.vue';
 import AudioRecorder from '@/shared/ui/media/AudioRecorder.vue';
@@ -35,7 +41,7 @@ import {
 import { chatT } from './chatI18n';
 import './chat.css';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -118,18 +124,38 @@ const contacts = ref<ChatContact[]>([]);
 const typingUsers = ref<Record<string, { displayName: string; expiresAt: number }>>({});
 const roomScrollTops = new Map<string, number>();
 const messagesBox = ref<HTMLElement | null>(null);
+const messagesContent = ref<HTMLElement | null>(null);
 const errorBanner = ref('');
+const roomsLoading = ref(false);
+const roomLoading = ref(false);
+const searchLoading = ref(false);
 const hasMoreMessages = ref(false);
 const loadingOlder = ref(false);
+const stickToBottom = ref(true);
+const newBelowCount = ref(0);
 const keyboardOffset = ref(0);
 const highlightedMessageId = ref('');
 const isMembersOpen = ref(false);
 const selectedAddPersonId = ref('');
-const contextMenu = ref<{ x: number; y: number; message: ChatMessage } | null>(null);
+const contactQuery = ref('');
+const messageMenuOpen = ref(false);
+const messageMenuAnchor = ref<HTMLElement | null>(null);
+const messageMenuPoint = ref<{ x: number; y: number } | null>(null);
+const messageMenuTarget = ref<ChatMessage | null>(null);
+const failedAttachment = ref<PendingAttachment | null>(null);
+const attachmentError = ref('');
+const forwardingOpen = computed({
+  get: () => Boolean(forwardingMessage.value),
+  set: (value: boolean) => {
+    if (!value) forwardingMessage.value = null;
+  },
+});
 const operations = useOperationsCenter();
 const uploadMediaProgress = ref<number | null>(null);
 let mediaUploadController: AbortController | null = null;
 let mediaUploadHandle: UploadTrackerHandle | null = null;
+let timelineObserver: ResizeObserver | null = null;
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Client-side offline outbound queue
 interface OutboundQueueItem {
@@ -162,7 +188,202 @@ const activeRoom = computed(() => {
   if (!roomDetails.value) return summary ?? null;
   return { ...summary, ...roomDetails.value };
 });
-const quickEmojis = ['👍', '❤️', '🎉', '👏', '😂'];
+// Keep the existing reaction keys used by the API and stored messages.
+const quickReactions = [
+  { key: '\u{1f44d}', icon: 'like', label: 'reactionLike' },
+  { key: '\u2764\ufe0f', icon: 'heart', label: 'reactionHeart' },
+] as const;
+
+const savedReactionIcons: Record<string, { icon: string; label: Parameters<typeof chatT>[0] }> = {
+  [quickReactions[0].key]: quickReactions[0],
+  [quickReactions[1].key]: quickReactions[1],
+  '\u2764': quickReactions[1],
+  '\u{1f389}': { icon: 'confetti', label: 'reactionCelebration' },
+  '\u{1f44f}': { icon: 'hands', label: 'reactionApplause' },
+  '\u{1f602}': { icon: 'reaction', label: 'reactionLaugh' },
+};
+
+function reactionAppearance(key: string) {
+  return Object.hasOwn(savedReactionIcons, key)
+    ? savedReactionIcons[key]!
+    : { icon: 'reaction', label: 'reactionOther' as const };
+}
+
+const timelineZone = computed(() => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: props.timezone });
+    return props.timezone || undefined;
+  } catch {
+    return undefined;
+  }
+});
+const dayFormatter = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: timelineZone.value,
+    }),
+);
+const clockFormatter = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: timelineZone.value,
+    }),
+);
+const dayKeyFormatter = computed(
+  () =>
+    new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone: timelineZone.value,
+    }),
+);
+const shortDateFormatter = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      day: 'numeric',
+      month: 'short',
+      timeZone: timelineZone.value,
+    }),
+);
+
+function validDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function dayKey(date: Date): string {
+  return dayKeyFormatter.value.format(date);
+}
+
+function formatRoomTime(value: string | null | undefined): string {
+  const date = validDate(value);
+  if (!date) return '';
+  return dayKey(date) === dayKey(new Date())
+    ? clockFormatter.value.format(date)
+    : shortDateFormatter.value.format(date);
+}
+
+type MessageMeta = { showSender: boolean; dayLabel: string; timeLabel: string };
+const messageMeta = computed(() => {
+  const result = new Map<string, MessageMeta>();
+  const groupWindow = 5 * 60 * 1000;
+  let previous: ChatMessage | undefined;
+  let previousDay = '';
+  for (const message of messages.value) {
+    const date = validDate(message.createdAt);
+    const currentDay = date ? dayKey(date) : '';
+    const startsDay = Boolean(currentDay && currentDay !== previousDay);
+    const previousDate = previous ? validDate(previous.createdAt) : null;
+    const sameSender = previous?.senderPersonId === message.senderPersonId;
+    const closeEnough =
+      date && previousDate ? date.getTime() - previousDate.getTime() < groupWindow : false;
+    const mine = message.senderPersonId === props.currentPersonId;
+    result.set(message.id, {
+      showSender:
+        Boolean(message.senderName) && !mine && (startsDay || !sameSender || !closeEnough),
+      dayLabel: startsDay && date ? dayFormatter.value.format(date) : '',
+      timeLabel: date ? clockFormatter.value.format(date) : '',
+    });
+    previous = message;
+    if (currentDay) previousDay = currentDay;
+  }
+  return result;
+});
+
+function metaFor(message: ChatMessage): MessageMeta {
+  return messageMeta.value.get(message.id) ?? { showSender: false, dayLabel: '', timeLabel: '' };
+}
+
+function kindLabel(kind: string | null | undefined): string {
+  switch (kind) {
+    case 'image':
+      return chatT('kindImage');
+    case 'video':
+      return chatT('kindVideo');
+    case 'audio':
+      return chatT('kindAudio');
+    case 'voice':
+      return chatT('kindVoice');
+    case 'video_note':
+      return chatT('kindVideoNote');
+    case 'file':
+    case 'document':
+      return chatT('kindFile');
+    default:
+      return kind ? `[${kind}]` : '';
+  }
+}
+
+function roomTypeLabel(type: ChatRoomSummary['roomType']): string {
+  if (type === 'direct') return chatT('roomTypeDirect');
+  if (type === 'group') return chatT('roomTypeGroup');
+  if (type === 'organization') return chatT('roomTypeOrg');
+  if (type === 'support') return chatT('roomTypeSupport');
+  return chatT('roomTypeContext');
+}
+
+function roomPreview(room: ChatRoomSummary): string {
+  if (room.draftText) return room.draftText;
+  if (room.lastMessageBody) return room.lastMessageBody;
+  if (room.lastMessageKind) return kindLabel(room.lastMessageKind);
+  return roomTypeLabel(room.roomType);
+}
+
+const filteredContacts = computed(() => {
+  const needle = contactQuery.value.trim().toLocaleLowerCase();
+  if (!needle) return contacts.value;
+  return contacts.value.filter(
+    (contact) =>
+      contact.name.toLocaleLowerCase().includes(needle) ||
+      contact.role.toLocaleLowerCase().includes(needle),
+  );
+});
+
+const showSearchEmpty = computed(
+  () =>
+    searchQuery.value.trim().length >= 2 &&
+    !searchLoading.value &&
+    searchResults.value.length === 0,
+);
+
+const messageMenuItems = computed<MenuItem[]>(() => {
+  const message = messageMenuTarget.value;
+  if (!message) return [];
+  const mine = message.senderPersonId === props.currentPersonId;
+  const items: MenuItem[] = [
+    { id: 'reply', label: chatT('reply'), icon: Reply },
+    { id: 'forward', label: chatT('forward'), icon: Forward },
+    { id: 'pin', label: chatT('pin'), icon: Pin },
+  ];
+  if (mine && message.body) {
+    items.push({ id: 'edit', label: chatT('edit'), icon: Pencil });
+  }
+  items.push(
+    { id: 'separator', label: '', kind: 'separator' },
+    { id: 'delete-me', label: chatT('deleteForMe'), icon: Trash2 },
+  );
+  if (mine) {
+    items.push({
+      id: 'delete-all',
+      label: chatT('deleteForAll'),
+      icon: Trash2,
+    });
+  }
+  return items;
+});
+
+const newBelowLabel = computed(() =>
+  newBelowCount.value > 0
+    ? `${newBelowCount.value} ${chatT('newMessages')}`
+    : chatT('jumpToLatest'),
+);
 
 const activeTypingText = computed(() => {
   const now = Date.now();
@@ -217,6 +438,7 @@ async function loadRooms(): Promise<void> {
   const organization = props.organizationId;
   if (!organization) return;
   const generation = ++roomListGeneration;
+  roomsLoading.value = true;
   try {
     const res = await chatApi.listRooms(organization, {
       tab: tab.value,
@@ -231,7 +453,9 @@ async function loadRooms(): Promise<void> {
     }
   } catch (err) {
     if (generation === roomListGeneration)
-      errorBanner.value = err instanceof Error ? err.message : 'Failed to load rooms';
+      errorBanner.value = err instanceof Error ? err.message : chatT('roomsUnavailable');
+  } finally {
+    if (generation === roomListGeneration) roomsLoading.value = false;
   }
 }
 
@@ -251,6 +475,14 @@ function clearActiveRoom(revoked = false): void {
   messages.value = [];
   composerText.value = '';
   replyingTo.value = null;
+  editingMessage.value = null;
+  roomLoading.value = false;
+  stickToBottom.value = true;
+  newBelowCount.value = 0;
+  messageMenuOpen.value = false;
+  messageMenuTarget.value = null;
+  failedAttachment.value = null;
+  attachmentError.value = '';
 }
 
 async function openRoom(roomId: string, aroundMessageId?: string): Promise<void> {
@@ -274,11 +506,15 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
     messages.value = [];
     roomDetails.value = null;
     hasMoreMessages.value = false;
+    stickToBottom.value = true;
+    newBelowCount.value = 0;
   }
   activeRoomId.value = roomId;
   typingUsers.value = {};
   editingMessage.value = null;
-  contextMenu.value = null;
+  messageMenuOpen.value = false;
+  messageMenuTarget.value = null;
+  roomLoading.value = true;
 
   unsubRoom?.();
   unsubRoom = realtimeClient.subscribe(`room:${roomId}`, handleRoomEvent);
@@ -335,10 +571,13 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
 
     await nextTick();
     if (generation !== roomLoadGeneration) return;
+    roomLoading.value = false;
     if (aroundMessageId) {
       scrollToMessage(aroundMessageId);
+      updateStickToBottom();
     } else if (roomScrollTops.has(roomId) && messagesBox.value) {
       messagesBox.value.scrollTop = roomScrollTops.get(roomId)!;
+      updateStickToBottom();
     } else {
       scrollToBottom();
     }
@@ -352,6 +591,14 @@ async function openRoom(roomId: string, aroundMessageId?: string): Promise<void>
     errorBanner.value = err instanceof Error ? err.message : chatT('roomUnavailable');
     if (!aroundMessageId)
       clearActiveRoom(err instanceof ApiError && [403, 404].includes(err.status));
+  } finally {
+    if (
+      generation === roomLoadGeneration &&
+      organizationId === props.organizationId &&
+      roomId === activeRoomId.value
+    ) {
+      roomLoading.value = false;
+    }
   }
 }
 
@@ -367,6 +614,8 @@ async function loadOlderMessages(): Promise<void> {
   const oldest = messages.value[0];
   if (!oldest?.seq) return;
   loadingOlder.value = true;
+  stickToBottom.value = false;
+  newBelowCount.value = 0;
   const el = messagesBox.value;
   const prevHeight = el?.scrollHeight ?? 0;
   try {
@@ -400,14 +649,32 @@ function scrollToMessage(messageId: string): void {
   if (!container) return;
   const target = container.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
   if (target) {
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const top =
+      container.scrollTop +
+      targetRect.top -
+      containerRect.top -
+      container.clientHeight / 2 +
+      target.clientHeight / 2;
+    container.scrollTo?.({ top, behavior: 'smooth' });
+    if (typeof container.scrollTo !== 'function') container.scrollTop = Math.max(0, top);
+    stickToBottom.value = false;
     highlightedMessageId.value = messageId;
-    setTimeout(() => {
+    if (highlightTimer) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
       if (highlightedMessageId.value === messageId) {
         highlightedMessageId.value = '';
       }
     }, 2000);
   }
+}
+
+function updateStickToBottom(): void {
+  const box = messagesBox.value;
+  if (!box) return;
+  stickToBottom.value = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+  if (stickToBottom.value) newBelowCount.value = 0;
 }
 
 async function jumpToMessage(roomId: string, messageId: string): Promise<void> {
@@ -421,15 +688,12 @@ async function jumpToMessage(roomId: string, messageId: string): Promise<void> {
 }
 
 function onMessagesScroll(): void {
-  if (messagesBox.value && activeRoomId.value) {
-    roomScrollTops.set(activeRoomId.value, messagesBox.value.scrollTop);
+  const box = messagesBox.value;
+  if (box && activeRoomId.value) {
+    roomScrollTops.set(activeRoomId.value, box.scrollTop);
   }
-  if (
-    messagesBox.value &&
-    messagesBox.value.scrollTop < 40 &&
-    hasMoreMessages.value &&
-    !loadingOlder.value
-  ) {
+  updateStickToBottom();
+  if (box && box.scrollTop < 40 && hasMoreMessages.value && !loadingOlder.value) {
     void loadOlderMessages();
   }
 }
@@ -496,7 +760,9 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
   if (ev.eventType === 'chat.message.created') {
     const msg = payload.message as ChatMessage | undefined;
     if (!msg || msg.roomId !== activeRoomId.value) return;
+    const follow = stickToBottom.value;
     const existingIdx = messages.value.findIndex((m) => m.id === msg.id);
+    let added = false;
     if (existingIdx >= 0) {
       messages.value[existingIdx] = msg;
     } else {
@@ -509,12 +775,14 @@ function handleRoomEvent(ev: RealtimeEventEnvelope): void {
         messages.value[optIdx] = msg;
       } else {
         messages.value.push(msg);
+        added = true;
       }
     }
     if (msg.senderPersonId !== props.currentPersonId) scheduleCursor(msg);
-    const box = messagesBox.value;
-    if (!box || box.scrollHeight - box.scrollTop - box.clientHeight < 96) {
-      void nextTick().then(scrollToBottom);
+    if (follow) {
+      void nextTick().then(() => scrollToBottom());
+    } else if (added) {
+      newBelowCount.value += 1;
     }
   } else if (ev.eventType === 'chat.message.updated') {
     const msg = payload.message as ChatMessage | undefined;
@@ -653,10 +921,31 @@ function handleUserOrOrgEvent(ev: RealtimeEventEnvelope): void {
   }
 }
 
-function scrollToBottom(): void {
-  if (messagesBox.value) {
-    messagesBox.value.scrollTop = messagesBox.value.scrollHeight;
+function scrollToBottom(smooth = false): void {
+  const box = messagesBox.value;
+  if (!box) return;
+  stickToBottom.value = true;
+  newBelowCount.value = 0;
+  if (smooth && typeof box.scrollTo === 'function') {
+    box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+  } else {
+    box.scrollTop = box.scrollHeight;
   }
+}
+
+function observeTimeline(): void {
+  timelineObserver?.disconnect();
+  timelineObserver = null;
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(() => {
+    if (!stickToBottom.value || loadingOlder.value) return;
+    void nextTick().then(() => {
+      if (stickToBottom.value && !loadingOlder.value) scrollToBottom();
+    });
+  });
+  if (messagesBox.value) observer.observe(messagesBox.value);
+  if (messagesContent.value) observer.observe(messagesContent.value);
+  timelineObserver = observer;
 }
 
 function onComposerInput(): void {
@@ -802,6 +1091,8 @@ async function flushOfflineQueue(): Promise<void> {
 
 function cancelMediaUpload(): void {
   pendingAttachments.length = 0;
+  failedAttachment.value = null;
+  attachmentError.value = '';
   if (mediaUploadHandle) {
     void operations.cancelUpload(mediaUploadHandle.id);
   } else {
@@ -857,16 +1148,18 @@ async function uploadAndSendMedia({
     });
     if (!sent) return false;
     replyingTo.value = null;
-    isRecordingVoice.value = false;
-    isRecordingVideo.value = false;
+    failedAttachment.value = null;
+    attachmentError.value = '';
     void loadRooms();
     return true;
   } catch (err) {
     if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
       tracker.markCancelled();
     } else {
-      const msg = err instanceof Error ? err.message : 'Media upload failed';
+      const msg = err instanceof Error ? err.message : chatT('uploadFailed');
       tracker.markFailed(msg);
+      failedAttachment.value = { kind, blob, filename, durationSec };
+      attachmentError.value = msg;
       errorBanner.value = msg;
     }
     return false;
@@ -905,9 +1198,43 @@ async function queueAttachments(attachments: PendingAttachment[]): Promise<void>
 }
 
 function onFilesSelected(files: File[]): void {
+  failedAttachment.value = null;
+  attachmentError.value = '';
   void queueAttachments(
     files.map((file) => ({ kind: inferChatMediaKind(file), blob: file, filename: file.name })),
   );
+}
+
+function retryFailedAttachment(): void {
+  const attachment = failedAttachment.value;
+  if (!attachment || uploadMediaBusy.value) return;
+  failedAttachment.value = null;
+  attachmentError.value = '';
+  void uploadAndSendMedia(attachment);
+}
+
+function onVoiceRecorded(payload: { blob: Blob; durationSeconds: number }): void {
+  isRecordingVoice.value = false;
+  void queueAttachments([
+    {
+      kind: 'voice',
+      blob: payload.blob,
+      filename: 'voice.webm',
+      durationSec: payload.durationSeconds,
+    },
+  ]);
+}
+
+function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): void {
+  isRecordingVideo.value = false;
+  void queueAttachments([
+    {
+      kind: 'video_note',
+      blob: payload.blob,
+      filename: 'video-note.webm',
+      durationSec: payload.durationSeconds,
+    },
+  ]);
 }
 
 function onComposerPaste(event: ClipboardEvent): void {
@@ -929,44 +1256,68 @@ function onComposerDrop(event: DragEvent): void {
 
 async function onReact(msg: ChatMessage, emoji: string): Promise<void> {
   if (!activeRoomId.value) return;
-  const res = await chatApi.toggleReaction(props.organizationId, activeRoomId.value, msg.id, emoji);
-  msg.reactions = res.reactions;
+  try {
+    const res = await chatApi.toggleReaction(
+      props.organizationId,
+      activeRoomId.value,
+      msg.id,
+      emoji,
+    );
+    msg.reactions = res.reactions;
+  } catch {
+    errorBanner.value = chatT('reactionFailed');
+  }
 }
 
 async function onDeleteMessage(msg: ChatMessage, mode: 'for_me' | 'for_all'): Promise<void> {
   if (!activeRoomId.value) return;
-  await chatApi.deleteMessage(props.organizationId, activeRoomId.value, msg.id, mode);
-  if (mode === 'for_all') {
-    msg.body = null;
-    msg.deletedAt = new Date().toISOString();
-    msg.deletedForAll = true;
-  } else {
-    messages.value = messages.value.filter((x) => x.id !== msg.id);
+  try {
+    await chatApi.deleteMessage(props.organizationId, activeRoomId.value, msg.id, mode);
+    if (mode === 'for_all') {
+      msg.body = null;
+      msg.deletedAt = new Date().toISOString();
+      msg.deletedForAll = true;
+      msg.media = null;
+      msg.mediaAssetId = null;
+    } else {
+      messages.value = messages.value.filter((x) => x.id !== msg.id);
+    }
+  } catch {
+    errorBanner.value = chatT('roomUpdateFailed');
   }
 }
 
 async function onPin(msgId: string | null): Promise<void> {
   if (!activeRoomId.value) return;
-  const res = await chatApi.pinMessage(props.organizationId, activeRoomId.value, msgId);
-  if (roomDetails.value) {
-    roomDetails.value.pinnedMessageId = res.pinnedMessageId;
+  try {
+    const res = await chatApi.pinMessage(props.organizationId, activeRoomId.value, msgId);
+    if (roomDetails.value) {
+      roomDetails.value.pinnedMessageId = res.pinnedMessageId;
+    }
+    await openRoom(activeRoomId.value);
+  } catch {
+    errorBanner.value = chatT('roomUpdateFailed');
   }
-  await openRoom(activeRoomId.value);
 }
 
 async function onForwardTo(targetRoomId: string): Promise<void> {
   if (!forwardingMessage.value) return;
   const src = forwardingMessage.value;
   forwardingMessage.value = null;
-  await chatApi.sendMessage(props.organizationId, targetRoomId, {
-    forwardedFromMessageId: src.id,
-  });
-  await openRoom(targetRoomId);
+  try {
+    await chatApi.sendMessage(props.organizationId, targetRoomId, {
+      forwardedFromMessageId: src.id,
+    });
+    await openRoom(targetRoomId);
+  } catch {
+    errorBanner.value = chatT('roomUpdateFailed');
+  }
 }
 
 async function openNewChatModal(): Promise<void> {
   if (!isNewChatOpen.value) newRoomClientKey = crypto.randomUUID();
   isNewChatOpen.value = true;
+  contactQuery.value = '';
   const org = props.organizationId;
   try {
     const res = await chatApi.listContacts(org, undefined, context.value);
@@ -981,6 +1332,16 @@ async function openNewChatModal(): Promise<void> {
   } catch {
     errorBanner.value = chatT('contactsUnavailable');
   }
+}
+
+function toggleContact(personId: string, selected: boolean): void {
+  if (newRoomType.value === 'direct') {
+    selectedContactIds.value = selected ? [personId] : [];
+    return;
+  }
+  selectedContactIds.value = selected
+    ? Array.from(new Set([...selectedContactIds.value, personId]))
+    : selectedContactIds.value.filter((id) => id !== personId);
 }
 
 async function submitNewChat(): Promise<void> {
@@ -1026,6 +1387,23 @@ const canManageMembers = computed(() => {
   return role === 'owner' || role === 'admin' || role === 'moderator';
 });
 
+const addMemberOptions = computed(() => [
+  { value: '', label: chatT('addMember') },
+  ...availableToAdd.value.map((candidate) => ({
+    value: candidate.personId,
+    label: `${candidate.name} (${candidate.role})`,
+  })),
+]);
+function memberRoleOptions(member: ChatMember) {
+  const options = [];
+  if (member.role === 'admin') options.push({ value: 'admin', label: chatT('roleAdmin') });
+  options.push(
+    { value: 'member', label: chatT('roleMember') },
+    { value: 'moderator', label: chatT('roleModerator') },
+    { value: 'readonly', label: chatT('roleReadonly') },
+  );
+  return options;
+}
 const availableToAdd = computed(() => {
   const existing = new Set((roomDetails.value?.members ?? []).map((m) => m.personId));
   return contacts.value.filter((c) => !existing.has(c.personId));
@@ -1034,37 +1412,47 @@ const availableToAdd = computed(() => {
 async function openMembersModal(): Promise<void> {
   isMembersOpen.value = true;
   if (props.organizationId && contacts.value.length === 0) {
-    const res = await chatApi.listContacts(props.organizationId, undefined, context.value);
-    contacts.value = res.items;
+    try {
+      const res = await chatApi.listContacts(props.organizationId, undefined, context.value);
+      contacts.value = res.items;
+    } catch {
+      errorBanner.value = chatT('contactsUnavailable');
+    }
   }
 }
 
 async function addRoomMember(): Promise<void> {
   if (!activeRoomId.value || !selectedAddPersonId.value) return;
-  await chatApi.addMember(props.organizationId, activeRoomId.value, selectedAddPersonId.value);
-  selectedAddPersonId.value = '';
-  roomDetails.value = await chatApi.getRoom(props.organizationId, activeRoomId.value);
-  await loadRooms();
+  try {
+    await chatApi.addMember(props.organizationId, activeRoomId.value, selectedAddPersonId.value);
+    selectedAddPersonId.value = '';
+    roomDetails.value = await chatApi.getRoom(props.organizationId, activeRoomId.value);
+    await loadRooms();
+  } catch {
+    errorBanner.value = chatT('memberUpdateFailed');
+  }
 }
 
 async function removeRoomMember(personId: string): Promise<void> {
   if (!activeRoomId.value) return;
-  await chatApi.removeMember(props.organizationId, activeRoomId.value, personId);
-  roomDetails.value = await chatApi.getRoom(props.organizationId, activeRoomId.value);
-  await loadRooms();
+  try {
+    await chatApi.removeMember(props.organizationId, activeRoomId.value, personId);
+    roomDetails.value = await chatApi.getRoom(props.organizationId, activeRoomId.value);
+    await loadRooms();
+  } catch {
+    errorBanner.value = chatT('memberUpdateFailed');
+  }
 }
 
-async function changeMemberRole(member: ChatMember, event: Event): Promise<void> {
+async function changeMemberRole(member: ChatMember, value: string | string[]): Promise<void> {
   if (!activeRoomId.value) return;
   const roomId = activeRoomId.value;
-  const selected = event.target as HTMLSelectElement;
-  const role = selected.value;
+  const role = Array.isArray(value) ? value[0] : value;
   if (role !== 'member' && role !== 'moderator' && role !== 'readonly') return;
   try {
     const updated = await chatApi.updateMember(props.organizationId, roomId, member.personId, role);
     if (roomId === activeRoomId.value) Object.assign(member, updated);
   } catch {
-    selected.value = member.role;
     errorBanner.value = chatT('memberUpdateFailed');
   }
 }
@@ -1109,15 +1497,37 @@ async function leaveCurrentRoom(): Promise<void> {
   await loadRooms();
 }
 
-function openContextMenu(event: MouseEvent, msg: ChatMessage): void {
+function openMessageMenu(msg: ChatMessage, event?: MouseEvent | KeyboardEvent): void {
   if (msg.deletedAt || msg.optimisticPending) return;
-  const x = Math.min(event.clientX, window.innerWidth - 200);
-  const y = Math.min(event.clientY, window.innerHeight - 240);
-  contextMenu.value = { x: Math.max(8, x), y: Math.max(8, y), message: msg };
+  messageMenuTarget.value = msg;
+  messageMenuPoint.value = null;
+  messageMenuAnchor.value = null;
+  if (event instanceof MouseEvent && event.type === 'contextmenu') {
+    messageMenuPoint.value = { x: event.clientX, y: event.clientY };
+  } else if (event?.currentTarget instanceof HTMLElement) {
+    messageMenuAnchor.value = event.currentTarget;
+  }
+  messageMenuOpen.value = true;
 }
 
-function closeContextMenu(): void {
-  contextMenu.value = null;
+function onMessageMenuSelect(item: MenuItem): void {
+  const message = messageMenuTarget.value;
+  if (!message) return;
+  if (item.id === 'reply') {
+    replyingTo.value = message;
+    editingMessage.value = null;
+  } else if (item.id === 'forward') {
+    forwardingMessage.value = message;
+  } else if (item.id === 'pin') {
+    void onPin(message.id);
+  } else if (item.id === 'edit') {
+    editingMessage.value = message;
+    composerText.value = message.body || '';
+  } else if (item.id === 'delete-me') {
+    void onDeleteMessage(message, 'for_me');
+  } else if (item.id === 'delete-all') {
+    void onDeleteMessage(message, 'for_all');
+  }
 }
 
 async function syncActiveRoomOnReconnect(): Promise<void> {
@@ -1209,14 +1619,21 @@ watch(searchQuery, (val) => {
   searchTimer = setTimeout(() => {
     void loadRooms();
     if (val.trim().length >= 2 && props.organizationId) {
+      searchLoading.value = true;
       void chatApi
         .searchMessages(props.organizationId, val.trim(), undefined, context.value)
         .then((r) => {
           if (val === searchQuery.value) searchResults.value = r.items;
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (val === searchQuery.value) searchResults.value = [];
+        })
+        .finally(() => {
+          if (val === searchQuery.value) searchLoading.value = false;
+        });
     } else {
       searchResults.value = [];
+      searchLoading.value = false;
     }
   }, 300);
 });
@@ -1286,6 +1703,8 @@ function fitComposerToViewport(): void {
     viewport && viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height) : 0;
 }
 
+watch([messagesBox, messagesContent], observeTimeline, { flush: 'post' });
+
 onMounted(() => {
   unsubStatus = realtimeClient.onStatusChange((st) => {
     wsStatus.value = st;
@@ -1300,8 +1719,9 @@ onMounted(() => {
     }
   });
   window.addEventListener('online', flushOfflineQueue);
-  window.addEventListener('click', closeContextMenu);
   window.visualViewport?.addEventListener('resize', fitComposerToViewport);
+  window.visualViewport?.addEventListener('scroll', fitComposerToViewport);
+  fitComposerToViewport();
   typingGcTimer = setInterval(() => {
     const now = Date.now();
     const copy = { ...typingUsers.value };
@@ -1320,18 +1740,21 @@ onBeforeUnmount(() => {
   roomListGeneration++;
   roomLoadGeneration++;
   cancelMediaUpload();
+  timelineObserver?.disconnect();
+  timelineObserver = null;
   unsubStatus?.();
   unsubRoom?.();
   unsubUser?.();
   unsubOrg?.();
   window.removeEventListener('online', flushOfflineQueue);
-  window.removeEventListener('click', closeContextMenu);
   window.visualViewport?.removeEventListener('resize', fitComposerToViewport);
+  window.visualViewport?.removeEventListener('scroll', fitComposerToViewport);
   if (cursorTimer) clearTimeout(cursorTimer);
   if (draftTimer) clearTimeout(draftTimer);
   if (typingStopTimer) clearTimeout(typingStopTimer);
   if (searchTimer) clearTimeout(searchTimer);
   if (roomListRefresh) clearTimeout(roomListRefresh);
+  if (highlightTimer) clearTimeout(highlightTimer);
   if (typingGcTimer) clearInterval(typingGcTimer);
 });
 </script>
@@ -1370,6 +1793,8 @@ onBeforeUnmount(() => {
         <AppInput
           id="uchat-search"
           v-model="searchQuery"
+          :label="chatT('searchPlaceholder')"
+          hide-label
           :placeholder="chatT('searchPlaceholder')"
         />
       </div>
@@ -1396,19 +1821,30 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        v-if="searchResults.length > 0"
+        v-if="searchResults.length > 0 || searchLoading || showSearchEmpty"
         class="uchat__search"
       >
         <div class="uchat__header-meta">{{ chatT('searchMessagesTitle') }}</div>
+        <p
+          v-if="searchLoading"
+          class="uchat__search-state"
+          role="status"
+        >
+          {{ chatT('loadingMessages') }}
+        </p>
+        <p
+          v-else-if="showSearchEmpty"
+          class="uchat__search-state"
+          role="status"
+        >
+          {{ chatT('noSearchResults') }}
+        </p>
         <button
           v-for="hit in searchResults"
           :key="hit.id"
           type="button"
           class="uchat__room-btn"
-          @click="
-            jumpToMessage(hit.roomId, hit.id);
-            searchResults = [];
-          "
+          @click="jumpToMessage(hit.roomId, hit.id)"
         >
           <strong>{{ hit.roomTitle }} — {{ hit.senderName }}</strong>
           <span class="uchat__room-preview">{{ hit.body }}</span>
@@ -1417,7 +1853,14 @@ onBeforeUnmount(() => {
 
       <ul class="uchat__rooms">
         <li
-          v-if="rooms.length === 0"
+          v-if="roomsLoading && rooms.length === 0"
+          class="uchat__empty"
+          role="status"
+        >
+          {{ chatT('loadingRooms') }}
+        </li>
+        <li
+          v-else-if="rooms.length === 0"
           class="uchat__empty"
         >
           {{ chatT('emptyRooms') }}
@@ -1430,6 +1873,7 @@ onBeforeUnmount(() => {
             type="button"
             class="uchat__room-btn"
             :class="{ 'uchat__room-btn--active': room.id === activeRoomId }"
+            :aria-current="room.id === activeRoomId ? 'page' : undefined"
             @click="openRoom(room.id)"
           >
             <div class="uchat__room-top">
@@ -1441,12 +1885,20 @@ onBeforeUnmount(() => {
                 />
                 {{ room.roomType === 'direct' ? room.peerName || room.title : room.title }}
               </span>
-              <AppBadge
-                v-if="room.unreadCount > 0"
-                variant="primary"
-              >
-                {{ room.unreadCount }}
-              </AppBadge>
+              <span class="uchat__room-side">
+                <span
+                  v-if="room.lastMessageAt"
+                  class="uchat__room-time"
+                >
+                  {{ formatRoomTime(room.lastMessageAt) }}
+                </span>
+                <AppBadge
+                  v-if="room.unreadCount > 0"
+                  variant="primary"
+                >
+                  {{ room.unreadCount }}
+                </AppBadge>
+              </span>
             </div>
             <div class="uchat__room-preview">
               <template v-if="room.draftText">
@@ -1454,10 +1906,7 @@ onBeforeUnmount(() => {
                 {{ room.draftText }}
               </template>
               <template v-else>
-                {{
-                  room.lastMessageBody ||
-                  (room.lastMessageKind ? `[${room.lastMessageKind}]` : room.roomType)
-                }}
+                {{ roomPreview(room) }}
               </template>
             </div>
           </button>
@@ -1481,18 +1930,17 @@ onBeforeUnmount(() => {
         <header class="uchat__header">
           <div>
             <div class="uchat__room-name">
-              <button
-                v-tooltip="true"
-                type="button"
-                class="uchat__act-btn"
-                :aria-label="chatT('backToChats')"
+              <AppIconButton
+                :label="chatT('backToChats')"
                 @click="closeRoom"
+                variant="secondary"
+                size="s"
               >
                 <AppIcon
                   name="arrow-left"
                   :size="18"
                 />
-              </button>
+              </AppIconButton>
               <strong>
                 {{
                   activeRoom.roomType === 'direct'
@@ -1512,39 +1960,41 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="uchat__msg-actions">
-            <button
-              v-tooltip="true"
-              :aria-label="chatT('membersTitle')"
-              type="button"
-              class="uchat__act-btn"
+            <AppIconButton
+              :label="chatT('membersTitle')"
               @click="openMembersModal"
+              variant="secondary"
+              size="s"
             >
               <AppIcon
                 name="people"
                 :size="18"
               />
-            </button>
-            <button
+            </AppIconButton>
+            <AppButton
               type="button"
-              class="uchat__act-btn"
               @click="toggleMuteRoom"
+              variant="secondary"
+              size="s"
             >
               {{ isMuted(activeRoom) ? chatT('unmuteRoom') : chatT('muteRoom') }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               type="button"
-              class="uchat__act-btn"
               @click="toggleRoomPin"
+              variant="secondary"
+              size="s"
             >
               {{ activeRoom.pinnedOrder !== null ? chatT('unpinRoom') : chatT('pinRoom') }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               type="button"
-              class="uchat__act-btn"
               @click="toggleArchiveRoom"
+              variant="secondary"
+              size="s"
             >
               {{ activeRoom.archivedAt ? chatT('unarchiveRoom') : chatT('archiveRoom') }}
-            </button>
+            </AppButton>
           </div>
         </header>
 
@@ -1562,13 +2012,14 @@ onBeforeUnmount(() => {
             <strong>{{ chatT('pinnedLabel') }}</strong>
             {{ String(roomDetails.pinnedMessage.body || roomDetails.pinnedMessage.kind || '') }}
           </span>
-          <button
+          <AppButton
             type="button"
-            class="uchat__act-btn"
             @click="onPin(null)"
+            variant="secondary"
+            size="s"
           >
             {{ chatT('unpin') }}
-          </button>
+          </AppButton>
         </div>
 
         <div
@@ -1576,267 +2027,275 @@ onBeforeUnmount(() => {
           class="uchat__messages"
           @scroll="onMessagesScroll"
         >
-          <button
+          <AppButton
             v-if="hasMoreMessages"
             type="button"
-            class="uchat__act-btn uchat__load-older"
+            class="uchat__load-older"
             :disabled="loadingOlder"
             @click="loadOlderMessages"
+            variant="secondary"
+            size="s"
           >
             {{ loadingOlder ? chatT('loadingOlder') : chatT('loadOlder') }}
-          </button>
+          </AppButton>
 
-          <article
-            v-for="msg in messages"
-            :key="msg.id"
-            :data-message-id="msg.id"
-            class="uchat__msg"
-            :class="{
-              'uchat__msg--mine': msg.senderPersonId === currentPersonId,
-              'uchat__msg--deleted': Boolean(msg.deletedAt),
-              'uchat__msg--highlighted': highlightedMessageId === msg.id,
-            }"
-            @contextmenu.prevent="openContextMenu($event, msg)"
+          <div
+            ref="messagesContent"
+            class="uchat__message-list"
           >
-            <div
-              v-if="msg.senderPersonId !== currentPersonId && msg.senderName"
-              class="uchat__msg-sender"
+            <p
+              v-if="roomLoading"
+              class="uchat__empty"
+              role="status"
             >
-              {{ msg.senderName }}
-            </div>
+              {{ chatT('loadingMessages') }}
+            </p>
+            <p
+              v-else-if="messages.length === 0"
+              class="uchat__empty"
+            >
+              {{ chatT('emptyMessages') }}
+            </p>
 
-            <div
-              v-if="msg.forwardedFromMessageId"
-              class="uchat__header-meta"
+            <template
+              v-for="msg in messages"
+              :key="msg.id"
             >
-              {{ chatT('forwardedBadge') }}
-            </div>
-
-            <div
-              v-if="msg.replyTo"
-              class="uchat__msg-quote"
-              style="cursor: pointer"
-              @click="jumpToMessage(activeRoomId, msg.replyTo.id)"
-            >
-              {{ msg.replyTo.body || '...' }}
-            </div>
-
-            <div
-              v-if="msg.deletedAt"
-              class="uchat__msg-body"
-            >
-              {{ chatT('deletedPlaceholder') }}
-            </div>
-            <template v-else>
-              <VoiceMessagePlayer
-                v-if="msg.kind === 'voice' && messageAssetId(msg)"
-                :track-key="messagePlayback(msg).trackKey"
-                :resolve-source="messagePlayback(msg).resolveSource"
-                :duration-hint="msg.media?.duration ?? undefined"
-                :title="msg.media?.name"
-                @start="activateMessageAudioQueue(msg)"
-              />
-              <AudioPlayer
-                v-else-if="msg.kind === 'audio' && messageAssetId(msg)"
-                :track-key="messagePlayback(msg).trackKey"
-                :resolve-source="messagePlayback(msg).resolveSource"
-                :duration-hint="msg.media?.duration ?? undefined"
-                :title="msg.media?.name || t('media.audio')"
-                :show-download="true"
-                @start="activateMessageAudioQueue(msg)"
-              />
-              <VideoNotePlayer
-                v-else-if="msg.kind === 'video_note' && messageAssetId(msg)"
-                :track-key="messagePlayback(msg).trackKey"
-                :resolve-source="messagePlayback(msg).resolveSource"
-              />
-              <VideoPlayer
-                v-else-if="msg.kind === 'video' && messageAssetId(msg)"
-                :track-key="messagePlayback(msg).trackKey"
-                :resolve-source="messagePlayback(msg).resolveSource"
-                :title="msg.media?.name || t('media.video')"
-              />
-              <MediaPlayer
-                v-else-if="attachmentsById.has(msg.id)"
-                :key="JSON.stringify([organizationId, currentPersonId, activeRoomId, msg.id])"
-                :file="attachmentsById.get(msg.id)"
-                :collection="attachmentFiles"
-              />
               <div
-                v-else-if="msg.kind === 'activity_card'"
-                class="uchat__msg-quote"
+                v-if="metaFor(msg).dayLabel"
+                class="uchat__day"
+                role="separator"
               >
-                <strong>{{ String(msg.metadata?.title || 'Activity') }}</strong>
-                <div v-if="msg.metadata?.activityId">
-                  <RouterLink :to="`/activities/${String(msg.metadata.activityId)}/run`">
-                    {{ chatT('openActivity') }}
-                  </RouterLink>
+                {{ metaFor(msg).dayLabel }}
+              </div>
+              <article
+                :data-message-id="msg.id"
+                class="uchat__msg"
+                :class="{
+                  'uchat__msg--mine': msg.senderPersonId === currentPersonId,
+                  'uchat__msg--deleted': Boolean(msg.deletedAt),
+                  'uchat__msg--highlighted': highlightedMessageId === msg.id,
+                  'uchat__msg--continuation': !metaFor(msg).dayLabel && !metaFor(msg).showSender,
+                }"
+                @contextmenu.prevent="openMessageMenu(msg, $event)"
+              >
+                <div
+                  v-if="metaFor(msg).showSender"
+                  class="uchat__msg-sender"
+                >
+                  {{ msg.senderName }}
                 </div>
-              </div>
-              <div
-                v-if="msg.body"
-                class="uchat__msg-body"
-              >
-                {{ msg.body }}
-              </div>
-            </template>
 
-            <div
-              v-if="msg.reactions?.length"
-              class="uchat__reactions"
-            >
-              <button
-                v-for="r in msg.reactions"
-                :key="r.emoji"
-                type="button"
-                class="uchat__reaction"
-                :class="{ 'uchat__reaction--mine': r.reacted }"
-                @click="onReact(msg, r.emoji)"
-              >
-                {{ r.emoji }} {{ r.count }}
-              </button>
-            </div>
-
-            <div class="uchat__msg-footer">
-              <span>
-                {{
-                  msg.optimisticPending
-                    ? chatT('queuedOffline')
-                    : new Date(msg.createdAt).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })
-                }}
-                <template v-if="msg.editedAt">· {{ chatT('editedBadge') }}</template>
-                <button
-                  v-tooltip="true"
-                  :aria-label="chatT('retry')"
-                  v-if="
-                    msg.optimisticFailed &&
-                    offlineQueue.some((item) => item.clientKey === msg.clientKey)
-                  "
-                  type="button"
-                  class="uchat__act-btn"
-                  @click="flushOfflineQueue"
+                <div
+                  v-if="msg.forwardedFromMessageId"
+                  class="uchat__header-meta"
                 >
-                  <AppIcon
-                    name="restart"
-                    :size="18"
+                  {{ chatT('forwardedBadge') }}
+                </div>
+
+                <div
+                  v-if="msg.replyTo"
+                  class="uchat__msg-quote"
+                  style="cursor: pointer"
+                  @click="jumpToMessage(activeRoomId, msg.replyTo.id)"
+                >
+                  {{ msg.replyTo.body || '...' }}
+                </div>
+
+                <div
+                  v-if="msg.deletedAt"
+                  class="uchat__msg-body"
+                >
+                  {{ chatT('deletedPlaceholder') }}
+                </div>
+                <template v-else>
+                  <VoiceMessagePlayer
+                    v-if="msg.kind === 'voice' && messageAssetId(msg)"
+                    :track-key="messagePlayback(msg).trackKey"
+                    :resolve-source="messagePlayback(msg).resolveSource"
+                    :duration-hint="msg.media?.duration ?? undefined"
+                    :title="msg.media?.name"
+                    @start="activateMessageAudioQueue(msg)"
                   />
-                </button>
-                <template v-if="msg.senderPersonId === currentPersonId && !msg.optimisticPending">
-                  <span
-                    :class="{ uchat__read: msg.isReadByPeer }"
-                    :aria-label="
-                      chatT(
-                        msg.isReadByPeer
-                          ? 'messageRead'
-                          : msg.isDeliveredToPeer
-                            ? 'messageDelivered'
-                            : 'messageSent',
-                      )
-                    "
+                  <AudioPlayer
+                    v-else-if="msg.kind === 'audio' && messageAssetId(msg)"
+                    :track-key="messagePlayback(msg).trackKey"
+                    :resolve-source="messagePlayback(msg).resolveSource"
+                    :duration-hint="msg.media?.duration ?? undefined"
+                    :title="msg.media?.name || t('media.audio')"
+                    :show-download="true"
+                    @start="activateMessageAudioQueue(msg)"
+                  />
+                  <VideoNotePlayer
+                    v-else-if="msg.kind === 'video_note' && messageAssetId(msg)"
+                    :track-key="messagePlayback(msg).trackKey"
+                    :resolve-source="messagePlayback(msg).resolveSource"
+                  />
+                  <VideoPlayer
+                    v-else-if="msg.kind === 'video' && messageAssetId(msg)"
+                    :track-key="messagePlayback(msg).trackKey"
+                    :resolve-source="messagePlayback(msg).resolveSource"
+                    :title="msg.media?.name || t('media.video')"
+                  />
+                  <MediaPlayer
+                    v-else-if="attachmentsById.has(msg.id)"
+                    :key="JSON.stringify([organizationId, currentPersonId, activeRoomId, msg.id])"
+                    :file="attachmentsById.get(msg.id)"
+                    :collection="attachmentFiles"
+                  />
+                  <div
+                    v-else-if="msg.kind === 'activity_card'"
+                    class="uchat__msg-quote"
                   >
-                    {{ msg.isReadByPeer ? '✓✓' : msg.isDeliveredToPeer ? '✓✓' : '✓' }}
-                  </span>
+                    <strong>{{ String(msg.metadata?.title || 'Activity') }}</strong>
+                    <div v-if="msg.metadata?.activityId">
+                      <RouterLink :to="`/activities/${String(msg.metadata.activityId)}/run`">
+                        {{ chatT('openActivity') }}
+                      </RouterLink>
+                    </div>
+                  </div>
+                  <div
+                    v-else-if="msg.media || msg.mediaAssetId"
+                    class="uchat__attachment-unavailable"
+                    role="status"
+                  >
+                    <AppIcon
+                      name="file-text"
+                      :size="18"
+                    />
+                    <span>{{ msg.media?.name || kindLabel(msg.kind) }}</span>
+                    <small>{{ chatT('attachmentUnavailable') }}</small>
+                  </div>
+                  <div
+                    v-if="msg.body"
+                    class="uchat__msg-body"
+                  >
+                    {{ msg.body }}
+                  </div>
                 </template>
-              </span>
 
-              <div
-                v-if="!msg.deletedAt && !msg.optimisticPending"
-                class="uchat__msg-actions"
-              >
-                <button
-                  v-for="em in quickEmojis.slice(0, 2)"
-                  :key="em"
-                  type="button"
-                  class="uchat__act-btn"
-                  @click="onReact(msg, em)"
+                <div
+                  v-if="msg.reactions?.length"
+                  class="uchat__reactions"
                 >
-                  {{ em }}
-                </button>
-                <button
-                  v-tooltip="true"
-                  :aria-label="chatT('reply')"
-                  type="button"
-                  class="uchat__act-btn"
-                  @click="replyingTo = msg"
-                >
-                  <AppIcon
-                    name="reply"
-                    :size="18"
-                  />
-                </button>
-                <button
-                  v-tooltip="true"
-                  :aria-label="chatT('forward')"
-                  type="button"
-                  class="uchat__act-btn"
-                  @click="forwardingMessage = msg"
-                >
-                  <AppIcon
-                    name="forward"
-                    :size="18"
-                  />
-                </button>
-                <button
-                  v-tooltip="true"
-                  :aria-label="chatT('pin')"
-                  type="button"
-                  class="uchat__act-btn"
-                  @click="onPin(msg.id)"
-                >
-                  <AppIcon
-                    name="pin"
-                    :size="18"
-                  />
-                </button>
-                <button
-                  v-tooltip="true"
-                  :aria-label="chatT('edit')"
-                  v-if="msg.senderPersonId === currentPersonId && msg.body"
-                  type="button"
-                  class="uchat__act-btn"
-                  @click="
-                    editingMessage = msg;
-                    composerText = msg.body || '';
-                  "
-                >
-                  <AppIcon
-                    name="pencil"
-                    :size="18"
-                  />
-                </button>
-                <button
-                  type="button"
-                  class="uchat__act-btn"
-                  @click="onDeleteMessage(msg, 'for_me')"
-                >
-                  {{ chatT('deleteForMe') }}
-                </button>
-                <button
-                  v-if="msg.senderPersonId === currentPersonId"
-                  type="button"
-                  class="uchat__act-btn"
-                  @click="onDeleteMessage(msg, 'for_all')"
-                >
-                  {{ chatT('deleteForAll') }}
-                </button>
-                <button
-                  v-tooltip="true"
-                  type="button"
-                  class="uchat__act-btn"
-                  :aria-label="chatT('moreActions')"
-                  @click.stop="openContextMenu($event, msg)"
-                >
-                  <AppIcon
-                    name="more-horizontal"
-                    :size="18"
-                  />
-                </button>
-              </div>
-            </div>
-          </article>
+                  <button
+                    v-for="r in msg.reactions"
+                    :key="r.emoji"
+                    type="button"
+                    class="uchat__reaction"
+                    v-tooltip="true"
+                    :aria-label="chatT(reactionAppearance(r.emoji).label) + ': ' + r.count"
+                    :aria-pressed="r.reacted"
+                    @click="onReact(msg, r.emoji)"
+                  >
+                    <AppIcon
+                      :name="reactionAppearance(r.emoji).icon"
+                      :size="16"
+                    />
+                    {{ r.count }}
+                  </button>
+                </div>
+
+                <div class="uchat__msg-footer">
+                  <span>
+                    {{ msg.optimisticPending ? chatT('queuedOffline') : metaFor(msg).timeLabel }}
+                    <template v-if="msg.editedAt">· {{ chatT('editedBadge') }}</template>
+                    <AppIconButton
+                      :label="chatT('retry')"
+                      v-if="
+                        msg.optimisticFailed &&
+                        offlineQueue.some((item) => item.clientKey === msg.clientKey)
+                      "
+                      @click="flushOfflineQueue"
+                      variant="secondary"
+                      size="s"
+                    >
+                      <AppIcon
+                        name="restart"
+                        :size="18"
+                      />
+                    </AppIconButton>
+                    <template
+                      v-if="msg.senderPersonId === currentPersonId && !msg.optimisticPending"
+                    >
+                      <span
+                        role="img"
+                        :class="{ uchat__read: msg.isReadByPeer }"
+                        :aria-label="
+                          chatT(
+                            msg.isReadByPeer
+                              ? 'messageRead'
+                              : msg.isDeliveredToPeer
+                                ? 'messageDelivered'
+                                : 'messageSent',
+                          )
+                        "
+                      >
+                        <AppIcon
+                          :name="msg.isReadByPeer || msg.isDeliveredToPeer ? 'read-all' : 'check'"
+                          :size="16"
+                        />
+                      </span>
+                    </template>
+                  </span>
+
+                  <div
+                    v-if="!msg.deletedAt && !msg.optimisticPending"
+                    class="uchat__msg-actions"
+                  >
+                    <AppIconButton
+                      v-for="reaction in quickReactions"
+                      :key="reaction.key"
+                      size="s"
+                      :label="chatT(reaction.label)"
+                      :aria-pressed="
+                        msg.reactions.some((item) => item.emoji === reaction.key && item.reacted)
+                      "
+                      @click="onReact(msg, reaction.key)"
+                    >
+                      <AppIcon
+                        :name="reaction.icon"
+                        :size="18"
+                      />
+                    </AppIconButton>
+                    <AppIconButton
+                      :label="chatT('reply')"
+                      @click="replyingTo = msg"
+                      variant="secondary"
+                      size="s"
+                    >
+                      <AppIcon
+                        name="reply"
+                        :size="18"
+                      />
+                    </AppIconButton>
+                    <AppIconButton
+                      :label="chatT('moreActions')"
+                      @click.stop="openMessageMenu(msg, $event)"
+                      variant="secondary"
+                      size="s"
+                    >
+                      <AppIcon
+                        name="more-horizontal"
+                        :size="18"
+                      />
+                    </AppIconButton>
+                  </div>
+                </div>
+              </article>
+            </template>
+          </div>
+
+          <AppButton
+            v-if="!stickToBottom"
+            type="button"
+            class="uchat__jump"
+            @click="scrollToBottom(true)"
+            variant="secondary"
+            size="s"
+          >
+            {{ newBelowLabel }}
+          </AppButton>
         </div>
 
         <footer
@@ -1854,95 +2313,88 @@ onBeforeUnmount(() => {
               :
               {{ (editingMessage || replyingTo)?.body || '...' }}
             </span>
-            <button
-              v-tooltip="true"
-              :aria-label="chatT(editingMessage ? 'cancelEdit' : 'cancelReply')"
-              type="button"
-              class="uchat__act-btn"
+            <AppIconButton
+              :label="chatT(editingMessage ? 'cancelEdit' : 'cancelReply')"
               @click="
                 editingMessage = null;
                 replyingTo = null;
                 composerText = '';
               "
+              variant="secondary"
+              size="s"
             >
               <AppIcon
                 name="close"
                 :size="18"
               />
-            </button>
+            </AppIconButton>
           </div>
 
           <AudioRecorder
             v-if="isRecordingVoice"
-            @record-complete="
-              (p) =>
-                queueAttachments([
-                  {
-                    kind: 'voice',
-                    blob: p.blob,
-                    filename: 'voice.webm',
-                    durationSec: p.durationSeconds,
-                  },
-                ])
-            "
+            auto-start
+            @record-complete="onVoiceRecorded"
             @cancel="isRecordingVoice = false"
           />
           <VideoNoteRecorder
             v-else-if="isRecordingVideo"
-            @record-complete="
-              (p) =>
-                queueAttachments([
-                  {
-                    kind: 'video_note',
-                    blob: p.blob,
-                    filename: 'video-note.webm',
-                    durationSec: p.durationSeconds,
-                  },
-                ])
-            "
+            @record-complete="onVideoNoteRecorded"
             @cancel="isRecordingVideo = false"
           />
 
-          <div class="uchat__composer-row">
-            <button
-              type="button"
-              class="uchat__act-btn"
-              @click="isRecordingVoice = !isRecordingVoice"
-            >
-              🎤 {{ chatT('voiceMessage') }}
-            </button>
-            <button
-              type="button"
-              class="uchat__act-btn"
-              @click="isRecordingVideo = !isRecordingVideo"
-            >
-              🎥 {{ chatT('videoNote') }}
-            </button>
-            <button
-              type="button"
-              class="uchat__act-btn"
-              @click="isAttachingFile = !isAttachingFile"
-            >
-              📎 {{ chatT('attachFile') }}
-            </button>
-          </div>
-
           <AppFileDropzone
-            v-if="isAttachingFile || uploadMediaBusy"
+            v-if="isAttachingFile || uploadMediaBusy || failedAttachment"
             compact
             multiple
             :busy="uploadMediaBusy"
             :progress="uploadMediaProgress"
             :cancellable="uploadMediaBusy"
             :status-text="uploadMediaBusy ? chatT('attachFile') : ''"
+            :error="attachmentError"
+            :retryable="Boolean(failedAttachment)"
+            :retry-label="chatT('retryUpload')"
             @select="onFilesSelected"
             @cancel="cancelMediaUpload"
+            @retry="retryFailedAttachment"
           />
 
           <div class="uchat__composer-row">
-            <textarea
+            <div class="uchat__composer-actions">
+              <AppButton
+                size="s"
+                variant="secondary"
+                icon="microphone"
+                :label="chatT('voiceMessage')"
+                :aria-pressed="isRecordingVoice"
+                @click="isRecordingVoice = !isRecordingVoice"
+              />
+              <AppButton
+                size="s"
+                variant="secondary"
+                icon="video-camera"
+                :label="chatT('videoNote')"
+                :aria-pressed="isRecordingVideo"
+                @click="isRecordingVideo = !isRecordingVideo"
+              />
+              <AppButton
+                size="s"
+                variant="secondary"
+                icon="paperclip"
+                :label="chatT('attachFile')"
+                :aria-pressed="isAttachingFile"
+                @click="isAttachingFile = !isAttachingFile"
+              />
+            </div>
+            <AppInput
+              id="uchat-composer"
               v-model="composerText"
-              class="uchat__textarea"
+              class="uchat__composer-input"
+              :label="chatT('messagePlaceholder')"
+              hide-label
+              multiline
+              auto-grow
+              :max-rows="6"
+              :rows="1"
               :placeholder="chatT('messagePlaceholder')"
               @input="onComposerInput"
               @paste="onComposerPaste"
@@ -1956,6 +2408,12 @@ onBeforeUnmount(() => {
             />
           </div>
         </footer>
+        <footer
+          v-else
+          class="uchat__composer uchat__composer--readonly"
+        >
+          <p class="uchat__readonly">{{ chatT('readOnlyNotice') }}</p>
+        </footer>
       </template>
 
       <div
@@ -1966,91 +2424,101 @@ onBeforeUnmount(() => {
       </div>
     </main>
 
-    <div
-      v-if="isNewChatOpen"
-      class="uchat__modal-backdrop"
-      @click.self="isNewChatOpen = false"
+    <AppDialog
+      v-model="isNewChatOpen"
+      :title="chatT('newChat')"
+      size="m"
     >
-      <div class="uchat__modal">
-        <h3 class="uchat__title">{{ chatT('newChat') }}</h3>
-        <div
-          v-if="!context"
-          class="uchat__tabs"
+      <div
+        v-if="!context"
+        class="uchat__tabs"
+      >
+        <button
+          v-for="rt in ['direct', 'group', 'organization', 'support'] as const"
+          :key="rt"
+          type="button"
+          class="uchat__tab"
+          :class="{ 'uchat__tab--active': newRoomType === rt }"
+          @click="newRoomType = rt"
         >
-          <button
-            v-for="rt in ['direct', 'group', 'organization', 'support'] as const"
-            :key="rt"
-            type="button"
-            class="uchat__tab"
-            :class="{ 'uchat__tab--active': newRoomType === rt }"
-            @click="newRoomType = rt"
-          >
-            {{
-              rt === 'direct'
-                ? chatT('roomTypeDirect')
-                : rt === 'group'
-                  ? chatT('roomTypeGroup')
-                  : rt === 'support'
-                    ? chatT('roomTypeSupport')
-                    : chatT('roomTypeOrg')
-            }}
-          </button>
-        </div>
+          {{
+            rt === 'direct'
+              ? chatT('roomTypeDirect')
+              : rt === 'group'
+                ? chatT('roomTypeGroup')
+                : rt === 'support'
+                  ? chatT('roomTypeSupport')
+                  : chatT('roomTypeOrg')
+          }}
+        </button>
+      </div>
+      <AppInput
+        id="uchat-new-title"
+        v-model="newRoomTitle"
+        :label="chatT('roomTitleLabel')"
+      />
+      <div
+        v-if="newRoomType !== 'organization'"
+        class="uchat__contact-block"
+      >
+        <div class="uchat__header-meta">{{ chatT('selectParticipants') }}</div>
         <AppInput
-          id="uchat-new-title"
-          v-model="newRoomTitle"
-          :label="chatT('roomTitleLabel')"
+          id="uchat-contact-search"
+          v-model="contactQuery"
+          :label="chatT('searchContacts')"
+          :placeholder="chatT('searchContacts')"
+          hide-label
         />
-        <div v-if="newRoomType !== 'organization'">
-          <div class="uchat__header-meta">{{ chatT('selectParticipants') }}</div>
-          <label
-            v-for="c in contacts"
+        <div class="uchat__contact-list">
+          <AppCheckbox
+            v-for="c in filteredContacts"
+            :id="`chat-contact-${c.personId}`"
             :key="c.personId"
-            class="uchat__room-btn"
+            :label="`${c.name} (${c.role})`"
+            :model-value="selectedContactIds.includes(c.personId)"
+            @update:model-value="toggleContact(c.personId, $event)"
+          />
+          <p
+            v-if="filteredContacts.length === 0"
+            class="uchat__empty"
           >
-            <input
-              v-model="selectedContactIds"
-              type="checkbox"
-              :value="c.personId"
-            />
-            {{ c.name }} ({{ c.role }})
-          </label>
-        </div>
-        <AppInput
-          id="uchat-new-body"
-          v-model="newRoomFirstBody"
-          :label="chatT('firstMessage')"
-        />
-        <div class="uchat__msg-actions">
-          <AppButton
-            variant="primary"
-            :disabled="
-              creatingRoom ||
-              (newRoomType !== 'organization' &&
-                (selectedContactIds.length === 0 ||
-                  (newRoomType === 'direct' && selectedContactIds.length !== 1)))
-            "
-            @click="submitNewChat"
-          >
-            {{ chatT('createRoom') }}
-          </AppButton>
-          <AppButton
-            variant="ghost"
-            @click="isNewChatOpen = false"
-          >
-            {{ chatT('cancelEdit') }}
-          </AppButton>
+            {{ contacts.length === 0 ? chatT('noContacts') : chatT('noSearchResults') }}
+          </p>
         </div>
       </div>
-    </div>
+      <AppInput
+        id="uchat-new-body"
+        v-model="newRoomFirstBody"
+        :label="chatT('firstMessage')"
+      />
+      <template #footer>
+        <AppButton
+          :disabled="
+            creatingRoom ||
+            (newRoomType !== 'organization' &&
+              (selectedContactIds.length === 0 ||
+                (newRoomType === 'direct' && selectedContactIds.length !== 1)))
+          "
+          variant="primary"
+          @click="submitNewChat"
+        >
+          {{ chatT('createRoom') }}
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          @click="isNewChatOpen = false"
+        >
+          {{ chatT('cancelEdit') }}
+        </AppButton>
+      </template>
+    </AppDialog>
 
-    <div
-      v-if="forwardingMessage"
-      class="uchat__modal-backdrop"
-      @click.self="forwardingMessage = null"
+    <AppDialog
+      v-model="forwardingOpen"
+      :title="chatT('forwardingTitle')"
+      size="s"
     >
-      <div class="uchat__modal">
-        <h3 class="uchat__title">{{ chatT('forwardingTitle') }}</h3>
+      <div class="uchat__contact-list">
         <button
           v-for="r in rooms"
           :key="r.id"
@@ -2060,181 +2528,107 @@ onBeforeUnmount(() => {
         >
           {{ r.peerName || r.title }}
         </button>
+      </div>
+      <template #footer>
         <AppButton
           variant="ghost"
           @click="forwardingMessage = null"
         >
           {{ chatT('cancelEdit') }}
         </AppButton>
-      </div>
-    </div>
+      </template>
+    </AppDialog>
 
-    <div
-      v-if="isMembersOpen && roomDetails"
-      class="uchat__modal-backdrop"
-      @click.self="isMembersOpen = false"
+    <AppDialog
+      v-if="roomDetails"
+      v-model="isMembersOpen"
+      :title="`${chatT('membersTitle')} (${roomDetails.members.length})`"
+      size="l"
     >
-      <div class="uchat__modal">
-        <h3 class="uchat__title">{{ chatT('membersTitle') }} ({{ roomDetails.members.length }})</h3>
-        <div
-          v-for="m in roomDetails.members"
-          :key="m.personId"
-          class="uchat__member-row"
+      <div
+        v-for="m in roomDetails.members"
+        :key="m.personId"
+        class="uchat__member-row"
+      >
+        <span>
+          <span
+            v-if="m.presence"
+            class="uchat__dot"
+            :class="{ 'uchat__dot--online': m.presence.status === 'online' }"
+          />
+          {{ m.name }} · {{ m.role }}
+        </span>
+        <AppDropdown
+          v-if="
+            roomDetails.myRole === 'owner' &&
+            roomDetails.roomType !== 'direct' &&
+            m.personId !== currentPersonId &&
+            m.role !== 'owner'
+          "
+          :id="`chat-member-role-${m.personId}`"
+          :label="chatT('memberRole') + ' ' + m.name"
+          :model-value="m.role"
+          :options="memberRoleOptions(m)"
+          size="s"
+          @update:model-value="changeMemberRole(m, $event)"
+        />
+        <AppButton
+          v-if="canManageMembers && m.personId !== currentPersonId && m.role !== 'owner'"
+          type="button"
+          @click="removeRoomMember(m.personId)"
+          variant="secondary"
+          size="s"
         >
-          <span>
-            <span
-              v-if="m.presence"
-              class="uchat__dot"
-              :class="{ 'uchat__dot--online': m.presence.status === 'online' }"
-            />
-            {{ m.name }} · {{ m.role }}
-          </span>
-          <select
-            v-if="
-              roomDetails.myRole === 'owner' &&
-              roomDetails.roomType !== 'direct' &&
-              m.personId !== currentPersonId &&
-              m.role !== 'owner'
-            "
-            :aria-label="chatT('memberRole') + ' ' + m.name"
-            :value="m.role"
-            @change="changeMemberRole(m, $event)"
-          >
-            <option
-              v-if="m.role === 'admin'"
-              value="admin"
-            >
-              {{ chatT('roleAdmin') }}
-            </option>
-            <option value="member">{{ chatT('roleMember') }}</option>
-            <option value="moderator">{{ chatT('roleModerator') }}</option>
-            <option value="readonly">{{ chatT('roleReadonly') }}</option>
-          </select>
-          <button
-            v-if="canManageMembers && m.personId !== currentPersonId && m.role !== 'owner'"
-            type="button"
-            class="uchat__act-btn"
-            @click="removeRoomMember(m.personId)"
-          >
-            {{ chatT('removeMember') }}
-          </button>
-        </div>
-
-        <div
-          v-if="canManageMembers && roomDetails.roomType !== 'direct' && availableToAdd.length > 0"
-          class="uchat__composer-row"
-        >
-          <select
-            v-model="selectedAddPersonId"
-            class="uchat__textarea"
-            style="min-height: 36px"
-          >
-            <option value="">{{ chatT('addMember') }}</option>
-            <option
-              v-for="c in availableToAdd"
-              :key="c.personId"
-              :value="c.personId"
-            >
-              {{ c.name }} ({{ c.role }})
-            </option>
-          </select>
-          <AppButton
-            size="s"
-            variant="primary"
-            :disabled="!selectedAddPersonId"
-            @click="addRoomMember"
-          >
-            {{ chatT('addMember') }}
-          </AppButton>
-        </div>
-
-        <div class="uchat__msg-actions">
-          <AppButton
-            v-if="roomDetails.roomType !== 'direct'"
-            variant="ghost"
-            @click="leaveCurrentRoom"
-          >
-            {{ chatT('leaveRoom') }}
-          </AppButton>
-          <AppButton
-            variant="ghost"
-            @click="isMembersOpen = false"
-          >
-            {{ chatT('close') }}
-          </AppButton>
-        </div>
+          {{ chatT('removeMember') }}
+        </AppButton>
       </div>
-    </div>
 
-    <div
-      v-if="contextMenu"
-      class="uchat__context-menu"
-      :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }"
-      @click.stop
-    >
-      <button
-        type="button"
-        class="uchat__context-item"
-        @click="
-          replyingTo = contextMenu.message;
-          closeContextMenu();
-        "
+      <div
+        v-if="canManageMembers && roomDetails.roomType !== 'direct' && availableToAdd.length > 0"
+        class="uchat__composer-row"
       >
-        {{ chatT('reply') }}
-      </button>
-      <button
-        type="button"
-        class="uchat__context-item"
-        @click="
-          forwardingMessage = contextMenu.message;
-          closeContextMenu();
-        "
-      >
-        {{ chatT('forward') }}
-      </button>
-      <button
-        type="button"
-        class="uchat__context-item"
-        @click="
-          onPin(contextMenu.message.id);
-          closeContextMenu();
-        "
-      >
-        {{ chatT('pin') }}
-      </button>
-      <button
-        v-if="contextMenu.message.senderPersonId === currentPersonId && contextMenu.message.body"
-        type="button"
-        class="uchat__context-item"
-        @click="
-          editingMessage = contextMenu.message;
-          composerText = contextMenu.message.body || '';
-          closeContextMenu();
-        "
-      >
-        {{ chatT('edit') }}
-      </button>
-      <button
-        type="button"
-        class="uchat__context-item"
-        @click="
-          onDeleteMessage(contextMenu.message, 'for_me');
-          closeContextMenu();
-        "
-      >
-        {{ chatT('deleteForMe') }}
-      </button>
-      <button
-        v-if="contextMenu.message.senderPersonId === currentPersonId"
-        type="button"
-        class="uchat__context-item uchat__context-item--danger"
-        @click="
-          onDeleteMessage(contextMenu.message, 'for_all');
-          closeContextMenu();
-        "
-      >
-        {{ chatT('deleteForAll') }}
-      </button>
-    </div>
+        <AppDropdown
+          id="chat-add-member"
+          v-model="selectedAddPersonId"
+          class="uchat__member-picker"
+          :label="chatT('addMember')"
+          :options="addMemberOptions"
+          size="s"
+        />
+        <AppButton
+          size="s"
+          variant="primary"
+          :disabled="!selectedAddPersonId"
+          @click="addRoomMember"
+        >
+          {{ chatT('addMember') }}
+        </AppButton>
+      </div>
+
+      <template #footer>
+        <AppButton
+          v-if="roomDetails.roomType !== 'direct'"
+          variant="ghost"
+          @click="leaveCurrentRoom"
+        >
+          {{ chatT('leaveRoom') }}
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          @click="isMembersOpen = false"
+        >
+          {{ chatT('close') }}
+        </AppButton>
+      </template>
+    </AppDialog>
+
+    <AppMenu
+      v-model="messageMenuOpen"
+      :items="messageMenuItems"
+      :label="chatT('moreActions')"
+      :anchor="messageMenuAnchor"
+      :point="messageMenuPoint"
+      @select="onMessageMenuSelect"
+    />
   </section>
 </template>

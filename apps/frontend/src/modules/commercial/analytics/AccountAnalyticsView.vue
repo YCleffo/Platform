@@ -368,7 +368,7 @@ watch(
 .analytics__bars {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--space-2);
   height: 140px;
   margin-top: var(--space-16);
   padding: var(--space-4);

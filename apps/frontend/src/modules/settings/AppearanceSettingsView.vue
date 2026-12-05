@@ -738,7 +738,7 @@ function chooseTheme(value: Theme): void {
 .appearance-color-native {
   width: 44px;
   height: 44px;
-  padding: 2px;
+  padding: var(--space-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control-m);
   background: var(--surface);

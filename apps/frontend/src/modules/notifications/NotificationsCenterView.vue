@@ -19,6 +19,7 @@ import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { Archive, Bell, Check } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { chatT } from '@/modules/chat/chatI18n';
 
@@ -838,20 +839,22 @@ onBeforeUnmount(() => {
           />
           {{ t('workspace.notificationsVibrate') }}
         </label>
-        <label>
-          {{ t('workspace.notificationsQuietStart') }}
-          <input
-            v-model="deliveryDraft.quietStart"
-            type="time"
-          />
-        </label>
-        <label>
-          {{ t('workspace.notificationsQuietEnd') }}
-          <input
-            v-model="deliveryDraft.quietEnd"
-            type="time"
-          />
-        </label>
+        <AppInput
+          id="notif-quiet-start"
+          :model-value="deliveryDraft.quietStart ?? ''"
+          type="time"
+          :label="t('workspace.notificationsQuietStart')"
+          size="s"
+          @update:model-value="deliveryDraft.quietStart = String($event)"
+        />
+        <AppInput
+          id="notif-quiet-end"
+          :model-value="deliveryDraft.quietEnd ?? ''"
+          type="time"
+          :label="t('workspace.notificationsQuietEnd')"
+          size="s"
+          @update:model-value="deliveryDraft.quietEnd = String($event)"
+        />
         <span>{{ deliveryDraft.timezone }}</span>
         <AppButton
           type="submit"

@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { launchBrowser, navigateClientSide } from './e2e-support.mjs';
 import { requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
 
-const { backendUrl: BACKEND_URL, frontendUrl: FRONTEND_URL, fixture: runFixture } =
-  await requireLegacyCoreRuntime('tests/e2e/platform12-workspace-fixture.php');
+const {
+  backendUrl: BACKEND_URL,
+  frontendUrl: FRONTEND_URL,
+  fixture: runFixture,
+} = await requireLegacyCoreRuntime('tests/e2e/platform12-workspace-fixture.php');
 
 async function apiJson(token, method, url, orgId, data) {
   const res = await fetch(`${BACKEND_URL}${url}`, {
@@ -76,7 +79,11 @@ async function main() {
         ],
       },
     });
-    assert.equal(createRes.status, 201, `Create assessment failed: ${JSON.stringify(createRes.body)}`);
+    assert.equal(
+      createRes.status,
+      201,
+      `Create assessment failed: ${JSON.stringify(createRes.body)}`,
+    );
     const activityId = createRes.body.data.id;
     const pubRes = await apiJson(teacher.token, 'PUT', `/api/activity/items/${activityId}`, orgId, {
       status: 'PUBLISHED',
@@ -88,39 +95,62 @@ async function main() {
 
     // 2. Teacher assigns assessment to student with availability window
     const now = Date.now();
-    const assignRes = await apiJson(teacher.token, 'POST', `/api/activity/items/${activityId}/assignments`, orgId, {
-      targetType: 'person',
-      targetId: student.personId,
-      opensAt: new Date(now - 60_000).toISOString(),
-      dueAt: new Date(now + 3600_000).toISOString(),
-      allowLate: false,
-    });
+    const assignRes = await apiJson(
+      teacher.token,
+      'POST',
+      `/api/activity/items/${activityId}/assignments`,
+      orgId,
+      {
+        targetType: 'person',
+        targetId: student.personId,
+        opensAt: new Date(now - 60_000).toISOString(),
+        dueAt: new Date(now + 3600_000).toISOString(),
+        allowLate: false,
+      },
+    );
     assert.equal(assignRes.status, 201, `Assign failed: ${JSON.stringify(assignRes.body)}`);
     const assignmentId = assignRes.body.data.id;
     console.log('[PASS] 2. Assessment assigned:', assignmentId);
 
     // 3. Outsider access denied (403)
-    const outsiderStart = await apiJson(outsider.token, 'POST', `/api/activity/items/${activityId}/attempts`, orgId, {
-      assignmentId,
-    });
+    const outsiderStart = await apiJson(
+      outsider.token,
+      'POST',
+      `/api/activity/items/${activityId}/attempts`,
+      orgId,
+      {
+        assignmentId,
+      },
+    );
     assert.equal(outsiderStart.status, 403, `Outsider must be denied, got ${outsiderStart.status}`);
     console.log('[PASS] 3. Outsider access denied (403)');
 
     // 4. Student starts attempt & verifies masking + server timer
-    const startRes = await apiJson(student.token, 'POST', `/api/activity/items/${activityId}/attempts`, orgId, {
-      assignmentId,
-      resumeActive: true,
-    });
+    const startRes = await apiJson(
+      student.token,
+      'POST',
+      `/api/activity/items/${activityId}/attempts`,
+      orgId,
+      {
+        assignmentId,
+        resumeActive: true,
+      },
+    );
     assert.equal(startRes.status, 201, `Student start failed: ${JSON.stringify(startRes.body)}`);
     const attempt = startRes.body.data;
     assert.ok(attempt.serverNow, 'serverNow must be present');
-    assert.ok(typeof attempt.remainingSeconds === 'number' && attempt.remainingSeconds > 150, 'remainingSeconds must be server-computed');
+    assert.ok(
+      typeof attempt.remainingSeconds === 'number' && attempt.remainingSeconds > 150,
+      'remainingSeconds must be server-computed',
+    );
     assert.equal(attempt.versionId, v1Id, 'Attempt must pin to v1');
     for (const q of attempt.exercise.questions) {
       assert.equal(q.answerKey, undefined, 'answerKey must be masked');
       assert.equal(q.explanation, undefined, 'explanation must be masked');
     }
-    console.log('[PASS] 4. Attempt started, answerKey masked, serverNow & remainingSeconds present');
+    console.log(
+      '[PASS] 4. Attempt started, answerKey masked, serverNow & remainingSeconds present',
+    );
 
     // 5. Teacher publishes v2 -> active attempt stays pinned to v1
     const v2Res = await apiJson(teacher.token, 'PUT', `/api/activity/items/${activityId}`, orgId, {
@@ -148,28 +178,48 @@ async function main() {
       },
     });
     assert.equal(v2Res.status, 200, `v2 publish failed: ${JSON.stringify(v2Res.body)}`);
-    const checkPinned = await apiJson(student.token, 'GET', `/api/activity/attempts/${attempt.id}`, orgId);
+    const checkPinned = await apiJson(
+      student.token,
+      'GET',
+      `/api/activity/attempts/${attempt.id}`,
+      orgId,
+    );
     assert.equal(checkPinned.body.data.versionId, v1Id, 'Active attempt must remain pinned to v1');
     console.log('[PASS] 5. Version pinning preserved after v2 publish');
 
     // 6. CAS revision conflict check
-    const save1 = await apiJson(student.token, 'PUT', `/api/activity/attempts/${attempt.id}/draft`, orgId, {
-      answers: { q1: 'paris' },
-      revision: 1,
-    });
+    const save1 = await apiJson(
+      student.token,
+      'PUT',
+      `/api/activity/attempts/${attempt.id}/draft`,
+      orgId,
+      {
+        answers: { q1: 'paris' },
+        revision: 1,
+      },
+    );
     assert.equal(save1.status, 200);
     assert.equal(save1.body.data.revision, 2);
 
-    const staleSave = await apiJson(student.token, 'PUT', `/api/activity/attempts/${attempt.id}/draft`, orgId, {
-      answers: { q1: 'berlin' },
-      revision: 1,
-    });
+    const staleSave = await apiJson(
+      student.token,
+      'PUT',
+      `/api/activity/attempts/${attempt.id}/draft`,
+      orgId,
+      {
+        answers: { q1: 'berlin' },
+        revision: 1,
+      },
+    );
     assert.equal(staleSave.status, 409, 'Stale revision must return 409');
     console.log('[PASS] 6. CAS revision conflict (409) verified');
 
     // 7. Browser E2E: reload, offline recovery, system clock skew, navigation, submit confirmation
     browser = await launchBrowser();
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true });
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      ignoreHTTPSErrors: true,
+    });
     await context.addInitScript(() => {
       localStorage.setItem('platform.locale', 'ru');
       localStorage.setItem('platform.theme', 'dark');
@@ -204,7 +254,9 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     await page
       .waitForFunction(
-        () => window.location.pathname.includes('/admin/login') || Boolean(document.querySelector('.uact-assess__card')),
+        () =>
+          window.location.pathname.includes('/admin/login') ||
+          Boolean(document.querySelector('.uact-assess__card')),
         { timeout: 10_000 },
       )
       .catch(() => {});
@@ -217,7 +269,10 @@ async function main() {
     }
     await page.waitForSelector('.uact-assess__card', { timeout: 15_000 });
     const progressText = await page.locator('.uact-assess__progress-meta').innerText();
-    assert.ok(progressText.includes('1') && progressText.includes('2'), `Progress should reflect 1/2 answered, got: ${progressText}`);
+    assert.ok(
+      progressText.includes('1') && progressText.includes('2'),
+      `Progress should reflect 1/2 answered, got: ${progressText}`,
+    );
 
     // Simulate offline -> answer remaining question -> go back online -> verify sync
     await context.setOffline(true);
@@ -237,11 +292,14 @@ async function main() {
 
     // Submit via UI confirmation modal
     await page.locator('.uact-assess__footer button', { hasText: /Завершить|Submit/i }).click();
-    await page.waitForSelector('.uact-assess__modal', { timeout: 5000 });
+    await page.waitForSelector('.app-dialog__footer', { timeout: 5000 });
     const submitPath = `/api/activity/attempts/${attempt.id}/submit`;
     const [submitted] = await Promise.all([
-      page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === submitPath),
-      page.locator('.uact-assess__modal-actions button', { hasText: /Отправить|Submit/i }).click(),
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' && new URL(response.url()).pathname === submitPath,
+      ),
+      page.locator('.app-dialog__footer button', { hasText: /Отправить|Submit/i }).click(),
     ]);
     await page.waitForSelector('.uact-result', { timeout: 10_000 });
     console.log('[PASS] 7c. Browser submit confirmation & evaluation result rendered');
@@ -253,48 +311,90 @@ async function main() {
     assert.equal(resub1.status, 200, 'Idempotent re-submit should return 200');
     assert.equal(resub1.body.data.state, 'EVALUATED');
     const conflictingSubmit = await apiJson(student.token, 'POST', submitPath, orgId, {
-      ...submitInput, idempotencyKey: 'p13b-conflict-' + Date.now(),
+      ...submitInput,
+      idempotencyKey: 'p13b-conflict-' + Date.now(),
     });
-    assert.equal(conflictingSubmit.status, 409, 'A new request cannot finalize the same attempt again');
+    assert.equal(
+      conflictingSubmit.status,
+      409,
+      'A new request cannot finalize the same attempt again',
+    );
     console.log('[PASS] 8. Idempotent re-submit verified');
 
     // 9. Time expiration policy: start 2nd attempt, expire it in DB, verify 409 attempt_expired + EXPIRED evaluation
-    const start2 = await apiJson(student.token, 'POST', `/api/activity/items/${activityId}/attempts`, orgId, {
-      assignmentId,
-      resumeActive: false,
-    });
+    const start2 = await apiJson(
+      student.token,
+      'POST',
+      `/api/activity/items/${activityId}/attempts`,
+      orgId,
+      {
+        assignmentId,
+        resumeActive: false,
+      },
+    );
     assert.equal(start2.status, 201);
     const att2Id = start2.body.data.id;
-    const savedBeforeExpiry = await apiJson(student.token, 'PUT', `/api/activity/attempts/${att2Id}/draft`, orgId, {
-      answers: { q1: 'paris' },
-      revision: 1,
-    });
+    const savedBeforeExpiry = await apiJson(
+      student.token,
+      'PUT',
+      `/api/activity/attempts/${att2Id}/draft`,
+      orgId,
+      {
+        answers: { q1: 'paris' },
+        revision: 1,
+      },
+    );
     assert.equal(savedBeforeExpiry.status, 200);
     runFixture('expire-attempt', att2Id);
-    const lateSave = await apiJson(student.token, 'PUT', `/api/activity/attempts/${att2Id}/draft`, orgId, {
-      answers: { q1: 'berlin' },
-      revision: 2,
-    });
+    const lateSave = await apiJson(
+      student.token,
+      'PUT',
+      `/api/activity/attempts/${att2Id}/draft`,
+      orgId,
+      {
+        answers: { q1: 'berlin' },
+        revision: 2,
+      },
+    );
     assert.equal(lateSave.status, 409);
     const afterExp = await apiJson(student.token, 'GET', `/api/activity/attempts/${att2Id}`, orgId);
     assert.equal(afterExp.body.data.state, 'EXPIRED');
     assert.equal(afterExp.body.data.resultsPublished, true);
-    assert.ok(Number(afterExp.body.data.rawScore) > 0, 'Only the correct answer saved before expiration should be scored');
+    assert.ok(
+      Number(afterExp.body.data.rawScore) > 0,
+      'Only the correct answer saved before expiration should be scored',
+    );
     console.log('[PASS] 9. Time expiration policy verified (EXPIRED + saved answers evaluated)');
 
     // 10. Max attempts reached (2/2)
-    const start3 = await apiJson(student.token, 'POST', `/api/activity/items/${activityId}/attempts`, orgId, {
-      assignmentId,
-      resumeActive: false,
-    });
+    const start3 = await apiJson(
+      student.token,
+      'POST',
+      `/api/activity/items/${activityId}/attempts`,
+      orgId,
+      {
+        assignmentId,
+        resumeActive: false,
+      },
+    );
     assert.equal(start3.status, 409, '3rd attempt must be rejected with 409 max_attempts_reached');
     console.log('[PASS] 10. Max attempts enforcement verified');
 
     // 11. Legacy Education endpoint delegates & lists attempts
-    const legacyList = await apiJson(teacher.token, 'GET', `/api/education/assessments/${activityId}/attempts`, orgId);
+    const legacyList = await apiJson(
+      teacher.token,
+      'GET',
+      `/api/education/assessments/${activityId}/attempts`,
+      orgId,
+    );
     assert.equal(legacyList.status, 200);
-    assert.ok(Array.isArray(legacyList.body.data) && legacyList.body.data.length >= 2, 'Legacy listAssessmentAttempts returns canonical attempts');
-    console.log('[PASS] 11. Legacy Education attempts endpoint delegates to canonical activity.attempts');
+    assert.ok(
+      Array.isArray(legacyList.body.data) && legacyList.body.data.length >= 2,
+      'Legacy listAssessmentAttempts returns canonical attempts',
+    );
+    console.log(
+      '[PASS] 11. Legacy Education attempts endpoint delegates to canonical activity.attempts',
+    );
 
     console.log('\nALL PLATFORM_13_B E2E ACCEPTANCE CHECKS PASSED!');
   } finally {

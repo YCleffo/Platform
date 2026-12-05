@@ -321,16 +321,16 @@ DELETE /media/assets/{assetId}
 
 | Aspect | Status |
 |--------|--------|
-| `MediaAsset` entity | ❌ MISSING |
-| `MediaVariant` entity | ❌ MISSING |
-| `MediaProcessingJob` entity | ❌ MISSING |
-| `MediaUploadSession` entity | ❌ MISSING |
-| State machine implementation | ❌ MISSING |
-| FFmpeg processing worker | ❌ MISSING |
-| MIME sniffing (content-based) | ⚠️ PARTIAL — Education `FileStore` does it inline; not a module |
-| SHA-256 integrity | ⚠️ PARTIAL — Education materials only |
-| Quota enforcement | ❌ MISSING |
-| Presigned URL authorization | ⚠️ PARTIAL — Education + Storage module for student docs |
-| QUARANTINE state | ❌ MISSING |
-| `media.*` PostgreSQL schema | ❌ MISSING |
-| OpenAPI contract (`media.yaml`) | ❌ MISSING |
+| `MediaAsset` entity | MISSING |
+| `MediaVariant` entity | MISSING |
+| `MediaProcessingJob` entity | MISSING |
+| `MediaUploadSession` entity | MISSING |
+| State machine implementation | MISSING |
+| FFmpeg processing worker | MISSING |
+| MIME sniffing (content-based) | PARTIAL — Education `FileStore` does it inline; not a module |
+| SHA-256 integrity | PARTIAL — Education materials only |
+| Quota enforcement | MISSING |
+| Presigned URL authorization | PARTIAL — Education + Storage module for student docs |
+| QUARANTINE state | MISSING |
+| `media.*` PostgreSQL schema | MISSING |
+| OpenAPI contract (`media.yaml`) | MISSING |

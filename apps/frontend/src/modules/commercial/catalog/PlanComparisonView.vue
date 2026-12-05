@@ -108,7 +108,7 @@ function detailTarget(plan: Plan) {
               scope="col"
             >
               <div class="plans__plan-name">{{ plan.name }}</div>
-              <div class="plans__plan-meta">v{{ plan.version }} В· {{ plan.code }}</div>
+              <div class="plans__plan-meta">v{{ plan.version }} · {{ plan.code }}</div>
               <ul
                 v-if="plan.prices.length > 0"
                 class="plans__prices"
@@ -303,7 +303,7 @@ function detailTarget(plan: Plan) {
 
 .plans__prices {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   color: var(--accent-strong);
 }
 

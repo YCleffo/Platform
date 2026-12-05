@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
@@ -104,7 +106,7 @@ async function reconcile(): Promise<void> {
       @retry="refresh"
     />
     <template v-if="data">
-      <article class="edu-card">
+      <AppCard as="article">
         <h2>{{ data.assignment.title }}</h2>
         <p>{{ data.recipient.name }} · {{ t(`education.homework${data.submission.state}`) }}</p>
         <p class="edu-homework-prose">{{ data.assignment.instructions }}</p>
@@ -132,22 +134,22 @@ async function reconcile(): Promise<void> {
           · {{ data.submission.activityResult.accuracy }}% ·
           {{ data.submission.activityResult.errors }} {{ t('education.errors') }}
         </p>
-      </article>
-      <form
+      </AppCard>
+      <AppCard
         v-if="reviewable"
-        class="edu-card edu-form"
+        class="edu-form"
         @submit.prevent="propose('accepted')"
+        as="form"
       >
-        <label class="edu-homework-field">
-          <span>{{ t('education.homeworkReviewComment') }}</span>
-          <textarea
-            v-model="comment"
-            class="edu-input"
-            rows="5"
-            maxlength="5000"
-            :disabled="busy || uncertain"
-          />
-        </label>
+        <AppInput
+          id="homework-review-comment"
+          v-model="comment"
+          :label="t('education.homeworkReviewComment')"
+          multiline
+          :rows="5"
+          maxlength="5000"
+          :disabled="busy || uncertain"
+        />
         <AppDropdown
           id="homework-review-result"
           v-model="resultStatus"
@@ -183,7 +185,7 @@ async function reconcile(): Promise<void> {
             {{ t('education.homeworkReturn') }}
           </AppButton>
         </div>
-      </form>
+      </AppCard>
       <HomeworkAnswerHistory
         :submission="data.submission"
         :organization-id="workspace.organizationId"

@@ -166,8 +166,8 @@ onMounted(() => void loadAll());
 .uact-cat {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
+  gap: var(--space-16);
+  padding: var(--space-16);
 }
 .uact-cat__head,
 .uact-cat__top,
@@ -176,26 +176,26 @@ onMounted(() => void loadAll());
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .uact-cat__stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  gap: var(--space-10);
 }
 .uact-stat,
 .uact-cat__card {
-  padding: 14px;
+  padding: var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--card);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .uact-cat__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px;
+  gap: var(--space-12);
 }
 </style>

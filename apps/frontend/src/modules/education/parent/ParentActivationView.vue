@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -75,18 +77,22 @@ onScopeDispose(() => {
 </script>
 <template>
   <main class="education-login">
-    <section class="edu-login-card">
+    <AppCard
+      as="section"
+      class="edu-login-card"
+      padding="large"
+    >
       <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
       <h1>{{ t('education.activateParentInvitation') }}</h1>
       <p>{{ t('education.parentActivationHint') }}</p>
       <template v-if="!auth.isAuthenticated && !registering">
         <p>
-          <RouterLink
+          <AppButton
             :to="{ name: 'education-login', query: { redirect: '/parent/activate' } }"
-            class="edu-button edu-button--primary"
+            variant="primary"
           >
             {{ t('education.parentExistingAccount') }}
-          </RouterLink>
+          </AppButton>
         </p>
         <button
           type="button"
@@ -145,13 +151,13 @@ onScopeDispose(() => {
         >
           {{ error }}
         </p>
-        <button
+        <AppButton
           type="submit"
-          class="edu-button edu-button--primary"
           :disabled="busy"
+          variant="primary"
         >
           {{ t(busy ? 'education.loading' : 'education.activate') }}
-        </button>
+        </AppButton>
       </form>
       <p>
         <RouterLink
@@ -169,6 +175,6 @@ onScopeDispose(() => {
           {{ t('education.back') }}
         </RouterLink>
       </p>
-    </section>
+    </AppCard>
   </main>
 </template>

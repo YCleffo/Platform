@@ -171,6 +171,6 @@ async function finished(result: { attemptId: string }): Promise<void> {
 .edu-typing-page {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-12);
 }
 </style>

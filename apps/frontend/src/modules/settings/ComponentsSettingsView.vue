@@ -8,11 +8,13 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppSortableList from '@/shared/ui/fields/AppSortableList.vue';
-import { LayoutGrid, Pencil, Settings } from '@/shared/ui/icons';
+import { AppIcon, LayoutGrid, Pencil, Settings } from '@/shared/ui/icons';
 import type { DropdownOption, MenuItem } from '@/shared/ui/menus/types';
 
 const { t } = useI18n();
@@ -37,6 +39,7 @@ const someExamples = computed(() => selectedExamples.value.some(Boolean) && !all
 const switchExample = ref(true);
 const formName = ref('Changed');
 const formUpdates = ref(true);
+const notes = ref('Notes stay in the shared field shell.');
 const sortableItems = ref(['Русский', 'English', 'Deutsch', 'Español', 'Français', '日本語']);
 const languages = [
   { value: 'ru', label: 'Русский' },
@@ -245,6 +248,83 @@ const contextItems = computed<MenuItem[]>(() => [
           </div>
         </form>
       </AppCard>
+      <AppCard
+        id="demo-article-card"
+        as="article"
+      >
+        <h3>{{ $t('controls.actions') }}</h3>
+        <p>{{ $t('controls.actionHint') }}</p>
+        <div class="components-view__actions">
+          <AppButton id="demo-primary-button">{{ $t('controls.primaryAction') }}</AppButton>
+          <AppButton
+            id="demo-soft-button"
+            variant="soft"
+          >
+            {{ $t('controls.softAction') }}
+          </AppButton>
+          <AppButton
+            id="demo-secondary-button"
+            variant="secondary"
+          >
+            {{ $t('controls.secondaryAction') }}
+          </AppButton>
+          <AppButton
+            id="demo-ghost-button"
+            variant="ghost"
+          >
+            {{ $t('controls.ghostAction') }}
+          </AppButton>
+          <AppButton
+            id="demo-danger-button"
+            variant="danger"
+          >
+            {{ $t('controls.dangerAction') }}
+          </AppButton>
+          <AppButton
+            id="demo-xs-button"
+            variant="soft"
+            size="xs"
+          >
+            {{ $t('controls.compactAction') }}
+          </AppButton>
+          <AppButton
+            id="demo-link-button"
+            :to="{ name: 'settings' }"
+            variant="soft"
+          >
+            {{ $t('controls.linkAction') }}
+          </AppButton>
+          <AppIconButton
+            id="demo-icon-link"
+            :to="{ name: 'settings' }"
+            :label="$t('controls.iconActionLabel')"
+            variant="secondary"
+          >
+            <AppIcon
+              name="settings"
+              :size="18"
+            />
+          </AppIconButton>
+        </div>
+        <h3>{{ $t('controls.badges') }}</h3>
+        <p>{{ $t('controls.badgeHint') }}</p>
+        <div class="components-view__actions">
+          <AppBadge variant="primary">{{ $t('controls.primaryAction') }}</AppBadge>
+          <AppBadge variant="neutral">{{ $t('controls.ghostAction') }}</AppBadge>
+          <AppBadge variant="success">{{ $t('controls.secondaryAction') }}</AppBadge>
+          <AppBadge variant="warning">{{ $t('controls.softAction') }}</AppBadge>
+          <AppBadge variant="danger">{{ $t('controls.dangerAction') }}</AppBadge>
+          <AppBadge variant="info">{{ $t('controls.compactAction') }}</AppBadge>
+        </div>
+        <AppInput
+          id="demo-multiline"
+          v-model="notes"
+          :label="$t('controls.multiline')"
+          :hint="$t('controls.multilineHint')"
+          multiline
+          :rows="3"
+        />
+      </AppCard>
     </div>
     <div class="components-view__grid">
       <AppCard>
@@ -429,6 +509,12 @@ const contextItems = computed<MenuItem[]>(() => [
   display: grid;
   gap: var(--space-16);
   min-width: 0;
+}
+.components-view__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
 }
 .components-view__form-actions {
   display: flex;

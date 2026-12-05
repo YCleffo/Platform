@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -252,7 +254,10 @@ onBeforeUnmount(() => {
       </div>
     </aside>
     <div class="edu-workspace">
-      <header class="edu-topbar">
+      <header
+        v-if="!studentPortal"
+        class="edu-topbar"
+      >
         <div class="edu-topbar__context">
           <RouterLink
             to="/education/contexts"
@@ -260,10 +265,10 @@ onBeforeUnmount(() => {
           >
             {{ t('education.changeContext') }}
           </RouterLink>
-          <strong>{{ studentPortal ? t('education.studentCabinet') : sectionLabel }}</strong>
+          <strong>{{ sectionLabel }}</strong>
         </div>
         <AppDropdown
-          v-if="!studentPortal && workspaceOrganizations.length > 1"
+          v-if="workspaceOrganizations.length > 1"
           id="education-organization"
           :label="t('education.organization')"
           :model-value="workspace.organizationId"
@@ -271,32 +276,23 @@ onBeforeUnmount(() => {
           @update:model-value="(value) => workspace.chooseOrganization(String(value))"
         />
         <span
-          v-else-if="!studentPortal"
+          v-else
           class="edu-topbar__organization"
         >
           {{ currentOrganization?.name }}
         </span>
         <WorkspaceShellControls
           show-notifications
-          v-if="!studentPortal"
-          :show-search-input="true"
           :show-search-link="true"
-          :show-workspace-links="true"
           :show-back="true"
+          compact
         />
-        <button
-          v-if="studentPortal"
-          type="button"
-          class="edu-button"
-          @click="auth.logout()"
-        >
-          {{ t('education.signOut') }}
-        </button>
       </header>
       <main
         id="education-main"
         class="edu-main"
         tabindex="-1"
+        data-route-focus
       >
         <RouterView v-if="studentPortal" />
         <EducationState
@@ -306,20 +302,19 @@ onBeforeUnmount(() => {
           @retry="workspace.loadContext"
         />
         <template v-else-if="workspace.context">
-          <div
+          <AppEmptyState
             v-if="!workspace.context.organizations.length"
-            class="edu-state"
+            :title="t('education.noOrganizations')"
+            :description="t('education.noOrganizationsHint')"
           >
-            <h1>{{ t('education.noOrganizations') }}</h1>
-            <p>{{ t('education.noOrganizationsHint') }}</p>
-            <button
+            <AppButton
               type="button"
-              class="edu-button"
               @click="auth.logout()"
+              variant="soft"
             >
               {{ t('education.signOut') }}
-            </button>
-          </div>
+            </AppButton>
+          </AppEmptyState>
           <EducationState
             v-else-if="!workspace.organizationId"
             :empty="t('education.chooseOrganization')"

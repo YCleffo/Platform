@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -157,7 +158,11 @@ onMounted(async () => {
         variant="secondary"
         @click="goBack"
       >
-        ← {{ actT('backToList') }}
+        <AppIcon
+          name="arrow-left"
+          :size="16"
+        />
+        {{ actT('backToList') }}
       </AppButton>
     </header>
 
@@ -276,8 +281,8 @@ onMounted(async () => {
 .edu-results-workspace {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  padding: 1.5rem;
+  gap: var(--space-20);
+  padding: var(--space-24);
   color: var(--text-1);
 }
 
@@ -285,7 +290,7 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: var(--space-16);
   flex-wrap: wrap;
 }
 
@@ -297,7 +302,7 @@ onMounted(async () => {
 }
 
 .edu-results-workspace__sub {
-  margin: 0.2rem 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--text-2);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
@@ -306,7 +311,7 @@ onMounted(async () => {
 
 .edu-results-workspace__error {
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: var(--space-12) var(--space-16);
   border-radius: 0.5rem;
   background: var(--surface-2);
   border: 1px solid var(--danger);
@@ -316,7 +321,7 @@ onMounted(async () => {
 .edu-results-workspace__grid {
   display: grid;
   grid-template-columns: minmax(260px, 340px) 1fr;
-  gap: 1.25rem;
+  gap: var(--space-20);
   align-items: start;
 }
 
@@ -329,8 +334,8 @@ onMounted(async () => {
 .edu-results-workspace__sidebar {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem;
+  gap: var(--space-12);
+  padding: var(--space-16);
   border-radius: 0.75rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -339,11 +344,11 @@ onMounted(async () => {
 .edu-results-workspace__filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: var(--space-6);
 }
 
 .edu-filter-tab {
-  padding: 0.35rem 0.65rem;
+  padding: var(--space-6) var(--space-10);
   border-radius: 0.375rem;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -366,13 +371,13 @@ onMounted(async () => {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .edu-attempt-item {
   width: 100%;
   text-align: left;
-  padding: 0.75rem;
+  padding: var(--space-12);
   border-radius: 0.5rem;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -380,7 +385,7 @@ onMounted(async () => {
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: var(--space-6);
 }
 
 .edu-attempt-item--active {
@@ -392,7 +397,7 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .edu-attempt-item__meta {
@@ -405,7 +410,7 @@ onMounted(async () => {
 }
 
 .edu-results-workspace__main {
-  padding: 1.25rem;
+  padding: var(--space-20);
   border-radius: 0.75rem;
   background: var(--surface-2);
   border: 1px solid var(--border);

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -141,9 +144,11 @@ async function reconcile(): Promise<void> {
       @retry="refresh"
     />
     <template v-if="data">
-      <article class="edu-card">
+      <AppCard as="article">
         <div class="edu-form-actions">
-          <span class="edu-status">{{ t(`education.homework${data.submission.state}`) }}</span>
+          <EducationStatusBadge :status="data.submission.state">
+            {{ t(`education.homework${data.submission.state}`) }}
+          </EducationStatusBadge>
           <span>{{ t(`education.homework${data.assignment.status}`) }}</span>
         </div>
         <p class="edu-homework-prose">{{ data.assignment.description }}</p>
@@ -173,8 +178,8 @@ async function reconcile(): Promise<void> {
           :files="data.assignment.files ?? []"
           :title="t('education.homeworkMaterials')"
         />
-      </article>
-      <article class="edu-card">
+      </AppCard>
+      <AppCard as="article">
         <h2>{{ t('education.homeworkAnswer') }}</h2>
         <template v-if="activity">
           <p>
@@ -188,7 +193,7 @@ async function reconcile(): Promise<void> {
           </p>
           <template v-if="data.assignment.activityCode === 'platform-assessment'">
             <div class="edu-homework-assessment-box">
-              <button
+              <AppButton
                 v-if="
                   !showAssessmentModal &&
                   editable &&
@@ -196,11 +201,11 @@ async function reconcile(): Promise<void> {
                   data.assignment.activityConfig.assessmentId
                 "
                 type="button"
-                class="edu-button edu-button--primary"
                 @click="showAssessmentModal = true"
+                variant="primary"
               >
                 {{ t('education.takeAssessment') }}
-              </button>
+              </AppButton>
               <StudentAssessmentRunner
                 v-if="showAssessmentModal"
                 :assessment-id="data.assignment.activityConfig?.assessmentId"
@@ -226,7 +231,7 @@ async function reconcile(): Promise<void> {
                 )
               }}
             </p>
-            <RouterLink
+            <AppButton
               v-if="editable"
               :to="{
                 path:
@@ -235,10 +240,10 @@ async function reconcile(): Promise<void> {
                     : '/student/typing/platform-typing',
                 query: { homework: id },
               }"
-              class="edu-button edu-button--primary"
+              variant="primary"
             >
               {{ t('education.homeworkRunActivity') }}
-            </RouterLink>
+            </AppButton>
           </template>
           <p v-if="data.submission.activityResult">
             <strong>
@@ -267,17 +272,16 @@ async function reconcile(): Promise<void> {
           </p>
         </template>
         <template v-else>
-          <label class="edu-homework-field">
-            <span>{{ t('education.homeworkText') }}</span>
-            <textarea
-              v-model="text"
-              class="edu-input"
-              rows="9"
-              maxlength="20000"
-              :disabled="!editable || busy || uncertain"
-              @input="saved = false"
-            />
-          </label>
+          <AppInput
+            id="student-homework-text"
+            v-model="text"
+            :label="t('education.homeworkText')"
+            multiline
+            :rows="9"
+            maxlength="20000"
+            :disabled="!editable || busy || uncertain"
+            @update:model-value="saved = false"
+          />
           <HomeworkFiles
             :organization-id="org()"
             :assignment-id="id"
@@ -334,7 +338,7 @@ async function reconcile(): Promise<void> {
             {{ t('education.homeworkSubmit') }}
           </AppButton>
         </div>
-      </article>
+      </AppCard>
       <HomeworkAnswerHistory
         :submission="data.submission"
         :organization-id="org()"

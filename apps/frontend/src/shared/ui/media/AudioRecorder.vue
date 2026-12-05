@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
 import AudioWaveform from './AudioWaveform.vue';
@@ -9,9 +9,11 @@ import AudioWaveform from './AudioWaveform.vue';
 const props = withDefaults(
   defineProps<{
     maxDurationSeconds?: number;
+    autoStart?: boolean;
   }>(),
   {
     maxDurationSeconds: 300, // 5 minutes max
+    autoStart: false,
   },
 );
 
@@ -33,6 +35,8 @@ const errorMessage = ref<string | null>(null);
 let mediaRecorder: MediaRecorder | null = null;
 let streamInstance: MediaStream | null = null;
 let chunks: Blob[] = [];
+let disposed = false;
+let cancelled = false;
 
 function getSupportedMimeType(): string {
   const types = [
@@ -65,6 +69,7 @@ function cleanupStream(): void {
 }
 
 async function startRecording(): Promise<void> {
+  cancelled = false;
   mediaController.notifyRecordingStart();
   errorMessage.value = null;
   recordedBlob.value = null;
@@ -79,6 +84,10 @@ async function startRecording(): Promise<void> {
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (disposed || cancelled) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
     streamInstance = stream;
     const mimeType = getSupportedMimeType();
     const options = mimeType ? { mimeType } : undefined;
@@ -91,11 +100,12 @@ async function startRecording(): Promise<void> {
     };
 
     mediaRecorder.onstop = () => {
+      cleanupStream();
+      if (disposed || cancelled) return;
       const type = mediaRecorder?.mimeType || 'audio/webm';
       const blob = new Blob(chunks, { type });
       recordedBlob.value = blob;
       previewUrl.value = mediaController.trackObjectUrl(URL.createObjectURL(blob));
-      cleanupStream();
     };
 
     mediaRecorder.start(250);
@@ -111,7 +121,7 @@ async function startRecording(): Promise<void> {
       }
     }, 1000);
   } catch {
-    errorMessage.value = t('media.micUnavailable');
+    if (!disposed) errorMessage.value = t('media.micUnavailable');
     cleanupStream();
   }
 }
@@ -139,7 +149,9 @@ function stopRecording(): void {
 }
 
 function cancelRecording(): void {
+  cancelled = true;
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.onstop = null;
     mediaRecorder.stop();
   }
   cleanupStream();
@@ -176,10 +188,21 @@ const formattedTime = computed(() => {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 });
 
+onMounted(() => {
+  if (props.autoStart) void startRecording();
+});
+
 onBeforeUnmount(() => {
+  disposed = true;
+  cancelled = true;
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.onstop = null;
+    mediaRecorder.stop();
+  }
   cleanupStream();
   if (previewUrl.value) {
     mediaController.revokeObjectUrl(previewUrl.value);
+    previewUrl.value = null;
   }
 });
 </script>
@@ -195,17 +218,10 @@ onBeforeUnmount(() => {
       :aria-label="t('media.record')"
       @click="startRecording"
     >
-      <svg
-        class="app-audio-recorder__icon"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z" />
-        <path
-          d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"
-        />
-      </svg>
+      <AppIcon
+        name="microphone"
+        :size="20"
+      />
     </button>
 
     <!-- Active Recording State -->
@@ -235,13 +251,10 @@ onBeforeUnmount(() => {
         :aria-label="t('media.pause')"
         @click="pauseRecording"
       >
-        <svg
-          class="app-audio-recorder__icon-sm"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-        >
-          <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-        </svg>
+        <AppIcon
+          name="pause"
+          :size="16"
+        />
       </button>
 
       <button
@@ -252,13 +265,10 @@ onBeforeUnmount(() => {
         :aria-label="t('media.play')"
         @click="resumeRecording"
       >
-        <svg
-          class="app-audio-recorder__icon-sm"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-        >
-          <path d="M8 5v14l11-7z" />
-        </svg>
+        <AppIcon
+          name="play"
+          :size="16"
+        />
       </button>
 
       <button
@@ -268,13 +278,10 @@ onBeforeUnmount(() => {
         :aria-label="t('media.stop')"
         @click="stopRecording"
       >
-        <svg
-          class="app-audio-recorder__icon-sm"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-        >
-          <path d="M6 6h12v12H6z" />
-        </svg>
+        <AppIcon
+          name="stop"
+          :size="16"
+        />
       </button>
 
       <button
@@ -284,15 +291,10 @@ onBeforeUnmount(() => {
         :aria-label="t('media.cancel')"
         @click="cancelRecording"
       >
-        <svg
-          class="app-audio-recorder__icon-sm"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-        >
-          <path
-            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
-          />
-        </svg>
+        <AppIcon
+          name="close"
+          :size="16"
+        />
       </button>
     </div>
 
@@ -368,19 +370,15 @@ onBeforeUnmount(() => {
   transform: scale(1.05);
 }
 
-.app-audio-recorder__icon {
-  width: 20px;
-  height: 20px;
-}
-
 .app-audio-recorder__active {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   background: var(--card);
   border: 1px solid var(--accent);
   border-radius: var(--radius-card-m, 12px);
-  padding: 6px 12px;
+  padding: var(--space-6) var(--space-12);
   box-shadow: var(--shadow-soft);
 }
 
@@ -409,9 +407,9 @@ onBeforeUnmount(() => {
 }
 
 .app-audio-recorder__timer {
-  font-size: var(--type-detail-size, 11px);
-  line-height: var(--type-detail-line, 14px);
-  font-weight: var(--type-detail-weight, 500);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
   font-family: var(--font-mono, monospace);
   color: var(--text-1);
   min-width: 36px;
@@ -441,7 +439,7 @@ onBeforeUnmount(() => {
 
 .app-audio-recorder__control-btn--stop:hover {
   background: var(--danger-solid);
-  color: var(--color-white);
+  color: var(--on-danger);
 }
 
 .app-audio-recorder__control-btn--cancel:hover {
@@ -449,19 +447,15 @@ onBeforeUnmount(() => {
   color: var(--danger-text);
 }
 
-.app-audio-recorder__icon-sm {
-  width: 14px;
-  height: 14px;
-}
-
 .app-audio-recorder__preview {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m, 12px);
-  padding: 6px 12px;
+  padding: var(--space-6) var(--space-12);
 }
 
 .app-audio-recorder__audio-preview {
@@ -472,10 +466,10 @@ onBeforeUnmount(() => {
 .app-audio-recorder__action-btn {
   border: none;
   border-radius: var(--radius-card-s, 4px);
-  padding: 6px 10px;
-  font-size: var(--type-detail-size, 11px);
-  line-height: var(--type-detail-line, 14px);
-  font-weight: var(--type-detail-weight, 500);
+  padding: var(--space-6) var(--space-10);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
   cursor: pointer;
   transition: opacity var(--theme-transition);
 }
@@ -494,10 +488,10 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 100%;
   left: 0;
-  margin-top: 4px;
-  font-size: var(--type-detail-size, 11px);
-  line-height: var(--type-detail-line, 14px);
-  font-weight: var(--type-detail-weight, 400);
+  margin-top: var(--space-4);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
   color: var(--danger-text);
   white-space: nowrap;
 }

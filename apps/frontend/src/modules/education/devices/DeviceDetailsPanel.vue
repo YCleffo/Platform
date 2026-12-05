@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed } from 'vue';
 import {
   canDevice,
@@ -113,16 +114,17 @@ const labels: Record<DeviceAction, string> = {
         v-for="action in deviceActions"
         :key="action"
       >
-        <button
+        <AppButton
           v-if="canDevice(device, action)"
           type="button"
-          class="edu-button edu-button--small"
           :disabled="busy"
           :data-action="action"
           @click="emit('action', action)"
+          variant="soft"
+          size="s"
         >
           {{ t(`education.${labels[action]}`) }}
-        </button>
+        </AppButton>
       </template>
     </div>
     <h4>{{ t('education.commandHistory') }}</h4>
@@ -157,12 +159,12 @@ const labels: Record<DeviceAction, string> = {
 .device-details {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
   margin: 0;
 }
 dt {
@@ -181,7 +183,7 @@ progress {
     grid-template-columns: 1fr;
   }
   dd {
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--space-8);
   }
 }
 </style>

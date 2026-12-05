@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
 import { useEducationI18n } from '../i18n';
 import { resultStatusToScore } from '../journal';
@@ -132,7 +135,10 @@ function formatDate(val: string): string {
     <!-- Row 1: Attendance & Grade Rate Cards -->
     <div class="edu-parent-analytics__cards">
       <!-- Attendance Card with Gauge/Segmented Bar -->
-      <article class="edu-card edu-parent-analytics__card">
+      <AppCard
+        class="edu-parent-analytics__card"
+        as="article"
+      >
         <div class="edu-parent-analytics__card-head">
           <h3 class="edu-parent-analytics__title">
             {{ t('education.parentAttendanceAnalytics') }}
@@ -177,19 +183,26 @@ function formatDate(val: string): string {
             {{ t('education.totalLessons') }}: {{ attendance?.total ?? 0 }}
           </span>
         </div>
-      </article>
+      </AppCard>
 
       <!-- Academic Progress & Trend Card -->
-      <article class="edu-card edu-parent-analytics__card">
+      <AppCard
+        class="edu-parent-analytics__card"
+        as="article"
+      >
         <div class="edu-parent-analytics__card-head">
           <h3 class="edu-parent-analytics__title">
             {{ t('education.parentAcademicAnalytics') }}
           </h3>
           <span
             v-if="averageScore"
-            class="edu-parent-analytics__score-pill edu-parent-analytics__score-pill--good"
+            class="edu-parent-analytics__score-pill edu-parent-analytics__score-pill--good edu-parent-analytics__score-pill--academic"
           >
-            ★ {{ averageScore }} / 5.0
+            <AppIcon
+              name="star"
+              :size="16"
+            />
+            {{ averageScore }} / 5.0
           </span>
         </div>
 
@@ -247,7 +260,7 @@ function formatDate(val: string): string {
         <p class="edu-parent-analytics__subtle-note">
           {{ t('education.parentGradesAssessed', { count: numericResults.length }) }}
         </p>
-      </article>
+      </AppCard>
     </div>
 
     <!-- Row 2: Homework Debts & Alerts Banner -->
@@ -260,9 +273,11 @@ function formatDate(val: string): string {
       }"
     >
       <div class="edu-parent-analytics__debt-content">
-        <span class="edu-parent-analytics__debt-icon">
-          {{ homeworkDebts.length > 0 ? '⚠️' : '✅' }}
-        </span>
+        <AppIcon
+          :name="homeworkDebts.length > 0 ? 'alert-triangle' : 'check-circle'"
+          :size="24"
+          class="edu-parent-analytics__debt-icon"
+        />
         <div class="edu-parent-analytics__debt-info">
           <strong>
             {{
@@ -300,9 +315,10 @@ function formatDate(val: string): string {
     </div>
 
     <!-- Row 3: Recent Feedback & Evaluated Lessons -->
-    <article
+    <AppCard
       v-if="recentFeedback.length > 0"
-      class="edu-card edu-parent-analytics__feedback-card"
+      class="edu-parent-analytics__feedback-card"
+      as="article"
     >
       <h3 class="edu-parent-analytics__title">
         {{ t('education.parentRecentFeedbackTitle') }}
@@ -315,13 +331,12 @@ function formatDate(val: string): string {
         >
           <div class="edu-parent-analytics__feedback-head">
             <span class="edu-parent-analytics__feedback-subject">{{ item.title }}</span>
-            <span
+            <EducationStatusBadge
               v-if="item.resultStatus"
-              class="edu-status"
-              :class="`edu-status--${item.resultStatus}`"
+              :status="item.resultStatus"
             >
               {{ t(`education.${item.resultStatus}`) }}
-            </span>
+            </EducationStatusBadge>
           </div>
           <p
             v-if="item.resultComment"
@@ -334,7 +349,7 @@ function formatDate(val: string): string {
           </span>
         </div>
       </div>
-    </article>
+    </AppCard>
   </div>
 </template>
 
@@ -342,27 +357,28 @@ function formatDate(val: string): string {
 .edu-parent-analytics {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
   width: 100%;
 }
 
 .edu-parent-analytics__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-16);
 }
 
 .edu-parent-analytics__card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .edu-parent-analytics__card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .edu-parent-analytics__title {
@@ -374,10 +390,14 @@ function formatDate(val: string): string {
 }
 
 .edu-parent-analytics__score-pill {
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  white-space: nowrap;
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-card-s);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
   border: 1px solid var(--border);
 }
@@ -415,8 +435,9 @@ function formatDate(val: string): string {
 
 .edu-parent-analytics__legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-12);
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
@@ -426,7 +447,7 @@ function formatDate(val: string): string {
 .edu-parent-analytics__legend-item {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-4);
 }
 
 .edu-parent-analytics__dot {
@@ -486,8 +507,8 @@ function formatDate(val: string): string {
 .edu-parent-analytics__debt-banner {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px;
+  gap: var(--space-10);
+  padding: var(--pad-card-compact);
   border-radius: var(--radius-card-m);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -505,25 +526,30 @@ function formatDate(val: string): string {
 
 .edu-parent-analytics__debt-content {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: var(--space-12);
 }
 
 .edu-parent-analytics__debt-icon {
-  font-size: var(--type-h3-size);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
+  flex: none;
+  color: var(--success-text);
+}
+
+.edu-parent-analytics__debt-banner--alert .edu-parent-analytics__debt-icon {
+  color: var(--danger-text);
 }
 
 .edu-parent-analytics__debt-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .edu-parent-analytics__debt-info strong {
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
   color: var(--text-1);
 }
@@ -538,16 +564,19 @@ function formatDate(val: string): string {
 .edu-parent-analytics__debt-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .edu-parent-analytics__debt-chip {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  padding: 4px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-card-s);
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
@@ -567,15 +596,15 @@ function formatDate(val: string): string {
 .edu-parent-analytics__feedback-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-  margin-top: 8px;
+  gap: var(--space-12);
+  margin-top: var(--space-8);
 }
 
 .edu-parent-analytics__feedback-item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px;
+  gap: var(--space-6);
+  padding: var(--space-10);
   background: var(--surface-2);
   border-radius: var(--radius-card-s);
   border: 1px solid var(--border);
@@ -585,12 +614,12 @@ function formatDate(val: string): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .edu-parent-analytics__feedback-subject {
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
   color: var(--text-1);
 }

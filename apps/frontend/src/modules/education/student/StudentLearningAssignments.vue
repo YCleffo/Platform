@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { useEducationI18n } from '../i18n';
 import { isLearningAssignmentOpen } from './learningAssignments';
 import { studentSession } from './session';
@@ -16,9 +18,9 @@ function when(value: string): string {
 </script>
 
 <template>
-  <section
+  <AppCard
     v-if="items.length || selectedId"
-    class="edu-card"
+    as="section"
   >
     <div class="edu-section-title">
       <h3>{{ t('education.activityAssignments') }}</h3>
@@ -51,15 +53,15 @@ function when(value: string): string {
         <strong v-if="assignment.id === selectedId">
           {{ t('education.selectedActivityAssignment') }}
         </strong>
-        <RouterLink
+        <AppButton
           v-else-if="isLearningAssignmentOpen(assignment)"
           :to="{ query: { assignment: assignment.id } }"
-          class="edu-button"
+          variant="soft"
         >
           {{ t('education.openActivity') }}
-        </RouterLink>
+        </AppButton>
         <span v-else>{{ t('education.learningAssignmentUnavailable') }}</span>
       </li>
     </ul>
-  </section>
+  </AppCard>
 </template>

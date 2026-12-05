@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -147,37 +149,37 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
       <p class="edu-subtle">{{ t('education.catalogHistoryHint') }}</p>
       <p
         v-if="data.archivedAt"
-        class="edu-state"
+        class="edu-notice edu-notice--warning"
       >
         {{ t('education.programArchivedHint') }}
       </p>
-      <article class="edu-card">
+      <AppCard as="article">
         <p>{{ data.description }}</p>
         <div
           v-if="!data.archivedAt"
           class="edu-form-actions"
         >
-          <button
-            v-tooltip="true"
-            :aria-label="t('education.edit')"
+          <AppButton
+            :label="t('education.edit')"
             type="button"
-            class="edu-button"
             :aria-expanded="editing"
             @click="editing = !editing"
+            variant="soft"
+            tooltip
           >
             <AppIcon
               name="pencil"
               :size="18"
             />
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             type="button"
-            class="edu-button"
             :disabled="busy || uncertain"
             @click="archive"
+            variant="soft"
           >
             {{ t('education.archive') }}
-          </button>
+          </AppButton>
         </div>
         <form
           v-if="editing"
@@ -191,22 +193,23 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
             :maxlength="160"
             required
           />
-          <label for="edit-program-description">
-            {{ t('education.description') }}
-            <textarea
-              id="edit-program-description"
-              v-model="description"
-              maxlength="5000"
-            ></textarea>
-          </label>
-          <button
-            class="edu-button edu-button--primary"
+          <AppInput
+            id="edit-program-description"
+            v-model="description"
+            :label="t('education.description')"
+            multiline
+            :rows="4"
+            maxlength="5000"
+          />
+          <AppButton
+            type="submit"
             :disabled="busy || uncertain"
+            variant="primary"
           >
             {{ t('education.save') }}
-          </button>
+          </AppButton>
         </form>
-      </article>
+      </AppCard>
       <div class="edu-section-title">
         <h2>{{ t('education.curriculumModules') }}</h2>
         <RouterLink
@@ -217,11 +220,12 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
           {{ t('education.allModules') }}
         </RouterLink>
       </div>
-      <article
+      <AppCard
         v-for="m in modules"
         :id="`module-${m.id}`"
         :key="m.id"
-        class="edu-card edu-module"
+        class="edu-module"
+        as="article"
       >
         <header class="edu-section-title">
           <h2>
@@ -232,12 +236,12 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
               {{ m.position }}. {{ m.name }}
             </RouterLink>
           </h2>
-          <span
+          <EducationStatusBadge
             v-if="m.archivedAt"
-            class="edu-status"
+            status="archived"
           >
             {{ t('education.archived') }}
-          </span>
+          </EducationStatusBadge>
         </header>
         <p class="edu-subtle">{{ m.description }}</p>
         <details v-if="!data.archivedAt && !m.archivedAt">
@@ -271,20 +275,21 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
               />
             </label>
             <div class="edu-form-actions">
-              <button
-                class="edu-button"
+              <AppButton
+                type="submit"
                 :disabled="busy || uncertain"
+                variant="soft"
               >
                 {{ t('education.save') }}
-              </button>
-              <button
+              </AppButton>
+              <AppButton
                 type="button"
-                class="edu-button"
                 :disabled="busy || uncertain"
                 @click="saveModule(m, true)"
+                variant="soft"
               >
                 {{ t('education.archive') }}
-              </button>
+              </AppButton>
             </div>
           </form>
         </details>
@@ -296,12 +301,12 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
             <div>
               <strong>{{ lesson.position }}. {{ lesson.title }}</strong>
               <p class="edu-subtle">{{ lesson.description }}</p>
-              <span
+              <EducationStatusBadge
                 v-if="lesson.archivedAt"
-                class="edu-status"
+                status="archived"
               >
                 {{ t('education.archived') }}
-              </span>
+              </EducationStatusBadge>
             </div>
             <details v-if="!data.archivedAt && !m.archivedAt && !lesson.archivedAt">
               <summary>{{ t('education.edit') }}</summary>
@@ -334,20 +339,21 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
                   />
                 </label>
                 <div class="edu-form-actions">
-                  <button
-                    class="edu-button"
+                  <AppButton
+                    type="submit"
                     :disabled="busy || uncertain"
+                    variant="soft"
                   >
                     {{ t('education.save') }}
-                  </button>
-                  <button
+                  </AppButton>
+                  <AppButton
                     type="button"
-                    class="edu-button"
                     :disabled="busy || uncertain"
                     @click="saveLesson(lesson, true)"
+                    variant="soft"
                   >
                     {{ t('education.archive') }}
-                  </button>
+                  </AppButton>
                 </div>
               </form>
             </details>
@@ -365,18 +371,20 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
             required
             :maxlength="160"
           />
-          <button
-            class="edu-button"
+          <AppButton
+            type="submit"
             :disabled="busy || uncertain"
+            variant="soft"
           >
             {{ t('education.addCurriculumLesson') }}
-          </button>
+          </AppButton>
         </form>
-      </article>
-      <form
+      </AppCard>
+      <AppCard
         v-if="!data.archivedAt && !moduleId"
-        class="edu-form edu-card edu-module"
+        class="edu-form edu-module"
         @submit.prevent="addModule"
+        as="form"
       >
         <h2>{{ t('education.addModule') }}</h2>
         <AppInput
@@ -392,13 +400,14 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
           :label="t('education.description')"
           :maxlength="5000"
         />
-        <button
-          class="edu-button edu-button--primary"
+        <AppButton
+          type="submit"
           :disabled="busy || uncertain"
+          variant="primary"
         >
           {{ t('education.addModule') }}
-        </button>
-      </form>
+        </AppButton>
+      </AppCard>
     </template>
   </section>
 </template>

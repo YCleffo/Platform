@@ -17,7 +17,9 @@ export function useFocusTrap(container: Ref<HTMLElement | null>) {
     if (el === null) {
       return;
     }
-    const first = el.querySelector<HTMLElement>(FOCUSABLE);
+    const autofocus = el.querySelector<HTMLElement>('[autofocus]');
+    const first =
+      autofocus?.matches(FOCUSABLE) === true ? autofocus : el.querySelector<HTMLElement>(FOCUSABLE);
     if (first !== null) {
       first.focus();
     } else {

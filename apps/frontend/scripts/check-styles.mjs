@@ -12,6 +12,14 @@ const whiteContentSurfaces = new Set([
   'modules/commercial/security/MfaSetupDialog.vue',
   'shared/ui/media/DocumentPreview.vue',
 ]);
+// These dimensions align fixed elements or reserve room for them in the layout.
+const fixedSpacing = new Set([
+  'modules/education/education.css|.edu-sr-only|margin|-1px',
+  'modules/workspace/CommandPalette.vue|.cmd-palette__backdrop|padding|88px',
+  'shared/styles/base.css|.visually-hidden|margin|-1px',
+  'shared/ui/fields/AppRange.vue|.app-range input::-webkit-slider-thumb|margin-top|-9px',
+  'shared/ui/navigation/AppBottomNav.vue|.app-bottom-nav__pill|margin-top|-21px',
+]);
 for (const relative of readdirSync(root, { recursive: true })) {
   if (!/\.(css|vue)$/.test(relative)) continue;
   const path = resolve(root, relative);
@@ -19,8 +27,22 @@ for (const relative of readdirSync(root, { recursive: true })) {
   const filename = relative.replaceAll('\\', '/');
   const styles = relative.endsWith('.vue') ? parseVue(source).descriptor.styles.map(style => style.content) : [source];
   for (const css of styles) {
+    if (/\.edu-(?:button|btn|icon-button|card|badge|pills?|tag|input|field|status|modal|state)\b/.test(css)) {
+      problems.push(`${relative}: legacy Education control styles must use shared UI owners`);
+    }
+    if (!filename.startsWith('shared/ui/') && /:deep\(\s*\.app-/.test(css)) {
+      problems.push(`${relative}: shared UI roots must not be patched through :deep()`);
+    }
     postcss.parse(css, { from: path }).walkDecls(decl => {
       if (decl.prop.startsWith('--')) definitions.add(decl.prop);
+      if (/^(?:(?:padding|margin)(?:-[\w-]+)?|(?:column-|row-)?gap)$/.test(decl.prop)) {
+        const value = decl.value.replace(/\b(?:var|env)\([^()]*\)/g, '');
+        for (const [length, number] of value.matchAll(/(?<![\w.-])(-?\d*\.?\d+)(?:px|rem)\b/g)) {
+          if (Number(number) && !fixedSpacing.has(`${filename}|${decl.parent.selector}|${decl.prop}|${length}`)) {
+            problems.push(`${relative}: spacing must use a design token: ${decl.toString()}`);
+          }
+        }
+      }
       if (/^background(?:-color)?$/.test(decl.prop)
         && /^(?:white|#fff(?:fff)?|var\(--color-white\))$/i.test(decl.value.trim())
         && !whiteContentSurfaces.has(filename)) {
@@ -40,8 +62,8 @@ for (const relative of readdirSync(root, { recursive: true })) {
         && decl.parent.type === 'rule' && !decl.parent.nodes.some(node => node.type === 'decl' && node.prop === 'font-weight')) {
         problems.push(`${relative}: font-size needs its own token weight: ${decl.parent.selector}`);
       }
-      for (const match of decl.value.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)) {
-        if (match[2] === ')') references.push({ name: match[1], file: relative });
+      for (const match of decl.value.matchAll(/var\(\s*(--[\w-]+)\s*[,)]/g)) {
+        references.push({ name: match[1], file: relative });
       }
       if (/^(transition|animation)(?:-|$)/.test(decl.prop) && !relative.replaceAll('\\', '/').endsWith('styles/appearance.css')) {
         if (/\b\d*\.?\d+m?s\b/.test(decl.value)) problems.push(`${relative}: hardcoded motion timing: ${decl.toString()}`);
@@ -54,4 +76,4 @@ for (const relative of readdirSync(root, { recursive: true })) {
 }
 for (const { name, file } of references) if (!definitions.has(name)) problems.push(`${file}: undefined ${name}`);
 if (problems.length) { console.error([...new Set(problems)].join('\n')); process.exit(1); }
-console.log('STYLE CHECKS PASSED: defined variables, token typography and line-heights, shared transitions and centralized motion timings.');
+console.log('STYLE CHECKS PASSED: defined variables, token spacing and typography, shared transitions and centralized motion timings.');

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed } from 'vue';
 import { useEducationI18n } from './i18n';
 import type { ActivityHistoryEntry } from './activityTypes';
@@ -41,7 +42,10 @@ function date(value: string): string {
 }
 </script>
 <template>
-  <figure class="edu-trend edu-card">
+  <AppCard
+    class="edu-trend"
+    as="figure"
+  >
     <figcaption>
       <strong>{{ label }}</strong>
       <span class="edu-caption">{{ t('education.completedAttempts') }}: {{ values.length }}</span>
@@ -125,5 +129,5 @@ function date(value: string): string {
         </ul>
       </details>
     </template>
-  </figure>
+  </AppCard>
 </template>

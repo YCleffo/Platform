@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { useEducationI18n } from '../i18n';
 import type { ParentLesson } from './api';
 import EducationState from '../EducationState.vue';
@@ -50,28 +51,25 @@ const resultLabel = (value: string) =>
           v-if="diary"
           class="edu-form-actions"
         >
-          <span
+          <EducationStatusBadge
             v-if="lesson.attendance"
-            class="edu-status"
+            :status="lesson.attendance"
           >
             {{
               t(`education.${lesson.attendance === 'absent' ? 'absentStatus' : lesson.attendance}`)
             }}
-          </span>
-          <span
+          </EducationStatusBadge>
+          <EducationStatusBadge
             v-if="lesson.resultStatus"
-            class="edu-status"
+            :status="lesson.resultStatus"
           >
             {{ resultLabel(lesson.resultStatus) }}
-          </span>
+          </EducationStatusBadge>
         </div>
       </div>
-      <span
-        class="edu-status"
-        :class="`edu-status--${lesson.status}`"
-      >
+      <EducationStatusBadge :status="lesson.status">
         {{ t(`education.${lesson.status}`) }}
-      </span>
+      </EducationStatusBadge>
     </li>
   </ul>
 </template>

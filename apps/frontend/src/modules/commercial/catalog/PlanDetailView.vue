@@ -86,7 +86,7 @@ function priceText(price: PlanPrice): string {
     >
       <header class="plan-detail__header">
         <div>
-          <p class="plan-detail__meta">{{ plan.code }} В· v{{ plan.version }}</p>
+          <p class="plan-detail__meta">{{ plan.code }} · v{{ plan.version }}</p>
           <h1 class="plan-detail__title">{{ plan.name }}</h1>
           <p class="plan-detail__subtitle">{{ $t('plans.detailSubtitle') }}</p>
         </div>
@@ -262,7 +262,7 @@ function priceText(price: PlanPrice): string {
 }
 
 .plan-detail__prices li {
-  padding: 4px 10px;
+  padding: var(--space-4) var(--space-10);
   border: 1px solid var(--border);
   border-radius: var(--radius-badge-pill);
   font-size: var(--type-body-medium-emphasis-size);

@@ -1,5 +1,6 @@
 export type ActivityLanguage = 'ru' | 'en';
-export type TypingMode = 'words' | 'sentences' | 'numbers' | 'code' | 'accuracy' | 'zen' | 'quote' | 'custom' | 'time';
+export type TypingMode =
+  'words' | 'sentences' | 'numbers' | 'code' | 'accuracy' | 'zen' | 'quote' | 'custom' | 'time';
 
 export type QuestionType =
   | 'single_choice'

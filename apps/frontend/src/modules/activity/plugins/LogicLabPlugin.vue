@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, useId, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { actT } from '../activityI18n';
@@ -109,8 +110,16 @@ function selectAnswer(id: string, option: string): void {
         v-if="readonly && breakdownByRound.get(r.id)"
         class="uact-logic__feedback"
       >
-        <p>
-          <strong>{{ breakdownByRound.get(r.id)?.correct ? '✓' : '✕' }}</strong>
+        <p class="uact-logic__verdict">
+          <AppIcon
+            :name="breakdownByRound.get(r.id)?.correct ? 'check' : 'close'"
+            :size="16"
+          />
+          <span>
+            {{
+              breakdownByRound.get(r.id)?.correct ? actT('correctLabel') : actT('incorrectLabel')
+            }}
+          </span>
           <span v-if="!breakdownByRound.get(r.id)?.correct && breakdownByRound.get(r.id)?.expected">
             ({{ breakdownByRound.get(r.id)?.expected }})
           </span>
@@ -137,7 +146,7 @@ function selectAnswer(id: string, option: string): void {
 .uact-logic {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .uact-logic__card {
   min-inline-size: 0;
@@ -148,7 +157,7 @@ function selectAnswer(id: string, option: string): void {
   background: var(--card);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .uact-logic__card.is-correct {
   border-color: var(--success);
@@ -159,13 +168,13 @@ function selectAnswer(id: string, option: string): void {
 .uact-logic__opts {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .uact-logic__opt {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-s);
   background: var(--surface);
@@ -178,6 +187,12 @@ function selectAnswer(id: string, option: string): void {
   color: var(--text-2);
 }
 .uact-logic__feedback p {
-  margin: 2px 0;
+  margin: var(--space-2) 0;
+}
+.uact-logic__verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
 }
 </style>

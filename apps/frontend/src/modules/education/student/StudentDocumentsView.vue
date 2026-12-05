@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
@@ -203,6 +205,12 @@ async function openVersions(file: StorageFile): Promise<void> {
     if (ctx.current() && request === versionGeneration) versionLoading.value = false;
   }
 }
+function setRenameOpen(open: boolean): void {
+  if (!open) renameTarget.value = null;
+}
+function setVersionsOpen(open: boolean): void {
+  if (!open) closeVersions();
+}
 function closeVersions(): void {
   versionGeneration++;
   versionFile.value = null;
@@ -395,19 +403,19 @@ function formatDate(value: string | null): string {
   <section class="edu-documents-view">
     <header class="edu-page-title">
       <h2>{{ t('education.documents') }}</h2>
-      <button
-        v-tooltip="true"
-        :aria-label="t('education.refresh')"
+      <AppButton
+        :label="t('education.refresh')"
         type="button"
-        class="edu-button"
         :disabled="loading || uploadBusy"
         @click="refresh"
+        variant="soft"
+        tooltip
       >
         <AppIcon
           name="restart"
           :size="18"
         />
-      </button>
+      </AppButton>
     </header>
     <EducationState
       :loading="loading"
@@ -421,15 +429,15 @@ function formatDate(value: string | null): string {
     >
       {{ uploadError }}
     </p>
-    <button
+    <AppButton
       v-if="failedUpload"
       type="button"
-      class="edu-button"
       :disabled="uploadBusy || downloading !== null || (failedUpload.review && !data)"
       @click="retryUpload"
+      variant="soft"
     >
       {{ t('education.retryUpload', { file: failedUpload.path }) }}
-    </button>
+    </AppButton>
     <p
       v-if="actionMessage"
       class="edu-success-banner"
@@ -438,7 +446,7 @@ function formatDate(value: string | null): string {
       {{ actionMessage }}
     </p>
     <template v-if="data">
-      <div class="edu-quota-card edu-card">
+      <AppCard class="edu-quota-card">
         <div class="edu-quota-info">
           <span>
             {{
@@ -464,7 +472,7 @@ function formatDate(value: string | null): string {
         >
           {{ t('education.quotaWarning') }}
         </p>
-      </div>
+      </AppCard>
       <div class="edu-toolbar">
         <AppDropdown
           id="documents-folder"
@@ -516,28 +524,28 @@ function formatDate(value: string | null): string {
           <span>
             {{ formatBytes(downloadProgress.loaded) }} / {{ formatBytes(downloadProgress.total) }}
           </span>
-          <button
-            v-tooltip="true"
-            :aria-label="t('education.cancelTransfer')"
-            class="edu-button"
+          <AppButton
+            :label="t('education.cancelTransfer')"
             type="button"
             @click="downloadController?.abort()"
+            variant="soft"
+            tooltip
           >
             <AppIcon
               name="close"
               :size="18"
             />
-          </button>
+          </AppButton>
         </div>
       </div>
-      <button
+      <AppButton
         v-if="folder"
         type="button"
-        class="edu-button"
         @click="folder = parentFolder"
+        variant="soft"
       >
         {{ t('education.back') }}
-      </button>
+      </AppButton>
       <ul
         v-if="childFolders.length"
         class="edu-list"
@@ -547,13 +555,13 @@ function formatDate(value: string | null): string {
           :key="path"
           class="edu-list__item"
         >
-          <button
+          <AppButton
             type="button"
-            class="edu-button"
             @click="folder = path"
+            variant="soft"
           >
             {{ t('education.folder') }}: {{ path.split('/').pop() }}
-          </button>
+          </AppButton>
         </li>
       </ul>
       <EducationState
@@ -574,94 +582,97 @@ function formatDate(value: string | null): string {
             </p>
           </div>
           <div class="edu-form-actions">
-            <button
-              v-tooltip="true"
-              :aria-label="t('media.preview')"
+            <AppButton
+              :label="t('media.preview')"
               type="button"
-              class="edu-button edu-button--small"
               @click="openFile(file)"
+              variant="soft"
+              size="s"
+              tooltip
             >
               <AppIcon
                 name="eye"
                 :size="18"
               />
-            </button>
-            <button
-              v-tooltip="true"
-              :aria-label="
-                t(downloading === file.path ? 'education.loading' : 'education.download')
-              "
+            </AppButton>
+            <AppButton
+              :label="t(downloading === file.path ? 'education.loading' : 'education.download')"
               type="button"
-              class="edu-button edu-button--small"
               :disabled="uploadBusy || downloading !== null"
               @click="download(file)"
+              variant="soft"
+              size="s"
+              tooltip
             >
               <AppIcon
                 :name="downloading === file.path ? 'spinner' : 'download'"
                 :size="18"
               />
-            </button>
-            <button
-              v-tooltip="true"
-              :aria-label="t('education.fileVersions')"
+            </AppButton>
+            <AppButton
+              :label="t('education.fileVersions')"
               type="button"
-              class="edu-button edu-button--small"
               :disabled="uploadBusy"
               @click="openVersions(file)"
+              variant="soft"
+              size="s"
+              tooltip
             >
               <AppIcon
                 name="history"
                 :size="18"
               />
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               type="button"
-              class="edu-button edu-button--small"
               :disabled="uploadBusy"
               @click="
                 renameTarget = file;
                 newPath = file.path;
               "
+              variant="soft"
+              size="s"
             >
               {{ t('education.renameFile') }}
-            </button>
-            <button
-              v-tooltip="true"
-              :aria-label="t('education.deleteFile')"
+            </AppButton>
+            <AppButton
+              :label="t('education.deleteFile')"
               type="button"
-              class="edu-button edu-button--small"
               :disabled="uploadBusy"
               @click="deleteFile(file)"
+              variant="soft"
+              size="s"
+              tooltip
             >
               <AppIcon
                 name="trash"
                 :size="18"
               />
-            </button>
+            </AppButton>
           </div>
         </li>
       </ul>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-if="offset"
           type="button"
-          class="edu-button"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="offset + 50 < matchingFiles.length"
           type="button"
-          class="edu-button"
           @click="offset += 50"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
+        </AppButton>
       </div>
-      <section
+      <AppCard
         v-if="conflicts.length || conflictOffset || data.conflicts.nextOffset !== null"
-        class="edu-card"
+        as="section"
       >
         <h3>{{ t('education.storageConflicts') }}</h3>
         <p class="edu-subtle">{{ t('education.conflictHint') }}</p>
@@ -678,49 +689,45 @@ function formatDate(value: string | null): string {
                 {{ formatDate(conflict.createdAt) }}
               </p>
             </div>
-            <button
+            <AppButton
               type="button"
-              class="edu-button"
               :disabled="uploadBusy"
               @click="resolveConflict(conflict)"
+              variant="soft"
             >
               {{ t('education.keepServer') }}
-            </button>
+            </AppButton>
           </li>
         </ul>
         <div class="edu-form-actions">
-          <button
+          <AppButton
             v-if="conflictOffset"
             type="button"
-            class="edu-button"
             @click="conflictOffset = Math.max(0, conflictOffset - 50)"
+            variant="soft"
           >
             {{ t('education.back') }}
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             v-if="data.conflicts.nextOffset !== null"
             type="button"
-            class="edu-button"
             @click="conflictOffset = data.conflicts.nextOffset ?? 0"
+            variant="soft"
           >
             {{ t('education.loadMore') }}
-          </button>
+          </AppButton>
         </div>
-      </section>
+      </AppCard>
     </template>
-    <div
-      v-if="renameTarget"
-      class="edu-modal-backdrop"
-      @click.self="renameTarget = null"
+    <AppDialog
+      :model-value="Boolean(renameTarget)"
+      :title="t('education.renameFile')"
+      @update:model-value="setRenameOpen"
     >
       <form
-        class="edu-modal edu-card"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="t('education.renameFile')"
+        class="edu-dialog-form"
         @submit.prevent="renameFile"
       >
-        <h3>{{ t('education.renameFile') }}</h3>
         <AppInput
           id="rename-file-path"
           v-model="newPath"
@@ -729,86 +736,83 @@ function formatDate(value: string | null): string {
           required
         />
         <div class="edu-form-actions">
-          <button
+          <AppButton
             type="submit"
-            class="edu-button edu-button--primary"
             :disabled="uploadBusy"
+            variant="primary"
           >
             {{ t('education.save') }}
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             type="button"
-            class="edu-button"
             :disabled="uploadBusy"
             @click="renameTarget = null"
+            variant="soft"
           >
             {{ t('education.cancel') }}
-          </button>
+          </AppButton>
         </div>
       </form>
-    </div>
-    <div
-      v-if="versionFile"
-      class="edu-modal-backdrop"
-      @click.self="closeVersions"
+    </AppDialog>
+    <AppDialog
+      :model-value="Boolean(versionFile)"
+      :title="t('education.fileVersions')"
+      :description="versionFile?.path"
+      @update:model-value="setVersionsOpen"
     >
-      <div
-        class="edu-modal edu-card"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="t('education.fileVersions')"
-      >
-        <h3>{{ t('education.fileVersions') }}: {{ versionFile.path }}</h3>
-        <p
-          v-if="versionLoading"
-          class="edu-subtle"
-        >
-          {{ t('education.loading') }}
-        </p>
-        <p
-          v-if="versionError"
-          class="edu-error"
-          role="alert"
-        >
-          {{ versionError }}
-        </p>
-        <ul class="edu-list">
-          <li
-            v-for="version in fileVersions"
-            :key="version.id"
-            class="edu-list__item"
+      <div class="edu-dialog-stack">
+        <template v-if="versionFile">
+          <p
+            v-if="versionLoading"
+            class="edu-subtle"
           >
-            <div>
-              <strong>{{ t('education.versionNumber', { version: version.version }) }}</strong>
-              <p class="edu-subtle">
-                {{ formatBytes(version.sizeBytes) }} · {{ formatDate(version.createdAt) }}
-              </p>
-            </div>
-            <button
-              type="button"
-              class="edu-button"
-              :disabled="versionLoading || uploadBusy || version.version === versionFile.version"
-              @click="restoreVersion(versionFile, version.version)"
+            {{ t('education.loading') }}
+          </p>
+          <p
+            v-if="versionError"
+            class="edu-error"
+            role="alert"
+          >
+            {{ versionError }}
+          </p>
+          <ul class="edu-list">
+            <li
+              v-for="version in fileVersions"
+              :key="version.id"
+              class="edu-list__item"
             >
-              {{
-                t(
-                  version.version === versionFile.version
-                    ? 'education.currentVersion'
-                    : 'education.restoreVersion',
-                )
-              }}
-            </button>
-          </li>
-        </ul>
-        <button
-          type="button"
-          class="edu-button"
-          @click="closeVersions"
-        >
-          {{ t('education.back') }}
-        </button>
+              <div>
+                <strong>{{ t('education.versionNumber', { version: version.version }) }}</strong>
+                <p class="edu-subtle">
+                  {{ formatBytes(version.sizeBytes) }} · {{ formatDate(version.createdAt) }}
+                </p>
+              </div>
+              <AppButton
+                type="button"
+                :disabled="versionLoading || uploadBusy || version.version === versionFile.version"
+                @click="restoreVersion(versionFile, version.version)"
+                variant="soft"
+              >
+                {{
+                  t(
+                    version.version === versionFile.version
+                      ? 'education.currentVersion'
+                      : 'education.restoreVersion',
+                  )
+                }}
+              </AppButton>
+            </li>
+          </ul>
+          <AppButton
+            type="button"
+            @click="closeVersions"
+            variant="soft"
+          >
+            {{ t('education.back') }}
+          </AppButton>
+        </template>
       </div>
-    </div>
+    </AppDialog>
   </section>
 </template>
 
@@ -816,13 +820,13 @@ function formatDate(value: string | null): string {
 .edu-documents-view {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--space-20);
 }
 .edu-quota-card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.875rem;
+  gap: var(--space-8);
+  padding: var(--space-12);
 }
 .edu-quota-info,
 .edu-toolbar {
@@ -830,7 +834,7 @@ function formatDate(value: string | null): string {
   justify-content: space-between;
   align-items: end;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 progress {
   width: 100%;
@@ -840,31 +844,11 @@ progress {
   color: var(--text-1);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 0.5rem 1rem;
+  padding: var(--space-8) var(--space-16);
 }
-.edu-button--small {
-  padding: 0.25rem 0.5rem;
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-.edu-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 40%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-}
-.edu-modal {
-  width: calc(100% - 2rem);
-  max-width: 600px;
-  max-height: 85vh;
-  overflow-y: auto;
-}
-.edu-list__main,
-strong {
-  overflow-wrap: anywhere;
+.edu-dialog-form,
+.edu-dialog-stack {
+  display: grid;
+  gap: var(--space-16);
 }
 </style>

@@ -6,8 +6,9 @@
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
-  padding: 16px max(18px, calc((100vw - 1100px) / 2));
+  gap: var(--space-16);
+  padding: calc(var(--space-16) + env(safe-area-inset-top)) var(--pad-page-mobile-horizontal)
+    var(--space-16);
   border-bottom: 1px solid var(--border);
 }
 .edu-parent-topbar .edu-sidebar__brand {
@@ -16,7 +17,7 @@
 }
 .edu-parent-child {
   max-width: 560px;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-12);
 }
 .edu-parent-nav {
   display: flex;
@@ -25,44 +26,27 @@
   margin: var(--space-16) 0;
   padding: var(--space-6);
 }
-.edu-parent-nav a {
-  display: flex;
-  justify-content: center;
-  align-items: center;
+.edu-parent-nav > * {
   flex: 1 0 auto;
-  min-height: 44px;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  color: var(--text-2);
-  text-decoration: none;
-  text-align: center;
-  white-space: nowrap;
-}
-.edu-parent-nav a[aria-current='page'] {
-  color: var(--accent-text);
-  background: var(--edu-accent-surface);
-  border-color: var(--accent);
 }
 .edu-parent-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-16);
 }
 .edu-parent-grid > *,
 .edu-parent-section,
 .edu-family {
   min-width: 0;
 }
-.edu-parent-section > .edu-card,
 .edu-family {
-  margin-top: 16px;
+  margin-top: var(--space-16);
 }
 .edu-parent-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
 }
 .edu-parent-stats strong {
   display: block;
@@ -83,7 +67,7 @@
   min-width: 0;
 }
 .edu-family-invite {
-  padding: 14px;
+  padding: var(--space-12);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card-m);
   overflow-wrap: anywhere;
@@ -95,11 +79,21 @@
 }
 .edu-family-row {
   display: grid;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .edu-family-history {
   max-height: 360px;
   overflow: auto;
+}
+@media (min-width: 768px) {
+  .edu-parent-topbar {
+    padding-inline: var(--pad-page-tablet);
+  }
+}
+@media (min-width: 1280px) {
+  .edu-parent-topbar {
+    padding-inline: var(--pad-page-desktop);
+  }
 }
 @media (max-width: 767px) {
   .edu-parent-grid {
@@ -112,12 +106,7 @@
     overscroll-behavior-inline: contain;
   }
   .edu-parent-topbar {
-    padding: 16px 18px;
-  }
-}
-@media (max-width: 400px) {
-  .education-parent .edu-main {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding: calc(var(--space-16) + env(safe-area-inset-top)) var(--pad-page-mobile-horizontal)
+      var(--space-16);
   }
 }

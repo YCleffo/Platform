@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import { formatCalendarDate, formatZonedTime } from '@/shared/formatting/calendar';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
@@ -19,13 +24,17 @@ import {
 import EducationState from './EducationState.vue';
 import HomeworkSummary from './homework/HomeworkSummary.vue';
 const route = useRoute();
+const router = useRouter();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
 const id = computed(() => String(route.params.id ?? ''));
+const queryString = (key: string): string =>
+  typeof route.query[key] === 'string' ? (route.query[key] as string) : '';
 const offset = ref(0);
-const from = ref('');
-const to = ref('');
-const studentId = ref('');
+const from = ref(queryString('from'));
+const to = ref(queryString('to'));
+const studentId = ref(queryString('studentId'));
+const viewMode = ref<'table' | 'cards'>(queryString('view') === 'table' ? 'table' : 'cards');
 const periodInvalid = computed(() => !!from.value && !!to.value && from.value > to.value);
 const filters = computed(() => ({
   offset: offset.value,
@@ -47,6 +56,37 @@ watch(
   () => [from.value, to.value, studentId.value],
   () => {
     offset.value = 0;
+    const nextFrom = from.value || '';
+    const nextTo = to.value || '';
+    const nextStudent = studentId.value || '';
+    if (
+      nextFrom === queryString('from') &&
+      nextTo === queryString('to') &&
+      nextStudent === queryString('studentId')
+    )
+      return;
+    void router.replace({
+      query: {
+        ...route.query,
+        ...(nextFrom ? { from: nextFrom } : { from: undefined }),
+        ...(nextTo ? { to: nextTo } : { to: undefined }),
+        ...(nextStudent ? { studentId: nextStudent } : { studentId: undefined }),
+        ...(offset.value ? { offset: String(offset.value) } : { offset: undefined }),
+      },
+    });
+  },
+);
+watch(
+  () => [route.query.from, route.query.to, route.query.studentId, route.query.view],
+  () => {
+    const nextFrom = queryString('from');
+    const nextTo = queryString('to');
+    const nextStudent = queryString('studentId');
+    const nextView = queryString('view');
+    if (from.value !== nextFrom) from.value = nextFrom;
+    if (to.value !== nextTo) to.value = nextTo;
+    if (studentId.value !== nextStudent) studentId.value = nextStudent;
+    if (nextView === 'table' || nextView === 'cards') viewMode.value = nextView;
   },
 );
 function time(value: string): string {
@@ -67,8 +107,6 @@ function date(value: string): string {
 function statusLabel(status: string): string {
   return t(`education.${resultStatusKey(status)}`);
 }
-
-const viewMode = ref<'table' | 'cards'>('cards');
 
 const sortedLessons = computed(() => {
   if (!data.value) return [];
@@ -122,6 +160,25 @@ function setQuarterPreset(preset: 'all' | 'q1' | 'q2' | 'q3' | 'q4' | 'sem1' | '
 }
 
 const studentFilterMode = ref<'all' | 'needs_support' | 'low_attendance'>('all');
+
+watch(viewMode, (value) => {
+  if (queryString('view') === value) return;
+  void router.replace({
+    query: {
+      ...route.query,
+      ...(value === 'table' ? { view: 'table' } : { view: undefined }),
+    },
+  });
+});
+
+function resetFilters(): void {
+  activeQuarter.value = 'all';
+  studentFilterMode.value = 'all';
+  from.value = '';
+  to.value = '';
+  studentId.value = '';
+  offset.value = 0;
+}
 
 const filteredRoster = computed(() => {
   if (!data.value) return [];
@@ -189,108 +246,123 @@ function exportGradebookCsv(): void {
 </script>
 <template>
   <section>
+    <header class="edu-page-title">
+      <div>
+        <h1>{{ data?.group.name ?? t('education.journal') }} · {{ t('education.journal') }}</h1>
+        <p class="edu-page-description">{{ t('education.journalDescription') }}</p>
+        <RouterLink
+          :to="`/groups/${id}`"
+          class="edu-link"
+        >
+          {{ t('education.group') }}
+        </RouterLink>
+      </div>
+      <div
+        v-if="data"
+        class="edu-page-title__actions"
+      >
+        <AppButton
+          icon="download"
+          :label="t('education.exportCsv')"
+          size="s"
+          variant="secondary"
+          @click="exportGradebookCsv"
+        />
+      </div>
+    </header>
     <HomeworkSummary
       :group-id="id"
       :student-id="studentId || undefined"
     />
-    <header class="edu-page-title">
-      <h1>{{ data?.group.name ?? t('education.journal') }} · {{ t('education.journal') }}</h1>
-      <RouterLink
-        :to="`/groups/${id}`"
-        class="edu-link"
-      >
-        {{ t('education.group') }}
-      </RouterLink>
-    </header>
     <EducationState
-      :loading="loading"
+      :loading="loading && !data"
       :error="error"
+      :variant="viewMode === 'table' ? 'table' : 'list'"
       @retry="refresh"
     />
-    <form
+    <AppCard
       v-if="data"
-      class="edu-form edu-card"
+      class="edu-journal__filters"
       @submit.prevent="refresh"
+      as="form"
     >
-      <!-- Quarter / Period presets -->
-      <div class="edu-journal__presets">
-        <button
+      <div
+        class="edu-journal__presets"
+        role="group"
+        :aria-label="t('education.journal')"
+      >
+        <AppButton
           type="button"
-          class="edu-button"
-          :class="{ 'edu-button--primary': activeQuarter === 'all' && !from && !to }"
+          :variant="activeQuarter === 'all' && !from && !to ? 'primary' : 'soft'"
+          :aria-pressed="activeQuarter === 'all' && !from && !to"
           @click="setQuarterPreset('all')"
         >
           {{ t('education.filterAll') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           type="button"
-          class="edu-button"
-          :class="{ 'edu-button--primary': activeQuarter === 'q1' }"
+          :variant="activeQuarter === 'q1' ? 'primary' : 'soft'"
+          :aria-pressed="activeQuarter === 'q1'"
           @click="setQuarterPreset('q1')"
         >
           {{ t('education.quarter1') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           type="button"
-          class="edu-button"
-          :class="{ 'edu-button--primary': activeQuarter === 'q2' }"
+          :variant="activeQuarter === 'q2' ? 'primary' : 'soft'"
+          :aria-pressed="activeQuarter === 'q2'"
           @click="setQuarterPreset('q2')"
         >
           {{ t('education.quarter2') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           type="button"
-          class="edu-button"
-          :class="{ 'edu-button--primary': activeQuarter === 'q3' }"
+          :variant="activeQuarter === 'q3' ? 'primary' : 'soft'"
+          :aria-pressed="activeQuarter === 'q3'"
           @click="setQuarterPreset('q3')"
         >
           {{ t('education.quarter3') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           type="button"
-          class="edu-button"
-          :class="{ 'edu-button--primary': activeQuarter === 'q4' }"
+          :variant="activeQuarter === 'q4' ? 'primary' : 'soft'"
+          :aria-pressed="activeQuarter === 'q4'"
           @click="setQuarterPreset('q4')"
         >
           {{ t('education.quarter4') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           type="button"
-          class="edu-button"
-          :class="{ 'edu-button--primary': activeQuarter === 'sem1' }"
+          :variant="activeQuarter === 'sem1' ? 'primary' : 'soft'"
+          :aria-pressed="activeQuarter === 'sem1'"
           @click="setQuarterPreset('sem1')"
         >
           {{ t('education.semester1') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           type="button"
-          class="edu-button"
-          :class="{ 'edu-button--primary': activeQuarter === 'sem2' }"
+          :variant="activeQuarter === 'sem2' ? 'primary' : 'soft'"
+          :aria-pressed="activeQuarter === 'sem2'"
           @click="setQuarterPreset('sem2')"
         >
           {{ t('education.semester2') }}
-        </button>
+        </AppButton>
       </div>
 
-      <div class="edu-form-actions">
-        <AppInput
-          id="education-journal-from"
-          v-model="from"
-          type="date"
-          :label="t('education.periodFrom')"
-          :error="periodInvalid ? t('education.invalidTime') : undefined"
-        />
-        <AppInput
-          id="education-journal-to"
-          v-model="to"
-          type="date"
-          :label="t('education.periodTo')"
-          :error="periodInvalid ? t('education.invalidTime') : undefined"
+      <div class="edu-filter-bar__fields">
+        <AppDateRangeField
+          id="education-journal"
+          v-model:from="from"
+          v-model:to="to"
+          :from-label="t('education.periodFrom')"
+          :to-label="t('education.periodTo')"
+          :invalid="periodInvalid"
         />
         <AppDropdown
           id="education-journal-student"
           v-model="studentId"
           :label="t('education.students')"
+          show-label
           :options="[
             { value: '', label: t('education.allStudents') },
             ...data.roster.items.map((student) => ({
@@ -299,75 +371,77 @@ function exportGradebookCsv(): void {
             })),
           ]"
         />
-        <button
+        <AppButton
           type="submit"
-          class="edu-button"
           :disabled="periodInvalid"
+          variant="soft"
         >
           {{ t('education.refresh') }}
-        </button>
+        </AppButton>
+        <AppButton
+          v-if="from || to || studentId"
+          type="button"
+          variant="ghost"
+          icon="close"
+          :label="t('education.resetFilters')"
+          @click="resetFilters"
+        />
       </div>
-    </form>
+    </AppCard>
     <template v-if="data">
       <div
         v-if="data.journal.items.length"
-        class="edu-form-actions"
-        style="margin-bottom: 12px; justify-content: space-between"
+        class="edu-journal__viewbar"
       >
-        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
-          <button
+        <div
+          class="edu-journal__viewtools"
+          role="group"
+          :aria-label="t('education.journal')"
+        >
+          <AppButton
             type="button"
-            class="edu-button"
-            :class="{ 'edu-button--primary': viewMode === 'table' }"
+            :variant="viewMode === 'table' ? 'primary' : 'soft'"
+            :aria-pressed="viewMode === 'table'"
             @click="viewMode = 'table'"
           >
             {{ t('education.journalTable') }}
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             type="button"
-            class="edu-button"
-            :class="{ 'edu-button--primary': viewMode === 'cards' }"
+            :variant="viewMode === 'cards' ? 'primary' : 'soft'"
+            :aria-pressed="viewMode === 'cards'"
             @click="viewMode = 'cards'"
           >
             {{ t('education.journalCards') }}
-          </button>
+          </AppButton>
 
-          <!-- Focus filters in table mode -->
           <template v-if="viewMode === 'table'">
-            <button
+            <AppButton
               type="button"
-              class="edu-button"
-              :class="{ 'edu-button--primary': studentFilterMode === 'all' }"
+              :variant="studentFilterMode === 'all' ? 'primary' : 'soft'"
+              :aria-pressed="studentFilterMode === 'all'"
               @click="studentFilterMode = 'all'"
             >
               {{ t('education.filterAll') }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               type="button"
-              class="edu-button"
-              :class="{ 'edu-button--primary': studentFilterMode === 'needs_support' }"
+              :variant="studentFilterMode === 'needs_support' ? 'primary' : 'soft'"
+              :aria-pressed="studentFilterMode === 'needs_support'"
               @click="studentFilterMode = 'needs_support'"
             >
               {{ t('education.filterNeedsSupport') }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               type="button"
-              class="edu-button"
-              :class="{ 'edu-button--primary': studentFilterMode === 'low_attendance' }"
+              :variant="studentFilterMode === 'low_attendance' ? 'primary' : 'soft'"
+              :aria-pressed="studentFilterMode === 'low_attendance'"
               @click="studentFilterMode = 'low_attendance'"
             >
               {{ t('education.filterLowAttendance') }}
-            </button>
+            </AppButton>
           </template>
         </div>
-
-        <button
-          type="button"
-          class="edu-button"
-          @click="exportGradebookCsv"
-        >
-          📥 {{ t('education.exportCsv') }}
-        </button>
       </div>
 
       <EducationState
@@ -378,17 +452,26 @@ function exportGradebookCsv(): void {
       <!-- Tabular Grid Mode -->
       <div
         v-else-if="viewMode === 'table'"
-        class="edu-journal__matrix-wrapper"
+        class="edu-journal__matrix-wrapper edu-table-wrap"
+        tabindex="0"
+        :aria-label="t('education.journalTable')"
       >
-        <table class="edu-journal__matrix">
+        <table class="edu-journal__matrix edu-table">
+          <caption class="edu-sr-only">
+            {{ data.group.name }} · {{ t('education.journalDescription') }}
+          </caption>
           <thead>
             <tr>
-              <th class="edu-journal__th-student">
+              <th
+                scope="col"
+                class="edu-journal__th-student edu-table__sticky"
+              >
                 {{ t('education.students') }}
               </th>
               <th
                 v-for="entry in sortedLessons"
                 :key="entry.id"
+                scope="col"
               >
                 <RouterLink
                   :to="`/lessons/${entry.id}/results`"
@@ -403,13 +486,22 @@ function exportGradebookCsv(): void {
                   </span>
                 </RouterLink>
               </th>
-              <th>
+              <th
+                scope="col"
+                class="edu-table__center"
+              >
                 {{ t('education.averageGrade') }}
               </th>
-              <th>
+              <th
+                scope="col"
+                class="edu-table__center"
+              >
                 {{ t('education.attendanceRate') }}
               </th>
-              <th>
+              <th
+                scope="col"
+                class="edu-table__center"
+              >
                 {{ t('education.absences') }}
               </th>
             </tr>
@@ -419,26 +511,40 @@ function exportGradebookCsv(): void {
               v-for="student in filteredRoster"
               :key="student.id"
             >
-              <td class="edu-journal__td-student">
+              <td class="edu-journal__td-student edu-table__sticky">
                 <strong>{{ student.name ?? student.id }}</strong>
               </td>
               <td
                 v-for="entry in sortedLessons"
                 :key="entry.id"
-                class="edu-journal__score-cell"
+                class="edu-journal__score-cell edu-table__center"
               >
                 <template v-if="studentLessonResult(entry.results, student.id)">
                   <RouterLink
                     :to="`/lessons/${entry.id}/results`"
-                    class="edu-status"
-                    :class="`edu-status--${resultStatusTone(studentLessonResult(entry.results, student.id)!.status)}`"
-                    :title="`${statusLabel(studentLessonResult(entry.results, student.id)!.status)}${studentLessonResult(entry.results, student.id)!.comment ? ': ' + studentLessonResult(entry.results, student.id)!.comment : ''}`"
+                    class="edu-journal__score-link"
+                    v-tooltip="true"
+                    :aria-label="`${statusLabel(studentLessonResult(entry.results, student.id)!.status)}${studentLessonResult(entry.results, student.id)!.comment ? ': ' + studentLessonResult(entry.results, student.id)!.comment : ''}`"
                   >
-                    <strong class="edu-journal__score-val">
-                      {{
-                        gradeScore(studentLessonResult(entry.results, student.id)!.status) ?? '✓'
-                      }}
-                    </strong>
+                    <EducationStatusBadge
+                      :status="
+                        resultStatusTone(studentLessonResult(entry.results, student.id)!.status)
+                      "
+                    >
+                      <strong class="edu-journal__score-val">
+                        <AppIcon
+                          v-if="
+                            gradeScore(studentLessonResult(entry.results, student.id)!.status) ==
+                            null
+                          "
+                          name="check"
+                          :size="16"
+                        />
+                        <template v-else>
+                          {{ gradeScore(studentLessonResult(entry.results, student.id)!.status) }}
+                        </template>
+                      </strong>
+                    </EducationStatusBadge>
                   </RouterLink>
                 </template>
                 <span
@@ -461,14 +567,13 @@ function exportGradebookCsv(): void {
                   </div>
                 </template>
               </td>
-              <td>
-                <span
+              <td class="edu-table__center">
+                <EducationStatusBadge
                   v-if="studentGradeStats(student.id).avgGrade !== null"
-                  class="edu-status"
-                  :class="`edu-status--${studentGradeStats(student.id).gradeClass}`"
+                  :status="studentGradeStats(student.id).gradeClass"
                 >
                   {{ studentGradeStats(student.id).avgFormatted }}
-                </span>
+                </EducationStatusBadge>
                 <span
                   v-else
                   class="edu-subtle"
@@ -476,22 +581,20 @@ function exportGradebookCsv(): void {
                   —
                 </span>
               </td>
-              <td>
-                <span class="edu-subtle">
+              <td class="edu-table__center">
+                <span class="edu-subtle edu-table__nowrap">
                   {{ studentGradeStats(student.id).attended }}/{{
                     studentGradeStats(student.id).total
                   }}
                   ({{ studentGradeStats(student.id).percent }}%)
                 </span>
               </td>
-              <td>
+              <td class="edu-table__center">
                 <span
-                  class="edu-subtle"
-                  :style="
-                    studentGradeStats(student.id).absences > 0
-                      ? 'color: var(--danger-text); font-weight: 600;'
-                      : ''
-                  "
+                  class="edu-subtle edu-journal__absences"
+                  :class="{
+                    'edu-journal__absences--alert': studentGradeStats(student.id).absences > 0,
+                  }"
                 >
                   {{ studentGradeStats(student.id).absences }}
                 </span>
@@ -500,38 +603,33 @@ function exportGradebookCsv(): void {
           </tbody>
           <tfoot>
             <tr>
-              <th class="edu-journal__th-student">
+              <th
+                scope="row"
+                class="edu-journal__th-student edu-table__sticky"
+              >
                 {{ t('education.groupSummary') }}
               </th>
               <td
                 v-for="entry in sortedLessons"
                 :key="entry.id"
-                class="edu-journal__score-cell"
+                class="edu-journal__score-cell edu-table__center"
               >
-                <div style="font-size: var(--type-body-caption-size); display: grid; gap: 2px">
+                <div class="edu-journal__summary-cell">
                   <span>Ø {{ lessonSummaryMap[entry.id]?.avg ?? '—' }}</span>
                   <span class="edu-subtle">
                     {{ lessonSummaryMap[entry.id]?.attendancePercent ?? 0 }}%
                   </span>
                 </div>
               </td>
-              <td>
-                <span
-                  class="edu-status edu-status--now"
-                  style="font-weight: 700"
-                >
+              <td class="edu-table__center">
+                <EducationStatusBadge status="now">
                   Ø {{ overallGroupStats.avgGrade }}
-                </span>
+                </EducationStatusBadge>
               </td>
-              <td>
-                <span
-                  class="edu-subtle"
-                  style="font-weight: 600"
-                >
-                  {{ overallGroupStats.attendancePercent }}%
-                </span>
+              <td class="edu-table__center">
+                <strong class="edu-subtle">{{ overallGroupStats.attendancePercent }}%</strong>
               </td>
-              <td>
+              <td class="edu-table__center">
                 <span class="edu-subtle">
                   {{ overallGroupStats.totalAbsences }}
                 </span>
@@ -548,6 +646,12 @@ function exportGradebookCsv(): void {
           <span>{{ t('education.legendPending') }}</span>
         </div>
       </div>
+      <p
+        v-if="viewMode === 'table'"
+        class="edu-table-scroll-hint"
+      >
+        {{ t('education.tableScrollHint') }}
+      </p>
 
       <!-- Classic Cards/List Mode -->
       <ul
@@ -580,12 +684,11 @@ function exportGradebookCsv(): void {
                 :key="result.studentId"
               >
                 <span>{{ result.name }}:</span>
-                <span
-                  class="edu-status"
-                  :class="`edu-status--${result.status === 'needs_support' ? 'cancelled' : result.status}`"
+                <EducationStatusBadge
+                  :status="result.status === 'needs_support' ? 'cancelled' : result.status"
                 >
                   {{ statusLabel(result.status) }}
-                </span>
+                </EducationStatusBadge>
                 <span
                   v-if="result.comment"
                   class="edu-subtle"
@@ -608,11 +711,9 @@ function exportGradebookCsv(): void {
                   >
                     {{ homework.title }}
                   </RouterLink>
-                  <span
-                    class="edu-status"
-                    :class="
-                      homework.resultStatus &&
-                      `edu-status--${resultStatusTone(homework.resultStatus)}`
+                  <EducationStatusBadge
+                    :status="
+                      homework.resultStatus ? resultStatusTone(homework.resultStatus) : undefined
                     "
                   >
                     {{
@@ -620,7 +721,7 @@ function exportGradebookCsv(): void {
                         ? statusLabel(homework.resultStatus)
                         : t('education.homeworkAccepted')
                     }}
-                  </span>
+                  </EducationStatusBadge>
                   <span
                     v-if="homework.comment"
                     class="edu-subtle"
@@ -631,31 +732,31 @@ function exportGradebookCsv(): void {
               </ul>
             </div>
           </div>
-          <RouterLink
+          <AppButton
             :to="`/lessons/${entry.id}/results`"
-            class="edu-button"
+            variant="soft"
           >
             {{ t('education.openLesson') }}
-          </RouterLink>
+          </AppButton>
         </li>
       </ul>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-if="offset"
           type="button"
-          class="edu-button"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="data.journal.nextOffset !== null"
           type="button"
-          class="edu-button"
           @click="offset = data.journal.nextOffset ?? 0"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
+        </AppButton>
       </div>
     </template>
   </section>

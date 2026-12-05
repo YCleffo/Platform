@@ -173,7 +173,10 @@ onMounted(() => {
         class="app-video-note-player__play-badge"
         aria-hidden="true"
       >
-        &#9654;
+        <AppIcon
+          name="play"
+          :size="24"
+        />
       </span>
     </button>
     <div
@@ -336,12 +339,12 @@ onMounted(() => {
 .app-video-note-player__speed {
   border: none;
   border-radius: var(--radius-card-s, 4px);
-  padding: 2px 6px;
+  padding: var(--space-2) var(--space-6);
   background: rgba(0, 0, 0, 0.65);
   color: #fff;
-  font-size: var(--type-detail-size, 11px);
-  line-height: var(--type-detail-line, 14px);
-  font-weight: var(--type-detail-weight, 500);
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
   cursor: pointer;
   transition:
     background-color var(--theme-transition),

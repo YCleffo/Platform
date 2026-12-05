@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useEducationI18n } from './i18n';
@@ -47,7 +49,11 @@ onScopeDispose(() => {
 </script>
 <template>
   <main class="education-login">
-    <section class="edu-login-card">
+    <AppCard
+      as="section"
+      class="edu-login-card"
+      padding="large"
+    >
       <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
       <h1>{{ t('education.chooseContext') }}</h1>
       <EducationState
@@ -59,14 +65,14 @@ onScopeDispose(() => {
         v-if="data"
         class="edu-form"
       >
-        <RouterLink
+        <AppButton
           v-for="choice in educationContexts(data)"
           :key="choice.kind"
           :to="choice.path"
-          class="edu-button"
+          variant="soft"
         >
           {{ t(`education.context${choice.kind}`) }}
-        </RouterLink>
+        </AppButton>
         <RouterLink
           to="/parent/activate"
           class="edu-link"
@@ -89,6 +95,6 @@ onScopeDispose(() => {
           {{ t('education.signOut') }}
         </button>
       </p>
-    </section>
+    </AppCard>
   </main>
 </template>

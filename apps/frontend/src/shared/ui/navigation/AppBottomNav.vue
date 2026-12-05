@@ -123,7 +123,7 @@ function finishDrag(offset: number): void {
     : 400;
   const releaseLeft = Math.max(0, Math.min(maxLeft, pillLeft.value + offset));
 
-  const target = findTargetTab(releaseLeft - pillLeft.value);
+  const target = findTargetTab(offset);
   pillLeft.value = releaseLeft;
   resetDrag();
   suppressClickUntil = performance.now() + 300;
@@ -377,11 +377,11 @@ const pillStyle = computed(() => {
 <style scoped>
 .app-bottom-nav {
   position: fixed;
-  left: 50vw;
+  left: 50%;
   transform: translateX(-50%);
   bottom: max(var(--space-12), calc(env(safe-area-inset-bottom) + var(--space-8)));
   z-index: 800;
-  width: min(calc(100vw - var(--space-32)), 440px);
+  width: min(calc(100% - var(--space-32)), 440px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-badge-pill);
@@ -452,7 +452,7 @@ const pillStyle = computed(() => {
   align-items: center;
   justify-content: center;
   flex: 1 1 0;
-  min-width: 0;
+  min-width: 44px;
   height: 100%;
   cursor: pointer;
   transition:
@@ -461,7 +461,7 @@ const pillStyle = computed(() => {
 }
 
 .app-bottom-nav__item--active {
-  flex-grow: 1.8;
+  flex-grow: 2.8;
 }
 
 .app-bottom-nav__link {
@@ -511,18 +511,19 @@ const pillStyle = computed(() => {
   position: absolute;
   top: -5px;
   right: -7px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0 var(--space-4);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-circle);
-  background: var(--danger);
-  color: var(--on-accent);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-small-emphasis-weight);
+  background: var(--danger-solid);
+  color: var(--on-danger);
+  font-size: var(--type-overline-label-size);
+  line-height: var(--type-overline-label-line);
+  font-weight: var(--type-overline-label-weight);
+  letter-spacing: var(--type-overline-label-tracking);
 }
 
 .app-bottom-nav__label {
@@ -549,11 +550,28 @@ const pillStyle = computed(() => {
   max-width: 140px;
   opacity: 1;
   margin-left: var(--space-8);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
 }
 
 @media (min-width: 768px) {
   .app-bottom-nav {
     display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .app-bottom-nav__link {
+    padding: 0;
+  }
+
+  .app-bottom-nav__link--active .app-bottom-nav__label {
+    margin-left: var(--space-4);
+  }
+
+  .app-bottom-nav__item--active {
+    flex-grow: 2.2;
   }
 }
 

@@ -1,22 +1,25 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 interface Props {
   interactive?: boolean;
   padding?: 'compact' | 'default' | 'large';
+  as?: 'div' | 'article' | 'section' | 'aside' | 'form' | 'li' | 'figure' | 'details';
 }
 
 withDefaults(defineProps<Props>(), {
   interactive: false,
   padding: 'default',
+  as: 'div',
 });
 </script>
 
 <template>
-  <div
+  <component
+    :is="as"
     class="app-card"
     :class="[`app-card--${padding}`, { 'app-card--interactive': interactive }]"
   >
     <slot />
-  </div>
+  </component>
 </template>
 
 <style scoped>

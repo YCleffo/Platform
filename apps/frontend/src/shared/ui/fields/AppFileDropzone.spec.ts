@@ -66,4 +66,15 @@ describe('AppFileDropzone', () => {
     await wrapper.find('.app-dropzone__cancel').trigger('click');
     expect(wrapper.emitted('cancel')).toHaveLength(1);
   });
+
+  it('offers an explicit retry after a failed upload', async () => {
+    const wrapper = mountDropzone({
+      error: 'Network unavailable',
+      retryable: true,
+    });
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('Network unavailable');
+    await wrapper.get('.app-dropzone__retry').trigger('click');
+    expect(wrapper.emitted('retry')).toHaveLength(1);
+  });
 });

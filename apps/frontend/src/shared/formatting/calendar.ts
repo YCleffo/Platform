@@ -1,4 +1,25 @@
 /** Calendar dates are timezone-free; instants are formatted in the account timezone. */
+const DAY_MS = 86_400_000;
+
+function utcNoon(year: number, month: number, day: number): Date {
+  const value = new Date(0);
+  value.setUTCHours(12, 0, 0, 0);
+  value.setUTCFullYear(year, month - 1, day);
+  return value;
+}
+
+function parts(date: string): { year: number; month: number; day: number } {
+  return {
+    year: Number(date.slice(0, 4)),
+    month: Number(date.slice(5, 7)),
+    day: Number(date.slice(8, 10)),
+  };
+}
+
+function iso(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
 export function addCalendarDays(date: string, days: number): string {
   const value = new Date(`${date}T12:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
@@ -6,17 +27,107 @@ export function addCalendarDays(date: string, days: number): string {
 }
 
 export function calendarWeek(date: string): string[] {
+  return calendarWeekFrom(date, 1);
+}
+
+export function calendarWeekFrom(date: string, firstDay = 1): string[] {
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();
-  const monday = addCalendarDays(date, -((day + 6) % 7));
+  const monday = addCalendarDays(date, -((day - firstDay + 7) % 7));
   return Array.from({ length: 7 }, (_, index) => addCalendarDays(monday, index));
 }
 
-export function formatCalendarDate(date: string, locale: string, options: Intl.DateTimeFormatOptions = {}): string {
-  return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(new Date(`${date}T12:00:00Z`));
+export function daysInMonth(year: number, month: number): number {
+  return utcNoon(year, month + 1, 0).getUTCDate();
+}
+
+export function monthKey(date: string): string {
+  return date.slice(0, 7);
+}
+
+export function monthStart(date: string): string {
+  return `${date.slice(0, 7)}-01`;
+}
+
+export function monthEnd(date: string): string {
+  const { year, month } = parts(date);
+  return `${date.slice(0, 7)}-${String(daysInMonth(year, month)).padStart(2, '0')}`;
+}
+
+/** Add calendar months without letting a short target month overflow into the next one. */
+export function addCalendarMonths(date: string, months: number): string {
+  const { year, month, day } = parts(date);
+  const total = year * 12 + (month - 1) + months;
+  const nextYear = Math.floor(total / 12);
+  const nextMonth = ((total % 12) + 12) % 12 + 1;
+  if (nextYear < 1 || nextYear > 9999) return date;
+  return iso(utcNoon(nextYear, nextMonth, Math.min(day, daysInMonth(nextYear, nextMonth))));
+}
+
+/** Clamp the day-of-month when moving to another month. */
+export function dateInMonth(date: string, month: string): string {
+  const { day } = parts(date);
+  const year = Number(month.slice(0, 4));
+  const value = Number(month.slice(5, 7));
+  if (!Number.isInteger(year) || !Number.isInteger(value) || value < 1 || value > 12) return date;
+  return `${month}-${String(Math.min(day, daysInMonth(year, value))).padStart(2, '0')}`;
+}
+
+/** Fixed six-row month grid; firstDay follows the locale. */
+export function calendarMonthWeeks(year: number, month: number, firstDay = 1): string[][] {
+  const first = iso(utcNoon(year, month, 1));
+  const weekday = new Date(`${first}T12:00:00Z`).getUTCDay();
+  const start = addCalendarDays(first, -((weekday - firstDay + 7) % 7));
+  return Array.from({ length: 6 }, (_, week) =>
+    Array.from({ length: 7 }, (_, day) => addCalendarDays(start, week * 7 + day)),
+  );
+}
+
+/** The full six-week range rendered by a month grid. */
+export function calendarMonthGridRange(
+  year: number,
+  month: number,
+  firstDay = 1,
+): { from: string; to: string } {
+  const weeks = calendarMonthWeeks(year, month, firstDay);
+  return { from: weeks[0]![0]!, to: weeks.at(-1)!.at(-1)! };
+}
+
+/** The first and last civil dates belonging to a month. */
+export function calendarMonthRange(date: string): { from: string; to: string } {
+  return { from: monthStart(date), to: monthEnd(date) };
+}
+
+/** Locale week start: 0 Sunday, 1 Monday. `Intl.Locale.weekInfo` covers edge locales. */
+export function firstWeekday(locale: string): number {
+  try {
+    const value = new Intl.Locale(locale) as Intl.Locale & {
+      weekInfo?: { firstDay: number };
+      getWeekInfo?: () => { firstDay: number };
+    };
+    const info = value.weekInfo ?? value.getWeekInfo?.();
+    if (info) return info.firstDay % 7;
+  } catch {
+    // Fall through to the stable language defaults below.
+  }
+  return /^en-(us|ca|ph)|^ja|^zh|^ko|^he/i.test(locale) ? 0 : 1;
+}
+
+export function formatCalendarDate(
+  date: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions = {},
+): string {
+  return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
 }
 
 export function formatZonedTime(instant: string, locale: string, timezone: string): string {
-  return new Intl.DateTimeFormat(locale, { timeZone: timezone, hour: '2-digit', minute: '2-digit' }).format(new Date(instant));
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(instant));
 }
 
 export function isoToZonedDateTime(instant: string, timezone: string): string {
@@ -36,14 +147,37 @@ export function isoToZonedDateTime(instant: string, timezone: string): string {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
 
+/** Calendar day for an instant in the account timezone. */
+export function zonedDay(instant: string, timezone: string): string {
+  return isoToZonedDateTime(instant, timezone).slice(0, 10);
+}
+
+/** Wall-clock minute of the day for an instant in the account timezone. */
+export function zonedMinute(instant: string, timezone: string): number {
+  const wall = isoToZonedDateTime(instant, timezone);
+  return Number(wall.slice(11, 13)) * 60 + Number(wall.slice(14, 16));
+}
+
 /** Reject missing and repeated wall-clock times instead of silently moving a lesson. */
 export function zonedDateTimeToIso(local: string, timezone: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) throw new RangeError('Invalid local date/time');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local))
+    throw new RangeError('Invalid local date/time');
   const naive = Date.parse(`${local}:00Z`);
   if (!Number.isFinite(naive)) throw new RangeError('Invalid local date/time');
-  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
   function wall(value: number): string {
-    const parts = Object.fromEntries(formatter.formatToParts(value).map(part => [part.type, part.value]));
+    const parts = Object.fromEntries(
+      formatter.formatToParts(value).map((part) => [part.type, part.value]),
+    );
     return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
   }
   const candidates = new Set<string>();
@@ -55,4 +189,8 @@ export function zonedDateTimeToIso(local: string, timezone: string): string {
   }
   if (candidates.size !== 1) throw new RangeError('Ambiguous or nonexistent local time');
   return [...candidates][0]!;
+}
+
+export function calendarDaysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / DAY_MS);
 }

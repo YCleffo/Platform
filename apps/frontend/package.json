@@ -24,6 +24,7 @@
     "test:e2e:periodic-billing": "node scripts/e2e-periodic-billing.mjs",
     "test:e2e:operators": "node scripts/e2e-commercial-operators.mjs",
     "verify:mobile-components": "node scripts/verify-mobile-components.mjs",
+    "verify:responsive-navigation": "node scripts/verify-responsive-navigation.mjs",
     "generate:tokens": "node scripts/generate-tokens.mjs",
     "check:tokens": "node scripts/check-tokens.mjs",
     "preview": "vite preview",

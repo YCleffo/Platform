@@ -107,6 +107,11 @@ describe('InteractiveQuiz', () => {
     // In question 3 (ordering), click down on the first item
     const orderItems = wrapper.findAll('.app-quiz__order-item');
     expect(orderItems.length).toBe(3);
+    for (const item of orderItems) {
+      const handle = item.get('.app-quiz__order-handle');
+      expect(handle.text()).toBe('');
+      expect(handle.get('use').attributes('href')).toMatch(/#reorder$/);
+    }
 
     const downBtn = orderItems[0]!.find('.app-quiz__arrow-btn:last-child');
     await downBtn.trigger('click');

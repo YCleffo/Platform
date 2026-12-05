@@ -413,7 +413,7 @@ onMounted(() => {
   font-weight: var(--type-body-caption-weight);
   color: var(--accent);
   background: var(--surface-2);
-  padding: 2px var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-control-s);
   display: inline-block;
   width: fit-content;

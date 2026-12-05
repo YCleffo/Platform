@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -151,9 +153,11 @@ async function reconcile(): Promise<void> {
         @cancel="editing = false"
       />
       <template v-else>
-        <article class="edu-card">
+        <AppCard as="article">
           <div class="edu-form-actions">
-            <span class="edu-status">{{ t(`education.homework${data.assignment.status}`) }}</span>
+            <EducationStatusBadge :status="data.assignment.status">
+              {{ t(`education.homework${data.assignment.status}`) }}
+            </EducationStatusBadge>
             <span>{{ t('education.homeworkVersion') }} {{ data.assignment.version }}</span>
           </div>
           <p class="edu-homework-prose">{{ data.assignment.description }}</p>
@@ -223,8 +227,8 @@ async function reconcile(): Promise<void> {
             :title="t('education.homeworkMaterials')"
             @changed="refresh"
           />
-        </article>
-        <section class="edu-card">
+        </AppCard>
+        <AppCard as="section">
           <h2>{{ t('education.homeworkRecipients') }}</h2>
           <div
             v-if="data.assignment.status === 'PUBLISHED' && students.data.value"
@@ -235,6 +239,7 @@ async function reconcile(): Promise<void> {
               multiple
               searchable
               :label="t('education.students')"
+              show-label
               :options="
                 students.data.value.items.map((student) => ({
                   value: student.id,
@@ -271,14 +276,19 @@ async function reconcile(): Promise<void> {
             :error="students.error.value"
             @retry="students.refresh"
           />
-          <div class="edu-homework-table-wrap">
-            <table class="edu-homework-table">
+          <div
+            class="edu-homework-table-wrap edu-table-wrap"
+            tabindex="0"
+            :aria-label="t('education.homeworkRecipients')"
+          >
+            <table class="edu-table">
+              <caption class="edu-sr-only">{{ t('education.homeworkRecipients') }}</caption>
               <thead>
                 <tr>
-                  <th>{{ t('education.student') }}</th>
-                  <th>{{ t('education.homeworkState') }}</th>
-                  <th>{{ t('education.homeworkSubmittedAt') }}</th>
-                  <th>{{ t('education.results') }}</th>
+                  <th scope="col">{{ t('education.student') }}</th>
+                  <th scope="col">{{ t('education.homeworkState') }}</th>
+                  <th scope="col">{{ t('education.homeworkSubmittedAt') }}</th>
+                  <th scope="col">{{ t('education.results') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -347,10 +357,10 @@ async function reconcile(): Promise<void> {
               {{ t('education.loadMore') }}
             </AppButton>
           </div>
-        </section>
-        <section class="edu-card">
+        </AppCard>
+        <AppCard as="section">
           <h2>{{ t('education.homeworkHistory') }}</h2>
-          <ul class="edu-list">
+          <ul class="edu-list edu-list--flush">
             <li
               v-for="revision in data.history.items"
               :key="revision.version"
@@ -379,7 +389,7 @@ async function reconcile(): Promise<void> {
               {{ t('education.loadMore') }}
             </AppButton>
           </div>
-        </section>
+        </AppCard>
       </template>
     </template>
     <AppConfirmDialog

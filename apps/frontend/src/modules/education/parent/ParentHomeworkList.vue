@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { ref, watch, onScopeDispose } from 'vue';
 import { parentApi, type HomeworkMaterial, type ParentHomework } from './api';
 import { useParentWorkspace } from './workspace';
@@ -154,7 +155,9 @@ async function downloadMaterial(material: HomeworkMaterial): Promise<void> {
           </div>
         </template>
       </div>
-      <span class="edu-status">{{ t(`education.homework${assignment.submissionState}`) }}</span>
+      <EducationStatusBadge :status="assignment.submissionState">
+        {{ t(`education.homework${assignment.submissionState}`) }}
+      </EducationStatusBadge>
     </li>
   </ul>
   <p

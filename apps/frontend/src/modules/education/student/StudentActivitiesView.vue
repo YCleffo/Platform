@@ -1,4 +1,7 @@
 ﻿<script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed } from 'vue';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
@@ -58,17 +61,21 @@ function latest(code: string): string {
       v-if="data"
       class="edu-activity-catalog"
     >
-      <li
+      <AppCard
         v-for="activity in available"
         :key="activity.id"
-        class="edu-card edu-activity-card"
+        class="edu-activity-card"
+        as="li"
       >
-        <span class="edu-tag">
+        <AppBadge
+          variant="neutral"
+          size="s"
+        >
           {{
             t(activity.code === 'platform-logic' ? 'education.logicType' : 'education.typingType')
           }}
           · {{ t('education.difficulty') }} 1–3
-        </span>
+        </AppBadge>
         <h3>{{ activity.name }}</h3>
         <p>
           {{
@@ -96,13 +103,13 @@ function latest(code: string): string {
               : `${progress.data.value.typing.bestWpm ?? '—'} ${t('education.wpm')}`
           }}
         </p>
-        <RouterLink
+        <AppButton
           :to="target(activity.code)"
-          class="edu-button edu-button--primary"
+          variant="primary"
         >
           {{ t('education.openActivity') }}
-        </RouterLink>
-      </li>
+        </AppButton>
+      </AppCard>
     </ul>
     <EducationState
       :error="progress.error.value"

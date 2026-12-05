@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -51,12 +53,17 @@ async function activate(): Promise<void> {
 </script>
 <template>
   <main class="education-login">
-    <section class="edu-login-card">
+    <AppCard
+      as="section"
+      class="edu-login-card"
+      padding="large"
+    >
       <h1>{{ t('education.activateStudentAccount') }}</h1>
       <p>{{ t('education.studentActivationHint') }}</p>
-      <form
-        class="edu-form edu-card"
+      <AppCard
+        class="edu-form"
         @submit.prevent="activate"
+        as="form"
       >
         <AppInput
           id="education-student-invite"
@@ -75,13 +82,13 @@ async function activate(): Promise<void> {
           {{ error }}
         </p>
         <div class="edu-form-actions">
-          <button
+          <AppButton
             type="submit"
-            class="edu-button edu-button--primary"
             :disabled="busy"
+            variant="primary"
           >
             {{ t('education.activate') }}
-          </button>
+          </AppButton>
           <RouterLink
             to="/student"
             class="edu-link"
@@ -89,7 +96,7 @@ async function activate(): Promise<void> {
             {{ t('education.studentCabinet') }}
           </RouterLink>
         </div>
-      </form>
-    </section>
+      </AppCard>
+    </AppCard>
   </main>
 </template>

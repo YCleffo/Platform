@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, onScopeDispose, ref, watch } from 'vue';
@@ -157,7 +159,10 @@ onScopeDispose(() => {
 });
 </script>
 <template>
-  <article class="edu-card edu-family">
+  <AppCard
+    class="edu-family"
+    as="article"
+  >
     <header class="edu-page-title">
       <h2>{{ t('education.guardians') }}</h2>
       <button
@@ -242,63 +247,63 @@ onScopeDispose(() => {
                   (value) => (changes[guardian.personId] = String(value) as Relationship)
                 "
               />
-              <button
+              <AppButton
                 type="button"
-                class="edu-button"
                 :disabled="
                   busy ||
                   !changes[guardian.personId] ||
                   changes[guardian.personId] === guardian.relationship
                 "
                 @click="update(guardian.personId, guardian.relationship)"
+                variant="soft"
               >
                 {{ t('education.save') }}
-              </button>
-              <button
+              </AppButton>
+              <AppButton
                 v-if="guardian.status === 'confirmed'"
                 type="button"
-                class="edu-button"
                 :disabled="busy"
                 @click="action(guardian.personId, 'invite')"
+                variant="soft"
               >
                 {{ t(guardian.invitation ? 'education.familyReinvite' : 'education.familyInvite') }}
-              </button>
-              <button
+              </AppButton>
+              <AppButton
                 v-if="
                   guardian.invitation &&
                   !guardian.invitation.usedAt &&
                   !guardian.invitation.revokedAt
                 "
                 type="button"
-                class="edu-button"
                 :disabled="busy"
                 @click="action(guardian.personId, 'invite/revoke')"
+                variant="soft"
               >
                 {{ t('education.familyRevokeInvite') }}
-              </button>
-              <button
+              </AppButton>
+              <AppButton
                 v-if="guardian.status !== 'revoked' && pendingRevoke !== guardian.personId"
                 type="button"
-                class="edu-button"
                 :disabled="busy"
                 @click="pendingRevoke = guardian.personId"
+                variant="soft"
               >
                 {{ t('education.familyRevoke') }}
-              </button>
+              </AppButton>
             </div>
             <div
               v-if="data.canConfirm && guardian.status !== 'confirmed'"
               class="edu-form-actions"
             >
               <p class="edu-subtle">{{ t('education.familyConfirmHint') }}</p>
-              <button
+              <AppButton
                 type="button"
-                class="edu-button"
                 :disabled="busy"
                 @click="action(guardian.personId, 'confirm')"
+                variant="soft"
               >
                 {{ t('education.familyConfirm') }}
-              </button>
+              </AppButton>
             </div>
             <div
               v-if="pendingRevoke === guardian.personId"
@@ -307,14 +312,14 @@ onScopeDispose(() => {
               :aria-label="t('education.familyRevoke')"
             >
               <p>{{ t('education.familyRevokeHint') }}</p>
-              <button
+              <AppButton
                 type="button"
-                class="edu-button"
                 :disabled="busy"
                 @click="action(guardian.personId, 'revoke')"
+                variant="soft"
               >
                 {{ t('education.confirm') }}
-              </button>
+              </AppButton>
               <button
                 type="button"
                 class="edu-link"
@@ -364,13 +369,13 @@ onScopeDispose(() => {
               :disabled="searching || busy"
               maxlength="120"
             />
-            <button
+            <AppButton
               type="submit"
-              class="edu-button"
               :disabled="searching || busy"
+              variant="soft"
             >
               {{ t('education.search') }}
-            </button>
+            </AppButton>
           </div>
         </form>
         <form
@@ -393,13 +398,13 @@ onScopeDispose(() => {
             :disabled="busy"
           />
           <p class="edu-subtle">{{ t('education.familyPendingHint') }}</p>
-          <button
+          <AppButton
             type="submit"
-            class="edu-button"
             :disabled="!person || busy"
+            variant="soft"
           >
             {{ t('education.familyAdd') }}
-          </button>
+          </AppButton>
         </form>
         <p
           v-else-if="query && !searching"
@@ -453,5 +458,5 @@ onScopeDispose(() => {
         </div>
       </details>
     </template>
-  </article>
+  </AppCard>
 </template>

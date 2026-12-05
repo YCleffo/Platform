@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref } from 'vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
@@ -82,56 +82,56 @@ function close(): void {
         </p>
       </div>
       <div class="edu-form-actions">
-        <button
-          v-tooltip="true"
-          :aria-label="t('media.preview')"
+        <AppButton
+          :label="t('media.preview')"
           type="button"
-          class="edu-button"
           @click="preview(file, page.items)"
+          variant="soft"
+          tooltip
         >
           <AppIcon
             name="eye"
             :size="18"
           />
-        </button>
-        <button
-          v-tooltip="true"
-          :aria-label="t(busy === file.id ? 'education.loading' : 'education.download')"
+        </AppButton>
+        <AppButton
+          :label="t(busy === file.id ? 'education.loading' : 'education.download')"
           type="button"
-          class="edu-button"
           :disabled="!!busy"
           @click="download(file)"
+          variant="soft"
+          tooltip
         >
           <AppIcon
             :name="busy === file.id ? 'spinner' : 'download'"
             :size="18"
           />
-        </button>
-        <button
-          v-tooltip="true"
-          :aria-label="t('education.delete')"
+        </AppButton>
+        <AppButton
+          :label="t('education.delete')"
           v-if="deletable && file.lessonStatus !== 'completed'"
           type="button"
-          class="edu-button"
           :disabled="unable"
           @click="askToDelete(file)"
+          variant="soft"
+          tooltip
         >
           <AppIcon
             name="trash"
             :size="18"
           />
-        </button>
+        </AppButton>
       </div>
     </li>
   </ul>
-  <button
+  <AppButton
     v-if="page.nextOffset !== null"
     type="button"
-    class="edu-button"
     @click="$emit('more', page.nextOffset!)"
+    variant="soft"
   >
     {{ t('education.loadMore') }}
-  </button>
+  </AppButton>
   <AppConfirmDialog
     v-model="confirmOpen"
     :title="t('education.deleteMaterial')"

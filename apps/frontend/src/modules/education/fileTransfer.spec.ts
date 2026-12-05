@@ -15,13 +15,24 @@ function downloadPermission(suffix: string) {
     mime: 'text/plain',
     sizeBytes: 5,
     sha256: createHash('sha256').update('hello').digest('hex'),
-    request: { url: `http://127.0.0.1:18338/bucket/${suffix}`, method: 'GET', headers: {}, expiresAt },
+    request: {
+      url: `http://127.0.0.1:18338/bucket/${suffix}`,
+      method: 'GET',
+      headers: {},
+      expiresAt,
+    },
   };
 }
 
 beforeEach(() => {
   vi.mocked(coreAdminHttp.request).mockReset();
-  coreAdminSession.set({ accessToken: 'core-token', refreshToken: 'refresh', accessExpiresAt: '', sessionExpiresAt: '', sessionId: 'test' });
+  coreAdminSession.set({
+    accessToken: 'core-token',
+    refreshToken: 'refresh',
+    accessExpiresAt: '',
+    sessionExpiresAt: '',
+    sessionId: 'test',
+  });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -30,9 +41,11 @@ afterEach(() => {
 
 describe('private education objects', () => {
   it('replaces a rejected S3 GET permission once and verifies the replacement bytes', async () => {
-    const first = downloadPermission('old'), fresh = downloadPermission('fresh');
+    const first = downloadPermission('old'),
+      fresh = downloadPermission('fresh');
     vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(first).mockResolvedValueOnce(fresh);
-    const fetch = vi.fn<typeof globalThis.fetch>()
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockResolvedValueOnce(new Response('hello'));
     vi.stubGlobal('fetch', fetch);
@@ -49,10 +62,15 @@ describe('private education objects', () => {
   });
 
   it('preserves Core access denial rather than using it to retry S3', async () => {
-    vi.mocked(coreAdminHttp.request).mockRejectedValue(new ApiError(403, 'auth.permission_denied', 'Denied'));
+    vi.mocked(coreAdminHttp.request).mockRejectedValue(
+      new ApiError(403, 'auth.permission_denied', 'Denied'),
+    );
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    await expect(educationDownload('org', path)).rejects.toMatchObject({ status: 403, code: 'auth.permission_denied' });
+    await expect(educationDownload('org', path)).rejects.toMatchObject({
+      status: 403,
+      code: 'auth.permission_denied',
+    });
     expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -65,12 +83,19 @@ describe('private education objects', () => {
       onabort?: () => void;
       open = vi.fn();
       setRequestHeader = vi.fn();
-      send = vi.fn(() => { ObjectRequest.sent = this; });
-      abort = vi.fn(() => { this.onabort?.(); });
+      send = vi.fn(() => {
+        ObjectRequest.sent = this;
+      });
+      abort = vi.fn(() => {
+        this.onabort?.();
+      });
     }
     vi.stubGlobal('XMLHttpRequest', ObjectRequest);
     const request: SignedRequest = {
-      url: 'http://localhost:18338/bucket/staging', method: 'PUT', expiresAt, headers: { 'Content-Type': 'application/octet-stream' },
+      url: 'http://localhost:18338/bucket/staging',
+      method: 'PUT',
+      expiresAt,
+      headers: { 'Content-Type': 'application/octet-stream' },
     };
     const pending = uploadSigned(request, new Blob(['hello']));
     const result = expect(pending).rejects.toBeInstanceOf(SupersededOperationError);
@@ -79,6 +104,9 @@ describe('private education objects', () => {
 
     expect(ObjectRequest.sent.abort).toHaveBeenCalledOnce();
     expect(ObjectRequest.sent.withCredentials).toBe(false);
-    expect(ObjectRequest.sent.setRequestHeader).toHaveBeenCalledExactlyOnceWith('Content-Type', 'application/octet-stream');
+    expect(ObjectRequest.sent.setRequestHeader).toHaveBeenCalledExactlyOnceWith(
+      'Content-Type',
+      'application/octet-stream',
+    );
   });
 });

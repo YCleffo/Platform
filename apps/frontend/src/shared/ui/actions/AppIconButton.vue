@@ -1,4 +1,6 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
+import { computed } from 'vue';
+import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 
 interface Props {
@@ -6,31 +8,66 @@ interface Props {
   variant?: 'ghost' | 'secondary';
   size?: 's' | 'm' | 'l';
   disabled?: boolean;
+  to?: RouteLocationRaw;
+  href?: string;
+  target?: string;
+  rel?: string;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   variant: 'ghost',
   size: 'm',
   disabled: false,
+  to: undefined,
+  href: undefined,
+  target: undefined,
+  rel: undefined,
 });
 
-defineEmits<{
+const emit = defineEmits<{
   click: [event: MouseEvent];
 }>();
+
+const rootTag = computed(() => {
+  if (props.to !== undefined) return RouterLink;
+  if (props.href !== undefined) return 'a';
+  return 'button';
+});
+const isLink = computed(() => rootTag.value !== 'button');
+const rootAttrs = computed(() => {
+  if (props.to !== undefined) return { to: props.to };
+  if (props.href !== undefined) {
+    return { href: props.href, target: props.target, rel: props.rel };
+  }
+  return {};
+});
+
+function onClick(event: MouseEvent): void {
+  if (isLink.value && props.disabled) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  emit('click', event);
+}
 </script>
 
 <template>
-  <button
+  <component
+    :is="rootTag"
     v-tooltip="true"
-    type="button"
+    v-bind="rootAttrs"
+    :type="isLink ? undefined : 'button'"
     class="app-icon-button"
     :class="[`app-icon-button--${variant}`, `app-icon-button--${size}`]"
     :aria-label="label"
-    :disabled="disabled"
-    @click="$emit('click', $event)"
+    :disabled="isLink ? undefined : disabled"
+    :aria-disabled="isLink && disabled ? 'true' : undefined"
+    :tabindex="isLink && disabled ? -1 : undefined"
+    @click="onClick"
   >
     <slot />
-  </button>
+  </component>
 </template>
 
 <style scoped>
@@ -38,10 +75,12 @@ defineEmits<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
   border-radius: var(--radius-control-m);
   border: 1px solid transparent;
   cursor: pointer;
   color: var(--text-2);
+  text-decoration: none;
   transition: var(--theme-transition);
 }
 
@@ -65,7 +104,7 @@ defineEmits<{
   transition: var(--theme-transition);
 }
 
-.app-icon-button--ghost:hover:not(:disabled) {
+.app-icon-button--ghost:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--surface-hover);
   color: var(--text-1);
   transition: var(--theme-transition);
@@ -77,13 +116,20 @@ defineEmits<{
   transition: var(--theme-transition);
 }
 
-.app-icon-button--secondary:hover:not(:disabled) {
+.app-icon-button--secondary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--surface-hover);
+  color: var(--text-1);
   transition: var(--theme-transition);
 }
 
-.app-icon-button:disabled {
+.app-icon-button:disabled,
+.app-icon-button[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.app-icon-button:focus-visible {
+  outline: 1.5px solid var(--focus-border);
+  outline-offset: 2px;
 }
 </style>

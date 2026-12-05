@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -11,6 +13,7 @@ import { useEducationWorkspace } from './workspace';
 import { useEducationError, useEducationMutation, useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
+import EducationActionError from './EducationActionError.vue';
 import GroupCurriculumPanel from './GroupCurriculumPanel.vue';
 import GroupTeachersPanel from './GroupTeachersPanel.vue';
 const route = useRoute();
@@ -124,13 +127,63 @@ async function reconcile(): Promise<void> {
 <template>
   <section>
     <header class="edu-page-title">
-      <h1>{{ data?.group.name ?? t('education.group') }}</h1>
-      <RouterLink
-        to="/people?tab=groups"
-        class="edu-link"
+      <div>
+        <h1>{{ data?.group.name ?? t('education.group') }}</h1>
+        <p
+          v-if="data"
+          class="edu-row-meta"
+        >
+          <span>{{ students(data.group.studentCount ?? data.roster.items.length) }}</span>
+          <EducationStatusBadge
+            v-if="archived"
+            status="cancelled"
+          >
+            {{ t('education.archived') }}
+          </EducationStatusBadge>
+        </p>
+        <RouterLink
+          to="/people?tab=groups"
+          class="edu-link"
+        >
+          {{ t('education.groups') }}
+        </RouterLink>
+      </div>
+      <div
+        v-if="data"
+        class="edu-page-title__actions"
       >
-        {{ t('education.groups') }}
-      </RouterLink>
+        <AppButton
+          :to="`/groups/${data.group.id}/attendance`"
+          variant="soft"
+        >
+          {{ t('education.attendance') }}
+        </AppButton>
+        <AppButton
+          :to="`/groups/${data.group.id}/journal`"
+          variant="soft"
+        >
+          {{ t('education.openJournal') }}
+        </AppButton>
+        <AppButton
+          :to="`/groups/${data.group.id}/activities`"
+          variant="soft"
+        >
+          {{ t('education.activities') }}
+        </AppButton>
+        <AppButton
+          :to="`/homework?groupId=${data.group.id}`"
+          variant="soft"
+        >
+          {{ t('education.homework') }}
+        </AppButton>
+        <AppButton
+          v-if="!archived"
+          :to="`/students/new?group=${data.group.id}`"
+          variant="primary"
+        >
+          {{ t('education.addStudentToGroup') }}
+        </AppButton>
+      </div>
     </header>
     <EducationState
       :loading="loading"
@@ -140,46 +193,46 @@ async function reconcile(): Promise<void> {
     <template v-if="data">
       <p
         v-if="archived"
-        class="edu-state edu-state--archived"
+        class="edu-notice edu-notice--warning"
       >
         {{ t('education.groupArchived') }}
       </p>
-      <article class="edu-card">
-        <p class="edu-subtle">
-          {{ students(data.group.studentCount ?? data.roster.items.length) }}
-        </p>
-        <form
-          v-if="!archived"
-          class="edu-form"
-          @submit.prevent="saveName"
-        >
-          <AppInput
-            id="education-group-name"
-            v-model="name"
-            :label="t('education.groupName')"
-            :maxlength="160"
-            required
+      <AppCard
+        v-if="!archived"
+        as="form"
+        class="edu-detail-card"
+        @submit.prevent="saveName"
+      >
+        <div>
+          <h2>{{ t('education.renameGroup') }}</h2>
+          <p class="edu-page-description">{{ t('education.groupNameHint') }}</p>
+        </div>
+        <AppInput
+          id="education-group-name"
+          v-model="name"
+          :label="t('education.groupName')"
+          :maxlength="160"
+          required
+          :disabled="busy || uncertain"
+        />
+        <div class="edu-form-actions">
+          <AppButton
+            type="submit"
             :disabled="busy || uncertain"
-          />
-          <div class="edu-form-actions">
-            <button
-              type="submit"
-              class="edu-button edu-button--primary"
-              :disabled="busy || uncertain"
-            >
-              {{ t('education.save') }}
-            </button>
-            <button
-              type="button"
-              class="edu-button"
-              :disabled="busy || uncertain"
-              @click="archiveOpen = true"
-            >
-              {{ t('education.archive') }}
-            </button>
-          </div>
-        </form>
-      </article>
+            variant="primary"
+          >
+            {{ t('education.save') }}
+          </AppButton>
+          <AppButton
+            type="button"
+            :disabled="busy || uncertain"
+            @click="archiveOpen = true"
+            variant="danger"
+          >
+            {{ t('education.archive') }}
+          </AppButton>
+        </div>
+      </AppCard>
       <div class="edu-detail-grid">
         <GroupCurriculumPanel
           :group-id="id"
@@ -191,60 +244,23 @@ async function reconcile(): Promise<void> {
         />
       </div>
       <div class="edu-section-title">
-        <h2>{{ t('education.groupStudents') }}</h2>
-        <div class="edu-form-actions">
-          <RouterLink
-            :to="`/groups/${data.group.id}/attendance`"
-            class="edu-button"
-          >
-            {{ t('education.attendance') }}
-          </RouterLink>
-          <RouterLink
-            :to="`/groups/${data.group.id}/journal`"
-            class="edu-button"
-          >
-            {{ t('education.openJournal') }}
-          </RouterLink>
-          <RouterLink
-            :to="`/groups/${data.group.id}/activities`"
-            class="edu-button"
-          >
-            {{ t('education.activities') }}
-          </RouterLink>
-          <RouterLink
-            :to="`/homework?groupId=${data.group.id}`"
-            class="edu-button"
-          >
-            {{ t('education.homework') }}
-          </RouterLink>
-          <RouterLink
-            v-if="!archived"
-            :to="`/students/new?group=${data.group.id}`"
-            class="edu-button"
-          >
-            {{ t('education.addStudentToGroup') }}
-          </RouterLink>
+        <div>
+          <h2>{{ t('education.groupStudents') }}</h2>
+          <p class="edu-filter-summary">
+            {{ t('education.resultsCount', { count: data.roster.items.length }) }}
+          </p>
         </div>
       </div>
+      <EducationActionError
+        v-if="!removeOpen && !transferOpen"
+        :error="actionError"
+        :uncertain="uncertain"
+        @retry="reconcile"
+      />
       <EducationState
         v-if="!data.roster.items.length"
         :empty="t('education.noGroupStudents')"
       />
-      <p
-        v-if="actionError && !removeOpen && !transferOpen"
-        class="edu-error"
-        role="alert"
-      >
-        {{ uncertain ? t('education.uncertain') : issue(actionError) }}
-      </p>
-      <button
-        v-if="uncertain && !removeOpen && !transferOpen"
-        type="button"
-        class="edu-button"
-        @click="reconcile"
-      >
-        {{ t('education.checkList') }}
-      </button>
       <ul class="edu-list">
         <li
           v-for="student in data.roster.items"
@@ -262,42 +278,42 @@ async function reconcile(): Promise<void> {
             v-if="!archived"
             class="edu-form-actions"
           >
-            <button
+            <AppButton
               type="button"
-              class="edu-button"
               :disabled="busy || uncertain"
               @click="askTransfer(student)"
+              variant="soft"
             >
               {{ t('education.transfer') }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               type="button"
-              class="edu-button"
               :disabled="busy || uncertain"
               @click="askRemove(student)"
+              variant="soft"
             >
               {{ t('education.removeFromGroup') }}
-            </button>
+            </AppButton>
           </div>
         </li>
       </ul>
       <div class="edu-form-actions">
-        <button
+        <AppButton
           v-if="offset"
           type="button"
-          class="edu-button"
           @click="offset = Math.max(0, offset - 50)"
+          variant="soft"
         >
           {{ t('education.back') }}
-        </button>
-        <button
+        </AppButton>
+        <AppButton
           v-if="data.roster.nextOffset !== null"
           type="button"
-          class="edu-button"
           @click="offset = data.roster.nextOffset ?? 0"
+          variant="soft"
         >
           {{ t('education.loadMore') }}
-        </button>
+        </AppButton>
       </div>
     </template>
     <AppConfirmDialog
@@ -353,6 +369,7 @@ async function reconcile(): Promise<void> {
           id="education-transfer-target"
           v-model="targetGroupId"
           :label="t('education.transferTo')"
+          show-label
           :options="transferTargets.map((group) => ({ value: group.id, label: group.name }))"
           :disabled="busy || uncertain"
         />

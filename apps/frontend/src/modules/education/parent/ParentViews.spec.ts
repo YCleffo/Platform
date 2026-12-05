@@ -4,7 +4,11 @@ import { defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
-import { notificationsApi, type NotificationItem, type NotificationListResponse } from '@/shared/api/notificationsApi';
+import {
+  notificationsApi,
+  type NotificationItem,
+  type NotificationListResponse,
+} from '@/shared/api/notificationsApi';
 import { i18n } from '@/shared/i18n';
 import { parentApi, type FamilyList, type ParentChild, type ParentHomework } from './api';
 import { parentChildKey, useParentWorkspace } from './workspace';
@@ -17,7 +21,11 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ resolve: vi.fn(), push: vi.fn() }),
 }));
 vi.mock('@/shared/realtime/realtimeClient', () => ({
-  realtimeClient: { connect: vi.fn().mockResolvedValue(undefined), disconnect: vi.fn(), subscribe: vi.fn(() => vi.fn()) },
+  realtimeClient: {
+    connect: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn(),
+    subscribe: vi.fn(() => vi.fn()),
+  },
 }));
 vi.mock('../workspace', () => ({ useEducationWorkspace: () => state.teacher }));
 vi.mock('../i18n', () => ({
@@ -40,7 +48,9 @@ vi.mock('./api', () => ({
     invite: vi.fn(),
   },
 }));
-vi.mock('@/shared/api/notificationsApi', () => ({ notificationsApi: { list: vi.fn(), markRead: vi.fn() } }));
+vi.mock('@/shared/api/notificationsApi', () => ({
+  notificationsApi: { list: vi.fn(), markRead: vi.fn() },
+}));
 const child: ParentChild = {
   id: '01900000-0000-7000-8000-000000000001',
   personId: '01900000-0000-7000-8000-000000000002',
@@ -51,11 +61,28 @@ const child: ParentChild = {
 };
 const guardian = '01900000-0000-7000-8000-000000000004';
 const now = '2026-11-14T12:00:00Z';
-function notice(id: string, kind: string, overrides: Partial<NotificationItem> = {}): NotificationItem {
+function notice(
+  id: string,
+  kind: string,
+  overrides: Partial<NotificationItem> = {},
+): NotificationItem {
   return {
-    id, category: 'homework', kind, title: '', body: '', roomId: null, messageId: null,
-    resourceType: null, resourceId: null, resourcePath: null, parentStudentId: id, priority: 'normal',
-    payload: {}, createdAt: now, readAt: null, ...overrides,
+    id,
+    category: 'homework',
+    kind,
+    title: '',
+    body: '',
+    roomId: null,
+    messageId: null,
+    resourceType: null,
+    resourceId: null,
+    resourcePath: null,
+    parentStudentId: id,
+    priority: 'normal',
+    payload: {},
+    createdAt: now,
+    readAt: null,
+    ...overrides,
   };
 }
 function inbox(...items: NotificationItem[]): NotificationListResponse {
@@ -71,7 +98,10 @@ const dropdown = defineComponent({
 function open(component: typeof ParentSectionView | typeof StudentFamilyPanel, props = {}) {
   const wrapper = mount(component, {
     props,
-    global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' }, AppDropdown: dropdown } },
+    global: {
+      plugins: [i18n],
+      stubs: { RouterLink: { template: '<a><slot /></a>' }, AppDropdown: dropdown },
+    },
   });
   wrappers.push(wrapper);
   return wrapper;
@@ -135,9 +165,14 @@ afterEach(() => {
 describe('parent pages', () => {
   it('localizes family notification events without exposing their internal subject and body codes', async () => {
     state.route = reactive({ meta: { parentSection: 'notifications' }, query: {} });
-    vi.mocked(notificationsApi.list).mockResolvedValue(inbox(notice(child.id, 'parent_homework_published', {
-      title: 'INTERNAL_SUBJECT', body: 'INTERNAL_BODY',
-    })));
+    vi.mocked(notificationsApi.list).mockResolvedValue(
+      inbox(
+        notice(child.id, 'parent_homework_published', {
+          title: 'INTERNAL_SUBJECT',
+          body: 'INTERNAL_BODY',
+        }),
+      ),
+    );
     const wrapper = open(ParentSectionView);
     await flushPromises();
     expect(wrapper.text()).toContain('education.parentNotice_parent_homework_published');
@@ -149,11 +184,21 @@ describe('parent pages', () => {
     const second = { ...child, id: '01900000-0000-7000-8000-000000000005', name: 'Child B' };
     workspace.context = { ...workspace.context!, children: [child, second] };
     state.route = reactive({ meta: { parentSection: 'notifications' }, query: {} });
-    vi.mocked(notificationsApi.list).mockImplementation(async (_org, _options, _signal, studentId) => inbox(
-      notice(studentId!, studentId === child.id ? 'parent_homework_published' : 'parent_homework_reviewed'),
-    ));
+    vi.mocked(notificationsApi.list).mockImplementation(
+      async (_org, _options, _signal, studentId) =>
+        inbox(
+          notice(
+            studentId!,
+            studentId === child.id ? 'parent_homework_published' : 'parent_homework_reviewed',
+          ),
+        ),
+    );
     let reject!: (reason: unknown) => void;
-    vi.mocked(notificationsApi.markRead).mockReturnValue(new Promise((_resolve, fail) => { reject = fail; }));
+    vi.mocked(notificationsApi.markRead).mockReturnValue(
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+    );
     const wrapper = open(ParentSectionView);
     await flushPromises();
     await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');
@@ -171,7 +216,9 @@ describe('parent pages', () => {
     vi.mocked(notificationsApi.list)
       .mockResolvedValueOnce(inbox(notice(child.id, 'parent_homework_published')))
       .mockResolvedValueOnce(inbox());
-    vi.mocked(notificationsApi.markRead).mockRejectedValueOnce(new ApiError(404, 'not_found', 'Missing notice'));
+    vi.mocked(notificationsApi.markRead).mockRejectedValueOnce(
+      new ApiError(404, 'not_found', 'Missing notice'),
+    );
     const wrapper = open(ParentSectionView);
     await flushPromises();
     await wrapper.get('[data-testid="notif-mark-read"]').trigger('click');

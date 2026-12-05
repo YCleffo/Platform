@@ -85,7 +85,7 @@ try {
     $db->exec("INSERT INTO education.thread_members(thread_id,organization_id,person_id,last_read_at,last_read_message_id)
         VALUES('$room','$org','$studentPerson',now(),'$message')");
     $db->exec("INSERT INTO education.message_reactions(message_id,organization_id,person_id,emoji)
-        VALUES('$message','$org','$studentPerson','👍')");
+        VALUES('$message','$org','$studentPerson','\u{1f44d}')");
     $notification = $db->query("INSERT INTO education.notifications(organization_id,person_id,thread_id,message_id)
         VALUES('$org','$studentPerson','$room','$message') RETURNING id::text")->fetchColumn();
     $asset = $db->query("INSERT INTO media.assets(organization_id,owner_person_id,owner_account_id,kind,

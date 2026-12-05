@@ -159,22 +159,27 @@ const accountLinks = computed<MenuLink[]>(() => {
   return links;
 });
 
-const personalLinks = computed<MenuLink[]>(() => [
-  { label: t('nav.security'), to: { name: 'security' }, routeName: 'security', icon: ShieldCheck },
-  { label: t('privacy.title'), to: { name: 'privacy' }, routeName: 'privacy', icon: Eye },
-  {
-    label: t('appearance.appearance'),
-    to: { name: 'settings' },
-    routeName: 'settings',
-    icon: Settings,
-  },
-  {
+const personalLinks = computed<MenuLink[]>(() => {
+  const links: MenuLink[] = [];
+  if (adminAuth.isAuthenticated) {
+    links.push(
+      {
+        label: t('nav.security'),
+        to: { name: 'security' },
+        routeName: 'security',
+        icon: ShieldCheck,
+      },
+      { label: t('privacy.title'), to: { name: 'privacy' }, routeName: 'privacy', icon: Eye },
+    );
+  }
+  links.push({
     label: t('menus.components'),
     to: { name: 'settings-components' },
     routeName: 'settings-components',
     icon: LayoutGrid,
-  },
-]);
+  });
+  return links;
+});
 
 const localeLabel = computed(() => (locale.value === 'ru' ? 'RU' : 'EN'));
 
@@ -474,6 +479,7 @@ onBeforeUnmount(deactivateOverlay);
                 </button>
 
                 <button
+                  v-if="adminAuth.isAuthenticated"
                   type="button"
                   class="mobile-menu__quick-button"
                   :aria-label="$t('nav.commandPalette')"
@@ -557,8 +563,7 @@ onBeforeUnmount(deactivateOverlay);
   left: 0;
   right: 0;
   bottom: 0;
-  width: 100vw;
-  width: 100dvw;
+  width: 100%;
   height: 100vh;
   height: 100dvh;
   z-index: 850;
@@ -592,7 +597,8 @@ onBeforeUnmount(deactivateOverlay);
       color-mix(in srgb, var(--accent) 6%, transparent) 0%,
       transparent 60%
     );
-  padding: var(--space-16) var(--page-pad-x) max(var(--space-20), env(safe-area-inset-bottom));
+  padding: var(--space-16) var(--pad-page-mobile-horizontal)
+    calc(env(safe-area-inset-bottom) + var(--space-16));
   overflow-y: auto;
   outline: none;
   box-shadow: -8px 0 32px rgba(0, 0, 0, 0.24);
@@ -654,7 +660,7 @@ onBeforeUnmount(deactivateOverlay);
 
 .mobile-menu__account-copy {
   display: grid;
-  gap: 3px;
+  gap: var(--space-2);
   flex: 1;
   min-width: 0;
 }
@@ -679,7 +685,7 @@ onBeforeUnmount(deactivateOverlay);
 
 .mobile-menu__account-badge {
   display: inline-flex;
-  padding: 1px var(--space-8);
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-badge-pill);
   background: var(--accent-soft);
   color: var(--accent-text);
@@ -857,7 +863,7 @@ onBeforeUnmount(deactivateOverlay);
 
 .mobile-menu__quick-button:hover {
   background: var(--surface-hover);
-  border-color: var(--border-hover, var(--border));
+  border-color: var(--border-strong);
 }
 
 .mobile-menu__quick-button:active {
@@ -882,7 +888,7 @@ onBeforeUnmount(deactivateOverlay);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 7px;
+  padding: var(--space-2) var(--space-6);
   border-radius: var(--radius-control-s);
   background: var(--accent-soft);
   color: var(--accent-text);

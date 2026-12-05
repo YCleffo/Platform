@@ -70,21 +70,21 @@ function finish(): void {
 .uact-math {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .uact-math__row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: var(--space-12);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
   background: var(--card);
   border: 1px solid var(--border);
 }
 .uact-math__input {
   width: 140px;
-  padding: 6px 10px;
+  padding: var(--space-6) var(--space-10);
   border-radius: var(--radius-control-s);
   border: 1px solid var(--border);
   background: var(--bg);
