@@ -1,7 +1,7 @@
 import { watch } from 'vue';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
-import { ApiError, ApiResponseError, NetworkError, RequestAbortedError } from '@/shared/api/errors';
+import { ApiError, ApiResponseError, NetworkError } from '@/shared/api/errors';
 import type { Page } from '../../education/api';
 import {
   assertTransferCurrent,
@@ -396,10 +396,10 @@ export async function uploadStorageFile(
       throw new ApiResponseError(metadata);
     } catch (error) {
       const ambiguous =
+        !(error instanceof ApiError) ||
         error instanceof NetworkError ||
         error instanceof ApiResponseError ||
-        (error instanceof ApiError && error.status >= 500) ||
-        (error instanceof RequestAbortedError && !options.signal?.aborted);
+        error.status >= 500;
       if (!ambiguous) throw error;
       assertTransferCurrent(epoch, options.signal);
       const status = await readTransfer(org, transfer.id, options.signal).catch(

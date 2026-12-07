@@ -40191,7 +40191,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 478,
+          "line": 479,
           "action": "deleteFile",
           "owner": "storageApi"
         }
@@ -40498,7 +40498,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 459,
+          "line": 460,
           "action": "conflicts",
           "owner": "storageApi"
         },
@@ -40639,7 +40639,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 443,
+          "line": 444,
           "action": "files",
           "owner": "storageApi"
         },
@@ -40733,7 +40733,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 468,
+          "line": 469,
           "action": "fileVersions",
           "owner": "storageApi"
         },
@@ -40817,7 +40817,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 441,
+          "line": 442,
           "action": "space",
           "owner": "storageApi"
         },
@@ -41504,7 +41504,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 461,
+          "line": 462,
           "action": "resolveConflict",
           "owner": "storageApi"
         },
@@ -41588,7 +41588,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 457,
+          "line": 458,
           "action": "renameFile",
           "owner": "storageApi"
         },
@@ -41672,7 +41672,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 476,
+          "line": 477,
           "action": "restoreFile",
           "owner": "storageApi"
         },
@@ -41753,7 +41753,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 493,
+          "line": 494,
           "action": "ticket",
           "owner": "storageApi"
         },
@@ -41844,13 +41844,13 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 510,
+          "line": 511,
           "action": "previewSource",
           "owner": "storageApi"
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 538,
+          "line": 539,
           "action": "downloadFile",
           "owner": "storageApi"
         }
@@ -41947,7 +41947,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 419,
+          "line": 420,
           "action": "uploadStorageFile"
         }
       ],
@@ -42171,13 +42171,13 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 501,
+          "line": 502,
           "action": "previewSource",
           "owner": "storageApi"
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 546,
+          "line": 547,
           "action": "refresh"
         }
       ],

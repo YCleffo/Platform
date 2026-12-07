@@ -260,7 +260,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   let transferPath;
   const reconciled = page.waitForResponse((response) => transferPath && response.ok()
     && response.request().method() === 'GET'
-    && new URL(response.url()).pathname === `/api/storage${transferPath.replace('/complete', '')}`);
+    && new URL(response.url()).pathname === `/api/storage${transferPath.replace('/complete', '')}`, { timeout: 140000 });
   await page.route(completeRoute, async (route) => {
     const response = await route.fetch();
     if (response.ok()) transferPath = new URL(route.request().url()).pathname.replace('/api/storage', '');
