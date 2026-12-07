@@ -666,4 +666,31 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->assertContains('Fast message 1', $exportedText);
         $this->assertContains($longMessage, $exportedText);
     }
+
+    public function testWebSocketSubscriberAuthenticatesAndSubscribes(): void
+    {
+        $server = new WebSocketServer(
+            $this->realtime,
+            $this->authorizer,
+            (string) getenv('REDIS_HOST'),
+            (int) getenv('REDIS_PORT'),
+            (int) (getenv('REDIS_DATABASE') ?: 0),
+            (string) (getenv('REDIS_PASSWORD') ?: ''),
+        );
+        $connect = new ReflectionMethod(WebSocketServer::class, 'connectRedisSubscriber');
+        $handle = new ReflectionMethod(WebSocketServer::class, 'handleRedisData');
+        $ready = new ReflectionProperty(WebSocketServer::class, 'redisReady');
+
+        $connect->invoke($server);
+        $deadline = microtime(true) + 5.0;
+        while (!$ready->getValue($server) && microtime(true) < $deadline) {
+            usleep(20_000);
+            $handle->invoke($server);
+        }
+
+        $this->assertTrue(
+            $ready->getValue($server),
+            'The realtime subscriber must authenticate with Redis and confirm its subscription.',
+        );
+    }
 }

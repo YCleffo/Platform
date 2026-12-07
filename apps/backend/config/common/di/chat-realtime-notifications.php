@@ -76,6 +76,7 @@ return [
             'redisHost' => (string) ($redis['host'] ?? '127.0.0.1'),
             'redisPort' => (int) ($redis['port'] ?? 6379),
             'redisDatabase' => (int) ($redis['database'] ?? 0),
+            'redisPassword' => (string) ($redis['password'] ?? ''),
             'allowedOrigins' => (string) (getenv('REALTIME_ALLOWED_ORIGINS') ?: ''),
         ],
     ],

@@ -43,6 +43,7 @@ final class WebSocketServer
         private readonly string $redisHost = 'redis',
         private readonly int $redisPort = 6379,
         private readonly int $redisDatabase = 0,
+        private readonly string $redisPassword = '',
         private readonly string $allowedOrigins = '',
     ) {}
 
@@ -196,6 +197,15 @@ final class WebSocketServer
         }
         stream_set_blocking($sock, true);
         stream_set_timeout($sock, 2);
+        if ($this->redisPassword !== '') {
+            fwrite($sock, "*2\r\n\$4\r\nAUTH\r\n\$" . strlen($this->redisPassword) . "\r\n{$this->redisPassword}\r\n");
+            $auth = @fgets($sock);
+            if (!is_string($auth) || !str_starts_with($auth, '+OK')) {
+                @fclose($sock);
+                $this->redisSubSocket = null;
+                return;
+            }
+        }
         if ($this->redisDatabase > 0) {
             fwrite($sock, "*2\r\n\$6\r\nSELECT\r\n\$" . strlen((string) $this->redisDatabase) . "\r\n{$this->redisDatabase}\r\n");
             @fgets($sock);
