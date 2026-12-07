@@ -75,7 +75,7 @@
       "MISSING": 0,
       "NOT_UI_REQUIRED": 0,
       "ALTERNATIVE_VERIFIED": 0,
-      "INTERNAL": 9,
+      "INTERNAL": 10,
       "DEPRECATED": 0,
       "withoutContract": 0
     },
@@ -122,8 +122,8 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 527,
-    "hasContract": 461,
+    "registered": 528,
+    "hasContract": 462,
     "hasClient": 465,
     "hasRoutedConsumer": 430
   },
@@ -3980,6 +3980,69 @@
       },
       "expectedScenarios": [],
       "evidence": []
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "GET /api/m2m/billing/events",
+      "backend": {
+        "name": "m2m_billing_events",
+        "action": "M2mBillingEventsController::list",
+        "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
+        "line": 24
+      },
+      "permission": {
+        "context": "PUBLIC_ACCESS",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
+        "authorizationLines": [
+          34
+        ],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Internal",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/m2m/billing/events",
+          "operationId": "listDeploymentBillingEvents",
+          "security": [
+            {
+              "serviceCredential": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "INTERNAL",
+      "reason": "Service-to-service deployment, metering or entitlement exchange.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P2",
+        "reason": "Service surface, optional alternate transport or documented retirement."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": [],
+      "internalAccess": "Service authentication or signed entitlement is enforced in the handler."
     },
     {
       "plane": "Commercial",

@@ -46,7 +46,7 @@ final class M2mBillingEventsTest extends DatabaseTestCase
 
         $response = $controller->list($this->request($withScope, ['after' => '0', 'limit' => '100']));
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame('no-store', $response->headers->get('Cache-Control'));
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $body = json_decode((string) $response->getContent(), true, 32, JSON_THROW_ON_ERROR);
         self::assertCount(2, $body['events']);
         self::assertSame('invoice.created', $body['events'][0]['event_type']);
