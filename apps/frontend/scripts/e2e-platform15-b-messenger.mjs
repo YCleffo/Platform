@@ -201,6 +201,25 @@ async function main() {
       'A conversation from another organization leaked messages through a tenant header',
     );
 
+    const contactsPage = await apiReq(apiCtx, '/api/chat/contacts?limit=1&offset=0', {
+      token: teacher.token,
+      orgId,
+    });
+    assert.equal(contactsPage.status, 200, `contacts page failed: ${contactsPage.text}`);
+    assert.ok(Array.isArray(contactsPage.json.data.items), 'contacts page must return items');
+    assert.ok(contactsPage.json.data.items.length <= 1, 'contacts limit must bound the page');
+    assert.equal(typeof contactsPage.json.data.hasMore, 'boolean', 'contacts hasMore missing');
+    assert.equal(contactsPage.json.data.offset, 0, 'contacts offset missing');
+    const contactsNext = await apiReq(apiCtx, '/api/chat/contacts?limit=1&offset=1', {
+      token: teacher.token,
+      orgId,
+    });
+    assert.equal(contactsNext.status, 200, `contacts next page failed: ${contactsNext.text}`);
+    const firstContactIds = contactsPage.json.data.items.map((item) => item.personId);
+    for (const item of contactsNext.json.data.items) {
+      assert.ok(!firstContactIds.includes(item.personId), 'contact pages must not repeat people');
+    }
+
     // 1. Two users in separate browser contexts: Teacher (/chat/:id) & Student (/student/messages/:id)
     teacherCtx = await loginBrowser(browser, teacher, `/chat/${groupRoom.id}`);
     const orgBar = teacherCtx.page.locator(

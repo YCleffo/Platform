@@ -6,6 +6,7 @@ import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import { chatApi, type ChatContact } from './chatApi';
+import { roomTypeLabel } from './chatLabels';
 import { chatT } from './chatI18n';
 
 const open = defineModel<boolean>({ required: true });
@@ -35,26 +36,27 @@ const newRoomType = ref<'direct' | 'group' | 'organization' | 'support'>('direct
 const newRoomTitle = ref('');
 const newRoomFirstBody = ref('');
 const contactQuery = ref('');
-const selectedContactIds = ref<string[]>([]);
+const selectedContacts = ref<ChatContact[]>([]);
 const contacts = ref<ChatContact[]>([]);
 const contactsLoading = ref(false);
 const contactsError = ref('');
 const hasMoreContacts = ref(false);
 const creatingRoom = ref(false);
 let clientKey = '';
+let dialogGeneration = 0;
 let contactsGeneration = 0;
 let contactsController: AbortController | null = null;
+let createController: AbortController | null = null;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let resettingSearch = false;
+let initialRecipientApplied = false;
 
-const filteredContacts = computed(() => {
-  const needle = contactQuery.value.trim().toLocaleLowerCase();
-  if (!needle) return contacts.value;
-  return contacts.value.filter(
-    (contact) =>
-      contact.name.toLocaleLowerCase().includes(needle) ||
-      contact.role.toLocaleLowerCase().includes(needle) ||
-      (contact.contextName ?? '').toLocaleLowerCase().includes(needle),
-  );
+const selectedContactIds = computed(() =>
+  selectedContacts.value.map((contact) => contact.personId),
+);
+const visibleContacts = computed(() => {
+  const present = new Set(contacts.value.map((contact) => contact.personId));
+  return [...contacts.value, ...selectedContacts.value.filter((item) => !present.has(item.personId))];
 });
 
 const roomTypes = ['direct', 'group', 'organization', 'support'] as const;
@@ -64,23 +66,27 @@ const roomTypeTabs = computed<AppTabItem[]>(() =>
 
 function selectRoomType(value: string): void {
   newRoomType.value = value as (typeof roomTypes)[number];
+  if (newRoomType.value === 'direct' && selectedContacts.value.length > 1) {
+    selectedContacts.value = [selectedContacts.value[0]!];
+  } else if (newRoomType.value === 'organization') {
+    selectedContacts.value = [];
+  }
 }
 
-function roomTypeLabel(type: (typeof roomTypes)[number]): string {
-  if (type === 'direct') return chatT('roomTypeDirect');
-  if (type === 'group') return chatT('roomTypeGroup');
-  if (type === 'support') return chatT('roomTypeSupport');
-  return chatT('roomTypeOrg');
-}
-
-function toggleContact(personId: string, selected: boolean): void {
+function toggleContact(contact: ChatContact, selected: boolean): void {
   if (newRoomType.value === 'direct') {
-    selectedContactIds.value = selected ? [personId] : [];
+    selectedContacts.value = selected ? [contact] : [];
     return;
   }
-  selectedContactIds.value = selected
-    ? Array.from(new Set([...selectedContactIds.value, personId]))
-    : selectedContactIds.value.filter((id) => id !== personId);
+  if (selected) {
+    if (!selectedContactIds.value.includes(contact.personId)) {
+      selectedContacts.value = [...selectedContacts.value, contact];
+    }
+    return;
+  }
+  selectedContacts.value = selectedContacts.value.filter(
+    (item) => item.personId !== contact.personId,
+  );
 }
 
 function cancelContactsLoad(): void {
@@ -90,15 +96,36 @@ function cancelContactsLoad(): void {
   contactsLoading.value = false;
 }
 
+function clearContactResults(): void {
+  contacts.value = [];
+  contactsError.value = '';
+  hasMoreContacts.value = false;
+}
+
+function resetDialogState(): void {
+  if (searchTimer !== undefined) {
+    clearTimeout(searchTimer);
+    searchTimer = undefined;
+  }
+  cancelContactsLoad();
+  clearContactResults();
+  resettingSearch = true;
+  contactQuery.value = '';
+  resettingSearch = false;
+  selectedContacts.value = [];
+  newRoomType.value = 'direct';
+  newRoomTitle.value = '';
+  newRoomFirstBody.value = '';
+  initialRecipientApplied = false;
+}
+
 async function loadContacts(
   options: { q?: string; offset?: number; append?: boolean } = {},
 ): Promise<void> {
   const organization = props.organizationId;
   if (!open.value || !organization) {
     cancelContactsLoad();
-    contacts.value = [];
-    contactsError.value = '';
-    hasMoreContacts.value = false;
+    clearContactResults();
     return;
   }
   cancelContactsLoad();
@@ -132,21 +159,20 @@ async function loadContacts(
     } else {
       contacts.value = result.items;
     }
-    hasMoreContacts.value = result.items.length >= CONTACT_PAGE_SIZE;
-    if (
-      !append &&
-      props.initialRecipientId &&
-      result.items.some((contact) => contact.personId === props.initialRecipientId)
-    ) {
-      selectedContactIds.value = [props.initialRecipientId];
+    hasMoreContacts.value = result.hasMore ?? result.items.length >= CONTACT_PAGE_SIZE;
+    if (!append && !initialRecipientApplied && !options.q && props.initialRecipientId) {
+      initialRecipientApplied = true;
+      const recipient = result.items.find(
+        (contact) => contact.personId === props.initialRecipientId,
+      );
+      if (recipient && selectedContacts.value.length === 0) {
+        selectedContacts.value = [recipient];
+      }
     }
   } catch {
     if (controller.signal.aborted || generation !== contactsGeneration) return;
     contactsError.value = chatT('contactsUnavailable');
-    if (!append) {
-      contacts.value = [];
-      hasMoreContacts.value = false;
-    }
+    if (!append) clearContactResults();
   } finally {
     if (generation === contactsGeneration) {
       contactsLoading.value = false;
@@ -158,6 +184,9 @@ async function loadContacts(
 function scheduleContactSearch(): void {
   if (searchTimer !== undefined) clearTimeout(searchTimer);
   if (!open.value) return;
+  cancelContactsLoad();
+  clearContactResults();
+  contactsLoading.value = true;
   searchTimer = setTimeout(() => {
     searchTimer = undefined;
     if (open.value) void loadContacts({ q: contactQuery.value });
@@ -172,37 +201,52 @@ function loadMoreContacts(): void {
 async function submit(): Promise<void> {
   if (!props.organizationId || creatingRoom.value) return;
   creatingRoom.value = true;
+  const generation = dialogGeneration;
   const organization = props.organizationId;
+  const controller = new AbortController();
+  createController = controller;
   try {
     const onlyContact =
-      selectedContactIds.value.length === 1
-        ? contacts.value.find((contact) => contact.personId === selectedContactIds.value[0])
-        : undefined;
+      selectedContacts.value.length === 1 ? selectedContacts.value[0] : undefined;
     const targetContext =
       context.value ??
       (onlyContact?.role === 'parent' && onlyContact.contextType && onlyContact.contextId
         ? { type: onlyContact.contextType, id: onlyContact.contextId }
         : undefined);
-    const created = await chatApi.createRoom(organization, {
-      roomType: targetContext ? 'context' : newRoomType.value,
-      title: newRoomTitle.value.trim() || undefined,
-      memberPersonIds: newRoomType.value === 'organization' ? [] : selectedContactIds.value,
-      includeAllOrgMembers: newRoomType.value === 'organization',
-      contextType: targetContext?.type,
-      contextId: targetContext?.id,
-      body: newRoomFirstBody.value.trim() || undefined,
-      clientKey,
-    });
-    if (organization !== props.organizationId) return;
+    const created = await chatApi.createRoom(
+      organization,
+      {
+        roomType: targetContext ? 'context' : newRoomType.value,
+        title: newRoomTitle.value.trim() || undefined,
+        memberPersonIds:
+          newRoomType.value === 'organization'
+            ? []
+            : selectedContacts.value.map((contact) => contact.personId),
+        includeAllOrgMembers: newRoomType.value === 'organization',
+        contextType: targetContext?.type,
+        contextId: targetContext?.id,
+        body: newRoomFirstBody.value.trim() || undefined,
+        clientKey,
+      },
+      { signal: controller.signal },
+    );
+    if (
+      generation !== dialogGeneration ||
+      organization !== props.organizationId ||
+      !open.value ||
+      controller.signal.aborted
+    )
+      return;
+    createController = null;
+    creatingRoom.value = false;
     open.value = false;
-    newRoomTitle.value = '';
-    newRoomFirstBody.value = '';
-    selectedContactIds.value = [];
     emit('created', created.id);
   } catch {
+    if (generation !== dialogGeneration || controller.signal.aborted || !open.value) return;
     emit('error', chatT('createUnavailable'));
   } finally {
-    creatingRoom.value = false;
+    if (createController === controller) createController = null;
+    if (generation === dialogGeneration) creatingRoom.value = false;
   }
 }
 
@@ -210,53 +254,64 @@ watch(
   open,
   (value, previous) => {
     if (!value) {
-      cancelContactsLoad();
-      if (searchTimer !== undefined) {
-        clearTimeout(searchTimer);
-        searchTimer = undefined;
-      }
-      contacts.value = [];
-      contactsError.value = '';
-      hasMoreContacts.value = false;
+      dialogGeneration += 1;
+      createController?.abort();
+      createController = null;
+      creatingRoom.value = false;
+      resetDialogState();
       return;
     }
+    dialogGeneration += 1;
     if (!previous) clientKey = crypto.randomUUID();
-    contactQuery.value = '';
+    resetDialogState();
     void loadContacts({ q: '' });
   },
   { immediate: true },
 );
 
-watch(contactQuery, scheduleContactSearch);
+watch(
+  contactQuery,
+  () => {
+    if (!resettingSearch) scheduleContactSearch();
+  },
+  { flush: 'sync' },
+);
 
 watch(
   () => props.organizationId,
   (organizationId) => {
     if (!open.value) return;
-    if (searchTimer !== undefined) {
-      clearTimeout(searchTimer);
-      searchTimer = undefined;
-    }
-    contactQuery.value = '';
-    selectedContactIds.value = [];
+    dialogGeneration += 1;
+    createController?.abort();
+    createController = null;
+    creatingRoom.value = false;
+    resetDialogState();
     if (organizationId) void loadContacts({ q: '' });
-    else {
-      cancelContactsLoad();
-      contacts.value = [];
-    }
   },
 );
 
 watch(
   () => [props.contextType, props.contextId],
   () => {
-    if (open.value) void loadContacts({ q: contactQuery.value });
+    if (!open.value) return;
+    dialogGeneration += 1;
+    createController?.abort();
+    createController = null;
+    creatingRoom.value = false;
+    selectedContacts.value = [];
+    if (searchTimer !== undefined) {
+      clearTimeout(searchTimer);
+      searchTimer = undefined;
+    }
+    void loadContacts({ q: contactQuery.value });
   },
 );
 
 onBeforeUnmount(() => {
-  cancelContactsLoad();
-  if (searchTimer !== undefined) clearTimeout(searchTimer);
+  dialogGeneration += 1;
+  createController?.abort();
+  createController = null;
+  resetDialogState();
 });
 </script>
 
@@ -295,19 +350,19 @@ onBeforeUnmount(() => {
         :aria-busy="contactsLoading"
       >
         <p
-          v-if="contactsLoading && contacts.length === 0"
+          v-if="contactsLoading && visibleContacts.length === 0"
           class="uchat__empty"
           role="status"
         >
-          {{ chatT('contactsLoading') }}
+          {{ contactQuery.trim() ? chatT('searchingContacts') : chatT('contactsLoading') }}
         </p>
         <AppCheckbox
-          v-for="contact in filteredContacts"
+          v-for="contact in visibleContacts"
           :id="`chat-contact-${contact.personId}`"
           :key="contact.personId"
           :label="`${contact.name} (${contact.role})`"
           :model-value="selectedContactIds.includes(contact.personId)"
-          @update:model-value="toggleContact(contact.personId, $event)"
+          @update:model-value="toggleContact(contact, $event)"
         />
         <p
           v-if="contactsError"
@@ -317,10 +372,10 @@ onBeforeUnmount(() => {
           {{ contactsError }}
         </p>
         <p
-          v-else-if="filteredContacts.length === 0 && !contactsLoading"
+          v-else-if="visibleContacts.length === 0 && !contactsLoading"
           class="uchat__empty"
         >
-          {{ contacts.length === 0 ? chatT('noContacts') : chatT('noSearchResults') }}
+          {{ contactQuery.trim() ? chatT('noSearchResults') : chatT('noContacts') }}
         </p>
         <AppButton
           v-if="contactsError"

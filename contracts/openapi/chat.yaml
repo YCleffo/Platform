@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Platform Chat API",
-    "version": "22.4.0",
+    "version": "22.5.0",
     "description": "Canonical chat API. Organization membership and room access apply to every room. Media uploads and playback use the Media API. Realtime uses room and user channels."
   },
   "security": [
@@ -16,30 +16,11 @@
         "operationId": "listChatOrganizations",
         "parameters": [
           {
-            "name": "contextId",
+            "name": "roomId",
             "in": "query",
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 100
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 0
             }
           }
         ],
@@ -143,7 +124,8 @@
             "name": "contextType",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 40
             }
           },
           {
@@ -152,6 +134,25 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
             }
           }
         ],
@@ -174,10 +175,18 @@
                           "items": {
                             "$ref": "#/components/schemas/Contact"
                           }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "offset": {
+                          "type": "integer"
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "hasMore",
+                        "offset"
                       ],
                       "additionalProperties": true
                     }
@@ -244,7 +253,8 @@
             "name": "contextType",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 40
             }
           },
           {
@@ -253,6 +263,25 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
             }
           }
         ],
@@ -275,10 +304,18 @@
                           "items": {
                             "$ref": "#/components/schemas/SearchHit"
                           }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "offset": {
+                          "type": "integer"
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "hasMore",
+                        "offset"
                       ],
                       "additionalProperties": true
                     }
@@ -330,14 +367,19 @@
             "name": "offset",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
             }
           },
           {
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
             }
           },
           {
@@ -368,7 +410,8 @@
             "name": "contextType",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 40
             }
           },
           {
@@ -524,7 +567,8 @@
                     ]
                   },
                   "title": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 180
                   },
                   "description": {
                     "type": "string",
@@ -542,7 +586,8 @@
                     "format": "uuid"
                   },
                   "contextType": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   },
                   "contextId": {
                     "type": "string",
@@ -553,7 +598,8 @@
                     "maxLength": 10000
                   },
                   "clientKey": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 128
                   },
                   "includeAllOrgMembers": {
                     "type": "boolean"
@@ -670,14 +716,19 @@
             "name": "offset",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
             }
           },
           {
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
             }
           },
           {
@@ -706,7 +757,8 @@
             "name": "contextType",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 40
             }
           },
           {
@@ -884,7 +936,8 @@
                     "format": "uuid"
                   },
                   "clientKey": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 128
                   },
                   "metadata": {
                     "type": "object"

@@ -23,7 +23,7 @@ const contact = {
 
 describe('ChatNewChatDialog', () => {
   it('loads contacts when the dialog is mounted already open', async () => {
-    vi.mocked(chatApi.listContacts).mockResolvedValue({ items: [contact] });
+    vi.mocked(chatApi.listContacts).mockResolvedValue({ items: [contact], hasMore: false, offset: 0 });
 
     const wrapper = mount(ChatNewChatDialog, {
       props: { modelValue: true, organizationId: 'org-1' },
@@ -42,7 +42,7 @@ describe('ChatNewChatDialog', () => {
   });
 
   it('does not request contacts without an organization and loads after it appears', async () => {
-    vi.mocked(chatApi.listContacts).mockResolvedValue({ items: [contact] });
+    vi.mocked(chatApi.listContacts).mockResolvedValue({ items: [contact], hasMore: false, offset: 0 });
 
     const wrapper = mount(ChatNewChatDialog, {
       props: { modelValue: true, organizationId: '' },
@@ -63,15 +63,117 @@ describe('ChatNewChatDialog', () => {
     wrapper.unmount();
   });
 
+  it('renders every server contact result without re-filtering it locally', async () => {
+    vi.mocked(chatApi.listContacts).mockResolvedValue({
+      items: [contact],
+      hasMore: false,
+      offset: 0,
+    });
+    const wrapper = mount(ChatNewChatDialog, {
+      props: { modelValue: true, organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { teleport: true } },
+    });
+    await flushPromises();
+
+    await wrapper.get('#uchat-contact-search').setValue('teacher');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Анна');
+    wrapper.unmount();
+  });
+
+  it('resets participants and transient fields when the dialog is closed', async () => {
+    vi.mocked(chatApi.listContacts).mockResolvedValue({
+      items: [contact],
+      hasMore: false,
+      offset: 0,
+    });
+    const wrapper = mount(ChatNewChatDialog, {
+      props: { modelValue: true, organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { teleport: true } },
+    });
+    await flushPromises();
+
+    await wrapper.get('#chat-contact-person-colleague').setValue(true);
+    await wrapper.get('#uchat-new-title').setValue('Временное название');
+    await wrapper.get('#uchat-contact-search').setValue('Анна');
+    expect(wrapper.text()).toContain('Анна');
+
+    await wrapper.setProps({ modelValue: false });
+    await flushPromises();
+    await wrapper.setProps({ modelValue: true });
+    await flushPromises();
+
+    expect(wrapper.get('#uchat-new-title').element).toHaveProperty('value', '');
+    expect(wrapper.get('#uchat-contact-search').element).toHaveProperty('value', '');
+    expect(
+      (wrapper.get('#chat-contact-person-colleague').element as HTMLInputElement).checked,
+    ).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('drops selected participants when the chat context changes', async () => {
+    vi.mocked(chatApi.listContacts).mockResolvedValue({
+      items: [contact],
+      hasMore: false,
+      offset: 0,
+    });
+    const wrapper = mount(ChatNewChatDialog, {
+      props: { modelValue: true, organizationId: 'org-1', contextType: 'group', contextId: 'group-1' },
+      global: { plugins: [i18n], stubs: { teleport: true } },
+    });
+    await flushPromises();
+    await wrapper.get('#chat-contact-person-colleague').setValue(true);
+
+    await wrapper.setProps({ contextType: 'group', contextId: 'group-2' });
+    await flushPromises();
+
+    expect(
+      (wrapper.get('#chat-contact-person-colleague').element as HTMLInputElement).checked,
+    ).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('ignores a create response that arrives after the dialog is closed', async () => {
+    vi.mocked(chatApi.listContacts).mockResolvedValue({
+      items: [contact],
+      hasMore: false,
+      offset: 0,
+    });
+    let finishCreate: (value: Awaited<ReturnType<typeof chatApi.createRoom>>) => void = () =>
+      undefined;
+    vi.mocked(chatApi.createRoom).mockReturnValue(
+      new Promise((resolve) => {
+        finishCreate = resolve;
+      }),
+    );
+    const wrapper = mount(ChatNewChatDialog, {
+      props: { modelValue: true, organizationId: 'org-1', contextType: 'group', contextId: 'group-1' },
+      global: { plugins: [i18n], stubs: { teleport: true } },
+    });
+    await flushPromises();
+    await wrapper.get('#chat-contact-person-colleague').setValue(true);
+    await wrapper.findAll('button').find((button) => button.text().includes('Создать'))?.trigger('click');
+    await flushPromises();
+
+    await wrapper.setProps({ modelValue: false });
+    finishCreate({ id: 'room-late' } as Awaited<ReturnType<typeof chatApi.createRoom>>);
+    await flushPromises();
+
+    expect(wrapper.emitted('created')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('cancels a stale contact response when the organization changes', async () => {
-    let resolveFirst: (value: { items: typeof contact[] }) => void = () => undefined;
+    let resolveFirst: (value: { items: (typeof contact)[]; hasMore: boolean; offset: number }) => void = () => undefined;
     vi.mocked(chatApi.listContacts)
       .mockReturnValueOnce(
         new Promise((resolve) => {
           resolveFirst = resolve;
         }),
       )
-      .mockResolvedValueOnce({ items: [contact] });
+      .mockResolvedValueOnce({ items: [contact], hasMore: false, offset: 0 });
 
     const wrapper = mount(ChatNewChatDialog, {
       props: { modelValue: true, organizationId: 'org-old' },
@@ -81,7 +183,7 @@ describe('ChatNewChatDialog', () => {
 
     await wrapper.setProps({ organizationId: 'org-new' });
     await flushPromises();
-    resolveFirst({ items: [{ ...contact, name: 'Старый контакт' }] });
+    resolveFirst({ items: [{ ...contact, name: 'Старый контакт' }], hasMore: false, offset: 0 });
     await flushPromises();
 
     expect(wrapper.text()).toContain('Анна');

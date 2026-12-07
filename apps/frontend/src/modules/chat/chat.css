@@ -218,6 +218,18 @@
   line-height: var(--type-body-small-line);
 }
 
+.uchat__pin-link {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .uchat__messages {
   flex: 1;
   overflow-y: auto;
@@ -309,6 +321,16 @@
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);
   color: var(--text-2);
+}
+
+.uchat__msg-quote--link {
+  width: 100%;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .uchat__msg-body {

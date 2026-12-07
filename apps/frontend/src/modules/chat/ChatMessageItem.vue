@@ -95,14 +95,14 @@ function playback() {
       {{ chatT('forwardedBadge') }}
     </div>
 
-    <div
+    <button
       v-if="message.replyTo"
-      class="uchat__msg-quote"
-      style="cursor: pointer"
+      type="button"
+      class="uchat__msg-quote uchat__msg-quote--link"
       @click="emit('jump', message.replyTo.id)"
     >
       {{ message.replyTo.body || '...' }}
-    </div>
+    </button>
 
     <div
       v-if="message.deletedAt"

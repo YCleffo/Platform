@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chat\Infrastructure;
 
+use App\Chat\Application\ChatContactSearch;
 use App\Chat\Application\ChatContextPolicyInterface;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
@@ -61,18 +62,24 @@ final readonly class DefaultChatContextPolicy implements ChatContextPolicyInterf
         if ($actorPerson === null || !$this->organizations->activeMember($actorPerson, $organizationId)) {
             return [];
         }
-        $limit = max(1, min(100, $limit));
+        $limit = max(1, min(101, $limit));
         $offset = max(0, $offset);
 
         $searchSql = '';
         $params = [':org' => $organizationId, ':self' => $actorPerson];
-        if ($query !== null && trim($query) !== '') {
-            $searchSql = " AND (p.display_name ILIKE :q OR p.given_name ILIKE :q OR p.family_name ILIKE :q)";
-            $params[':q'] = '%' . trim($query) . '%';
+        $search = $query === null ? '' : ChatContactSearch::normalize($query);
+        if ($search !== '') {
+            $searchSql = " AND (
+                p.display_name ILIKE :q ESCAPE '!'
+                OR p.given_name ILIKE :q ESCAPE '!'
+                OR p.family_name ILIKE :q ESCAPE '!'
+                OR CONCAT_WS(' ', p.given_name, p.family_name) ILIKE :q ESCAPE '!'
+            )";
+            $params[':q'] = ChatContactSearch::likePattern($search);
         }
 
         $rows = $this->db->createCommand(
-            "SELECT DISTINCT
+            "SELECT
                 p.id::text AS id,
                 p.id::text AS \"personId\",
                 COALESCE(NULLIF(p.display_name, ''), NULLIF(CONCAT_WS(' ', p.given_name, p.family_name), ''), 'Member') AS name,
@@ -91,7 +98,7 @@ final readonly class DefaultChatContextPolicy implements ChatContextPolicyInterf
                AND p.status = 'active'
                AND p.id <> CAST(:self AS uuid)
                {$searchSql}
-             ORDER BY name ASC
+             ORDER BY name ASC, p.id ASC
              LIMIT {$limit} OFFSET {$offset}",
             $params,
         )->queryAll();

@@ -53,7 +53,7 @@ final readonly class ChatDiscoveryService
         return ['items' => $items, 'personId' => $personId];
     }
 
-    /** @return array{items: list<array<string, mixed>>} */
+    /** @return array{items: list<array<string, mixed>>, hasMore: bool, offset: int} */
     public function contacts(
         AuthenticatedIdentity $identity,
         string $organizationId,
@@ -62,19 +62,34 @@ final readonly class ChatDiscoveryService
     ): array {
         $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $contextType = $context['contextType'] ?? null;
+        $rawContextType = $context['contextType'] ?? null;
+        $contextType = is_string($rawContextType) && trim($rawContextType) !== ''
+            ? mb_substr(trim($rawContextType), 0, 40)
+            : null;
         $rawContextId = $context['contextId'] ?? null;
-        $contextId = is_string($rawContextId) ? RealtimeService::assertUuid($rawContextId, 'contextId') : null;
+        $contextId = is_string($rawContextId) && $rawContextId !== ''
+            ? RealtimeService::assertUuid($rawContextId, 'contextId')
+            : null;
+        if (($contextType === null) !== ($contextId === null)) {
+            throw new HttpError(422, 'invalid_chat_context');
+        }
         $limit = isset($context['limit']) && is_numeric($context['limit']) ? (int) $context['limit'] : 100;
         $offset = isset($context['offset']) && is_numeric($context['offset']) ? (int) $context['offset'] : 0;
-        return ['items' => $this->contextPolicy->listAvailableContacts(
+        $limit = max(1, min(100, $limit));
+        $offset = max(0, $offset);
+        $rows = $this->contextPolicy->listAvailableContacts(
             $identity,
             $orgId,
             $query,
-            is_string($contextType) ? $contextType : null,
+            $contextType,
             $contextId,
-            max(1, min(100, $limit)),
-            max(0, $offset),
-        )];
+            $limit + 1,
+            $offset,
+        );
+        $hasMore = count($rows) > $limit;
+        if ($hasMore) {
+            array_pop($rows);
+        }
+        return ['items' => $rows, 'hasMore' => $hasMore, 'offset' => $offset];
     }
 }

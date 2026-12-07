@@ -38,14 +38,22 @@ final readonly class ChatRoomService
 
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
         $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
+        $tabs = ['all', 'unread', 'archived', 'group', 'direct', 'organization', 'context', 'support'];
         $tab = is_string($query['tab'] ?? null) ? $query['tab'] : 'all';
+        if (!in_array($tab, $tabs, true)) {
+            throw new HttpError(422, 'invalid_room_tab');
+        }
         $rawQ = $query['q'] ?? null;
-        $search = is_string($rawQ) ? trim($rawQ) : '';
+        $search = is_string($rawQ) ? ChatContactSearch::normalize($rawQ) : '';
         $rawCtxType = $query['contextType'] ?? null;
-        $contextType = is_string($rawCtxType) && $rawCtxType !== '' ? $rawCtxType : null;
+        $contextType = is_string($rawCtxType) && trim($rawCtxType) !== ''
+            ? mb_substr(trim($rawCtxType), 0, 40) : null;
         $rawCtxId = $query['contextId'] ?? null;
         $contextId = is_string($rawCtxId) && $rawCtxId !== ''
             ? RealtimeService::assertUuid($rawCtxId, 'contextId') : null;
+        if (($contextType === null) !== ($contextId === null)) {
+            throw new HttpError(422, 'invalid_chat_context');
+        }
 
         $where = 'r.organization_id = CAST(:org AS uuid) AND me.person_id = CAST(:person AS uuid) AND me.left_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId, ':limit' => $limit + 1, ':offset' => $offset];
@@ -69,15 +77,20 @@ final readonly class ChatRoomService
         }
         if ($search !== '') {
             $where .= " AND (
-                r.title ILIKE :q
+                r.title ILIKE :q ESCAPE '!'
                 OR EXISTS (
                     SELECT 1 FROM chat.active_members pm
                     JOIN core.persons pp ON pp.id = pm.person_id
                     WHERE pm.room_id = r.id AND pm.left_at IS NULL
-                      AND (pp.display_name ILIKE :q OR pp.given_name ILIKE :q OR pp.family_name ILIKE :q)
+                      AND (
+                          pp.display_name ILIKE :q ESCAPE '!'
+                          OR pp.given_name ILIKE :q ESCAPE '!'
+                          OR pp.family_name ILIKE :q ESCAPE '!'
+                          OR CONCAT_WS(' ', pp.given_name, pp.family_name) ILIKE :q ESCAPE '!'
+                      )
                 )
             )";
-            $params[':q'] = '%' . $search . '%';
+            $params[':q'] = ChatContactSearch::likePattern($search);
         }
 
         $unreadFilter = $tab === 'unread' ? ' AND unread.cnt > 0' : '';
@@ -87,13 +100,11 @@ final readonly class ChatRoomService
                 r.id::text,
                 r.room_type AS \"roomType\",
                 r.title,
-                r.title AS subject,
                 r.description,
                 r.context_type AS \"contextType\",
                 r.context_id::text AS \"contextId\",
                 r.pinned_message_id::text AS \"pinnedMessageId\",
                 r.last_activity_at::text AS \"lastActivityAt\",
-                r.created_at::text AS \"createdAt\",
                 me.role AS \"myRole\",
                 me.can_write AS \"canWrite\",
                 me.muted_until::text AS \"mutedUntil\",
@@ -188,10 +199,10 @@ final readonly class ChatRoomService
 
         $room = $this->db->createCommand(
             'SELECT
-                r.id::text, r.room_type AS "roomType", r.title, r.title AS subject, r.description,
+                r.id::text, r.room_type AS "roomType", r.title, r.description,
                 r.context_type AS "contextType", r.context_id::text AS "contextId",
                 r.pinned_message_id::text AS "pinnedMessageId",
-                r.last_activity_at::text AS "lastActivityAt", r.created_at::text AS "createdAt",
+                r.last_activity_at::text AS "lastActivityAt",
                 me.role AS "myRole", me.can_write AS "canWrite",
                 me.muted_until::text AS "mutedUntil", me.archived_at::text AS "archivedAt",
                 me.pinned_order AS "pinnedOrder", me.draft_text AS "draftText",
@@ -223,7 +234,7 @@ final readonly class ChatRoomService
              WHERE m.room_id = CAST(:room AS uuid)
                AND m.organization_id = CAST(:org AS uuid)
                AND m.left_at IS NULL
-             ORDER BY m.role = 'owner' DESC, name ASC",
+             ORDER BY m.role = 'owner' DESC, name ASC, m.person_id ASC",
             [':room' => $rid, ':org' => $orgId],
         )->queryAll();
 
@@ -329,13 +340,13 @@ final readonly class ChatRoomService
             throw new HttpError(403, 'chat_context_denied');
         }
 
-        $title = trim((string) ($input['title'] ?? $input['subject'] ?? ''));
+        $title = trim((string) ($input['title'] ?? ''));
         if ($title === '') {
             $title = $roomType === 'organization' ? 'Organization channel' : 'Direct chat';
         }
         $title = mb_substr($title, 0, 180);
         $description = mb_substr(trim((string) ($input['description'] ?? '')), 0, 10000);
-        $initialBody = trim((string) ($input['body'] ?? $input['initialMessage'] ?? ''));
+        $initialBody = trim((string) ($input['body'] ?? ''));
         if (mb_strlen($initialBody) > 10000) {
             throw new HttpError(422, 'message_too_long');
         }
@@ -376,10 +387,9 @@ final readonly class ChatRoomService
             $clientKey,
             $initialBody,
             $memberPersonIds,
-            $input,
         ): void {
             $lockKey = null;
-            if ($roomType === 'direct' && empty($input['forceNew'])) {
+            if ($roomType === 'direct') {
                 $pair = [$personId, $memberPersonIds[0]];
                 sort($pair, SORT_STRING);
                 $lockKey = implode(':', $pair);
@@ -405,7 +415,7 @@ final readonly class ChatRoomService
                 }
             }
 
-            if ($roomType === 'direct' && empty($input['forceNew'])) {
+            if ($roomType === 'direct') {
                 $existing = $this->db->createCommand(
                     "SELECT r.id::text FROM chat.rooms r
                      JOIN chat.active_members actor ON actor.room_id = r.id AND actor.person_id = CAST(:actor AS uuid) AND actor.left_at IS NULL
@@ -783,25 +793,28 @@ final readonly class ChatRoomService
         if (array_key_exists('archived', $input)) {
             $this->db->createCommand(
                 'UPDATE chat.members SET archived_at = CASE WHEN :arch THEN now() ELSE NULL END
-                 WHERE room_id = CAST(:room AS uuid) AND person_id = CAST(:person AS uuid)',
-                [':arch' => (bool) $input['archived'], ':room' => $rid, ':person' => $personId],
+                 WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
+                   AND person_id = CAST(:person AS uuid) AND left_at IS NULL',
+                [':arch' => (bool) $input['archived'], ':room' => $rid, ':org' => $orgId, ':person' => $personId],
             )->execute();
         }
         if (array_key_exists('mutedMinutes', $input)) {
-            $mins = (int) $input['mutedMinutes'];
+            $mins = max(0, (int) $input['mutedMinutes']);
             $mutedUntil = $mins > 0 ? gmdate(DATE_ATOM, time() + ($mins * 60)) : null;
             $this->db->createCommand(
                 'UPDATE chat.members SET muted_until = CAST(:until AS timestamptz)
-                 WHERE room_id = CAST(:room AS uuid) AND person_id = CAST(:person AS uuid)',
-                [':until' => $mutedUntil, ':room' => $rid, ':person' => $personId],
+                 WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
+                   AND person_id = CAST(:person AS uuid) AND left_at IS NULL',
+                [':until' => $mutedUntil, ':room' => $rid, ':org' => $orgId, ':person' => $personId],
             )->execute();
         }
         if (array_key_exists('pinnedOrder', $input)) {
             $order = $input['pinnedOrder'] === null ? null : (int) $input['pinnedOrder'];
             $this->db->createCommand(
                 'UPDATE chat.members SET pinned_order = :ord
-                 WHERE room_id = CAST(:room AS uuid) AND person_id = CAST(:person AS uuid)',
-                [':ord' => $order, ':room' => $rid, ':person' => $personId],
+                 WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
+                   AND person_id = CAST(:person AS uuid) AND left_at IS NULL',
+                [':ord' => $order, ':room' => $rid, ':org' => $orgId, ':person' => $personId],
             )->execute();
         }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Chat\Application\ChatContactSearch;
 use App\Chat\Application\ChatContextPolicyInterface;
 use App\Chat\Infrastructure\DefaultChatContextPolicy;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -332,11 +333,18 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
             $params[':contextId'] = $contextId;
         }
         $searchSql = '';
-        if ($query !== null && trim($query) !== '') {
-            $searchSql = ' AND (p.display_name ILIKE :q OR p.given_name ILIKE :q OR p.family_name ILIKE :q OR c.context_name ILIKE :q)';
-            $params[':q'] = '%' . trim($query) . '%';
+        $search = $query === null ? '' : ChatContactSearch::normalize($query);
+        if ($search !== '') {
+            $searchSql = " AND (
+                p.display_name ILIKE :q ESCAPE '!'
+                OR p.given_name ILIKE :q ESCAPE '!'
+                OR p.family_name ILIKE :q ESCAPE '!'
+                OR CONCAT_WS(' ', p.given_name, p.family_name) ILIKE :q ESCAPE '!'
+                OR c.context_name ILIKE :q ESCAPE '!'
+            )";
+            $params[':q'] = ChatContactSearch::likePattern($search);
         }
-        $limitSql = $limit !== null ? ' LIMIT ' . max(1, min(100, $limit)) : '';
+        $limitSql = $limit !== null && $limit > 0 ? ' LIMIT ' . max(1, min(101, $limit)) : '';
         $offsetSql = $limitSql !== '' && $offset > 0 ? ' OFFSET ' . $offset : '';
 
         $sql = "WITH raw_contacts AS (" . implode(' UNION ALL ', $unions) . "),
@@ -354,7 +362,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
                      AND om.status = 'active'
                     JOIN core.persons p ON p.id = om.person_id AND p.status = 'active'
                     WHERE p.id <> CAST(:self AS uuid) {$contextSql}
-                    ORDER BY c.person_id, c.priority ASC
+                    ORDER BY c.person_id, c.priority ASC, c.context_id ASC NULLS LAST
                 )
                 SELECT
                     d.person_id AS id,
@@ -368,7 +376,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
                 JOIN core.persons p ON p.id = CAST(d.person_id AS uuid)
                 LEFT JOIN LATERAL (SELECT d.context_name) c ON true
                 WHERE 1=1 {$searchSql}
-                 ORDER BY name ASC{$limitSql}{$offsetSql}";
+                 ORDER BY name ASC, d.person_id ASC{$limitSql}{$offsetSql}";
 
         $rows = $this->db->createCommand($sql, $params)->queryAll();
 

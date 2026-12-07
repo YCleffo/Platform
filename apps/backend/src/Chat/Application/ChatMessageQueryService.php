@@ -227,7 +227,7 @@ final readonly class ChatMessageQueryService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $q = trim($queryText);
         if ($q === '') {
-            return ['items' => []];
+            return ['items' => [], 'hasMore' => false, 'offset' => 0];
         }
         $terms = [];
         foreach (preg_split('/\s+/u', $q) ?: [] as $term) {
@@ -237,7 +237,7 @@ final readonly class ChatMessageQueryService
             }
         }
         if ($terms === []) {
-            return ['items' => []];
+            return ['items' => [], 'hasMore' => false, 'offset' => 0];
         }
 
         $params = [':org' => $orgId, ':person' => $personId, ':tsquery' => implode(' & ', $terms)];
@@ -247,13 +247,24 @@ final readonly class ChatMessageQueryService
             $params[':room'] = RealtimeService::assertUuid($roomId, 'roomId');
         }
 
-        $contextType = $query['contextType'] ?? null;
-        $contextId = $query['contextId'] ?? null;
-        if (is_string($contextType) && $contextType !== '' && is_string($contextId) && $contextId !== '') {
+        $rawContextType = $query['contextType'] ?? null;
+        $rawContextId = $query['contextId'] ?? null;
+        $contextType = is_string($rawContextType) && trim($rawContextType) !== ''
+            ? mb_substr(trim($rawContextType), 0, 40) : null;
+        $contextId = is_string($rawContextId) && $rawContextId !== ''
+            ? RealtimeService::assertUuid($rawContextId, 'contextId') : null;
+        if (($contextType === null) !== ($contextId === null)) {
+            throw new HttpError(422, 'invalid_chat_context');
+        }
+        if ($contextType !== null) {
             $roomFilter .= ' AND r.context_type = :contextType AND r.context_id = CAST(:contextId AS uuid)';
             $params[':contextType'] = $contextType;
-            $params[':contextId'] = RealtimeService::assertUuid($contextId, 'contextId');
+            $params[':contextId'] = $contextId;
         }
+        $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
+        $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
+        $params[':limit'] = $limit + 1;
+        $params[':offset'] = $offset;
 
         $rows = $this->db->createCommand(
             "SELECT
@@ -270,11 +281,15 @@ final readonly class ChatMessageQueryService
                AND NOT EXISTS (SELECT 1 FROM chat.message_deletions md WHERE md.message_id = m.id AND md.person_id = CAST(:person AS uuid))
                AND to_tsvector('simple', COALESCE(m.body, '')) @@ to_tsquery('simple', :tsquery)
                {$roomFilter}
-             ORDER BY m.created_at DESC
-             LIMIT 50",
+             ORDER BY m.created_at DESC, m.id DESC
+             LIMIT :limit OFFSET :offset",
             $params,
         )->queryAll();
 
-        return ['items' => $rows];
+        $hasMore = count($rows) > $limit;
+        if ($hasMore) {
+            array_pop($rows);
+        }
+        return ['items' => $rows, 'hasMore' => $hasMore, 'offset' => $offset];
     }
 }

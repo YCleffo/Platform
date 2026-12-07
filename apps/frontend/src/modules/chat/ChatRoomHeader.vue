@@ -16,6 +16,9 @@ const props = defineProps<{
   searchQuery: string;
   searchResults: ChatMessageSearchHit[];
   searchLoading: boolean;
+  searchLoadingMore: boolean;
+  searchHasMore: boolean;
+  searchError: string;
   showSearchEmpty: boolean;
   pinnedMessage: Record<string, unknown> | null;
 }>();
@@ -30,6 +33,7 @@ const emit = defineEmits<{
   unpin: [];
   jump: [roomId: string, messageId: string];
   'search-jump': [roomId: string, messageId: string];
+  'load-more-search': [];
   'update:searchQuery': [value: string];
 }>();
 
@@ -152,8 +156,12 @@ function pinnedText(): string {
     <ChatMessageSearchResults
       :items="searchResults"
       :loading="searchLoading"
+      :loading-more="searchLoadingMore"
+      :has-more="searchHasMore"
+      :error="searchError"
       :empty="showSearchEmpty"
       @jump="(roomId, messageId) => emit('search-jump', roomId, messageId)"
+      @load-more="emit('load-more-search')"
     />
   </div>
 
@@ -161,13 +169,14 @@ function pinnedText(): string {
     v-if="pinnedMessage"
     class="uchat__pin-bar"
   >
-    <span
-      style="cursor: pointer"
+    <button
+      type="button"
+      class="uchat__pin-link"
       @click="jumpToPinned"
     >
       <strong>{{ chatT('pinnedLabel') }}</strong>
       {{ pinnedText() }}
-    </span>
+    </button>
     <AppButton
       type="button"
       @click="emit('unpin')"

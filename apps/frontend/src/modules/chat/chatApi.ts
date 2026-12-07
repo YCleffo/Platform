@@ -1,4 +1,5 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import type { ChatContext } from './chatTypes';
 
 export interface ChatPresence {
   personId: string;
@@ -10,13 +11,11 @@ export interface ChatRoomSummary {
   id: string;
   roomType: 'direct' | 'group' | 'organization' | 'support' | 'context';
   title: string;
-  subject: string;
   description: string;
   contextType: string | null;
   contextId: string | null;
   pinnedMessageId: string | null;
   lastActivityAt: string;
-  createdAt: string;
   myRole: string;
   canWrite: boolean;
   mutedUntil: string | null;
@@ -96,11 +95,6 @@ export interface ChatContact {
   contextName?: string | null;
 }
 
-export interface ChatContext {
-  type: string;
-  id: string;
-}
-
 function orgHeaders(organizationId: string): Record<string, string> {
   return { 'X-Platform-Organization': organizationId };
 }
@@ -131,6 +125,7 @@ export const chatApi = {
       q?: string;
       contextType?: string;
       contextId?: string;
+      signal?: AbortSignal;
     },
   ): Promise<{ items: ChatRoomSummary[]; hasMore: boolean; offset: number }> {
     const q = new URLSearchParams();
@@ -144,6 +139,7 @@ export const chatApi = {
     return coreAdminHttp.request(`/chat/rooms${qs ? '?' + qs : ''}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal: params?.signal,
     });
   },
 
@@ -151,6 +147,7 @@ export const chatApi = {
     organizationId: string,
     roomId: string,
     context?: ChatContext,
+    signal?: AbortSignal,
   ): Promise<
     ChatRoomSummary & { members: ChatMember[]; pinnedMessage: Record<string, unknown> | null }
   > {
@@ -160,6 +157,7 @@ export const chatApi = {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}${query}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
   },
 
@@ -177,11 +175,13 @@ export const chatApi = {
       body?: string;
       clientKey?: string;
     },
+    options: { signal?: AbortSignal } = {},
   ): Promise<ChatRoomSummary & { members: ChatMember[] }> {
     return coreAdminHttp.request('/chat/rooms', {
       method: 'POST',
       headers: orgHeaders(organizationId),
       body: payload,
+      signal: options.signal,
     });
   },
 
@@ -195,6 +195,7 @@ export const chatApi = {
       afterSeq?: number;
       aroundMessageId?: string;
       context?: ChatContext;
+      signal?: AbortSignal;
     },
   ): Promise<{ items: ChatMessage[]; hasMore: boolean; hasNewer: boolean; offset: number }> {
     const q = new URLSearchParams();
@@ -213,6 +214,7 @@ export const chatApi = {
       {
         method: 'GET',
         headers: orgHeaders(organizationId),
+        signal: params?.signal,
       },
     );
   },
@@ -349,19 +351,22 @@ export const chatApi = {
     organizationId: string,
     q: string,
     roomId?: string,
-    context?: { type: string; id: string },
-  ): Promise<{
-    items: ChatMessageSearchHit[];
-  }> {
+    context?: ChatContext,
+    options: { limit?: number; offset?: number; signal?: AbortSignal } = {},
+  ): Promise<{ items: ChatMessageSearchHit[]; hasMore: boolean; offset: number }> {
     const params = new URLSearchParams({ q });
     if (roomId) params.set('roomId', roomId);
     if (context) {
       params.set('contextType', context.type);
       params.set('contextId', context.id);
     }
+    if (options.limit !== undefined) params.set('limit', String(options.limit));
+    if (options.offset !== undefined && options.offset > 0)
+      params.set('offset', String(options.offset));
     return coreAdminHttp.request(`/chat/search?${params.toString()}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal: options.signal,
     });
   },
 
@@ -370,7 +375,7 @@ export const chatApi = {
     q?: string,
     context?: { type: string; id: string },
     options: { limit?: number; offset?: number; signal?: AbortSignal } = {},
-  ): Promise<{ items: ChatContact[] }> {
+  ): Promise<{ items: ChatContact[]; hasMore: boolean; offset: number }> {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (context) {

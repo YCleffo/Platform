@@ -64,7 +64,9 @@ export function useChatSession(options: {
   onRoomMenuClose: () => void;
 }) {
   const roomLoading = ref(false);
+  const messagesError = ref('');
   let roomLoadGeneration = 0;
+  let roomController: AbortController | null = null;
   let unsubRoom: (() => void) | null = null;
   let unsubUser: (() => void) | null = null;
   let unsubOrg: (() => void) | null = null;
@@ -93,13 +95,24 @@ export function useChatSession(options: {
       ) {
         options.roomDetails.value = detail;
       }
-    } catch {
-      // The access check on the next request reports revocation explicitly.
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        [403, 404].includes(error.status) &&
+        roomId === options.activeRoomId.value &&
+        organization === options.organizationId.value
+      ) {
+        clearActiveRoom(true);
+        void options.loadRooms();
+      }
     }
   }
 
   function clearActiveRoom(revoked = false): void {
     roomLoadGeneration++;
+    roomController?.abort();
+    roomController = null;
+    messagesError.value = '';
     mediaController.reset();
     options.attachmentsCancel();
     if (revoked) options.dropQueuedForRoom(options.activeRoomId.value);
@@ -119,7 +132,11 @@ export function useChatSession(options: {
     const organizationId = options.organizationId.value;
     if (!roomId || !organizationId) return;
     options.onClearError();
+    roomController?.abort();
+    const controller = new AbortController();
+    roomController = controller;
     const generation = ++roomLoadGeneration;
+    messagesError.value = '';
     options.onRoomOpened();
 
     if (options.activeRoomId.value !== roomId) {
@@ -147,11 +164,12 @@ export function useChatSession(options: {
 
     try {
       const roomRequest = options.context.value
-        ? chatApi.getRoom(organizationId, roomId, options.context.value)
-        : chatApi.getRoom(organizationId, roomId);
+        ? chatApi.getRoom(organizationId, roomId, options.context.value, controller.signal)
+        : chatApi.getRoom(organizationId, roomId, undefined, controller.signal);
       const [detail, result] = await Promise.all([
         roomRequest.then((loadedRoom) => {
           if (
+            controller.signal.aborted ||
             generation !== roomLoadGeneration ||
             organizationId !== options.organizationId.value
           ) {
@@ -172,8 +190,8 @@ export function useChatSession(options: {
           organizationId,
           roomId,
           aroundMessageId || options.context.value
-            ? { aroundMessageId, context: options.context.value }
-            : undefined,
+            ? { aroundMessageId, context: options.context.value, signal: controller.signal }
+            : { signal: controller.signal },
         ),
       ]);
       if (
@@ -212,13 +230,15 @@ export function useChatSession(options: {
       }
     } catch (error) {
       if (
+        controller.signal.aborted ||
         generation !== roomLoadGeneration ||
         organizationId !== options.organizationId.value ||
         roomId !== options.activeRoomId.value
       ) {
         return;
       }
-      options.onError(error instanceof Error ? error.message : chatT('roomUnavailable'));
+      messagesError.value = error instanceof Error ? error.message : chatT('roomUnavailable');
+      options.onError(messagesError.value);
       if (!aroundMessageId) {
         clearActiveRoom(error instanceof ApiError && [403, 404].includes(error.status));
       }
@@ -229,6 +249,7 @@ export function useChatSession(options: {
         roomId === options.activeRoomId.value
       ) {
         roomLoading.value = false;
+        if (roomController === controller) roomController = null;
       }
     }
   }
@@ -416,18 +437,25 @@ export function useChatSession(options: {
   }
 
   async function syncActiveRoomOnReconnect(): Promise<void> {
-    if (!options.organizationId.value) return;
+    const organization = options.organizationId.value;
+    if (!organization) return;
     await options.loadRooms();
     if (!options.activeRoomId.value) return;
     if (options.hasNewerMessages.value) return;
+    const roomId = options.activeRoomId.value;
     const generation = roomLoadGeneration;
     try {
       const result = await chatApi.listMessages(
-        options.organizationId.value,
-        options.activeRoomId.value,
+        organization,
+        roomId,
         options.context.value ? { context: options.context.value } : undefined,
       );
-      if (generation !== roomLoadGeneration) return;
+      if (
+        generation !== roomLoadGeneration ||
+        organization !== options.organizationId.value ||
+        roomId !== options.activeRoomId.value
+      )
+        return;
       const latest = [...result.items].reverse();
       const cutoff = latest[0];
       const retained = options.messages.value.filter(
@@ -505,13 +533,16 @@ export function useChatSession(options: {
   }
 
   async function onPin(messageId: string | null): Promise<void> {
-    if (!options.activeRoomId.value) return;
+    const roomId = options.activeRoomId.value;
+    const organization = options.organizationId.value;
+    if (!roomId) return;
     try {
-      const result = await chatApi.pinMessage(
-        options.organizationId.value,
-        options.activeRoomId.value,
-        messageId,
-      );
+      const result = await chatApi.pinMessage(organization, roomId, messageId);
+      if (
+        roomId !== options.activeRoomId.value ||
+        organization !== options.organizationId.value
+      )
+        return;
       if (options.roomDetails.value)
         options.roomDetails.value.pinnedMessageId = result.pinnedMessageId;
       await refreshRoomDetails();
@@ -521,10 +552,12 @@ export function useChatSession(options: {
   }
 
   async function onForwardTo(targetRoomId: string, source: ChatMessage): Promise<void> {
+    const organization = options.organizationId.value;
     try {
-      await chatApi.sendMessage(options.organizationId.value, targetRoomId, {
+      await chatApi.sendMessage(organization, targetRoomId, {
         forwardedFromMessageId: source.id,
       });
+      if (organization !== options.organizationId.value) return;
       await openRoom(targetRoomId);
     } catch {
       options.onError(chatT('roomUpdateFailed'));
@@ -533,6 +566,8 @@ export function useChatSession(options: {
 
   function cleanup(): void {
     roomLoadGeneration++;
+    roomController?.abort();
+    roomController = null;
     unsubRoom?.();
     unsubUser?.();
     unsubOrg?.();
@@ -543,6 +578,7 @@ export function useChatSession(options: {
 
   return {
     roomLoading,
+    messagesError,
     activeRoom,
     openRoom,
     clearActiveRoom,

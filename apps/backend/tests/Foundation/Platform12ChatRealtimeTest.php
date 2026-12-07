@@ -49,6 +49,8 @@ final class Platform12ChatRealtimeTest extends TestCase
     /** @var list<string> */
     private array $createdPersonIds = [];
     /** @var list<string> */
+    private array $bulkPersonIds = [];
+    /** @var list<string> */
     private array $createdAccountIds = [];
 
     protected function setUp(): void
@@ -115,6 +117,12 @@ final class Platform12ChatRealtimeTest extends TestCase
             $this->db->createCommand('DELETE FROM core.auth_sessions WHERE account_id = CAST(:a AS uuid)', [':a' => $aid])->execute();
             $this->db->createCommand('DELETE FROM core.account_roles WHERE account_id = CAST(:a AS uuid)', [':a' => $aid])->execute();
             $this->db->createCommand('DELETE FROM core.accounts WHERE id = CAST(:a AS uuid)', [':a' => $aid])->execute();
+        }
+        if ($this->bulkPersonIds !== []) {
+            $this->db->createCommand(
+                'DELETE FROM core.persons WHERE id = ANY(CAST(:ids AS uuid[]))',
+                [':ids' => '{' . implode(',', $this->bulkPersonIds) . '}'],
+            )->execute();
         }
         foreach ($this->createdPersonIds as $pid) {
             $this->db->createCommand('DELETE FROM core.persons WHERE id = CAST(:p AS uuid)', [':p' => $pid])->execute();
@@ -665,6 +673,364 @@ final class Platform12ChatRealtimeTest extends TestCase
         $exportedText = array_map(static fn(array $row): string => implode('', $row['textParts']), $messages);
         $this->assertContains('Fast message 1', $exportedText);
         $this->assertContains($longMessage, $exportedText);
+    }
+
+    public function testMessageSearchPaginationIsStableAndBounded(): void
+    {
+        $org = $this->createOrg('search-pages');
+        $teacher = $this->createMember($org, 'Search Teacher', 'core.admin');
+        $student = $this->createMember($org, 'Search Student', 'core.admin');
+        $room = $this->chat->createRoom($teacher['identity'], $org, [
+            'roomType' => 'direct',
+            'memberPersonIds' => [$student['personId']],
+        ]);
+        $roomId = (string) $room['id'];
+        for ($i = 0; $i < 25; $i++) {
+            $this->chat->sendMessage($teacher['identity'], $org, $roomId, [
+                'body' => 'paginationtoken message ' . $i,
+            ]);
+        }
+        $this->chat->sendMessage($teacher['identity'], $org, $roomId, ['body' => 'unrelated message']);
+
+        $first = $this->chat->searchMessages($teacher['identity'], $org, 'paginationtoken', $roomId, [
+            'limit' => 10,
+            'offset' => 0,
+        ]);
+        $firstAgain = $this->chat->searchMessages($teacher['identity'], $org, 'paginationtoken', $roomId, [
+            'limit' => 10,
+            'offset' => 0,
+        ]);
+        self::assertCount(10, $first['items']);
+        self::assertTrue($first['hasMore']);
+        self::assertSame(
+            array_column($first['items'], 'id'),
+            array_column($firstAgain['items'], 'id'),
+        );
+        $second = $this->chat->searchMessages($teacher['identity'], $org, 'paginationtoken', $roomId, [
+            'limit' => 10,
+            'offset' => 10,
+        ]);
+        $third = $this->chat->searchMessages($teacher['identity'], $org, 'paginationtoken', $roomId, [
+            'limit' => 10,
+            'offset' => 20,
+        ]);
+        self::assertCount(5, $third['items']);
+        self::assertFalse($third['hasMore']);
+        $ids = [
+            ...array_column($first['items'], 'id'),
+            ...array_column($second['items'], 'id'),
+            ...array_column($third['items'], 'id'),
+        ];
+        self::assertCount(25, $ids);
+        self::assertSame(count($ids), count(array_unique($ids)));
+        self::assertSame(
+            [],
+            $this->chat->searchMessages($teacher['identity'], $org, 'missingtoken', $roomId)['items'],
+        );
+    }
+
+    public function testContactPaginationScalesToTenThousandMembers(): void
+    {
+        $org = $this->createOrg('contacts-10k');
+        $actor = $this->createMember($org, 'Scale Actor', 'core.admin');
+        $ids = $this->db->createCommand(
+            "WITH inserted AS (
+                INSERT INTO core.persons (given_name, family_name, display_name)
+                SELECT 'Массовый', 'Контакт', 'Массовый Контакт' FROM generate_series(1, 10000)
+                RETURNING id
+             )
+             INSERT INTO core.organization_memberships (organization_id, person_id)
+             SELECT CAST(:org AS uuid), inserted.id FROM inserted
+             RETURNING person_id::text",
+            [':org' => $org],
+        )->queryColumn();
+        $this->bulkPersonIds = array_values(array_map(static fn(mixed $id): string => (string) $id, $ids));
+        self::assertCount(10000, $this->bulkPersonIds);
+
+        $first = $this->chat->contacts($actor['identity'], $org, null, ['limit' => 100, 'offset' => 0]);
+        $firstAgain = $this->chat->contacts($actor['identity'], $org, null, ['limit' => 100, 'offset' => 0]);
+        self::assertCount(100, $first['items']);
+        self::assertTrue($first['hasMore']);
+        self::assertSame(
+            array_column($first['items'], 'personId'),
+            array_column($firstAgain['items'], 'personId'),
+        );
+        $last = $this->chat->contacts($actor['identity'], $org, null, [
+            'limit' => 100,
+            'offset' => 9900,
+        ]);
+        self::assertCount(100, $last['items']);
+        self::assertFalse($last['hasMore']);
+        self::assertSame(
+            [],
+            array_intersect(
+                array_column($first['items'], 'personId'),
+                array_column($last['items'], 'personId'),
+            ),
+        );
+        $searchLast = $this->chat->contacts($actor['identity'], $org, 'массовый', [
+            'limit' => 100,
+            'offset' => 9900,
+        ]);
+        self::assertCount(100, $searchLast['items']);
+        self::assertFalse($searchLast['hasMore']);
+        self::assertNotContains($actor['personId'], array_column($last['items'], 'personId'));
+    }
+
+    private function createContactPerson(
+        string $orgId,
+        string $displayName,
+        string $givenName,
+        string $familyName,
+    ): string {
+        $personId = (string) $this->db->createCommand(
+            'INSERT INTO core.persons (given_name, family_name, display_name) VALUES (:g, :f, :d) RETURNING id::text',
+            [':g' => $givenName, ':f' => $familyName, ':d' => $displayName],
+        )->queryScalar();
+        $this->createdPersonIds[] = $personId;
+        $this->db->createCommand(
+            'INSERT INTO core.organization_memberships (organization_id, person_id) VALUES (CAST(:o AS uuid), CAST(:p AS uuid))',
+            [':o' => $orgId, ':p' => $personId],
+        )->execute();
+        return $personId;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function collectContactPages(
+        AuthenticatedIdentity $identity,
+        string $orgId,
+        ?string $query,
+        int $limit,
+    ): array {
+        $items = [];
+        $offset = 0;
+        do {
+            $page = $this->chat->contacts($identity, $orgId, $query, [
+                'limit' => $limit,
+                'offset' => $offset,
+            ]);
+            foreach ($page['items'] as $item) {
+                $items[] = $item;
+            }
+            $offset += $limit;
+        } while ($page['hasMore']);
+        return $items;
+    }
+
+    public function testContactSearchAndPaginationStayStableBeyondFirstPage(): void
+    {
+        $org = $this->createOrg('contacts');
+        $actor = $this->createMember($org, 'Contacts Actor', 'core.admin');
+        $otherOrg = $this->createOrg('contacts-other');
+        $foreign = $this->createContactPerson($otherOrg, 'Foreign Only', 'Foreign', 'Only');
+
+        $sameName = [];
+        for ($i = 0; $i < 130; $i++) {
+            $sameName[] = $this->createContactPerson($org, 'Одно Имя', 'Одно', 'Имя');
+        }
+        $alice = $this->createContactPerson($org, 'ALICE Example', 'Alice', 'Example');
+        $ivan = $this->createContactPerson($org, 'Иван Пример', 'Иван', 'Пример');
+        $john = $this->createContactPerson($org, 'J. Smith', 'John', 'Smith');
+        $percent = $this->createContactPerson($org, '100% Ready', 'Сто', 'Процентов');
+
+        $first = $this->chat->contacts($actor['identity'], $org, null, ['limit' => 25, 'offset' => 0]);
+        $firstAgain = $this->chat->contacts($actor['identity'], $org, null, ['limit' => 25, 'offset' => 0]);
+        self::assertTrue($first['hasMore']);
+        self::assertSame(
+            array_column($first['items'], 'personId'),
+            array_column($firstAgain['items'], 'personId'),
+            'The first contact page must be deterministic across identical requests.',
+        );
+
+        $all = $this->collectContactPages($actor['identity'], $org, null, 25);
+        $ids = array_column($all, 'personId');
+        self::assertCount(134, $all);
+        self::assertSame(count($ids), count(array_unique($ids)));
+        self::assertSame($all, $this->collectContactPages($actor['identity'], $org, null, 25));
+        self::assertNotContains($actor['personId'], $ids);
+        self::assertNotContains($foreign, $ids);
+        foreach ([...$sameName, $alice, $ivan, $john, $percent] as $personId) {
+            self::assertContains($personId, $ids);
+        }
+
+        $sameNameMatches = $this->collectContactPages($actor['identity'], $org, 'одно', 25);
+        self::assertCount(130, $sameNameMatches);
+        self::assertSame(
+            array_values(array_intersect($ids, array_column($sameNameMatches, 'personId'))),
+            array_column($sameNameMatches, 'personId'),
+        );
+        $beyondFirstPage = $this->chat->contacts($actor['identity'], $org, 'ОДНО', [
+            'limit' => 20,
+            'offset' => 120,
+        ]);
+        self::assertCount(10, $beyondFirstPage['items']);
+        self::assertFalse($beyondFirstPage['hasMore']);
+        self::assertSame(
+            array_slice(array_column($sameNameMatches, 'personId'), 120),
+            array_column($beyondFirstPage['items'], 'personId'),
+        );
+
+        $aliceMatches = $this->chat->contacts($actor['identity'], $org, 'aLiCe', ['limit' => 100]);
+        self::assertSame([$alice], array_column($aliceMatches['items'], 'personId'));
+        $ivanMatches = $this->chat->contacts($actor['identity'], $org, 'иВаН', ['limit' => 100]);
+        self::assertSame([$ivan], array_column($ivanMatches['items'], 'personId'));
+        $johnMatches = $this->chat->contacts($actor['identity'], $org, 'john  smith', ['limit' => 100]);
+        self::assertSame([$john], array_column($johnMatches['items'], 'personId'));
+        $percentMatches = $this->chat->contacts($actor['identity'], $org, '100%', ['limit' => 100]);
+        self::assertSame([$percent], array_column($percentMatches['items'], 'personId'));
+        $wildcardMatches = $this->chat->contacts($actor['identity'], $org, '%', ['limit' => 100]);
+        self::assertSame([$percent], array_column($wildcardMatches['items'], 'personId'));
+        $underscoreMatches = $this->chat->contacts($actor['identity'], $org, '_', ['limit' => 100]);
+        self::assertSame([], $underscoreMatches['items']);
+        $foreignMatches = $this->chat->contacts($actor['identity'], $org, 'Foreign Only', ['limit' => 100]);
+        self::assertSame([], $foreignMatches['items']);
+        $emptyPage = $this->chat->contacts($actor['identity'], $org, null, [
+            'limit' => 100,
+            'offset' => 500,
+        ]);
+        self::assertSame([], $emptyPage['items']);
+        self::assertFalse($emptyPage['hasMore']);
+    }
+
+    public function testInvalidChatListParametersAreRejected(): void
+    {
+        $org = $this->createOrg('invalid-params');
+        $actor = $this->createMember($org, 'Invalid Params', 'core.admin');
+        foreach ([
+            fn() => $this->chat->contacts($actor['identity'], $org, null, ['contextType' => 'group']),
+            fn() => $this->chat->searchMessages($actor['identity'], $org, 'query', null, ['contextId' => '01a25138-0000-7000-8000-000000000000']),
+            fn() => $this->chat->listRooms($actor['identity'], $org, ['tab' => 'unknown']),
+        ] as $call) {
+            try {
+                $call();
+                self::fail('Expected a rejected chat list parameter combination.');
+            } catch (HttpError $error) {
+                self::assertSame(422, $error->status);
+            }
+        }
+    }
+
+    /** @return list<array{id?: string, error?: string}> */
+    private function raceDirectRooms(
+        string $orgId,
+        string $actorA,
+        string $accountA,
+        string $actorB,
+        string $accountB,
+    ): array {
+        $startAt = (int) (microtime(true) * 1_000_000) + 1_500_000;
+        $workers = [];
+        foreach ([[$actorA, $accountA, $actorB], [$actorB, $accountB, $actorA]] as [$actor, $account, $peer]) {
+            $pipes = [];
+            $process = proc_open(
+                [
+                    PHP_BINARY,
+                    dirname(__DIR__) . '/Support/chat-direct-room-race-worker.php',
+                    $orgId,
+                    $actor,
+                    $account,
+                    $peer,
+                    (string) $startAt,
+                ],
+                [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+                $pipes,
+            );
+            if (!is_resource($process)) {
+                throw new RuntimeException('Could not start chat direct room race worker.');
+            }
+            fclose($pipes[0]);
+            $workers[] = [$process, $pipes];
+        }
+        $results = [];
+        foreach ($workers as [$process, $pipes]) {
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            if (proc_close($process) !== 0 || !is_string($stdout)) {
+                throw new RuntimeException('Chat direct room race worker failed: ' . $stderr);
+            }
+            $result = json_decode(trim($stdout), true, flags: JSON_THROW_ON_ERROR);
+            if (!is_array($result)) {
+                throw new RuntimeException('Chat direct room race worker returned invalid JSON.');
+            }
+            $results[] = $result;
+        }
+        return $results;
+    }
+
+    public function testConcurrentDirectRoomCreationReturnsOneRoom(): void
+    {
+        $org = $this->createOrg('direct-race');
+        $actorA = $this->createMember($org, 'Direct Race A', 'core.admin');
+        $actorB = $this->createMember($org, 'Direct Race B', 'core.admin');
+
+        $results = $this->raceDirectRooms(
+            $org,
+            $actorA['personId'],
+            $actorA['accountId'],
+            $actorB['personId'],
+            $actorB['accountId'],
+        );
+        self::assertArrayHasKey('id', $results[0]);
+        self::assertArrayHasKey('id', $results[1]);
+        self::assertSame($results[0]['id'], $results[1]['id']);
+
+        $count = (int) $this->db->createCommand(
+            'SELECT count(*) FROM chat.rooms room
+             WHERE room.organization_id = CAST(:org AS uuid) AND room.room_type = \'direct\'
+               AND EXISTS (SELECT 1 FROM chat.active_members member
+                   WHERE member.room_id = room.id AND member.person_id = CAST(:a AS uuid))
+               AND EXISTS (SELECT 1 FROM chat.active_members member
+                   WHERE member.room_id = room.id AND member.person_id = CAST(:b AS uuid))',
+            [':org' => $org, ':a' => $actorA['personId'], ':b' => $actorB['personId']],
+        )->queryScalar();
+        self::assertSame(1, $count);
+    }
+
+    public function testDuplicateRealtimeEventIsDeliveredOncePerConnection(): void
+    {
+        $org = $this->createOrg('dedupe');
+        $member = $this->createMember($org, 'Dedupe Member', 'core.admin');
+        $server = new WebSocketServer($this->realtime, $this->authorizer);
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::assertIsArray($pair);
+        [$serverSock, $clientSock] = $pair;
+        stream_set_blocking($serverSock, false);
+        stream_set_blocking($clientSock, false);
+        $clientsProperty = new ReflectionProperty(WebSocketServer::class, 'clients');
+        $cid = (int) $serverSock;
+        $clientsProperty->setValue($server, [
+            $cid => [
+                'socket' => $serverSock,
+                'handshaked' => true,
+                'buffer' => '',
+                'writeBuffer' => '',
+                'accountId' => $member['accountId'],
+                'personId' => $member['personId'],
+                'sessionId' => $member['sessionId'],
+                'org' => $org,
+                'channels' => ['user:' . $member['personId'] => true],
+                'seenSeq' => [],
+                'lastPingAt' => microtime(true),
+                'lastPongAt' => microtime(true),
+                'lastAuthCheckAt' => microtime(true),
+            ],
+        ]);
+        $event = [
+            'organizationId' => $org,
+            'channel' => 'user:' . $member['personId'],
+            'eventType' => 'chat.test.dedupe',
+            'seq' => 424242,
+            'payload' => ['marker' => 'dedupe'],
+        ];
+        $dispatch = new ReflectionMethod(WebSocketServer::class, 'dispatchEventToClients');
+        $dispatch->invoke($server, $event);
+        $dispatch->invoke($server, $event);
+        usleep(10_000);
+        $raw = (string) stream_get_contents($clientSock);
+        self::assertSame(1, substr_count($raw, 'chat.test.dedupe'));
+        @fclose($clientSock);
     }
 
     public function testWebSocketSubscriberAuthenticatesAndSubscribes(): void

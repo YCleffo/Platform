@@ -14,10 +14,16 @@ defineProps<{
   rooms: ChatRoomSummary[];
   activeRoomId: string;
   roomsLoading: boolean;
+  roomsError: string;
+  hasMoreRooms: boolean;
+  loadingMoreRooms: boolean;
   tab: 'all' | 'unread' | 'group' | 'archived';
   searchQuery: string;
   searchResults: ChatMessageSearchHit[];
   searchLoading: boolean;
+  searchLoadingMore: boolean;
+  searchHasMore: boolean;
+  searchError: string;
   showSearchEmpty: boolean;
   wsStatus: 'disconnected' | 'connecting' | 'connected';
   formatTime: (value: string | null | undefined) => string;
@@ -29,6 +35,9 @@ const emit = defineEmits<{
   'new-chat': [];
   'open-room': [roomId: string];
   jump: [roomId: string, messageId: string];
+  'load-more-rooms': [];
+  'load-more-search': [];
+  'retry-rooms': [];
 }>();
 
 const tabItems = computed<AppTabItem[]>(() => [
@@ -101,8 +110,12 @@ function roomPreview(room: ChatRoomSummary): string {
     <ChatMessageSearchResults
       :items="searchResults"
       :loading="searchLoading"
+      :loading-more="searchLoadingMore"
+      :has-more="searchHasMore"
+      :error="searchError"
       :empty="showSearchEmpty"
       @jump="(roomId, messageId) => emit('jump', roomId, messageId)"
+      @load-more="emit('load-more-search')"
     />
 
     <ul class="uchat__rooms">
@@ -112,6 +125,13 @@ function roomPreview(room: ChatRoomSummary): string {
         role="status"
       >
         {{ chatT('loadingRooms') }}
+      </li>
+      <li
+        v-else-if="roomsError && rooms.length === 0"
+        class="uchat__empty"
+        role="alert"
+      >
+        {{ roomsError }}
       </li>
       <li
         v-else-if="rooms.length === 0"
@@ -188,5 +208,22 @@ function roomPreview(room: ChatRoomSummary): string {
         </button>
       </li>
     </ul>
+    <AppButton
+      v-if="hasMoreRooms || loadingMoreRooms"
+      variant="ghost"
+      size="s"
+      :disabled="loadingMoreRooms"
+      @click="emit('load-more-rooms')"
+    >
+      {{ loadingMoreRooms ? chatT('loadingRooms') : chatT('loadMoreRooms') }}
+    </AppButton>
+    <AppButton
+      v-if="roomsError && rooms.length > 0"
+      variant="ghost"
+      size="s"
+      @click="emit('retry-rooms')"
+    >
+      {{ chatT('retry') }}
+    </AppButton>
   </aside>
 </template>

@@ -78,10 +78,26 @@ const isMembersOpen = ref(false);
 const forwardingMessage = ref<ChatMessage | null>(null);
 const contacts = ref<ChatContact[]>([]);
 const keyboardOffset = ref(0);
+let contactsGeneration = 0;
+let contactsController: AbortController | null = null;
+let contactsContextKey = '';
 
 const roomList = useChatRoomList({ organizationId, context, onError: setError });
-const { rooms, roomsLoading, tab, searchQuery, searchResults, searchLoading, showSearchEmpty } =
-  roomList;
+const {
+  rooms,
+  roomsLoading,
+  roomsError,
+  hasMoreRooms,
+  loadingMoreRooms,
+  tab,
+  searchQuery,
+  searchResults,
+  searchLoading,
+  searchLoadingMore,
+  searchError,
+  searchHasMore,
+  showSearchEmpty,
+} = roomList;
 const messagesStore = useChatMessages();
 const { messages, hasNewerMessages, upsertMessage, replaceMessage, removeMessage } = messagesStore;
 const composer = useChatComposer({ organizationId, currentPersonId, activeRoomId });
@@ -198,16 +214,55 @@ const forwardingOpen = computed({
   },
 });
 
+function currentContactsKey(): string {
+  return [props.organizationId, context.value?.type ?? '', context.value?.id ?? ''].join('|');
+}
+
+function resetMembersContacts(): void {
+  contactsGeneration += 1;
+  contactsController?.abort();
+  contactsController = null;
+  contacts.value = [];
+  contactsContextKey = '';
+}
+
+async function loadMembersContacts(): Promise<void> {
+  const organization = props.organizationId;
+  const contextKey = currentContactsKey();
+  if (!organization || contactsContextKey === contextKey) return;
+  contactsGeneration += 1;
+  contactsController?.abort();
+  const controller = new AbortController();
+  contactsController = controller;
+  const generation = contactsGeneration;
+  try {
+    const result = await chatApi.listContacts(
+      organization,
+      undefined,
+      context.value,
+      { limit: 100, signal: controller.signal },
+    );
+    if (
+      controller.signal.aborted ||
+      generation !== contactsGeneration ||
+      organization !== props.organizationId ||
+      contextKey !== currentContactsKey()
+    )
+      return;
+    contacts.value = result.items;
+    contactsContextKey = contextKey;
+  } catch {
+    if (!controller.signal.aborted && generation === contactsGeneration) {
+      setError(chatT('contactsUnavailable'));
+    }
+  } finally {
+    if (contactsController === controller) contactsController = null;
+  }
+}
+
 function openMembersModal(): void {
   isMembersOpen.value = true;
-  if (props.organizationId && contacts.value.length === 0) {
-    void chatApi
-      .listContacts(props.organizationId, undefined, context.value)
-      .then((result) => {
-        contacts.value = result.items;
-      })
-      .catch(() => setError(chatT('contactsUnavailable')));
-  }
+  void loadMembersContacts();
 }
 
 async function addRoomMember(personId: string): Promise<void> {
@@ -304,8 +359,11 @@ function closeRoom(): void {
 }
 
 async function leaveCurrentRoom(): Promise<void> {
-  if (!activeRoomId.value) return;
-  await chatApi.leaveRoom(props.organizationId, activeRoomId.value);
+  const organization = props.organizationId;
+  const roomId = activeRoomId.value;
+  if (!roomId) return;
+  await chatApi.leaveRoom(organization, roomId);
+  if (organization !== props.organizationId) return;
   isMembersOpen.value = false;
   session.clearActiveRoom();
   emit('close-room');
@@ -313,12 +371,14 @@ async function leaveCurrentRoom(): Promise<void> {
 }
 
 async function toggleRoomPin(): Promise<void> {
+  const organization = props.organizationId;
   const room = activeRoom.value;
   if (!room) return;
   try {
-    const updated = await chatApi.updatePreferences(props.organizationId, room.id, {
+    const updated = await chatApi.updatePreferences(organization, room.id, {
       pinnedOrder: room.pinnedOrder === null ? 0 : null,
     });
+    if (organization !== props.organizationId) return;
     if (roomDetails.value?.id === room.id) roomDetails.value.pinnedOrder = updated.pinnedOrder;
     await roomList.loadRooms();
   } catch {
@@ -327,12 +387,14 @@ async function toggleRoomPin(): Promise<void> {
 }
 
 async function toggleArchiveRoom(): Promise<void> {
+  const organization = props.organizationId;
   const room = activeRoom.value;
   if (!room) return;
   try {
-    await chatApi.updatePreferences(props.organizationId, room.id, {
+    await chatApi.updatePreferences(organization, room.id, {
       archived: !room.archivedAt,
     });
+    if (organization !== props.organizationId) return;
     if (activeRoom.value?.id === room.id) closeRoom();
     await roomList.loadRooms();
   } catch {
@@ -365,6 +427,8 @@ watch(
     ) {
       session.clearActiveRoom();
       outbound.resetQueue();
+      resetMembersContacts();
+      isMembersOpen.value = false;
       roomList.reset();
       activeRoomId.value = props.initialRoomId;
     }
@@ -436,6 +500,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   composer.saveCurrentDraft();
+  outbound.dispose();
   session.cleanup();
   attachments.cancelMediaUpload();
   unsubStatus?.();
@@ -443,6 +508,7 @@ onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('resize', fitComposerToViewport);
   window.visualViewport?.removeEventListener('scroll', fitComposerToViewport);
   roomList.cleanup();
+  resetMembersContacts();
 });
 </script>
 
@@ -457,10 +523,16 @@ onBeforeUnmount(() => {
       :rooms="rooms"
       :active-room-id="activeRoomId"
       :rooms-loading="roomsLoading"
+      :rooms-error="roomsError"
+      :has-more-rooms="hasMoreRooms"
+      :loading-more-rooms="loadingMoreRooms"
       :tab="tab"
       :search-query="searchQuery"
       :search-results="searchResults"
       :search-loading="searchLoading"
+      :search-loading-more="searchLoadingMore"
+      :search-has-more="searchHasMore"
+      :search-error="searchError"
       :show-search-empty="showSearchEmpty"
       :ws-status="wsStatus"
       :format-time="presentation.formatRoomTime"
@@ -469,6 +541,9 @@ onBeforeUnmount(() => {
       @new-chat="isNewChatOpen = true"
       @open-room="session.openRoom"
       @jump="jumpToMessage"
+      @load-more-rooms="roomList.loadMoreRooms"
+      @load-more-search="roomList.loadMoreSearchResults"
+      @retry-rooms="roomList.loadRooms"
     />
 
     <main
@@ -492,6 +567,9 @@ onBeforeUnmount(() => {
           :search-query="searchQuery"
           :search-results="searchResults"
           :search-loading="searchLoading"
+          :search-loading-more="searchLoadingMore"
+          :search-has-more="searchHasMore"
+          :search-error="searchError"
           :show-search-empty="showSearchEmpty"
           :pinned-message="roomDetails?.pinnedMessage ?? null"
           @back="closeRoom"
@@ -503,6 +581,7 @@ onBeforeUnmount(() => {
           @unpin="session.onPin(null)"
           @jump="(roomId, messageId) => jumpToMessage(roomId, messageId)"
           @search-jump="onSearchJump"
+          @load-more-search="roomList.loadMoreSearchResults"
           @update:search-query="searchQuery = $event"
         />
 
@@ -542,6 +621,13 @@ onBeforeUnmount(() => {
               role="status"
             >
               {{ chatT('loadingMessages') }}
+            </p>
+            <p
+              v-else-if="session.messagesError.value"
+              class="uchat__empty"
+              role="alert"
+            >
+              {{ session.messagesError.value }}
             </p>
             <p
               v-else-if="messages.length === 0"

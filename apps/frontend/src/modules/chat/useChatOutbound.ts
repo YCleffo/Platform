@@ -23,6 +23,7 @@ export function useChatOutbound(options: {
 }) {
   const offlineQueue = ref<OutboundQueueItem[]>([]);
   let retryingQueue = false;
+  let disposed = false;
 
   async function sendTextMessage(): Promise<void> {
     const roomId = options.activeRoomId.value;
@@ -95,7 +96,9 @@ export function useChatOutbound(options: {
     const person = options.currentPersonId.value;
     const roomId = item.roomId;
     const stillHere = () =>
-      organization === options.organizationId.value && person === options.currentPersonId.value;
+      !disposed &&
+      organization === options.organizationId.value &&
+      person === options.currentPersonId.value;
     try {
       const saved = await chatApi.sendMessage(organization, roomId, {
         body: item.body,
@@ -171,6 +174,11 @@ export function useChatOutbound(options: {
     offlineQueue.value = offlineQueue.value.filter((item) => item.roomId !== roomId);
   }
 
+  function dispose(): void {
+    disposed = true;
+    offlineQueue.value = [];
+  }
+
   return {
     offlineQueue,
     sendTextMessage,
@@ -179,5 +187,6 @@ export function useChatOutbound(options: {
     isQueued,
     resetQueue,
     dropQueuedForRoom,
+    dispose,
   };
 }

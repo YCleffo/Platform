@@ -114,13 +114,11 @@ describe('UniversalMessenger', () => {
           id: 'room-1',
           roomType: 'group',
           title: 'Math Group',
-          subject: 'Math Group',
           description: '',
           contextType: null,
           contextId: null,
           pinnedMessageId: null,
           lastActivityAt: '2026-11-27T10:00:00Z',
-          createdAt: '2026-11-27T09:00:00Z',
           myRole: 'owner',
           canWrite: true,
           mutedUntil: null,
@@ -146,13 +144,11 @@ describe('UniversalMessenger', () => {
       id: 'room-1',
       roomType: 'group',
       title: 'Math Group',
-      subject: 'Math Group',
       description: '',
       contextType: null,
       contextId: null,
       pinnedMessageId: null,
       lastActivityAt: '2026-11-27T10:00:00Z',
-      createdAt: '2026-11-27T09:00:00Z',
       myRole: 'owner',
       canWrite: true,
       mutedUntil: null,
@@ -222,6 +218,8 @@ describe('UniversalMessenger', () => {
     vi.mocked(chatApi.markRead).mockResolvedValue({ read: true });
     vi.mocked(chatApi.listContacts).mockResolvedValue({
       items: [{ id: 'c-3', personId: 'person-3', name: 'Student Two', role: 'student' }],
+      hasMore: false,
+      offset: 0,
     });
   });
 
@@ -244,14 +242,19 @@ describe('UniversalMessenger', () => {
       'org-1',
       expect.objectContaining({ tab: 'all' }),
     );
-    expect(chatApi.getRoom).toHaveBeenCalledWith('org-1', 'room-1');
+    expect(chatApi.getRoom).toHaveBeenCalledWith(
+      'org-1',
+      'room-1',
+      undefined,
+      expect.any(AbortSignal),
+    );
     expect(wrapper.text()).toContain('Math Group');
     expect(wrapper.text()).toContain('Hello teacher');
     expect(wrapper.find('.uchat__load-older').exists()).toBe(true);
 
     // Open participants modal
     const membersBtn = wrapper.get(
-      'button:is([aria-label="Participants"], [aria-label="Участники"])',
+      'button:is([aria-label="Participants"], [aria-label="РЈС‡Р°СЃС‚РЅРёРєРё"])',
     );
     await membersBtn.trigger('click');
     await flushPromises();
@@ -292,7 +295,7 @@ describe('UniversalMessenger', () => {
       const sent = wrapper.get('[data-message-id="msg-2"]');
       expect(sent.text()).toContain('Reply sent before history loads');
       const delivery = sent.get('.uchat__read');
-      expect(delivery.attributes('aria-label')).toMatch(/^(Read|Прочитано)$/);
+      expect(delivery.attributes('aria-label')).toMatch(/^(Read|РџСЂРѕС‡РёС‚Р°РЅРѕ)$/);
       expect(delivery.get('use').attributes('href')).toMatch(/#read-all$/);
       const reactionIcons = sent
         .findAll('.uchat__msg-actions use')

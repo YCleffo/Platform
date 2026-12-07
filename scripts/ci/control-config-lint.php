@@ -50,3 +50,69 @@ foreach (glob(__DIR__ . '/../../contracts/openapi/*.yaml') ?: [] as $file) {
     }
     echo 'OpenAPI refs OK: ' . basename($file) . PHP_EOL;
 }
+
+$chatRoutesFile = __DIR__ . '/../../apps/backend/config/common/chat-routes.php';
+$chatContractFile = __DIR__ . '/../../contracts/openapi/chat.yaml';
+$routeSource = file_get_contents($chatRoutesFile);
+if (!is_string($routeSource)) {
+    throw new RuntimeException('Chat routes are not readable.');
+}
+preg_match_all("/Route::(get|post|put|patch|delete)\\('([^']+)'/i", $routeSource, $routeMatches, PREG_SET_ORDER);
+$routes = [];
+foreach ($routeMatches as $match) {
+    $routes[strtoupper($match[1]) . ' ' . $match[2]] = true;
+}
+$chatDocument = Yaml::parseFile($chatContractFile);
+if (!is_array($chatDocument) || !isset($chatDocument['paths'])) {
+    throw new RuntimeException('Invalid Chat OpenAPI document.');
+}
+$documented = [];
+foreach ($chatDocument['paths'] as $path => $item) {
+    foreach (array_keys($item) as $method) {
+        $method = strtoupper((string) $method);
+        if (in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+            $documented[$method . ' ' . $path] = $item[strtolower($method)];
+        }
+    }
+}
+$missingRoutes = array_diff_key($documented, $routes);
+$undocumentedRoutes = array_diff_key($routes, $documented);
+if ($missingRoutes !== [] || $undocumentedRoutes !== []) {
+    throw new RuntimeException(
+        'Chat routes and OpenAPI paths diverged. Missing routes: '
+        . implode(', ', array_keys($missingRoutes))
+        . '. Undocumented routes: ' . implode(', ', array_keys($undocumentedRoutes)) . '.',
+    );
+}
+$expectedQuery = [
+    'GET /api/chat/organizations' => ['roomId'],
+    'GET /api/chat/contacts' => ['q', 'contextType', 'contextId', 'limit', 'offset'],
+    'GET /api/chat/search' => ['q', 'roomId', 'contextType', 'contextId', 'limit', 'offset'],
+    'GET /api/chat/rooms' => ['offset', 'limit', 'tab', 'q', 'contextType', 'contextId'],
+    'GET /api/chat/rooms/{id}' => ['contextType', 'contextId'],
+    'GET /api/chat/rooms/{id}/messages' => [
+        'offset', 'limit', 'beforeSeq', 'afterSeq', 'aroundMessageId', 'contextType', 'contextId',
+    ],
+    'DELETE /api/chat/rooms/{id}/messages/{messageId}' => ['mode'],
+];
+foreach ($expectedQuery as $operation => $expected) {
+    $parameters = [];
+    foreach ($documented[$operation]['parameters'] ?? [] as $parameter) {
+        if (isset($parameter['$ref']) && str_starts_with((string) $parameter['$ref'], '#/components/parameters/')) {
+            $name = substr((string) $parameter['$ref'], strlen('#/components/parameters/'));
+            $parameter = $chatDocument['components']['parameters'][$name] ?? [];
+        }
+        if (($parameter['in'] ?? '') === 'query') {
+            $parameters[] = (string) ($parameter['name'] ?? '');
+        }
+    }
+    sort($parameters);
+    sort($expected);
+    if ($parameters !== $expected) {
+        throw new RuntimeException(
+            'Chat OpenAPI query parameters diverged for ' . $operation . ': documented ['
+            . implode(', ', $parameters) . '], expected [' . implode(', ', $expected) . '].',
+        );
+    }
+}
+echo 'Chat OpenAPI and route contract OK: ' . count($documented) . ' operations.' . PHP_EOL;

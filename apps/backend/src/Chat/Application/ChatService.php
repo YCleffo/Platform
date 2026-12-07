@@ -193,7 +193,7 @@ final readonly class ChatService
         return $this->discovery->myOrganizations($identity, $roomId);
     }
 
-    /** @return array{items: list<array<string, mixed>>} */
+    /** @return array{items: list<array<string, mixed>>, hasMore: bool, offset: int} */
     public function contacts(
         AuthenticatedIdentity $identity,
         string $organizationId,
