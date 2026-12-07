@@ -56,10 +56,15 @@ class ApiTester extends \Codeception\Actor
 
     public static function getRedis(): RedisClient
     {
-        return new RedisClient([
+        $options = [
             'host' => getenv('REDIS_HOST') ?: '127.0.0.1',
             'port' => (int) (getenv('REDIS_PORT') ?: 6379),
-        ]);
+        ];
+        $password = getenv('REDIS_PASSWORD');
+        if (is_string($password) && $password !== '') {
+            $options['password'] = $password;
+        }
+        return new RedisClient($options);
     }
 
     public function resetClientState(): void

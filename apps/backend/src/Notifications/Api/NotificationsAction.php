@@ -70,6 +70,7 @@ final readonly class NotificationsAction
                 'delivery_settings_get' => $notifications->deliverySettings($identity, $orgId),
                 'delivery_settings_update' => $notifications->updateDeliverySettings($identity, $orgId, $body),
                 'push_status' => $notifications->pushStatus($identity, $orgId),
+                'push_subscriptions' => $notifications->pushSubscriptions($identity, $orgId),
                 'preferences_get' => ['items' => $notifications->preferences($identity, $orgId)],
                 'preferences_update' => $notifications->updatePreference($identity, $orgId, $body),
                 'push_subscribe' => $notifications->registerPushSubscription($identity, $orgId, $body),

@@ -9,7 +9,6 @@ import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { invalidateEducationCache } from '../cache';
 import type { Page, ResultStatus } from '../api';
 import type { ActivityConfig } from '../activityTypes';
-import type { TypingExercise } from '../student/api';
 
 export const assignmentStates = ['DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED'] as const;
 export const submissionStates = [
@@ -254,14 +253,6 @@ export const homeworkSummaryGuard: Guard<HomeworkSummaryData> = (v): v is Homewo
   progressGuard(v.progress) &&
   summaryItemsGuard(v.tasks) &&
   (v.recent === null || summaryItemsGuard(v.recent));
-const exerciseGuard: Guard<TypingExercise> = (v): v is TypingExercise =>
-  record(v) &&
-  record(v.attempt) &&
-  uuid(v.attempt.id) &&
-  record(v.exercise) &&
-  string(v.exercise.text) &&
-  [15, 30, 60].includes(Number(v.exercise.durationSeconds)) &&
-  ['ru', 'en'].includes(String(v.exercise.language));
 const anyRecord: Guard<Record<string, unknown>> = record;
 const pathId = (id: string): string => {
   if (!uuid(id)) throw new ApiError(404, 'http.not_found', 'Record not found.');
@@ -429,8 +420,6 @@ export const homeworkApi = {
     ),
   download: (org: string, id: string, signal?: AbortSignal) =>
     educationDownload(org, `/education/homework/files/${pathId(id)}/transfer`, signal),
-  startActivity: (org: string, id: string) =>
-    request(org, `/student/homework/${pathId(id)}/activity/start`, exerciseGuard, 'POST', {}),
   attachActivity: (org: string, id: string, attemptId: string) =>
     request(org, `/student/homework/${pathId(id)}/activity/attach`, answerGuard, 'POST', {
       attemptId,

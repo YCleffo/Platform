@@ -6,7 +6,10 @@ export function useAdminOperation() {
   const epoch = coreAdminSession.epoch();
   let active = true;
   let generation = 0;
-  onBeforeUnmount(() => { active = false; generation += 1; });
+  onBeforeUnmount(() => {
+    active = false;
+    generation += 1;
+  });
   function current(version: number): boolean {
     return active && version === generation && epoch === coreAdminSession.epoch();
   }

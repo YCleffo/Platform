@@ -42,10 +42,7 @@ export function itemCategory(item: CalendarItem): Exclude<CalendarFilter, 'all'>
   return item.kind === 'lesson' ? 'lesson' : 'event';
 }
 
-export function filterCalendarItems(
-  items: CalendarItem[],
-  filter: CalendarFilter,
-): CalendarItem[] {
+export function filterCalendarItems(items: CalendarItem[], filter: CalendarFilter): CalendarItem[] {
   return filter === 'all' ? items : items.filter((item) => itemCategory(item) === filter);
 }
 

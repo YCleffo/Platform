@@ -162,14 +162,14 @@ async function auditWorkspace() {
   const mfa = '/admin/security/mfa';
   const securityLink = sidebarLink('/admin/security');
   await sidebarLink('/admin/security').click();
-  await page.locator(`.core-security__tabs a[href="${sessions}"]`).click();
+  await page.locator(`.core-security .app-tabs__tab[href="${sessions}"]`).click();
   await check(sessions, securityLink);
-  await page.locator(`.core-security__tabs a[href="${mfa}"]`).press('Enter');
+  await page.locator(`.core-security .app-tabs__tab[href="${mfa}"]`).press('Enter');
   await check(mfa, securityLink);
-  await page.locator(`.core-security__tabs a[href="${mfa}"][aria-current="page"]`).waitFor();
+  await page.locator(`.core-security .app-tabs__tab[href="${mfa}"][aria-current="page"]`).waitFor();
   await page.goBack();
   await check(sessions, securityLink);
-  await page.locator(`.core-security__tabs a[href="${sessions}"][aria-current="page"]`).waitFor();
+  await page.locator(`.core-security .app-tabs__tab[href="${sessions}"][aria-current="page"]`).waitFor();
   await page.goForward();
   await check(mfa, securityLink);
   await page.goBack();

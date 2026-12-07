@@ -71,6 +71,7 @@ export interface ChatMessage {
     size: number;
     duration: number | null;
     status: string;
+    mediaState?: string;
   } | null;
   replyTo: {
     id: string;
@@ -94,14 +95,28 @@ export interface ChatContact {
   contextId?: string | null;
 }
 
-export interface ChatContext { type: string; id: string }
+export interface ChatContext {
+  type: string;
+  id: string;
+}
 
 function orgHeaders(organizationId: string): Record<string, string> {
   return { 'X-Platform-Organization': organizationId };
 }
 
+export type ChatMessageSearchHit = {
+  id: string;
+  roomId: string;
+  roomTitle: string;
+  senderName: string;
+  body: string;
+  createdAt: string;
+};
+
 export const chatApi = {
-  listOrganizations(roomId = ''): Promise<{ items: Array<{ id: string; name: string }>; personId: string }> {
+  listOrganizations(
+    roomId = '',
+  ): Promise<{ items: Array<{ id: string; name: string }>; personId: string }> {
     const query = roomId ? '?' + new URLSearchParams({ roomId }) : '';
     return coreAdminHttp.request('/chat/organizations' + query, { method: 'GET' });
   },
@@ -138,7 +153,9 @@ export const chatApi = {
   ): Promise<
     ChatRoomSummary & { members: ChatMember[]; pinnedMessage: Record<string, unknown> | null }
   > {
-    const query = context ? '?' + new URLSearchParams({ contextType: context.type, contextId: context.id }) : '';
+    const query = context
+      ? '?' + new URLSearchParams({ contextType: context.type, contextId: context.id })
+      : '';
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}${query}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
@@ -170,12 +187,20 @@ export const chatApi = {
   async listMessages(
     organizationId: string,
     roomId: string,
-    params?: { offset?: number; limit?: number; beforeSeq?: number; aroundMessageId?: string; context?: ChatContext },
-  ): Promise<{ items: ChatMessage[]; hasMore: boolean; offset: number }> {
+    params?: {
+      offset?: number;
+      limit?: number;
+      beforeSeq?: number;
+      afterSeq?: number;
+      aroundMessageId?: string;
+      context?: ChatContext;
+    },
+  ): Promise<{ items: ChatMessage[]; hasMore: boolean; hasNewer: boolean; offset: number }> {
     const q = new URLSearchParams();
     if (params?.offset) q.set('offset', String(params.offset));
     if (params?.limit) q.set('limit', String(params.limit));
     if (params?.beforeSeq) q.set('beforeSeq', String(params.beforeSeq));
+    if (params?.afterSeq) q.set('afterSeq', String(params.afterSeq));
     if (params?.aroundMessageId) q.set('aroundMessageId', params.aroundMessageId);
     if (params?.context) {
       q.set('contextType', params.context.type);
@@ -270,7 +295,11 @@ export const chatApi = {
     });
   },
 
-  acknowledgeDelivery(organizationId: string, roomId: string, messageId: string): Promise<{ acknowledged: boolean }> {
+  acknowledgeDelivery(
+    organizationId: string,
+    roomId: string,
+    messageId: string,
+  ): Promise<{ acknowledged: boolean }> {
     return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/delivery`, {
       method: 'PUT',
       headers: orgHeaders(organizationId),
@@ -321,14 +350,7 @@ export const chatApi = {
     roomId?: string,
     context?: { type: string; id: string },
   ): Promise<{
-    items: Array<{
-      id: string;
-      roomId: string;
-      roomTitle: string;
-      senderName: string;
-      body: string;
-      createdAt: string;
-    }>;
+    items: ChatMessageSearchHit[];
   }> {
     const params = new URLSearchParams({ q });
     if (roomId) params.set('roomId', roomId);
@@ -342,7 +364,11 @@ export const chatApi = {
     });
   },
 
-  async listContacts(organizationId: string, q?: string, context?: { type: string; id: string }): Promise<{ items: ChatContact[] }> {
+  async listContacts(
+    organizationId: string,
+    q?: string,
+    context?: { type: string; id: string },
+  ): Promise<{ items: ChatContact[] }> {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (context) {
@@ -374,11 +400,14 @@ export const chatApi = {
     personId: string,
     role: 'member' | 'moderator' | 'readonly',
   ): Promise<{ personId: string; role: string; canWrite: boolean }> {
-    return coreAdminHttp.request(`/chat/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(personId)}`, {
-      method: 'PUT',
-      headers: orgHeaders(organizationId),
-      body: { role },
-    });
+    return coreAdminHttp.request(
+      `/chat/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(personId)}`,
+      {
+        method: 'PUT',
+        headers: orgHeaders(organizationId),
+        body: { role },
+      },
+    );
   },
 
   async removeMember(

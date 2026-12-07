@@ -6,7 +6,10 @@ import type { CreateInvitationPayload } from '@/shared/types';
 export function useInvitationActions(accountId: Ref<string>, onChanged: () => Promise<void>) {
   const sensitive = useSensitiveAction();
 
-  async function create(payload: CreateInvitationPayload, idempotencyKey: string): Promise<boolean> {
+  async function create(
+    payload: CreateInvitationPayload,
+    idempotencyKey: string,
+  ): Promise<boolean> {
     return sensitive.run(async () => {
       await commercialInvitation.create(accountId.value, payload, idempotencyKey);
       await onChanged();

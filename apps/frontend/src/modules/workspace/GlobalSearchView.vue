@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Search } from '@/shared/ui/icons';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import {
   workspaceApi,
   type WorkspaceSearchCategory,
@@ -15,6 +15,8 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const CATEGORIES: readonly WorkspaceSearchCategory[] = [
@@ -85,9 +87,9 @@ function splitHighlighted(rawText: string, searchQuery: string): HighlightSegmen
     }));
 }
 
-const visibleCategories = computed(() =>
+const categoryTabs = computed<AppTabItem[]>(() =>
   CATEGORIES.map((cat) => ({
-    key: cat,
+    value: cat,
     label: t(`workspace.cat_${cat}`),
     count: cat === 'all' ? total.value : facets.value[cat],
   })),
@@ -195,6 +197,11 @@ async function openResult(item: WorkspaceSearchItem): Promise<void> {
   await router.push(item.route);
 }
 
+function onSearchInput(value: string): void {
+  query.value = value;
+  syncUrlAndSearch(false);
+}
+
 function onSearchKeydown(event: KeyboardEvent): void {
   const len = items.value.length;
   if (event.key === 'ArrowDown' && len > 0) {
@@ -296,23 +303,16 @@ onBeforeUnmount(() => {
       role="search"
       @submit.prevent="syncUrlAndSearch(true)"
     >
-      <div class="ws-search__input-wrap">
-        <Search
-          :size="18"
-          class="ws-search__icon"
-          aria-hidden="true"
-        />
-        <input
-          v-model="query"
-          type="search"
-          class="ws-search__input"
-          :placeholder="$t('workspace.searchPlaceholder')"
-          :aria-label="$t('workspace.searchPlaceholder')"
-          data-testid="global-search-input"
-          @input="syncUrlAndSearch(false)"
-          @keydown="onSearchKeydown"
-        />
-      </div>
+      <AppSearchField
+        id="global-search-input"
+        class="ws-search__field"
+        :model-value="query"
+        :label="$t('workspace.searchPlaceholder')"
+        :placeholder="$t('workspace.searchPlaceholder')"
+        data-testid="global-search-input"
+        @update:model-value="onSearchInput"
+        @keydown="onSearchKeydown"
+      />
       <AppButton
         type="submit"
         variant="primary"
@@ -321,31 +321,14 @@ onBeforeUnmount(() => {
       </AppButton>
     </form>
 
-    <div
-      class="ws-search__tabs"
-      role="tablist"
-      :aria-label="$t('workspace.searchTitle')"
+    <AppTabs
+      :model-value="category"
+      :items="categoryTabs"
+      :label="t('workspace.searchTitle')"
+      size="s"
       data-testid="search-category-tabs"
-    >
-      <button
-        v-for="cat in visibleCategories"
-        :key="cat.key"
-        type="button"
-        role="tab"
-        class="ws-search__tab"
-        :class="{ 'ws-search__tab--active': category === cat.key }"
-        :aria-selected="category === cat.key"
-        @click="selectCategory(cat.key)"
-      >
-        <span>{{ cat.label }}</span>
-        <span
-          v-if="typeof cat.count === 'number' && hasSearched"
-          class="ws-search__tab-count"
-        >
-          {{ cat.count }}
-        </span>
-      </button>
-    </div>
+      @update:model-value="selectCategory"
+    />
 
     <AppSkeleton
       v-if="loading"
@@ -463,37 +446,22 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </div>
-      <nav
-        v-if="offset > 0 || hasMore"
-        class="ws-search__pagination"
-        :aria-label="$t('workspace.searchPagination')"
-      >
-        <AppButton
-          icon="chevron-left"
-          :label="$t('workspace.searchPrevious')"
-          variant="secondary"
-          :disabled="offset === 0"
-          @click="runSearch(offset - pageSize)"
-        />
-        <AppButton
-          icon="chevron-right"
-          :label="$t('workspace.searchNext')"
-          variant="secondary"
-          :disabled="!hasMore"
-          @click="runSearch(offset + pageSize)"
-        />
-      </nav>
+      <AppPagination
+        :offset="offset"
+        :limit="pageSize"
+        :total="hasSearched ? total : null"
+        :has-more="hasMore"
+        :loading="loading"
+        :label="t('workspace.searchPagination')"
+        @prev="runSearch(offset - pageSize)"
+        @next="runSearch(offset + pageSize)"
+        @update:offset="runSearch"
+      />
     </div>
   </section>
 </template>
 
 <style scoped>
-.ws-search__pagination {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
 .ws-search {
   display: flex;
   flex-direction: column;
@@ -557,78 +525,9 @@ onBeforeUnmount(() => {
   gap: var(--space-8);
 }
 
-.ws-search__input-wrap {
+.ws-search__field {
   flex: 1;
   min-width: 220px;
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: 0 var(--space-12);
-  min-height: var(--control-h-m);
-  border-radius: var(--radius-control-m);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  transition: var(--theme-transition);
-}
-
-.ws-search__input-wrap:focus-within {
-  border-color: var(--focus-border);
-}
-
-.ws-search__icon {
-  color: var(--text-2);
-  flex: 0 0 auto;
-}
-
-.ws-search__input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-1);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-
-.ws-search__tabs {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  gap: var(--space-6);
-  padding-bottom: var(--space-4);
-}
-
-.ws-search__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  flex: 0 0 auto;
-  padding: var(--space-6) var(--space-12);
-  border-radius: var(--radius-badge-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  transition: var(--theme-transition);
-}
-
-.ws-search__tab--active {
-  background: var(--selected-surface);
-  border-color: var(--selected-accent);
-  color: var(--accent-text);
-}
-
-.ws-search__tab-count {
-  padding: 0 var(--space-6);
-  border-radius: var(--radius-badge-pill);
-  background: var(--surface-2);
-  color: var(--text-1);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
 }
 
 .ws-search__count {

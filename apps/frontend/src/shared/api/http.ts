@@ -67,8 +67,9 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
     const url = buildUrl(config.baseUrl, path, options.query);
     const headers = new Headers({ Accept: 'application/json', ...config.getClientHeaders?.() });
     const multipart = options.body instanceof FormData;
-    const isBinary = typeof Blob !== 'undefined' && options.body instanceof Blob
-      || typeof ArrayBuffer !== 'undefined' && options.body instanceof ArrayBuffer;
+    const isBinary =
+      (typeof Blob !== 'undefined' && options.body instanceof Blob) ||
+      (typeof ArrayBuffer !== 'undefined' && options.body instanceof ArrayBuffer);
     if (options.body !== undefined && !multipart && !isBinary) {
       headers.set('Content-Type', 'application/json');
     }
@@ -82,25 +83,48 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
       headers.set(key, value);
     }
 
-    const body = multipart || isBinary ? (options.body as BodyInit) : options.body === undefined ? undefined : JSON.stringify(options.body);
+    const body =
+      multipart || isBinary
+        ? (options.body as BodyInit)
+        : options.body === undefined
+          ? undefined
+          : JSON.stringify(options.body);
 
     let response: Response | undefined;
     for (let attempt = 1; response === undefined; attempt += 1) {
       try {
-        response = await fetch(url, { method, headers, body, signal: options.signal, credentials: config.credentials ?? 'same-origin', cache: 'no-store' });
+        response = await fetch(url, {
+          method,
+          headers,
+          body,
+          signal: options.signal,
+          credentials: config.credentials ?? 'same-origin',
+          cache: 'no-store',
+        });
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
           throw new RequestAbortedError();
         }
-        if (method === 'GET' && options.retryTransient !== false && attempt === 1 && options.signal?.aborted !== true) {
-          await new Promise(resolve => setTimeout(resolve, 100));
+        if (
+          method === 'GET' &&
+          options.retryTransient !== false &&
+          attempt === 1 &&
+          options.signal?.aborted !== true
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
           continue;
         }
         throw new NetworkError();
       }
-      if (method === 'GET' && options.retryTransient !== false && attempt === 1 && [502, 503, 504].includes(response.status) && options.signal?.aborted !== true) {
+      if (
+        method === 'GET' &&
+        options.retryTransient !== false &&
+        attempt === 1 &&
+        [502, 503, 504].includes(response.status) &&
+        options.signal?.aborted !== true
+      ) {
         response = undefined;
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise((resolve) => setTimeout(resolve, 100));
         continue;
       }
     }
@@ -114,7 +138,8 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
 
     if (response.ok && options.responseType === 'blob') {
       const blob = await response.blob();
-      if (options.validate !== undefined && !options.validate(blob)) throw new ApiResponseError(path);
+      if (options.validate !== undefined && !options.validate(blob))
+        throw new ApiResponseError(path);
       return blob as T;
     }
     const raw = await response.text();
@@ -240,7 +265,12 @@ function toApiError(status: number, payload: unknown, retryAfterHeader: string |
       return new ApiError(status, obj.error, obj.message, parseRetryAfter(retryAfterHeader), obj);
     }
   }
-  return new ApiError(status, 'http_error', 'The request failed.', parseRetryAfter(retryAfterHeader));
+  return new ApiError(
+    status,
+    'http_error',
+    'The request failed.',
+    parseRetryAfter(retryAfterHeader),
+  );
 }
 
 function isErrorEnvelope(payload: unknown): payload is ApiErrorEnvelope {

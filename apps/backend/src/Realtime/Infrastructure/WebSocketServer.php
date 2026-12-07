@@ -43,6 +43,7 @@ final class WebSocketServer
         private readonly string $redisHost = 'redis',
         private readonly int $redisPort = 6379,
         private readonly int $redisDatabase = 0,
+        private readonly string $allowedOrigins = '',
     ) {}
 
     /**
@@ -408,6 +409,12 @@ final class WebSocketServer
             return;
         }
 
+        if (!$this->originAllowed($headers['origin'] ?? '')) {
+            @fwrite($this->clients[$cid]['socket'], "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+            $this->dropClient($cid);
+            return;
+        }
+
         $verified = $this->realtime->verifyWsTicket($ticket);
         if ($verified === null) {
             @fwrite($this->clients[$cid]['socket'], "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\n\r\ninvalid_ticket");
@@ -448,6 +455,24 @@ final class WebSocketServer
             'serverTime' => gmdate(DATE_ATOM),
         ]);
         $this->flushClientWrite($cid);
+    }
+
+    private function originAllowed(string $origin): bool
+    {
+        $configured = trim($this->allowedOrigins);
+        if ($configured === '') {
+            return true;
+        }
+        $normalized = rtrim($origin, '/');
+        if ($normalized === '') {
+            return false;
+        }
+        foreach (explode(',', $configured) as $candidate) {
+            if (rtrim(trim($candidate), '/') === $normalized) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function handleJsonCommand(int $cid, string $payload): void
@@ -522,8 +547,10 @@ final class WebSocketServer
             $now = microtime(true);
             $roomId = $msg['roomId'] ?? null;
             $typing = $msg['typing'] ?? null;
-            if ($now - ($this->lastTyping[$cid] ?? 0.0) < 0.15
-                || !is_string($roomId) || !is_bool($typing)) {
+            // Stop events must never be dropped by the pulse limiter: a lost stop
+            // leaves a stale indicator until the TTL expires.
+            if (!is_string($roomId) || !is_bool($typing)
+                || ($typing && $now - ($this->lastTyping[$cid] ?? 0.0) < 0.15)) {
                 return;
             }
             $this->lastTyping[$cid] = $now;
@@ -614,7 +641,8 @@ final class WebSocketServer
                 return;
             }
         }
-        $targetAccount = $eventType === 'notification.created' ? ($payload['targetAccountId'] ?? null) : null;
+        $targetAccount = (str_starts_with($eventType, 'notification.') || str_starts_with($eventType, 'notifications.'))
+            ? ($payload['targetAccountId'] ?? null) : null;
         $event = RealtimeService::clientEvent($event);
         $requiresResourceAccess = $roomRecipients !== null || str_starts_with($channel, 'activity:')
             || str_starts_with($channel, 'assessment:');

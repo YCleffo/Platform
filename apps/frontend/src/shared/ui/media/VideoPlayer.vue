@@ -404,6 +404,7 @@ onBeforeUnmount(() => {
 .app-video-player--fullscreen .app-video-player__video,
 .app-video-player--fullscreen .app-video-player__stage :deep(.app-global-media-video) {
   max-height: calc(100vh - 52px);
+  max-height: calc(100dvh - 52px);
 }
 
 .app-video-player__state {

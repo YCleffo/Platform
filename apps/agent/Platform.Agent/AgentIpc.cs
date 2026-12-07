@@ -42,8 +42,9 @@ public sealed class AgentIpcHandler
         {
             if (request.Command == "enroll")
             {
-                if (_state.Credential is not null || _state.SessionId is not null || _state.HasUnfinishedDocuments
-                    || _state.RetryOperations.Count != 0) return Reply(request, peer, "enrollment_blocked");
+                var revoked = _state.EnrollmentState == "revoked";
+                if (_state.SessionId is not null || _state.HasUnfinishedDocuments || _state.RetryOperations.Count != 0
+                    || (_state.Credential is not null && !revoked)) return Reply(request, peer, "enrollment_blocked");
                 if (request.Code is not { Length: > 0 and <= 64 } code || code.Any(char.IsControl))
                     return Reply(request, peer, "invalid_code");
                 var enrolled = await _api.EnrollAsync(code.Trim(), cancellation);
@@ -51,15 +52,17 @@ public sealed class AgentIpcHandler
                 _state.CredentialId = enrolled.CredentialId;
                 _state.Credential = enrolled.Credential;
                 _state.EnrollmentState = "confirmed"; // The enroll API atomically confirms the one-time code.
+                _state.LastError = null;
                 _state.Record("device.enrolled", "server_confirmed");
                 _state.Save();
             }
             else if (request.Command == "confirm_enrollment")
             {
                 if (_state.Credential is null) return Reply(request, peer, "not_enrolled");
+                if (_state.EnrollmentState == "revoked") return Reply(request, peer, "enrollment_revoked");
                 await _api.HeartbeatAsync(_state.Credential, cancellation, new
                 {
-                    version = "platform-agent/1.1", testAdapter = _sessions.IsTestAdapter,
+                    version = AgentIdentity.WireVersion, testAdapter = _sessions.IsTestAdapter,
                     machineReady = _state.SessionId is null && !_state.HasUnfinishedDocuments && _state.RetryOperations.Count == 0,
                     hasUnfinishedDocuments = _state.HasUnfinishedDocuments || _state.RetryOperations.Count > 0,
                 });
@@ -84,7 +87,11 @@ public sealed class AgentIpcHandler
         }
         catch (AgentApiException failure)
         {
-            if (failure.StatusCode == 401) _state.EnrollmentState = "revoked";
+            if (failure.StatusCode == 401)
+            {
+                _state.EnrollmentState = "revoked";
+                _state.Save();
+            }
             return Reply(request, peer, failure.Reason);
         }
         catch (Exception failure) when (failure is AgentTransportException or IOException or UnauthorizedAccessException)
@@ -99,11 +106,13 @@ public sealed class AgentIpcHandler
         var privileged = peer.IsAdministrator || peer.IsLocalSystem;
         var ownsSession = privileged || _sessions.ManagedSid == peer.Sid;
         var recovery = _state.RetryOperations.Count > 0 || _state.SessionStatus is "RECOVERY_REQUIRED" or "SYNC_PENDING" or "FAILED";
+        var canEnroll = privileged && _state.SessionId is null && !_state.HasUnfinishedDocuments
+            && _state.RetryOperations.Count == 0 && !recovery
+            && (_state.Credential is null || _state.EnrollmentState == "revoked");
         return new(1, request.RequestId, error is null, error, new AgentUiStatus(_state.DeviceId,
             _state.DeviceNumber, _state.ClassroomName, _state.EnrollmentState, _state.SessionStatus,
             ownsSession ? _state.SessionId : null, ownsSession ? _state.StudentId : null, _state.ServerConnected,
-            recovery, _sessions.IsTestAdapter, privileged && _state.Credential is null && _state.SessionId is null
-                && !_state.HasUnfinishedDocuments && _state.RetryOperations.Count == 0 && !recovery,
+            recovery, _sessions.IsTestAdapter, canEnroll,
             ownsSession && _state.SessionId is not null && _state.SessionStatus == SessionStateMachine.Active,
             _state.Progress, ownsSession ? _state.LastError : null));
     }

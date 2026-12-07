@@ -73,7 +73,7 @@ final readonly class EducationAction
                     ? $this->headerScope($access, $identity, $request->getHeaderLine('X-Education-Organization'))
                     : $access->scope($identity, $request->getHeaderLine('X-Education-Organization'), $permission));
             $argument = $route->getArgument('id');
-            $id = is_string($argument) ? \App\Education\Application\ActivityCode::canonical($argument) : null;
+            $id = is_string($argument) ? $argument : null;
             if ($operation === 'file_download') {
                 $file = $education->download($scope, Input::uuid($id));
                 return $responses->success()->withBody($streams->createStreamFromResource($file['stream']))
@@ -82,7 +82,7 @@ final readonly class EducationAction
                     ->withHeader('Content-Disposition', "attachment; filename=\"download\"; filename*=UTF-8''" . rawurlencode($file['name']));
             }
             if ($request->getMethod() === 'GET') {
-                return $responses->success($education->read($operation, $scope, array_map(static fn(mixed $value): mixed => is_string($value) ? \App\Education\Application\ActivityCode::canonical($value) : $value, $request->getQueryParams()), $id, $identity));
+                return $responses->success($education->read($operation, $scope, $request->getQueryParams(), $id, $identity));
             }
             $body = $request->getParsedBody();
             if ($body !== null && !is_array($body)) {

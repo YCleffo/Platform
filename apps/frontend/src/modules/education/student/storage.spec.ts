@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError, ApiResponseError, SupersededOperationError } from '@/shared/api/errors';

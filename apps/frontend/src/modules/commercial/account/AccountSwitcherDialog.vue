@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAccountPicker } from './useAccountPicker';
-import AccountPagination from './AccountPagination.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
@@ -21,21 +21,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const {
-  accounts,
-  total,
-  limit,
-  offset,
-  loading,
-  errorMessage,
-  page,
-  pageCount,
-  hasPrev,
-  hasNext,
-  loadPage,
-  nextPage,
-  prevPage,
-} = useAccountPicker();
+const { accounts, total, limit, offset, loading, errorMessage, loadPage } = useAccountPicker();
 
 watch(open, (value) => {
   if (value) {
@@ -113,15 +99,16 @@ function choose(accountId: string): void {
             </button>
           </li>
         </ul>
-        <AccountPagination
+        <AppPagination
           v-if="total > limit"
-          :page="page"
-          :page-count="pageCount"
-          :has-prev="hasPrev"
-          :has-next="hasNext"
+          :offset="offset"
+          :limit="limit"
+          :total="total"
           :range-label="rangeLabel"
-          @prev="prevPage()"
-          @next="nextPage()"
+          :label="t('account.switchAccount')"
+          @prev="loadPage(Math.max(0, offset - limit))"
+          @next="loadPage(offset + limit)"
+          @update:offset="loadPage"
         />
       </template>
     </div>

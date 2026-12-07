@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Platform Notifications API
-  version: 1.1.0
+  version: 1.2.0
   description: The personal inbox requires an active organization membership and the notifications.use permission. Supply X-Platform-Student to select a family inbox after the server verifies current guardianship.
 security:
   - bearerAuth: []
@@ -67,7 +67,7 @@ paths:
     get:
       operationId: notificationPushClick
       responses:
-        '200': { description: Data contains the authorized organizationId and notification item. }
+        '200': { description: 'Data contains the authorized organizationId, notification item and optional parentStudentId.' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
   /api/notifications/{id}/read:
@@ -150,6 +150,23 @@ paths:
   /api/notifications/push-subscriptions:
     parameters:
       - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: notificationsListPushSubscriptions
+      description: Lists active Push subscriptions for the current account in this organization. Endpoints and encryption keys are never returned.
+      responses:
+        '200':
+          description: Safe per-device subscription metadata.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - properties:
+                      data:
+                        type: object
+                        required: [items]
+                        properties:
+                          items: { type: array, items: { $ref: '#/components/schemas/PushSubscription' } }
     post:
       operationId: notificationsRegisterPushSubscription
       description: Registers this browser for the current account and organization when delivery is configured.
@@ -249,6 +266,8 @@ components:
         timezone: { type: string, example: Asia/Yekaterinburg }
         displayToasts: { type: boolean }
         vibrate: { type: boolean }
+        emailAvailable: { type: boolean, description: False disables product email switches because the server link base is not configured. }
+        quiet: { type: boolean, readOnly: true }
     Success:
       type: object
       required: [status, data]
@@ -256,7 +275,7 @@ components:
         status: { type: string, enum: [success] }
     Category:
       type: string
-      enum: [message, homework, assessment, activity, schedule, family, security, system, general]
+      enum: [message, homework, assessment, activity, schedule, family, security, system, storage, media, devices, general]
     Inbox:
       type: object
       required: [items, hasMore, offset, unreadCount, pushStatus]
@@ -296,7 +315,7 @@ components:
         inApp: { type: boolean }
         realtime: { type: boolean }
         webPush: { type: boolean }
-        email: { type: boolean }
+        email: { type: boolean, description: Product email is never available for Messenger or security; security email is owned by Auth policy. }
         sound: { type: boolean }
     PushStatus:
       type: object
@@ -308,3 +327,15 @@ components:
         vapidPublicKey: { type: string, nullable: true }
         subscriptionCount: { type: integer, minimum: 0 }
         reason: { type: string, nullable: true }
+        previewMode: { type: string, enum: [generic, title, full] }
+    PushSubscription:
+      type: object
+      required: [id, deviceLabel, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        deviceLabel: { type: string, maxLength: 120 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        lastSuccessAt: { type: string, format: date-time, nullable: true }
+        lastFailureAt: { type: string, format: date-time, nullable: true }
+        lastFailureCode: { type: string, nullable: true }

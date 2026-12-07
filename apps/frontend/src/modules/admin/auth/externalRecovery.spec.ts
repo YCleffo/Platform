@@ -1,13 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { consumeRecoveryCallback, prepareRecoveryRedirect, requireRecoveryStorage, safeCoreAdminRedirect } from './externalRecovery';
+import {
+  consumeRecoveryCallback,
+  prepareRecoveryRedirect,
+  requireRecoveryStorage,
+  safeCoreAdminRedirect,
+} from './externalRecovery';
 const state = 'state-' + 'a'.repeat(43);
 function start(provider = 'google', changes: Record<string, string> = {}) {
-  const url = new URL(provider === 'google' ? 'https://accounts.google.com/o/oauth2/v2/auth' : 'https://oauth.telegram.org/auth');
-  url.searchParams.set('state', state); url.searchParams.set('redirect_uri', `${location.origin}/auth/callback/${provider}`);
+  const url = new URL(
+    provider === 'google'
+      ? 'https://accounts.google.com/o/oauth2/v2/auth'
+      : 'https://oauth.telegram.org/auth',
+  );
+  url.searchParams.set('state', state);
+  url.searchParams.set('redirect_uri', `${location.origin}/auth/callback/${provider}`);
   for (const [key, value] of Object.entries(changes)) url.searchParams.set(key, value);
   return { authorizationUrl: url.href, expiresAt: new Date(Date.now() + 300000).toISOString() };
 }
-beforeEach(() => { sessionStorage.clear(); });
+beforeEach(() => {
+  sessionStorage.clear();
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('External MFA recovery correlation', () => {
@@ -24,37 +36,56 @@ describe('External MFA recovery correlation', () => {
   });
 
   it('returns to the dashboard for destinations outside the admin area or back to login', async () => {
-    for (const value of ['/admin/../login', '/admin/login?redirect=/admin', '/shop', '//other.test/admin', null]) {
+    for (const value of [
+      '/admin/../login',
+      '/admin/login?redirect=/admin',
+      '/shop',
+      '//other.test/admin',
+      null,
+    ]) {
       expect(safeCoreAdminRedirect(value)).toBe('/admin');
       await prepareRecoveryRedirect('google', start(), 'login', { returnTo: value });
-      await expect(consumeRecoveryCallback('google', state)).resolves.toMatchObject({ returnTo: '/admin' });
+      await expect(consumeRecoveryCallback('google', state)).resolves.toMatchObject({
+        returnTo: '/admin',
+      });
     }
   });
 
-  it.each(['mfa-recovery', 'login'] as const)('preserves the server client binding across a full-page %s redirect', async purpose => {
-    vi.resetModules();
-    const original = await import('@/core/admin/clientInstance');
-    const outbound = await import('./externalRecovery');
-    const client = original.coreClientHeaders()['X-Client-Instance-ID'];
-    await outbound.prepareRecoveryRedirect('google', start(), purpose);
+  it.each(['mfa-recovery', 'login'] as const)(
+    'preserves the server client binding across a full-page %s redirect',
+    async (purpose) => {
+      vi.resetModules();
+      const original = await import('@/core/admin/clientInstance');
+      const outbound = await import('./externalRecovery');
+      const client = original.coreClientHeaders()['X-Client-Instance-ID'];
+      await outbound.prepareRecoveryRedirect('google', start(), purpose);
 
-    vi.resetModules(); // The provider returns to a new browser document.
-    const returned = await import('@/core/admin/clientInstance');
-    const inbound = await import('./externalRecovery');
-    expect(returned.coreClientHeaders()['X-Client-Instance-ID']).not.toBe(client);
-    await expect(inbound.consumeRecoveryCallback('google', 'foreign-state')).rejects.toBeInstanceOf(Error);
-    expect(returned.coreClientHeaders()['X-Client-Instance-ID']).not.toBe(client);
-    expect(await inbound.consumeRecoveryCallback('google', state)).toEqual({ provider: 'google', purpose });
-    expect(returned.coreClientHeaders()['X-Client-Instance-ID']).toBe(client);
-    expect(sessionStorage.getItem('platform.core.mfa-recovery')).toBeNull();
-    await expect(inbound.consumeRecoveryCallback('google', state)).rejects.toBeInstanceOf(Error);
-  });
+      vi.resetModules(); // The provider returns to a new browser document.
+      const returned = await import('@/core/admin/clientInstance');
+      const inbound = await import('./externalRecovery');
+      expect(returned.coreClientHeaders()['X-Client-Instance-ID']).not.toBe(client);
+      await expect(
+        inbound.consumeRecoveryCallback('google', 'foreign-state'),
+      ).rejects.toBeInstanceOf(Error);
+      expect(returned.coreClientHeaders()['X-Client-Instance-ID']).not.toBe(client);
+      expect(await inbound.consumeRecoveryCallback('google', state)).toEqual({
+        provider: 'google',
+        purpose,
+      });
+      expect(returned.coreClientHeaders()['X-Client-Instance-ID']).toBe(client);
+      expect(sessionStorage.getItem('platform.core.mfa-recovery')).toBeNull();
+      await expect(inbound.consumeRecoveryCallback('google', state)).rejects.toBeInstanceOf(Error);
+    },
+  );
 
   it('rejects a missing or malformed client binding without consuming the marker', async () => {
     for (const clientInstanceId of [undefined, null, '', 'invalid']) {
       await prepareRecoveryRedirect('google', start());
       const marker = JSON.parse(sessionStorage.getItem('platform.core.mfa-recovery')!);
-      sessionStorage.setItem('platform.core.mfa-recovery', JSON.stringify({ ...marker, clientInstanceId }));
+      sessionStorage.setItem(
+        'platform.core.mfa-recovery',
+        JSON.stringify({ ...marker, clientInstanceId }),
+      );
       await expect(consumeRecoveryCallback('google', state)).rejects.toBeInstanceOf(Error);
       expect(sessionStorage.getItem('platform.core.mfa-recovery')).not.toBeNull();
     }
@@ -68,16 +99,27 @@ describe('External MFA recovery correlation', () => {
     const popup = await import('@/core/admin/clientInstance');
     const inbound = await import('./externalRecovery');
     const client = popup.coreClientHeaders();
-    expect(await inbound.consumeRecoveryCallback('google', state)).toEqual({ provider: 'google', purpose: 'identity-link' });
+    expect(await inbound.consumeRecoveryCallback('google', state)).toEqual({
+      provider: 'google',
+      purpose: 'identity-link',
+    });
     expect(popup.coreClientHeaders()).toEqual(client);
   });
 
-  it.each(['google', 'telegram'] as const)('accepts one matching %s callback and persists no raw token/state', async provider => {
-    await prepareRecoveryRedirect(provider, start(provider));
-    expect(sessionStorage.getItem('platform.core.mfa-recovery')).not.toContain(state);
-    expect(await consumeRecoveryCallback(provider, state)).toEqual({ provider, purpose: 'mfa-recovery' });
-    await expect(consumeRecoveryCallback(provider, state)).rejects.toMatchObject({ code: 'core_recovery_callback_invalid' });
-  });
+  it.each(['google', 'telegram'] as const)(
+    'accepts one matching %s callback and persists no raw token/state',
+    async (provider) => {
+      await prepareRecoveryRedirect(provider, start(provider));
+      expect(sessionStorage.getItem('platform.core.mfa-recovery')).not.toContain(state);
+      expect(await consumeRecoveryCallback(provider, state)).toEqual({
+        provider,
+        purpose: 'mfa-recovery',
+      });
+      await expect(consumeRecoveryCallback(provider, state)).rejects.toMatchObject({
+        code: 'core_recovery_callback_invalid',
+      });
+    },
+  );
   it('rejects cross-provider, foreign state, expired and uncorrelated callbacks', async () => {
     await expect(consumeRecoveryCallback('google', state)).rejects.toBeInstanceOf(Error);
     await prepareRecoveryRedirect('google', start());
@@ -86,16 +128,32 @@ describe('External MFA recovery correlation', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 600000);
     await expect(consumeRecoveryCallback('google', state)).rejects.toBeInstanceOf(Error);
   });
-  it.each(['https://attacker.test/path', 'javascript:alert(1)', 'https://accounts.google.com.attacker.test/o/oauth2/v2/auth'])('rejects unexpected redirect %s', async authorizationUrl => {
-    await expect(prepareRecoveryRedirect('google', { ...start(), authorizationUrl })).rejects.toBeInstanceOf(Error);
+  it.each([
+    'https://attacker.test/path',
+    'javascript:alert(1)',
+    'https://accounts.google.com.attacker.test/o/oauth2/v2/auth',
+  ])('rejects unexpected redirect %s', async (authorizationUrl) => {
+    await expect(
+      prepareRecoveryRedirect('google', { ...start(), authorizationUrl }),
+    ).rejects.toBeInstanceOf(Error);
   });
   it('rejects an unexpected callback origin and duplicate state', async () => {
-    await expect(prepareRecoveryRedirect('google', start('google', { redirect_uri: 'https://attacker.test/auth/callback/google' }))).rejects.toBeInstanceOf(Error);
-    const duplicate = start(); duplicate.authorizationUrl += '&state=second';
+    await expect(
+      prepareRecoveryRedirect(
+        'google',
+        start('google', { redirect_uri: 'https://attacker.test/auth/callback/google' }),
+      ),
+    ).rejects.toBeInstanceOf(Error);
+    const duplicate = start();
+    duplicate.authorizationUrl += '&state=second';
     await expect(prepareRecoveryRedirect('google', duplicate)).rejects.toBeInstanceOf(Error);
   });
   it('does not leave for the provider when session storage is blocked', () => {
-    vi.stubGlobal('sessionStorage', { setItem: () => { throw new Error('blocked'); } });
+    vi.stubGlobal('sessionStorage', {
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    });
     expect(requireRecoveryStorage).toThrow();
   });
 });

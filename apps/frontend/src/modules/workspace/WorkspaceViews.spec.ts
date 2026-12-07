@@ -196,7 +196,9 @@ describe('Workspace views and components', () => {
     });
     await flushPromises();
 
-    const actionBtn = document.body.querySelector('[data-testid="undo-toast-action"]') as HTMLButtonElement | null;
+    const actionBtn = document.body.querySelector(
+      '[data-testid="undo-toast-action"]',
+    ) as HTMLButtonElement | null;
     expect(actionBtn).toBeTruthy();
     actionBtn?.click();
     await flushPromises();
@@ -232,7 +234,8 @@ describe('Workspace views and components', () => {
 
     const emptyTrashOption = Array.from(
       document.body.querySelectorAll('[data-testid="command-palette-item"]'),
-    ).find((el) => el.textContent?.includes('Empty Trash Permanently')) as HTMLButtonElement | undefined;
+    ).find((el) => el.textContent?.includes('Empty Trash Permanently')) as
+      HTMLButtonElement | undefined;
     expect(emptyTrashOption).toBeTruthy();
     emptyTrashOption?.click();
     await flushPromises();
@@ -273,7 +276,11 @@ describe('Workspace views and components', () => {
         },
       ],
     });
-    vi.mocked(notificationsApi.bulkRead).mockResolvedValueOnce({ updatedCount: 1, unreadCount: 0, ids: ['n-1'] });
+    vi.mocked(notificationsApi.bulkRead).mockResolvedValueOnce({
+      updatedCount: 1,
+      unreadCount: 0,
+      ids: ['n-1'],
+    });
 
     const router = createAppRouter(createMemoryHistory());
     const wrapper = mount(NotificationsCenterView, {
@@ -290,11 +297,15 @@ describe('Workspace views and components', () => {
     await wrapper.find('[data-testid="notif-bulk-read"]').trigger('click');
     await flushPromises();
 
-    expect(notificationsApi.bulkRead).toHaveBeenCalledWith('org-1', {
-      ids: ['n-1'],
-      category: undefined,
-      read: true,
-    }, undefined);
+    expect(notificationsApi.bulkRead).toHaveBeenCalledWith(
+      'org-1',
+      {
+        ids: ['n-1'],
+        category: undefined,
+        read: true,
+      },
+      undefined,
+    );
     wrapper.unmount();
   });
 });

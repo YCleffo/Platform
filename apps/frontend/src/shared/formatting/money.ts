@@ -8,7 +8,8 @@ export function formatMoney(amountMinor: number, currency: string, locale?: stri
   }
   try {
     const digits =
-      new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+      new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions()
+        .maximumFractionDigits ?? 2;
     return new Intl.NumberFormat(locale, {
       style: 'currency',
       currency,

@@ -43,7 +43,7 @@ describe('ParentAnalyticsPanel', () => {
         endsAt: '2026-11-01T11:00:00Z',
         location: 'Online',
         status: 'completed',
-        resultStatus: 'excellent',
+        resultStatus: 'mastered',
         resultComment: 'Отличная работа на занятии',
       },
       {
@@ -55,7 +55,7 @@ describe('ParentAnalyticsPanel', () => {
         endsAt: '2026-11-08T11:00:00Z',
         location: 'Online',
         status: 'completed',
-        resultStatus: 'good',
+        resultStatus: 'developing',
         resultComment: 'Хорошо усвоил материал',
       },
     ];
@@ -114,7 +114,7 @@ describe('ParentAnalyticsPanel', () => {
         submittedAt: '2026-10-31T12:00:00Z',
         review: {
           decision: 'accepted',
-          resultStatus: 'excellent',
+          resultStatus: 'mastered',
           comment: 'Всё верно!',
           createdAt: '2026-11-01T10:00:00Z',
         },

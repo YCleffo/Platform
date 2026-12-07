@@ -67,13 +67,21 @@ describe('accountStore', () => {
     vi.mocked(commercialAccount.getAccount).mockResolvedValue(detail('refresh'));
     await store.loadAccount('refresh');
     let finish!: (value: CommercialAccountDetail) => void;
-    vi.mocked(commercialAccount.getAccount).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    vi.mocked(commercialAccount.getAccount).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
     const pending = store.refreshAccount('refresh');
     expect(store.accountDetail?.id).toBe('refresh');
     expect(store.detailLoading).toBe(false);
-    finish({ ...detail('refresh'), legal_name: 'Updated company' }); await pending;
+    finish({ ...detail('refresh'), legal_name: 'Updated company' });
+    await pending;
     expect(store.accountDetail?.legal_name).toBe('Updated company');
-    vi.mocked(commercialAccount.getAccount).mockRejectedValueOnce(new ApiError(403, 'forbidden', 'denied'));
+    vi.mocked(commercialAccount.getAccount).mockRejectedValueOnce(
+      new ApiError(403, 'forbidden', 'denied'),
+    );
     await expect(store.refreshAccount('refresh')).rejects.toBeInstanceOf(ApiError);
     expect(store.accountDetail).toBeNull();
   });
@@ -108,7 +116,9 @@ describe('accountStore', () => {
   });
 
   it('exposes a localized error on API failure', async () => {
-    vi.mocked(commercialAccount.listAccounts).mockRejectedValue(new ApiError(500, 'server_error', 'boom'));
+    vi.mocked(commercialAccount.listAccounts).mockRejectedValue(
+      new ApiError(500, 'server_error', 'boom'),
+    );
 
     const store = useAccountStore();
     await store.loadPage(0);

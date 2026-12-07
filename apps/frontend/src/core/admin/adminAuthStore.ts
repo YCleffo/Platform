@@ -1,19 +1,36 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { ApiError, SupersededOperationError } from '@/shared/api/errors';
-import { coreAdminAuth, type CoreAdminIdentity, type CoreAdminLoginResult, type CoreExternalProvider } from '@/shared/api/core/adminAuth';
+import {
+  coreAdminAuth,
+  type CoreAdminIdentity,
+  type CoreAdminLoginResult,
+  type CoreExternalProvider,
+} from '@/shared/api/core/adminAuth';
 import { coreAdminSession, type CoreAdminTokens } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { authenticatePasskey } from '@/shared/webauthn';
 import { applyAccountLocale } from '@/shared/i18n';
+import { revokePushRegistrationsForLogout } from '@/shared/session/pushSession';
 
-type AdminStatus = 'anonymous' | 'authenticating' | 'mfa_required' | 'password_change_required' | 'authenticated';
-interface Operation { generation: number; controller: AbortController }
+type AdminStatus =
+  'anonymous' | 'authenticating' | 'mfa_required' | 'password_change_required' | 'authenticated';
+interface Operation {
+  generation: number;
+  controller: AbortController;
+}
 
 function tokensFromResult(result: CoreAdminLoginResult): CoreAdminTokens {
-  if (![result.accessToken, result.refreshToken, result.accessExpiresAt, result.sessionExpiresAt, result.sessionId]
-    .every(value => typeof value === 'string' && value !== '')) {
+  if (
+    ![
+      result.accessToken,
+      result.refreshToken,
+      result.accessExpiresAt,
+      result.sessionExpiresAt,
+      result.sessionId,
+    ].every((value) => typeof value === 'string' && value !== '')
+  ) {
     throw new ApiError(502, 'unexpected_response', 'The authentication response is incomplete.');
   }
   return result as CoreAdminTokens;
@@ -24,7 +41,9 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   const identity = ref<CoreAdminIdentity | null>(null);
   const displayName = ref<string | null>(null);
   const challengeToken = ref<string | null>(null);
-  const isAuthenticated = computed(() => status.value === 'authenticated' && identity.value !== null);
+  const isAuthenticated = computed(
+    () => status.value === 'authenticated' && identity.value !== null,
+  );
   const permissions = computed(() => identity.value?.permissions ?? []);
   const roles = computed(() => identity.value?.roles ?? []);
   let generation = 0;
@@ -70,12 +89,14 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   async function accept(result: CoreAdminLoginResult, operation: Operation): Promise<void> {
     assertCurrent(operation);
     if (result.status === 'mfa_required' || result.status === 'password_change_required') {
-      if (!result.challengeToken) throw new ApiError(502, 'unexpected_response', 'The challenge is missing.');
+      if (!result.challengeToken)
+        throw new ApiError(502, 'unexpected_response', 'The challenge is missing.');
       challengeToken.value = result.challengeToken;
       status.value = result.status;
       return;
     }
-    if (result.status !== 'authenticated') throw new ApiError(502, 'unexpected_response', 'Unknown authentication status.');
+    if (result.status !== 'authenticated')
+      throw new ApiError(502, 'unexpected_response', 'Unknown authentication status.');
     const tokens = tokensFromResult(result);
     coreAdminSession.set(tokens);
     const epoch = coreAdminSession.epoch();
@@ -87,16 +108,25 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     applyAccountLocale(me.locale);
     status.value = 'authenticated';
     challengeToken.value = null;
-    if (me.account.personId !== null && (me.roles.includes('core.superadmin') || me.permissions.includes('core.persons.read'))) {
-      void coreAdminHttp.get<Record<string, unknown>>(`/core/persons/${encodeURIComponent(me.account.personId)}`)
+    if (
+      me.account.personId !== null &&
+      (me.roles.includes('core.superadmin') || me.permissions.includes('core.persons.read'))
+    ) {
+      void coreAdminHttp
+        .get<Record<string, unknown>>(`/core/persons/${encodeURIComponent(me.account.personId)}`)
         .then((person) => {
           if (!current(operation) || coreAdminSession.epoch() !== epoch) return;
-          const display = typeof person.displayName === 'string' && person.displayName.trim() !== ''
-            ? person.displayName
-            : [person.givenName, person.familyName].filter(value => typeof value === 'string' && value.trim() !== '').join(' ');
+          const display =
+            typeof person.displayName === 'string' && person.displayName.trim() !== ''
+              ? person.displayName
+              : [person.givenName, person.familyName]
+                  .filter((value) => typeof value === 'string' && value.trim() !== '')
+                  .join(' ');
           displayName.value = display === '' ? null : display;
         })
-        .catch(() => { /* Decoration is optional; never alter a newer identity on failure. */ });
+        .catch(() => {
+          /* Decoration is optional; never alter a newer identity on failure. */
+        });
     }
   }
 
@@ -106,7 +136,10 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     resetIdentity();
     status.value = 'authenticating';
     try {
-      await accept(await coreAdminAuth.login(identifier.trim(), password, operation.controller.signal), operation);
+      await accept(
+        await coreAdminAuth.login(identifier.trim(), password, operation.controller.signal),
+        operation,
+      );
     } catch (error) {
       if (current(operation)) {
         coreAdminSession.clear();
@@ -118,8 +151,10 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     }
   }
 
-  async function continueChallenge(kind: 'mfa_required' | 'password_change_required',
-    action: (token: string, signal: AbortSignal) => Promise<CoreAdminLoginResult>): Promise<void> {
+  async function continueChallenge(
+    kind: 'mfa_required' | 'password_change_required',
+    action: (token: string, signal: AbortSignal) => Promise<CoreAdminLoginResult>,
+  ): Promise<void> {
     const token = challengeToken.value;
     if (status.value !== kind || token === null) {
       throw new ApiError(409, 'core_challenge_missing', 'Start sign-in again.');
@@ -142,33 +177,73 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   }
 
   async function loginWithPasskey(): Promise<void> {
-    const operation = begin(); coreAdminSession.clear(); resetIdentity(); status.value = 'authenticating';
+    const operation = begin();
+    coreAdminSession.clear();
+    resetIdentity();
+    status.value = 'authenticating';
     try {
       const options = await coreAdminAuth.startPasskeyAuthentication(operation.controller.signal);
       assertCurrent(operation);
       const credential = await authenticatePasskey(options, operation.controller.signal);
       assertCurrent(operation);
-      await accept(await coreAdminAuth.completePasskeyAuthentication(credential, operation.controller.signal), operation);
+      await accept(
+        await coreAdminAuth.completePasskeyAuthentication(credential, operation.controller.signal),
+        operation,
+      );
     } catch (error) {
-      if (current(operation)) { coreAdminSession.clear(); resetIdentity(); }
+      if (current(operation)) {
+        coreAdminSession.clear();
+        resetIdentity();
+      }
       throw error;
-    } finally { if (current(operation)) pending = null; }
+    } finally {
+      if (current(operation)) pending = null;
+    }
   }
 
-  async function completeExternalLogin(provider: CoreExternalProvider, state: string, code: string): Promise<void> {
-    const operation = begin(); coreAdminSession.clear(); resetIdentity(); status.value = 'authenticating';
-    try { await accept(await coreAdminAuth.completeExternalLogin(provider, state, code, operation.controller.signal), operation); }
-    catch (error) { if (current(operation)) { coreAdminSession.clear(); resetIdentity(); } throw error; }
-    finally { if (current(operation)) pending = null; }
+  async function completeExternalLogin(
+    provider: CoreExternalProvider,
+    state: string,
+    code: string,
+  ): Promise<void> {
+    const operation = begin();
+    coreAdminSession.clear();
+    resetIdentity();
+    status.value = 'authenticating';
+    try {
+      await accept(
+        await coreAdminAuth.completeExternalLogin(
+          provider,
+          state,
+          code,
+          operation.controller.signal,
+        ),
+        operation,
+      );
+    } catch (error) {
+      if (current(operation)) {
+        coreAdminSession.clear();
+        resetIdentity();
+      }
+      throw error;
+    } finally {
+      if (current(operation)) pending = null;
+    }
   }
 
   async function verifyMfa(code: string | null, recoveryCode: string | null): Promise<void> {
-    await continueChallenge('mfa_required', (token, signal) => coreAdminAuth.verifyMfa(token, code, recoveryCode, signal));
+    await continueChallenge('mfa_required', (token, signal) =>
+      coreAdminAuth.verifyMfa(token, code, recoveryCode, signal),
+    );
   }
 
-  async function completeRequiredPasswordChange(currentPassword: string, newPassword: string): Promise<void> {
+  async function completeRequiredPasswordChange(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
     await continueChallenge('password_change_required', (token, signal) =>
-      coreAdminAuth.completeRequiredPasswordChange(token, currentPassword, newPassword, signal));
+      coreAdminAuth.completeRequiredPasswordChange(token, currentPassword, newPassword, signal),
+    );
   }
 
   function cancelPendingAuthentication(): void {
@@ -181,14 +256,34 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
 
   async function logout(): Promise<void> {
     const accessToken = coreAdminSession.accessToken();
+    await revokePushRegistrationsForLogout();
     invalidate();
     coreAdminSession.clear();
     resetIdentity();
     if (accessToken !== null) {
-      try { await coreAdminAuth.logout(accessToken); } catch { /* Local session is already cleared. */ }
+      try {
+        await coreAdminAuth.logout(accessToken);
+      } catch {
+        /* Local session is already cleared. */
+      }
     }
   }
 
-  return { status, identity, displayName, challengeToken, isAuthenticated, permissions, roles, can,
-    login, loginWithPasskey, verifyMfa, completeRequiredPasswordChange, completeExternalLogin, cancelPendingAuthentication, logout };
+  return {
+    status,
+    identity,
+    displayName,
+    challengeToken,
+    isAuthenticated,
+    permissions,
+    roles,
+    can,
+    login,
+    loginWithPasskey,
+    verifyMfa,
+    completeRequiredPasswordChange,
+    completeExternalLogin,
+    cancelPendingAuthentication,
+    logout,
+  };
 });

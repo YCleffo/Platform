@@ -10,8 +10,12 @@ export interface CommercialUsageApi {
 export function createCommercialUsageApi(http: HttpClient): CommercialUsageApi {
   return {
     entitlements: (accountId) =>
-      http.get<EffectiveEntitlements>(`/accounts/${encodeURIComponent(accountId)}/entitlements`, { validate: isEffectiveEntitlements }),
+      http.get<EffectiveEntitlements>(`/accounts/${encodeURIComponent(accountId)}/entitlements`, {
+        validate: isEffectiveEntitlements,
+      }),
     usage: (accountId) =>
-      http.get<AccountUsage>(`/accounts/${encodeURIComponent(accountId)}/usage`, { validate: isAccountUsage }),
+      http.get<AccountUsage>(`/accounts/${encodeURIComponent(accountId)}/usage`, {
+        validate: isAccountUsage,
+      }),
   };
 }

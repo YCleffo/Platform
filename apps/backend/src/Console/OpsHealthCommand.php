@@ -20,7 +20,7 @@ final class OpsHealthCommand extends Command
     }
     protected function configure(): void
     {
-        $this->addArgument('component', InputArgument::REQUIRED, 'backend-scheduler or backend-email-worker');
+        $this->addArgument('component', InputArgument::REQUIRED, 'backend-scheduler, backend-email-worker or backend-media-worker');
     }
     protected function execute(InputInterface $input, OutputInterface $output): int
     {

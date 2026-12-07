@@ -21,6 +21,7 @@
 - [Realtime](architecture/REALTIME_ARCHITECTURE.md).
 - [Учебные активности](architecture/ACTIVITY_ENGINE_V3.md).
 - [Оценивание](architecture/ASSESSMENT_ARCHITECTURE.md).
+- [Windows Agent: архитектура, установка, обновление и миграция](../apps/agent/README.md).
 
 
 | Документ |

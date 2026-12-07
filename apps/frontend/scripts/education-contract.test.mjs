@@ -86,24 +86,10 @@ test('Education OpenAPI covers precisely the registered optional HTTP operations
     }
   }
 
-  const assessmentsContract = loadDoc('./education-assessments.yaml');
-  if (assessmentsContract?.paths) {
-    for (const [routePath, item] of Object.entries(assessmentsContract.paths)) {
-      for (const method of Object.keys(item)) {
-        if (['get', 'post', 'put', 'delete'].includes(method)) {
-          const cleanPath = routePath.replace('/api/education', '');
-          const op = `${method.toUpperCase()} ${cleanPath}`;
-          if (actual.includes(op) && !documented.includes(op)) {
-            documented.push(op);
-          }
-        }
-      }
-    }
-  }
   documented.sort();
 
-  assert.equal(actual.length, 106);
-  assert.equal(documented.length, 106);
+  assert.equal(actual.length, 90);
+  assert.equal(documented.length, 90);
   for (const route of Object.keys(contract.paths)) assert.ok(!route.includes('/notifications'), route);
   assert.deepEqual(documented, actual);
 });

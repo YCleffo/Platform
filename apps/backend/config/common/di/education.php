@@ -9,10 +9,18 @@ use App\Education\Application\EducationStore;
 use App\Education\Application\CurriculumStore;
 use App\Education\Infrastructure\PostgresCurriculumStore;
 use App\Education\Application\EducationService;
+use App\Education\Application\EducationLessonService;
+use App\Education\Application\EducationRosterService;
+use App\Education\Application\EducationStudentService;
+use App\Education\Application\EducationActivityService;
+use App\Education\Application\EducationFileService;
+use App\Education\Application\StudentFamily;
 use App\Education\Application\HomeworkService;
 use App\Education\Application\HomeworkStore;
 use App\Education\Application\HomeworkExtensions;
 use App\Education\Application\ActivityResultSink;
+use App\Education\Application\AchievementService;
+use App\Education\Application\ActivityResultView;
 use App\Education\Infrastructure\PostgresHomeworkStore;
 use App\Education\Infrastructure\PostgresHomeworkExtensions;
 use App\Education\Application\FileStore;
@@ -20,6 +28,7 @@ use App\Education\Application\Mutation;
 use App\Education\Infrastructure\PostgresEducationStore;
 use App\Education\Infrastructure\PostgresMutation;
 use App\Education\Infrastructure\S3FileStore;
+use App\Notifications\Application\NotificationsService;
 
 if (!class_exists(PostgresEducationStore::class)) {
     return [];
@@ -36,22 +45,42 @@ return [
     ...(getenv('EDUCATION_ENABLED') === '1' ? [
         ActivityResultListenerInterface::class => ['class' => \App\Education\Infrastructure\EducationActivityJournalAdapter::class],
     ] : []),
+    EducationLessonService::class => ['__construct()' => [
+        'curriculum' => \Yiisoft\Definitions\Reference::to(CurriculumStore::class),
+        'homework' => \Yiisoft\Definitions\Reference::to(HomeworkService::class),
+    ]],
+    EducationStudentService::class => ['__construct()' => [
+        'homework' => \Yiisoft\Definitions\Reference::to(HomeworkService::class),
+        'families' => \Yiisoft\Definitions\Reference::to(StudentFamily::class),
+        'achievements' => \Yiisoft\Definitions\Reference::to(AchievementService::class),
+    ]],
+    EducationActivityService::class => ['__construct()' => [
+        'activityEngine' => \Yiisoft\Definitions\Reference::to(ActivityEngineService::class),
+        'achievements' => \Yiisoft\Definitions\Reference::to(AchievementService::class),
+        'activityView' => \Yiisoft\Definitions\Reference::to(ActivityResultView::class),
+        'pluginRegistry' => \Yiisoft\Definitions\Reference::to(ActivityPluginRegistry::class),
+        'activityResults' => \Yiisoft\Definitions\Reference::to(ActivityResultSink::class),
+    ]],
+    EducationRosterService::class => ['__construct()' => [
+        'notificationEngine' => \Yiisoft\Definitions\Reference::to(NotificationsService::class),
+    ]],
+    EducationFileService::class => [],
     EducationService::class => ['__construct()' => [
         'curriculum' => \Yiisoft\Definitions\Reference::to(CurriculumStore::class),
         'activityResults' => \Yiisoft\Definitions\Reference::to(ActivityResultSink::class),
         'homework' => \Yiisoft\Definitions\Reference::to(HomeworkService::class),
-        'families' => \Yiisoft\Definitions\Reference::to(\App\Education\Application\StudentFamily::class),
+        'families' => \Yiisoft\Definitions\Reference::to(StudentFamily::class),
         'activityEngine' => \Yiisoft\Definitions\Reference::to(ActivityEngineService::class),
         'pluginRegistry' => \Yiisoft\Definitions\Reference::to(ActivityPluginRegistry::class),
-        'achievements' => \Yiisoft\Definitions\Reference::to(\App\Education\Application\AchievementService::class),
-        'notificationEngine' => \Yiisoft\Definitions\Reference::to(\App\Notifications\Application\NotificationsService::class),
-        'activityView' => \Yiisoft\Definitions\Reference::to(\App\Education\Application\ActivityResultView::class),
+        'achievements' => \Yiisoft\Definitions\Reference::to(AchievementService::class),
+        'notificationEngine' => \Yiisoft\Definitions\Reference::to(NotificationsService::class),
+        'activityView' => \Yiisoft\Definitions\Reference::to(ActivityResultView::class),
+        'lessonService' => \Yiisoft\Definitions\Reference::to(EducationLessonService::class),
+        'rosterService' => \Yiisoft\Definitions\Reference::to(EducationRosterService::class),
+        'studentService' => \Yiisoft\Definitions\Reference::to(EducationStudentService::class),
+        'activityService' => \Yiisoft\Definitions\Reference::to(EducationActivityService::class),
+        'fileService' => \Yiisoft\Definitions\Reference::to(EducationFileService::class),
     ]],
     FileStore::class => ['class' => S3FileStore::class],
-    \App\Education\Application\AssessmentService::class => ['__construct()' => [
-        'db' => \Yiisoft\Definitions\Reference::to(\Yiisoft\Db\Connection\ConnectionInterface::class),
-        'engine' => \Yiisoft\Definitions\Reference::to(ActivityEngineService::class),
-        'activityResults' => \Yiisoft\Definitions\Reference::to(ActivityResultSink::class),
-    ]],
     Mutation::class => ['class' => PostgresMutation::class],
 ];

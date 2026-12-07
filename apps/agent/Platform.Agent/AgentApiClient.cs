@@ -124,7 +124,7 @@ public sealed partial class AgentApiClient
     public async Task<ApiSession?> HeartbeatAsync(string token, CancellationToken cancellation, object? state = null)
     {
         using var request = Request(HttpMethod.Post, "api/device-agent/heartbeat", token);
-        request.Content = JsonContent(new { state = state ?? new { version = "platform-agent/1.1", machineReady = false } });
+        request.Content = JsonContent(new { state = state ?? new { version = AgentIdentity.WireVersion, machineReady = false } });
         using var response = await SendAsync(request, cancellation);
         await EnsureAsync(response, cancellation);
         var data = await ReadAsync(response, cancellation);

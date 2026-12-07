@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed } from 'vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant, type EducationBadgeVariant } from './status';

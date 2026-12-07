@@ -19,7 +19,9 @@ describe('AppToast', () => {
       await nextTick();
       expect(document.body.textContent).toContain('Saved');
 
-      const dismiss = document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss notification"]');
+      const dismiss = document.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss notification"]',
+      );
       expect(dismiss).not.toBeNull();
       dismiss?.click();
       await nextTick();

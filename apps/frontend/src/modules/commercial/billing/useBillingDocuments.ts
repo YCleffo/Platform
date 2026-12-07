@@ -1,0 +1,226 @@
+import { computed, onBeforeUnmount, reactive, ref, type ComputedRef, type Ref } from 'vue';
+import { sessionEpoch } from '@/core/auth/session';
+import { SupersededOperationError } from '@/shared/api/errors';
+import type { CommercialBillingApi } from '@/shared/api/commercial/billing';
+import { createIdempotencyKey } from '@/shared/api/idempotency';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
+import type { Invoice, Payment, PlanChange, Receipt, Refund, RefundList } from '@/shared/types';
+import { remainingRefundLines, refundSelection, type RefundLine } from './refundItems';
+
+export interface BillingDocumentsOptions {
+  accountId: ComputedRef<string>;
+  billingApi: CommercialBillingApi;
+  canManage: ComputedRef<boolean>;
+  actionBusy: Ref<boolean>;
+  askConfirm: (
+    title: string,
+    description: string,
+    label: string,
+    action: () => Promise<void>,
+    successMessage?: string,
+  ) => void;
+  showToast: (message: string) => void;
+  translate: (key: string) => string;
+}
+
+export function useBillingDocuments(options: BillingDocumentsOptions) {
+  const { accountId, billingApi, canManage, actionBusy, askConfirm, showToast, translate } =
+    options;
+
+  const invoiceDoc = ref<Invoice | null>(null);
+  const paymentDoc = ref<Payment | null>(null);
+  const receiptDoc = ref<Receipt | null>(null);
+  const refundsDoc = ref<RefundList | null>(null);
+  const refundDoc = ref<Refund | null>(null);
+  const planChangeDoc = ref<PlanChange | null>(null);
+  const documentError = ref<string | null>(null);
+  const documentLoading = ref(false);
+  const refundOpen = ref(false);
+  const refundLines = ref<RefundLine[]>([]);
+  const refundQuantities = reactive<Record<string, number>>({});
+  const refundError = ref<string | null>(null);
+  let live = true;
+  let documentGeneration = 0;
+
+  const refundTotal = computed(() =>
+    refundLines.value.reduce(
+      (sum, line) => sum + Number(refundQuantities[line.id] ?? 0) * line.unit_amount_minor,
+      0,
+    ),
+  );
+
+  const hasDocuments = computed(
+    () =>
+      invoiceDoc.value !== null ||
+      paymentDoc.value !== null ||
+      receiptDoc.value !== null ||
+      refundsDoc.value !== null ||
+      planChangeDoc.value !== null,
+  );
+
+  onBeforeUnmount(() => {
+    live = false;
+    documentGeneration += 1;
+  });
+
+  async function loadDocument(action: (current: () => boolean) => Promise<void>): Promise<void> {
+    const generation = ++documentGeneration;
+    const epoch = sessionEpoch.value;
+    const current = () => live && generation === documentGeneration && epoch === sessionEpoch.value;
+    documentLoading.value = true;
+    documentError.value = null;
+    try {
+      await action(current);
+    } catch (error) {
+      if (current() && !(error instanceof SupersededOperationError))
+        documentError.value = resolveErrorMessage(error);
+    } finally {
+      if (current()) documentLoading.value = false;
+    }
+  }
+
+  function viewInvoice(id: string): void {
+    void loadDocument(async (current) => {
+      const invoice = await billingApi.invoice(accountId.value, id);
+      if (!current()) return;
+      invoiceDoc.value = invoice;
+      paymentDoc.value = null;
+      receiptDoc.value = null;
+      refundsDoc.value = null;
+      refundDoc.value = null;
+    });
+  }
+
+  function viewPayment(id: string): void {
+    void loadDocument(async (current) => {
+      const payment = await billingApi.payment(accountId.value, id);
+      const invoice = await billingApi.invoice(accountId.value, payment.invoice_id);
+      if (!current()) return;
+      paymentDoc.value = payment;
+      invoiceDoc.value = invoice;
+      receiptDoc.value = null;
+      refundsDoc.value = null;
+      refundDoc.value = null;
+    });
+  }
+
+  function viewPlanChange(id: string): void {
+    void loadDocument(async (current) => {
+      const change = await billingApi.planChange(accountId.value, id);
+      if (current()) planChangeDoc.value = change;
+    });
+  }
+
+  function openRefundDialog(): void {
+    const payment = paymentDoc.value;
+    const invoice = invoiceDoc.value;
+    if (payment === null || invoice === null) {
+      return;
+    }
+    void loadDocument(async (current) => {
+      const list = await billingApi.refunds(accountId.value, payment.id);
+      const refunds = await Promise.all(
+        list.items
+          .filter((item) => item.status !== 'canceled')
+          .map((item) => billingApi.refund(accountId.value, item.id)),
+      );
+      if (!current()) return;
+      refundLines.value = remainingRefundLines(invoice.lines, refunds);
+      for (const key of Object.keys(refundQuantities)) delete refundQuantities[key];
+      for (const line of refundLines.value) refundQuantities[line.id] = line.remaining;
+      refundError.value = null;
+      refundOpen.value = true;
+    });
+  }
+
+  function submitRefund(): void {
+    const payment = paymentDoc.value;
+    if (payment === null || !canManage.value || actionBusy.value) return;
+    let items;
+    try {
+      items = refundSelection(refundLines.value, refundQuantities, payment.refundable_minor);
+    } catch {
+      refundError.value = translate('billing.refundSelectionInvalid');
+      return;
+    }
+    const selected = items;
+    refundOpen.value = false;
+    askConfirm(
+      translate('billing.refundTitle'),
+      translate('billing.refundText'),
+      translate('billing.refundPayment'),
+      async () => {
+        await billingApi.createRefund(
+          accountId.value,
+          payment.id,
+          selected,
+          createIdempotencyKey(),
+        );
+        showToast(translate('billing.refundCreated'));
+        viewPayment(payment.id);
+      },
+    );
+  }
+
+  function viewReceipt(id: string): void {
+    void loadDocument(async (current) => {
+      const receipt = await billingApi.receipt(accountId.value, id);
+      if (current()) receiptDoc.value = receipt;
+    });
+  }
+
+  function viewRefunds(id: string): void {
+    refundDoc.value = null;
+    void loadDocument(async (current) => {
+      const refunds = await billingApi.refunds(accountId.value, id);
+      if (current()) refundsDoc.value = refunds;
+    });
+  }
+
+  function viewRefund(id: string): void {
+    refundDoc.value = null;
+    void loadDocument(async (current) => {
+      const refund = await billingApi.refund(accountId.value, id);
+      if (current()) refundDoc.value = refund;
+    });
+  }
+
+  function reset(): void {
+    documentGeneration += 1;
+    invoiceDoc.value = null;
+    paymentDoc.value = null;
+    receiptDoc.value = null;
+    refundsDoc.value = null;
+    refundDoc.value = null;
+    planChangeDoc.value = null;
+    documentLoading.value = false;
+    documentError.value = null;
+    refundOpen.value = false;
+  }
+
+  return {
+    invoiceDoc,
+    paymentDoc,
+    receiptDoc,
+    refundsDoc,
+    refundDoc,
+    planChangeDoc,
+    documentError,
+    documentLoading,
+    refundOpen,
+    refundLines,
+    refundQuantities,
+    refundError,
+    refundTotal,
+    hasDocuments,
+    viewInvoice,
+    viewPayment,
+    viewPlanChange,
+    openRefundDialog,
+    submitRefund,
+    viewReceipt,
+    viewRefunds,
+    viewRefund,
+    reset,
+  };
+}

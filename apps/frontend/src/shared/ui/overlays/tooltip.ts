@@ -5,7 +5,10 @@ type Content = string | boolean | undefined;
 
 const margin = 8;
 const gap = 8;
-const triggers = new WeakMap<HTMLElement, { update: (content: Content) => void; destroy: () => void }>();
+const triggers = new WeakMap<
+  HTMLElement,
+  { update: (content: Content) => void; destroy: () => void }
+>();
 let dismissActive: (() => void) | undefined;
 let nextId = 0;
 
@@ -20,9 +23,16 @@ function positionTooltip(trigger: HTMLElement, bubble: HTMLElement, preferRight:
   const anchor = trigger.getBoundingClientRect();
 
   if (
-    width <= 2 * margin || height <= 2 * margin || !anchor.width || !anchor.height ||
-    anchor.right <= left || anchor.left >= right || anchor.bottom <= top || anchor.top >= bottom
-  ) return false;
+    width <= 2 * margin ||
+    height <= 2 * margin ||
+    !anchor.width ||
+    !anchor.height ||
+    anchor.right <= left ||
+    anchor.left >= right ||
+    anchor.bottom <= top ||
+    anchor.top >= bottom
+  )
+    return false;
 
   bubble.style.setProperty('--app-tooltip-max-width', `${width - 2 * margin}px`);
   bubble.style.setProperty('--app-tooltip-max-height', `${height - 2 * margin}px`);
@@ -42,7 +52,8 @@ function positionTooltip(trigger: HTMLElement, bubble: HTMLElement, preferRight:
     before.x >= left + margin ? before : undefined,
   ];
   const candidates = preferRight ? [...horizontal, ...vertical] : [...vertical, ...horizontal];
-  const position = candidates.find((candidate) => candidate !== undefined) ??
+  const position =
+    candidates.find((candidate) => candidate !== undefined) ??
     (anchor.top - top >= bottom - anchor.bottom ? above : below);
 
   bubble.style.left = `${Math.max(left + margin, Math.min(position.x, right - margin - box.width))}px`;
@@ -94,7 +105,10 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
 
   function clearDescription() {
     if (!described || !bubble) return;
-    const ids = described.getAttribute('aria-describedby')?.split(/\s+/).filter((id) => id && id !== bubble?.id);
+    const ids = described
+      .getAttribute('aria-describedby')
+      ?.split(/\s+/)
+      .filter((id) => id && id !== bubble?.id);
     if (ids?.length) described.setAttribute('aria-describedby', ids.join(' '));
     else described.removeAttribute('aria-describedby');
     described = undefined;
@@ -102,9 +116,10 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
 
   function syncDescription() {
     if (!bubble) return;
-    const target = document.activeElement instanceof HTMLElement && trigger.contains(document.activeElement)
-      ? document.activeElement
-      : trigger;
+    const target =
+      document.activeElement instanceof HTMLElement && trigger.contains(document.activeElement)
+        ? document.activeElement
+        : trigger;
     const text = bubble.textContent;
     if (described && described !== target) clearDescription();
     if (text === target.getAttribute('aria-label') || text === target.textContent?.trim()) {
@@ -113,7 +128,10 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
     }
     if (!target.matches('button, a[href], input, [tabindex]') || described === target) return;
     const description = target.getAttribute('aria-describedby');
-    target.setAttribute('aria-describedby', description ? description + ' ' + bubble.id : bubble.id);
+    target.setAttribute(
+      'aria-describedby',
+      description ? description + ' ' + bubble.id : bubble.id,
+    );
     described = target;
   }
 
@@ -142,22 +160,34 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
     if (!bubble) return;
     syncDescription();
 
-    bubble.addEventListener('pointerenter', () => {
-      hoveringBubble = true;
-      clearTimeout(closeTimer);
-    }, { signal });
-    bubble.addEventListener('pointerleave', () => {
-      hoveringBubble = false;
-      scheduleHide();
-    }, { signal });
+    bubble.addEventListener(
+      'pointerenter',
+      () => {
+        hoveringBubble = true;
+        clearTimeout(closeTimer);
+      },
+      { signal },
+    );
+    bubble.addEventListener(
+      'pointerleave',
+      () => {
+        hoveringBubble = false;
+        scheduleHide();
+      },
+      { signal },
+    );
     window.addEventListener('scroll', schedulePosition, { capture: true, passive: true, signal });
     window.addEventListener('resize', schedulePosition, { signal });
     window.visualViewport?.addEventListener('resize', schedulePosition, { signal });
     window.visualViewport?.addEventListener('scroll', schedulePosition, { signal });
     document.addEventListener('fullscreenchange', hide, { signal });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') hide();
-    }, { capture: true, signal });
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Escape') hide();
+      },
+      { capture: true, signal },
+    );
     document.addEventListener('pointerdown', hide, { capture: true, signal });
 
     const resize = new ResizeObserver(schedulePosition);
@@ -167,31 +197,51 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
       if (!signal.aborted && entry && !entry.isIntersecting) hide();
     });
     intersection.observe(trigger);
-    signal.addEventListener('abort', () => {
-      resize.disconnect();
-      intersection.disconnect();
-    }, { once: true });
+    signal.addEventListener(
+      'abort',
+      () => {
+        resize.disconnect();
+        intersection.disconnect();
+      },
+      { once: true },
+    );
   }
 
   const { signal } = lifetime;
-  trigger.addEventListener('pointerenter', (event) => {
-    if (event.pointerType === 'touch') return;
-    hoveringTrigger = true;
-    show();
-  }, { signal });
-  trigger.addEventListener('pointerleave', () => {
-    hoveringTrigger = false;
-    scheduleHide();
-  }, { signal });
-  trigger.addEventListener('focusin', (event) => {
-    if (!(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
-    keyboardFocus = true;
-    show();
-  }, { signal });
-  trigger.addEventListener('focusout', () => {
-    keyboardFocus = false;
-    if (!hoveringTrigger && !hoveringBubble) hide();
-  }, { signal });
+  trigger.addEventListener(
+    'pointerenter',
+    (event) => {
+      if (event.pointerType === 'touch') return;
+      hoveringTrigger = true;
+      show();
+    },
+    { signal },
+  );
+  trigger.addEventListener(
+    'pointerleave',
+    () => {
+      hoveringTrigger = false;
+      scheduleHide();
+    },
+    { signal },
+  );
+  trigger.addEventListener(
+    'focusin',
+    (event) => {
+      if (!(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
+      keyboardFocus = true;
+      show();
+    },
+    { signal },
+  );
+  trigger.addEventListener(
+    'focusout',
+    () => {
+      keyboardFocus = false;
+      if (!hoveringTrigger && !hoveringBubble) hide();
+    },
+    { signal },
+  );
 
   return {
     update(value: Content) {

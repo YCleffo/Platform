@@ -40,7 +40,12 @@ describe('SiteContextMenu', () => {
 
     try {
       const area = document.querySelector<HTMLElement>('#content-area')!;
-      const event = new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true });
+      const event = new KeyboardEvent('keydown', {
+        key: 'F10',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
       area.dispatchEvent(event);
       await flush();
 
@@ -84,7 +89,12 @@ describe('SiteContextMenu', () => {
 
     try {
       const area = document.querySelector<HTMLElement>('#content-area')!;
-      const event = new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true });
+      const event = new KeyboardEvent('keydown', {
+        key: 'F10',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
       area.dispatchEvent(event);
       await flush();
 
@@ -99,7 +109,8 @@ describe('SiteContextMenu', () => {
     const wrapper = mount(SiteContextMenu, {
       attachTo: document.body,
       slots: {
-        default: '<div id="content-area"><a id="resource-link" href="https://example.com/test-resource">Link to resource</a></div>',
+        default:
+          '<div id="content-area"><a id="resource-link" href="https://example.com/test-resource">Link to resource</a></div>',
       },
       global: {
         plugins: [router, i18n],
@@ -108,7 +119,12 @@ describe('SiteContextMenu', () => {
 
     try {
       const area = document.querySelector<HTMLElement>('#content-area')!;
-      const event = new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true });
+      const event = new KeyboardEvent('keydown', {
+        key: 'F10',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
       area.dispatchEvent(event);
       await flush();
 

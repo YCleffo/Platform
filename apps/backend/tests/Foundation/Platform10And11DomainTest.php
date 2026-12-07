@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityAccess;
+use App\Activity\Application\ActivityAnalyticsService;
+use App\Activity\Application\ActivityAttemptRows;
+use App\Activity\Application\ActivityAttemptService;
+use App\Activity\Application\ActivityAuthoringService;
 use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\ActivityGradingService;
 use App\Activity\Application\ActivityPayload;
+use App\Activity\Application\ActivityPluginCatalogService;
 use App\Activity\Application\ActivityPluginRegistry;
+use App\Activity\Application\ActivityQuestionBankService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionRepository;
@@ -904,15 +912,19 @@ final class Platform10And11DomainTest extends TestCase
         $authz = $this->createMock(RealtimeChannelAuthorizerInterface::class);
         $realtime = new RealtimeService($db, $redis, $authz, 'test-secret');
         $notifications = new NotificationsService($db, $orgs, $perms, $realtime);
+        $plugins = new ActivityPluginRegistry();
+        $access = new ActivityAccess($db, $orgs, $perms, $policy);
+        $authoring = new ActivityAuthoringService($db, $access, $plugins, $realtime, $notifications);
+        $rows = new ActivityAttemptRows($db, $plugins);
+        $attempts = new ActivityAttemptService($db, $access, $plugins, $realtime, $notifications, $rows);
 
         return new ActivityEngineService(
-            $db,
-            $orgs,
-            $perms,
-            new ActivityPluginRegistry(),
-            $realtime,
-            $notifications,
-            $policy,
+            $authoring,
+            $attempts,
+            new ActivityGradingService($db, $access, $plugins, $realtime, $notifications, $rows, $attempts),
+            new ActivityQuestionBankService($db, $access),
+            new ActivityAnalyticsService($db, $access),
+            new ActivityPluginCatalogService($db, $access, $plugins, $authoring),
         );
     }
 

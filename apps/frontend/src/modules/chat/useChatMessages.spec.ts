@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import type { ChatMessage } from './chatApi';
+import { useChatMessages } from './useChatMessages';
+
+function message(overrides: Partial<ChatMessage> & { id: string }): ChatMessage {
+  const { id, ...rest } = overrides;
+  return {
+    id,
+    roomId: 'room-1',
+    senderPersonId: 'person-1',
+    body: 'Hello',
+    kind: 'text',
+    mediaAssetId: null,
+    replyToId: null,
+    forwardedFromMessageId: null,
+    forwardedFromRoomId: null,
+    metadata: {},
+    editedAt: null,
+    deletedAt: null,
+    deletedForAll: false,
+    pinnedAt: null,
+    createdAt: '2026-11-20T10:00:00Z',
+    seq: 1,
+    media: null,
+    replyTo: null,
+    isReadByPeer: false,
+    reactions: [],
+    ...rest,
+  };
+}
+
+describe('useChatMessages', () => {
+  it('inserts persisted messages in seq order', () => {
+    const store = useChatMessages();
+    store.placePersistedMessage(message({ id: 'm1', seq: 1 }));
+    store.placePersistedMessage(message({ id: 'm3', seq: 3 }));
+    store.placePersistedMessage(message({ id: 'm2', seq: 2 }));
+    expect(store.messages.value.map((item) => item.id)).toEqual(['m1', 'm2', 'm3']);
+  });
+
+  it('replaces an optimistic message by clientKey without duplicating it', () => {
+    const store = useChatMessages();
+    store.messages.value.push(
+      message({ id: 'temp-1', seq: undefined, optimisticPending: true, clientKey: 'key-1' }),
+    );
+    expect(store.upsertMessage(message({ id: 'server-1', seq: 5, clientKey: 'key-1' }))).toBe(
+      'replaced',
+    );
+    expect(store.messages.value.map((item) => item.id)).toEqual(['server-1']);
+  });
+
+  it('defers new messages while a newer page is loaded', () => {
+    const store = useChatMessages();
+    store.hasNewerMessages.value = true;
+    expect(store.upsertMessage(message({ id: 'm1', seq: 1 }))).toBe('pending');
+    expect(store.messages.value).toEqual([]);
+  });
+
+  it('replaces an existing message by id', () => {
+    const store = useChatMessages();
+    store.messages.value.push(message({ id: 'm1', body: 'old' }));
+    expect(store.upsertMessage(message({ id: 'm1', body: 'new' }))).toBe('replaced');
+    expect(store.messages.value[0]?.body).toBe('new');
+  });
+
+  it('removes messages and resets the window', () => {
+    const store = useChatMessages();
+    store.messages.value.push(message({ id: 'm1' }), message({ id: 'm2' }));
+    store.hasNewerMessages.value = true;
+    store.removeMessage('m1');
+    expect(store.messages.value.map((item) => item.id)).toEqual(['m2']);
+    store.resetMessages();
+    expect(store.messages.value).toEqual([]);
+    expect(store.hasNewerMessages.value).toBe(false);
+  });
+});

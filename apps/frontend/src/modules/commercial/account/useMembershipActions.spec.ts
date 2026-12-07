@@ -29,7 +29,11 @@ describe('useMembershipActions', () => {
     const state = useMembershipActions(ref('account-1'), onChanged);
 
     await expect(state.changeRole('membership-1', 'admin')).resolves.toBe(true);
-    expect(commercialAccount.changeMembershipRole).toHaveBeenCalledWith('account-1', 'membership-1', 'admin');
+    expect(commercialAccount.changeMembershipRole).toHaveBeenCalledWith(
+      'account-1',
+      'membership-1',
+      'admin',
+    );
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 

@@ -198,19 +198,19 @@ export async function verifySecuritySession(page) {
 }
 
 export async function assertAccountNavigation(page, path) {
-  const active = page.locator('.account-layout__tab--active');
+  const active = page.locator('.account-layout > .app-tabs .app-tabs__tab[aria-selected="true"]');
   if ((await active.count()) !== 1 || (await active.getAttribute('href')) !== path) {
     throw new Error(`Account navigation does not select only ${path}.`);
   }
-  const indicators = await page
-    .locator('.account-layout__tabs a')
+  const activeClasses = await page
+    .locator('.account-layout > .app-tabs .app-tabs__tab')
     .evaluateAll((tabs) =>
       tabs
-        .filter((tab) => !['none', 'normal'].includes(getComputedStyle(tab, '::after').content))
+        .filter((tab) => tab.classList.contains('app-tabs__tab--active'))
         .map((tab) => tab.getAttribute('href')),
     );
-  if (indicators.length !== 1 || indicators[0] !== path)
-    throw new Error(`Account navigation has stale visual indicators: ${indicators}`);
+  if (activeClasses.length !== 1 || activeClasses[0] !== path)
+    throw new Error(`Account navigation has stale active indicators: ${activeClasses}`);
 }
 
 export function dialog(page, title) {

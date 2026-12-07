@@ -53,11 +53,7 @@ export function initialData(fields: Field[], row: Record<string, unknown> = {}):
   return Object.fromEntries(
     fields.map((field) => {
       const fallback =
-        field.kind === 'boolean'
-          ? false
-          : ['multi', 'codes'].includes(field.kind ?? '')
-            ? []
-            : '';
+        field.kind === 'boolean' ? false : ['multi', 'codes'].includes(field.kind ?? '') ? [] : '';
       const raw =
         field.fromRow === false
           ? (field.initial ?? fallback)

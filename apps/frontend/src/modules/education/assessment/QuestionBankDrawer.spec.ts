@@ -3,14 +3,14 @@ import { nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import QuestionBankDrawer from './QuestionBankDrawer.vue';
-import { assessmentApi } from './assessmentApi';
+import { activityApi } from '@/modules/activity/activityApi';
 
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: { value: 'en' } }),
 }));
 
-vi.mock('./assessmentApi', () => ({
-  assessmentApi: { listQuestionBank: vi.fn() },
+vi.mock('@/modules/activity/activityApi', () => ({
+  activityApi: { listQuestionBank: vi.fn() },
 }));
 
 async function flush(): Promise<void> {
@@ -20,7 +20,7 @@ async function flush(): Promise<void> {
 
 describe('QuestionBankDrawer', () => {
   beforeEach(() => {
-    vi.mocked(assessmentApi.listQuestionBank).mockResolvedValue({
+    vi.mocked(activityApi.listQuestionBank).mockResolvedValue({
       items: [
         {
           id: 'q-1',
@@ -46,7 +46,7 @@ describe('QuestionBankDrawer', () => {
 
   it('uses the shared dialog lifecycle, focuses search and emits close on Escape', async () => {
     const wrapper = mount(QuestionBankDrawer, {
-      props: { open: true, mode: 'education', organizationId: 'org-1' },
+      props: { open: true, organizationId: 'org-1' },
       global: { plugins: [i18n] },
       attachTo: document.body,
     });

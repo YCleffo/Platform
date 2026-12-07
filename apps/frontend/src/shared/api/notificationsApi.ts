@@ -34,9 +34,27 @@ export interface NotificationGroup {
 export interface PushStatusInfo {
   configured: boolean;
   active?: boolean;
-  status: 'active' | 'permission_denied' | 'not_configured' | 'delivery_unavailable' | 'unsupported' | 'unsubscribed';
+  status:
+    | 'active'
+    | 'permission_denied'
+    | 'not_configured'
+    | 'delivery_unavailable'
+    | 'unsupported'
+    | 'unsubscribed';
   reason?: string;
   vapidPublicKey?: string | null;
+  subscriptionCount?: number;
+  previewMode?: 'generic' | 'title' | 'full';
+}
+
+export interface PushSubscriptionInfo {
+  id: string;
+  deviceLabel: string;
+  createdAt: string;
+  updatedAt: string;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  lastFailureCode: string | null;
 }
 
 export interface NotificationListResponse {
@@ -73,6 +91,8 @@ export interface NotificationDeliverySettings {
   timezone: string;
   displayToasts: boolean;
   vibrate: boolean;
+  emailAvailable?: boolean;
+  quiet?: boolean;
 }
 
 function orgHeaders(organizationId: string, studentId?: string): Record<string, string> {
@@ -83,19 +103,43 @@ function orgHeaders(organizationId: string, studentId?: string): Record<string, 
 }
 
 export const notificationsApi = {
-  deliverySettings(organizationId: string, signal?: AbortSignal): Promise<NotificationDeliverySettings> {
-    return coreAdminHttp.request('/notifications/delivery-settings', { method: 'GET', headers: orgHeaders(organizationId), signal });
+  deliverySettings(
+    organizationId: string,
+    signal?: AbortSignal,
+  ): Promise<NotificationDeliverySettings> {
+    return coreAdminHttp.request('/notifications/delivery-settings', {
+      method: 'GET',
+      headers: orgHeaders(organizationId),
+      signal,
+    });
   },
 
-  saveDeliverySettings(organizationId: string, body: NotificationDeliverySettings): Promise<NotificationDeliverySettings> {
-    return coreAdminHttp.request('/notifications/delivery-settings', { method: 'PUT', headers: orgHeaders(organizationId), body });
+  saveDeliverySettings(
+    organizationId: string,
+    body: NotificationDeliverySettings,
+  ): Promise<NotificationDeliverySettings> {
+    return coreAdminHttp.request('/notifications/delivery-settings', {
+      method: 'PUT',
+      headers: orgHeaders(organizationId),
+      body,
+    });
   },
 
-  resolvePushClick(token: string, signal: AbortSignal): Promise<{ organizationId: string; item: NotificationItem }> {
-    return coreAdminHttp.request('/notifications/push-click/' + encodeURIComponent(token), { method: 'GET', signal });
+  resolvePushClick(
+    token: string,
+    signal: AbortSignal,
+  ): Promise<{ organizationId: string; item: NotificationItem; parentStudentId?: string | null }> {
+    return coreAdminHttp.request('/notifications/push-click/' + encodeURIComponent(token), {
+      method: 'GET',
+      signal,
+    });
   },
 
-  summary(organizationId: string, studentId?: string, signal?: AbortSignal): Promise<{ unreadCount: number }> {
+  summary(
+    organizationId: string,
+    studentId?: string,
+    signal?: AbortSignal,
+  ): Promise<{ unreadCount: number }> {
     return coreAdminHttp.request('/notifications/summary', {
       method: 'GET',
       headers: orgHeaders(organizationId, studentId),
@@ -118,14 +162,13 @@ export const notificationsApi = {
     if (params?.includeArchived) q.set('includeArchived', '1');
     if (params?.grouped) q.set('grouped', '1');
     const qs = q.toString();
-    const res = await coreAdminHttp.request<NotificationListResponse & { groups?: Array<NotificationGroup & { groupKey?: string }> }>(
-      `/notifications${qs ? '?' + qs : ''}`,
-      {
-        method: 'GET',
-        headers: orgHeaders(organizationId, studentId),
-        signal,
-      },
-    );
+    const res = await coreAdminHttp.request<
+      NotificationListResponse & { groups?: Array<NotificationGroup & { groupKey?: string }> }
+    >(`/notifications${qs ? '?' + qs : ''}`, {
+      method: 'GET',
+      headers: orgHeaders(organizationId, studentId),
+      signal,
+    });
     return {
       ...res,
       groups: res.groups?.map((g) => ({
@@ -135,7 +178,12 @@ export const notificationsApi = {
     };
   },
 
-  async markRead(organizationId: string, id: string, studentId?: string, signal?: AbortSignal): Promise<{ read: boolean; unreadCount: number }> {
+  async markRead(
+    organizationId: string,
+    id: string,
+    studentId?: string,
+    signal?: AbortSignal,
+  ): Promise<{ read: boolean; unreadCount: number }> {
     return coreAdminHttp.request(`/notifications/${encodeURIComponent(id)}/read`, {
       method: 'POST',
       headers: orgHeaders(organizationId, studentId),
@@ -144,7 +192,11 @@ export const notificationsApi = {
     });
   },
 
-  async markAllRead(organizationId: string, category?: string, studentId?: string): Promise<{ readAll: boolean; unreadCount: number }> {
+  async markAllRead(
+    organizationId: string,
+    category?: string,
+    studentId?: string,
+  ): Promise<{ readAll: boolean; unreadCount: number }> {
     return coreAdminHttp.request('/notifications/read-all', {
       method: 'POST',
       headers: orgHeaders(organizationId, studentId),
@@ -157,14 +209,15 @@ export const notificationsApi = {
     payload: { ids?: string[]; category?: string; read?: boolean },
     studentId?: string,
   ): Promise<{ updatedCount: number; unreadCount: number; ids: string[] }> {
-    const res = await coreAdminHttp.request<{ updated: number; unreadCount: number; ids: string[] }>(
-      '/notifications/bulk-read',
-      {
-        method: 'POST',
-        headers: orgHeaders(organizationId, studentId),
-        body: payload,
-      },
-    );
+    const res = await coreAdminHttp.request<{
+      updated: number;
+      unreadCount: number;
+      ids: string[];
+    }>('/notifications/bulk-read', {
+      method: 'POST',
+      headers: orgHeaders(organizationId, studentId),
+      body: payload,
+    });
     return { updatedCount: res.updated, unreadCount: res.unreadCount, ids: res.ids };
   },
 
@@ -173,14 +226,15 @@ export const notificationsApi = {
     payload: { ids?: string[]; category?: string; readOnly?: boolean; archived?: boolean },
     studentId?: string,
   ): Promise<{ archivedCount: number; unreadCount: number; ids: string[] }> {
-    const res = await coreAdminHttp.request<{ archived: number; unreadCount: number; ids: string[] }>(
-      '/notifications/bulk-archive',
-      {
-        method: 'POST',
-        headers: orgHeaders(organizationId, studentId),
-        body: payload,
-      },
-    );
+    const res = await coreAdminHttp.request<{
+      archived: number;
+      unreadCount: number;
+      ids: string[];
+    }>('/notifications/bulk-archive', {
+      method: 'POST',
+      headers: orgHeaders(organizationId, studentId),
+      body: payload,
+    });
     return { archivedCount: res.archived, unreadCount: res.unreadCount, ids: res.ids };
   },
 
@@ -193,7 +247,8 @@ export const notificationsApi = {
 
   async updatePreference(
     organizationId: string,
-    pref: Pick<NotificationPreference, 'category'> & Partial<Omit<NotificationPreference, 'category'>>,
+    pref: Pick<NotificationPreference, 'category'> &
+      Partial<Omit<NotificationPreference, 'category'>>,
   ): Promise<{ items: NotificationPreference[] }> {
     return coreAdminHttp.request('/notifications/preferences', {
       method: 'PUT',
@@ -213,9 +268,21 @@ export const notificationsApi = {
     });
   },
 
-  async revokePushSubscription(organizationId: string, id: string): Promise<void> {
+  async revokePushSubscription(
+    organizationId: string,
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await coreAdminHttp.request(`/notifications/push-subscriptions/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      headers: orgHeaders(organizationId),
+      signal,
+    });
+  },
+
+  async listPushSubscriptions(organizationId: string): Promise<{ items: PushSubscriptionInfo[] }> {
+    return coreAdminHttp.request('/notifications/push-subscriptions', {
+      method: 'GET',
       headers: orgHeaders(organizationId),
     });
   },

@@ -26,6 +26,7 @@ internal static class Program
             ("wrong Content-Range cannot replace Documents", WrongRange),
             ("server ignoring Range restarts download safely", IgnoredRange),
             ("expired signed URL refreshes metadata", ExpiredObjectUrl),
+            ("closed download transfer is replaced by a fresh ticket", ExpiredTransferRestarts),
             ("changed local upload is rejected before metadata request", ChangedLocalFile),
             ("signed object request cannot inject credentials", UnsafeHeaders),
             ("wrong completion receipt cannot confirm local upload", WrongReceipt),
@@ -165,6 +166,26 @@ internal static class Program
         Check(handler.RefreshRequests >= 2 && handler.DownloadOffsets.Count == 2, "An expired URL was not refreshed through metadata.");
     }
 
+    private static async Task ExpiredTransferRestarts()
+    {
+        using var fixture = await Fixture.Create(12345);
+        var target = Path.Combine(fixture.Documents, "work.bin");
+        var handler = fixture.Handler(download: true);
+        using (var first = fixture.Api(handler))
+            await first.Client.DownloadFileAsync(Fixture.DeviceToken, fixture.Download, fixture.Documents,
+                "work.bin", fixture.Journal, default);
+        var operation = fixture.Journal.Transfers.Single();
+        Check(operation.Status == "confirmed" && handler.StartRequests == 1, "Initial download did not complete.");
+        operation.Status = "expired";
+        fixture.Journal.Save();
+        File.Delete(target);
+        using var restarted = fixture.Api(handler);
+        await restarted.Client.DownloadFileAsync(Fixture.DeviceToken, fixture.Download, fixture.Documents,
+            "work.bin", fixture.Journal, default);
+        Check(handler.StartRequests == 2, "A closed transfer was reused instead of starting a new one.");
+        Check(File.Exists(target) && await Sha(target) == fixture.Digest, "Fresh transfer did not restore the file.");
+    }
+
     private static async Task ChangedLocalFile()
     {
         using var fixture = await Fixture.Create(12345);
@@ -281,6 +302,7 @@ internal static class Program
         public bool UnsafeHeader { get; set; }
         public bool WrongReceipt { get; set; }
         public int MetadataRequests { get; private set; }
+        public int StartRequests { get; private set; }
         public int UploadRequests { get; private set; }
         public int StreamingBodies { get; private set; }
         public long BytesUploaded { get; private set; }
@@ -296,6 +318,8 @@ internal static class Program
             {
                 MetadataRequests++;
                 Check(request.Headers.Authorization?.Parameter == Fixture.DeviceToken, "Metadata request lost device authentication.");
+                if (request.Method == HttpMethod.Post
+                    && uri.AbsolutePath == "/api/device-agent/storage/transfers") StartRequests++;
                 if (uri.AbsolutePath.EndsWith("/parts", StringComparison.Ordinal))
                 {
                     using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));

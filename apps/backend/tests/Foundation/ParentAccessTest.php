@@ -30,9 +30,9 @@ final class ParentAccessTest extends HomeworkFixture
         $parent = $this->parent();
         $this->activate($parent);
         $scope = $this->scopeFor($parent);
-        $typing = $this->education->write('student_start_attempt', $this->learner['scope'], ['language' => 'en','durationSeconds' => 15], 'platform-typing');
-        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => substr($typing['exercise']['text'], 0, 25),'durationSeconds' => 15], $typing['attempt']['id']);
-        $logic = $this->education->write('student_start_attempt', $this->learner['scope'], ['language' => 'en','difficulty' => 2,'roundCount' => 5], 'platform-logic');
+        $typing = $this->education->write('student_start_attempt', $this->learner['scope'], ['language' => 'en','timeLimitSeconds' => 15], 'platform-typing');
+        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => substr($typing['exercise']['text'], 0, 25),'elapsedSeconds' => 15], $typing['attempt']['id']);
+        $logic = $this->education->write('student_start_attempt', $this->learner['scope'], ['language' => 'en','difficulty' => 2,'rounds' => 5], 'platform-logic');
         $snapshot = json_decode((string) $this->db->createCommand('SELECT draft_state FROM activity.attempts WHERE id=CAST(:id AS uuid)', [':id' => $logic['attempt']['id']])->queryScalar(), true, flags: JSON_THROW_ON_ERROR);
         $answers = is_array($snapshot['_answerKey'] ?? null) ? $snapshot['_answerKey'] : [];
         $result = $this->education->write('student_finish_attempt', $this->learner['scope'], ['answers' => $answers], $logic['attempt']['id']);
@@ -63,8 +63,8 @@ final class ParentAccessTest extends HomeworkFixture
 
     public function testActivityExportAndErasureIncludeNewEvidenceWithoutAnswerKeys(): void
     {
-        $typing = $this->education->write('student_start_attempt', $this->learner['scope'], ['language' => 'en','durationSeconds' => 15], 'platform-typing');
-        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => substr($typing['exercise']['text'], 0, 25),'durationSeconds' => 15], $typing['attempt']['id']);
+        $typing = $this->education->write('student_start_attempt', $this->learner['scope'], ['language' => 'en','timeLimitSeconds' => 15], 'platform-typing');
+        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => substr($typing['exercise']['text'], 0, 25),'elapsedSeconds' => 15], $typing['attempt']['id']);
         $context = new PersonalDataExportContext($this->learner['personId'], $this->id(), $this->learner['personId'], $this->learner['accountId'], null, $this->clock->now());
         $export = $this->container->get(PersonalDataContributor::class)->collect($context);
         foreach (['activity_attempt','activity_result','achievement_event','achievement_unlock'] as $type) {

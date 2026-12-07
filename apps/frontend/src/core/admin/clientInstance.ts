@@ -3,11 +3,15 @@
 let instance: string | null = globalThis.crypto?.randomUUID?.() ?? null;
 
 export function resumeCoreClientInstance(value: unknown): boolean {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) return false;
+  if (
+    typeof value !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+  )
+    return false;
   instance = value;
   return true;
 }
 
-export function coreClientHeaders(): Record<string,string> {
+export function coreClientHeaders(): Record<string, string> {
   return instance === null ? {} : { 'X-Client-Instance-ID': instance };
 }

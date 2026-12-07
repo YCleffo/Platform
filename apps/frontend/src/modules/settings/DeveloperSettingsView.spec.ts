@@ -68,26 +68,16 @@ describe('DeveloperSettingsView', () => {
     expect(wrapper.text()).toContain('read:storage');
   });
 
-  it('switches between credentials, openapi, and webhooks tabs', async () => {
+  it('shows only the real service credential workflow', async () => {
     const wrapper = mount(DeveloperSettingsView, {
       global: { plugins: [i18n] },
     });
     await flushPromises();
 
-    const tabs = wrapper.findAll('.dev-settings__tab-btn');
-    expect(tabs.length).toBe(3);
-
-    // Click OpenAPI tab
-    await tabs[1]?.trigger('click');
-    await flushPromises();
-    expect(wrapper.text()).toContain('/api/storage/files');
-    expect(wrapper.text()).toContain('cURL');
-
-    // Click Webhooks tab
-    await tabs[2]?.trigger('click');
-    await flushPromises();
-    expect(wrapper.text()).toContain('storage.file_uploaded');
-    expect(wrapper.text()).toContain('subscription.renewed');
+    expect(wrapper.findAll('.dev-settings__tab-btn')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('/api/storage/files');
+    expect(wrapper.text()).not.toContain('storage.file_uploaded');
+    expect(wrapper.text()).toContain('CI/CD Storage Sync');
   });
 
   it('opens issue modal and creates credential', async () => {

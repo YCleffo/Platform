@@ -10,6 +10,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const { t } = useI18n();
@@ -229,19 +230,12 @@ onBeforeUnmount(() => {
                   }}
                 </span>
               </div>
-              <div
-                class="ops-drawer__track"
-                role="progressbar"
-                :aria-valuemin="0"
-                :aria-valuemax="100"
-                :aria-valuenow="upload.percent ?? undefined"
-              >
-                <div
-                  class="ops-drawer__bar"
-                  :class="{ 'ops-drawer__bar--indeterminate': upload.indeterminate }"
-                  :style="upload.percent !== null ? { width: `${upload.percent}%` } : undefined"
-                />
-              </div>
+              <AppProgress
+                :label="`${t('common.progress')}: ${upload.label}`"
+                :value="upload.percent"
+                :indeterminate="upload.indeterminate || upload.percent === null"
+                size="s"
+              />
               <div class="ops-drawer__card-actions">
                 <AppButton
                   icon="close"
@@ -270,19 +264,12 @@ onBeforeUnmount(() => {
               >
                 {{ op.description }}
               </p>
-              <div
+              <AppProgress
                 v-if="typeof op.progress === 'number'"
-                class="ops-drawer__track"
-                role="progressbar"
-                :aria-valuemin="0"
-                :aria-valuemax="100"
-                :aria-valuenow="op.progress"
-              >
-                <div
-                  class="ops-drawer__bar"
-                  :style="{ width: `${Math.max(0, Math.min(100, op.progress))}%` }"
-                />
-              </div>
+                :label="`${t('common.progress')}: ${op.title}`"
+                :value="op.progress"
+                size="s"
+              />
               <div
                 v-if="op.canCancel !== false"
                 class="ops-drawer__card-actions"
@@ -629,26 +616,6 @@ onBeforeUnmount(() => {
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-emphasis-weight);
-}
-
-.ops-drawer__track {
-  width: 100%;
-  height: 6px;
-  border-radius: var(--radius-badge-pill);
-  background: var(--surface-2);
-  overflow: hidden;
-}
-
-.ops-drawer__bar {
-  height: 100%;
-  background: var(--accent);
-  border-radius: var(--radius-badge-pill);
-  transition: var(--theme-transition);
-}
-
-.ops-drawer__bar--indeterminate {
-  width: 45%;
-  opacity: 0.75;
 }
 
 .ops-drawer__card-actions {

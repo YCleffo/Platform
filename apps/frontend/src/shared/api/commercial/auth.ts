@@ -57,9 +57,17 @@ export interface CommercialAuthApi {
 export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
   return {
     register: (email, password) =>
-      http.post<RegisterResult>('/auth/register', { email, password }, { validate: isRegisterResult }),
+      http.post<RegisterResult>(
+        '/auth/register',
+        { email, password },
+        { validate: isRegisterResult },
+      ),
     resendVerification: (email) =>
-      http.post<StatusResult>('/auth/verification/resend', { email }, { validate: isAcceptedStatus }),
+      http.post<StatusResult>(
+        '/auth/verification/resend',
+        { email },
+        { validate: isAcceptedStatus },
+      ),
     verifyEmail: (token) =>
       http.post<StatusResult>('/auth/verify', { token }, { validate: isVerifiedStatus }),
     requestPasswordReset: (email) =>
@@ -81,13 +89,21 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
         { validate: isPasswordChangedStatus },
       ),
     regenerateRecoveryCodes: () =>
-      http.post<RecoveryCodesResult>('/auth/mfa/recovery-codes/regenerate', {}, { validate: isRecoveryCodesResult }),
+      http.post<RecoveryCodesResult>(
+        '/auth/mfa/recovery-codes/regenerate',
+        {},
+        { validate: isRecoveryCodesResult },
+      ),
     disableMfa: () => http.post<void>('/auth/mfa/disable', {}),
     revokeSession: (sessionId) =>
       http.delete<void>(`/auth/sessions/${encodeURIComponent(sessionId)}`),
     revokeOtherSessions: () => http.post<void>('/auth/sessions/revoke-others', {}),
     login: (email, password, signal) =>
-      http.post<LoginResult>('/auth/login', { email, password }, { validate: isLoginResult, signal }),
+      http.post<LoginResult>(
+        '/auth/login',
+        { email, password },
+        { validate: isLoginResult, signal },
+      ),
     verifyMfaLogin: (challengeToken, input, signal) =>
       http.post<SessionTokens>(
         '/auth/mfa/login/verify',
@@ -117,6 +133,7 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
         code: input.code ?? null,
         recovery_code: input.recoveryCode ?? null,
       }),
-    sessions: () => http.get<ControlSessionList>('/auth/sessions', { validate: isControlSessionList }),
+    sessions: () =>
+      http.get<ControlSessionList>('/auth/sessions', { validate: isControlSessionList }),
   };
 }

@@ -25,7 +25,7 @@ import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import { startsOnPageSurface } from '@/shared/navigation/pageSwipe';
 import AppBottomNav from '@/shared/ui/navigation/AppBottomNav.vue';
 import type { BottomNavItem } from '@/shared/ui/navigation/AppBottomNav.vue';
-import AppMobileMenu from '@/shared/ui/navigation/AppMobileMenu.vue';
+import AppMobileMenu from './AppMobileMenu.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import SiteContextMenu from './SiteContextMenu.vue';
 
@@ -55,6 +55,7 @@ const primaryOrder: Record<string, number> = {
 };
 
 const pageTransition = ref<'page-slide-left' | 'page-slide-right'>('page-slide-left');
+const pageTransitioning = ref(false);
 
 watch(primaryNavigation, (to: string, from: string) => {
   const toIdx = primaryOrder[to];
@@ -235,6 +236,7 @@ async function logout(): Promise<void> {
           v-if="auth.isAuthenticated"
           class="app-layout__desktop-action"
           :label="$t('nav.logout')"
+          data-testid="logout"
           @click="logout"
         >
           <LogOut
@@ -286,17 +288,25 @@ async function logout(): Promise<void> {
         @touchcancel.passive="cancelSwipe"
         @click.capture="onPageClick"
       >
-        <RouterView v-slot="{ Component }">
-          <Transition
-            :name="pageTransition"
-            mode="out-in"
-          >
-            <component
-              :is="Component"
-              :key="primaryNavigation"
-            />
-          </Transition>
-        </RouterView>
+        <div
+          class="app-layout__page"
+          :class="{ 'app-layout__page--transitioning': pageTransitioning }"
+        >
+          <RouterView v-slot="{ Component }">
+            <Transition
+              :name="pageTransition"
+              mode="out-in"
+              @before-enter="pageTransitioning = true"
+              @after-enter="pageTransitioning = false"
+              @before-leave="pageTransitioning = true"
+            >
+              <component
+                :is="Component"
+                :key="primaryNavigation"
+              />
+            </Transition>
+          </RouterView>
+        </div>
       </main>
     </SiteContextMenu>
 
@@ -450,13 +460,24 @@ async function logout(): Promise<void> {
 .app-layout__main {
   flex: 1;
   width: 100%;
-  overflow-x: hidden;
   padding: var(--pad-page-mobile-vertical) var(--pad-page-mobile-horizontal)
     calc(var(--bottom-nav-h) + var(--space-24) + env(safe-area-inset-bottom));
 }
 
 .app-layout__main:focus {
   outline: none;
+}
+
+.app-layout__page {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Page slide transforms briefly extend past the viewport; clip only while the
+   route transition is running so the document never gains horizontal scroll. */
+.app-layout__page--transitioning {
+  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Page swipe transitions */

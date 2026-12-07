@@ -31,14 +31,7 @@ const normalizedBars = computed(() => {
   if (props.bars && props.bars.length > 0) {
     return props.bars;
   }
-  // Deterministic mock pattern for smooth audio waves
-  const count = props.barCount;
-  const result: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const val = 0.25 + 0.65 * Math.abs(Math.sin((i / count) * Math.PI * 2.8) * Math.cos(i * 0.4));
-    result.push(Math.min(1, Math.max(0.15, val)));
-  }
-  return result;
+  return Array.from({ length: props.barCount }, () => 0.08);
 });
 
 function seekFromEvent(event: MouseEvent | PointerEvent): void {

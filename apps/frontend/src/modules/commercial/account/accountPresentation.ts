@@ -12,7 +12,10 @@ export interface RoleOption {
 }
 
 /** Server RBAC mirrored only for showing/hiding actions; the backend re-checks. */
-export function canManageMembership(role: AccountRole, permissions: CommercialAccountPermissions): boolean {
+export function canManageMembership(
+  role: AccountRole,
+  permissions: CommercialAccountPermissions,
+): boolean {
   return role === 'owner' ? permissions.manage_ownership : permissions.manage_members;
 }
 

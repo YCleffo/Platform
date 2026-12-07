@@ -41,7 +41,12 @@ describe('AppBottomNav', () => {
       routes: [
         { path: '/', name: 'catalog', component: { template: '<div />' } },
         { path: '/cabinet', name: 'cabinet', component: { template: '<div />' } },
-        { path: '/cabinet/detail', name: 'detail', meta: { primaryNavigation: 'cabinet' }, component: { template: '<div />' } },
+        {
+          path: '/cabinet/detail',
+          name: 'detail',
+          meta: { primaryNavigation: 'cabinet' },
+          component: { template: '<div />' },
+        },
       ],
     });
     await router.push('/');
@@ -68,7 +73,9 @@ describe('AppBottomNav', () => {
 
   it('measures a drag once and does not suppress a new deliberate click', async () => {
     const items = ['catalog', 'cabinet', 'settings'].map((routeName) => ({
-      label: routeName, icon: LayoutGrid, routeName,
+      label: routeName,
+      icon: LayoutGrid,
+      routeName,
     }));
     const router = createRouter({
       history: createMemoryHistory(),
@@ -84,7 +91,9 @@ describe('AppBottomNav', () => {
     const list = wrapper.get('.app-bottom-nav__list').element;
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 52));
     wrapper.findAll('a').forEach((link, i) => {
-      vi.spyOn(link.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(i * 100, 0, 100, 52));
+      vi.spyOn(link.element, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(i * 100, 0, 100, 52),
+      );
     });
     window.dispatchEvent(new Event('resize'));
     const drag = async (x: number) => {

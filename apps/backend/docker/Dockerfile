@@ -10,10 +10,19 @@ FROM dunglas/frankenphp:php8.3.36@sha256:0a0b5e4a5215c3177445834aa4c1fbdc64d2a94
 RUN php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 3 && PHP_VERSION_ID >= 80336 && PHP_ZTS ? 0 : 1);' \
     && frankenphp php-cli -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 3 && PHP_VERSION_ID >= 80336 && PHP_ZTS ? 0 : 1);'
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-    unzip \
-    && rm -rf /var/lib/apt/lists/*
+RUN set -eux; \
+    for attempt in 1 2 3 4 5; do \
+        if apt-get update \
+            && apt-get install -y --no-install-recommends unzip ffmpeg; then \
+            break; \
+        fi; \
+        if [ "$attempt" = "5" ]; then exit 1; fi; \
+        echo "APT install attempt $attempt failed, retrying in 5s..." >&2; \
+        sleep 5; \
+    done; \
+    rm -rf /var/lib/apt/lists/*; \
+    ffmpeg -version; \
+    ffprobe -version
 
 RUN install-php-extensions \
     opcache \

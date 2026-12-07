@@ -61,7 +61,11 @@ describe('workspaceApi', () => {
   it('executes actions, manages operations, trash, and preferences', async () => {
     vi.mocked(coreAdminHttp.request).mockResolvedValue({ ok: true });
 
-    await workspaceApi.executeAction({ actionCode: 'trash.empty', confirmed: true, organizationId: 'org-1' });
+    await workspaceApi.executeAction({
+      actionCode: 'trash.empty',
+      confirmed: true,
+      organizationId: 'org-1',
+    });
     expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/actions/execute', {
       method: 'POST',
       body: { actionCode: 'trash.empty', confirmed: true },

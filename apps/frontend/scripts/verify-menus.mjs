@@ -325,7 +325,7 @@ try {
   await page.locator('#appearance-spacing-scale').focus();
   await page.keyboard.press('End');
   await page.getByRole('radio', { name: 'Spacious', exact: true }).check();
-  await page.getByRole('link', { name: 'Components', exact: true }).click();
+  await page.getByRole('tab', { name: 'Components', exact: true }).click();
   await page.setViewportSize({ width: 320, height: 852 });
   await page.locator('#demo-hierarchy').click();
   await page.locator('[data-menu-id="tools"]').click();

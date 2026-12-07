@@ -11,6 +11,8 @@ use App\Core\Privacy\Application\DestructionEvidencePolicy;
 use App\Core\Privacy\Application\PrivacyCleanupPolicy;
 use App\Core\Privacy\Application\PrivacyCleanupService;
 use App\Core\Privacy\Application\RetentionBatchEvaluator;
+use App\Media\Application\MediaCleanupService;
+use App\Notifications\Application\NotificationMaintenanceService;
 use App\Notifications\Application\WebPushDelivery;
 use App\PlatformRuntime\RuntimeEntitlementSynchronizer;
 use App\PlatformRuntime\Scheduler\JobSkipped;
@@ -45,6 +47,8 @@ final class SchedulerRunCommand extends Command
         private readonly WebPushDelivery $webPush,
         private readonly ?WorkspaceOperationService $workspaceOperations = null,
         private readonly ?WorkspaceTrashService $workspaceTrash = null,
+        private readonly ?MediaCleanupService $mediaCleanup = null,
+        private readonly ?NotificationMaintenanceService $notificationsMaintenance = null,
     ) {
         parent::__construct();
     }
@@ -73,6 +77,16 @@ final class SchedulerRunCommand extends Command
                     $enabled && WebPushDelivery::available(),
                     10,
                     $this->webPush->process(...),
+                ),
+                new ScheduledJob(
+                    'notifications_cleanup',
+                    Config::integer('CORE_NOTIFICATIONS_CLEANUP_INTERVAL_SECONDS', 86400, 300, 604800),
+                    $enabled && $this->notificationsMaintenance !== null,
+                    Config::integer('CORE_NOTIFICATIONS_CLEANUP_BATCH_LIMIT', 5000, 1, 20000),
+                    function (int $limit): int {
+                        $stats = $this->notificationsMaintenance?->cleanup($limit) ?? ['deliveries' => 0, 'subscriptions' => 0];
+                        return $stats['deliveries'] + $stats['subscriptions'];
+                    },
                 ),
                 new ScheduledJob(
                     'auth_cleanup',
@@ -165,6 +179,18 @@ final class SchedulerRunCommand extends Command
                             throw new JobSkipped('workspace_unavailable');
                         }
                         return $this->workspaceTrash->cleanupExpired($limit);
+                    },
+                ),
+                new ScheduledJob(
+                    'media_cleanup',
+                    Config::integer('MEDIA_CLEANUP_INTERVAL_SECONDS', 3600, 60, 86400),
+                    $enabled && Config::enabled('MEDIA_CLEANUP_ENABLED', true),
+                    Config::integer('MEDIA_CLEANUP_BATCH_LIMIT', 100, 1, 500),
+                    function (int $limit): int {
+                        if ($this->mediaCleanup === null) {
+                            throw new JobSkipped('media_unavailable');
+                        }
+                        return $this->mediaCleanup->cleanup($limit);
                     },
                 ),
             ];

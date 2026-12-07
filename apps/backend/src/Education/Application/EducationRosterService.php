@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Education\Application;
+
+use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Time\Application\ClockInterface;
+use App\Notifications\Application\NotificationsService;
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
+
+/**
+ * Groups, enrollment, people pages, teacher profile header and student invites/activation.
+ */
+final readonly class EducationRosterService
+{
+    public function __construct(
+        private EducationStore $store,
+        private EducationAccess $access,
+        private ClockInterface $clock,
+        private Mutation $mutations,
+        private OrganizationRepository $organizations,
+        private EducationLessonService $lessons,
+        private EducationStudentService $students,
+        private ?NotificationsService $notificationEngine = null,
+    ) {}
+
+    /** @return array<string,mixed> */
+    public function header(Scope $scope, DateTimeImmutable $now): array
+    {
+        $profile = $this->store->profile($scope);
+        if ($profile !== null) {
+            $this->access->assertResource($scope, 'profile', (string) $profile['id']);
+        }
+        $avatarId = isset($profile['avatarFileId']) && is_string($profile['avatarFileId']) ? $profile['avatarFileId'] : null;
+        if ($avatarId !== null && $this->store->file($scope, $avatarId) === null) {
+            $avatarId = null;
+        }
+        $hour = (int) $now->format('G');
+        return [
+            'displayName' => $profile['displayName'] ?? $this->access->personName($scope->personId),
+            'avatarFileId' => $avatarId,
+            'personId' => $scope->personId,
+            'date' => $now->format('Y-m-d'),
+            'now' => $now->format(DATE_ATOM),
+            'greeting' => $hour < 6 ? 'night' : ($hour < 12 ? 'morning' : ($hour < 18 ? 'afternoon' : 'evening')),
+            'locale' => $scope->locale,
+            'timezone' => $scope->timezone,
+            'unreadCount' => $this->notificationEngine?->unreadCount($scope->organizationId, $scope->personId, $scope->accountId) ?? 0,
+        ];
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function profile(Scope $scope, array $input): array
+    {
+        Input::only($input, ['displayName', 'avatarFileId']);
+        $profile = $this->store->profile($scope);
+        if ($profile !== null) {
+            $this->access->assertResource($scope, 'profile', (string) $profile['id']);
+        }
+        if (!array_key_exists('displayName', $input) || !array_key_exists('avatarFileId', $input)) {
+            throw new EducationError(422, 'invalid_input');
+        }
+        $name = ($input['displayName'] ?? null) === null ? null : Input::text($input['displayName'], 160);
+        $avatar = ($input['avatarFileId'] ?? null) === null ? null : Input::uuid($input['avatarFileId']);
+        if ($avatar !== null && ($this->store->file($scope, $avatar)['purpose'] ?? null) !== 'avatar') {
+            throw new EducationError(422, 'invalid_avatar');
+        }
+        $this->store->saveProfile($scope, $name, $avatar);
+        return $this->header($scope, $this->clock->now()->setTimezone(new DateTimeZone($scope->timezone)));
+    }
+
+    /** @return array<string,mixed> */
+    public function studentsPage(Scope $scope, int $offset): array
+    {
+        return EducationPage::peoplePage($this->access, $scope, $this->store->students($scope, $offset), $offset);
+    }
+
+    /** @return array<string,mixed> */
+    public function candidatesPage(Scope $scope, int $offset): array
+    {
+        return EducationPage::page(array_slice($this->access->candidates($scope), $offset, 51), $offset);
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function createGroup(Scope $scope, array $input): array
+    {
+        Input::only($input, ['name']);
+        return $this->store->createGroup($scope, Input::text($input['name'] ?? null, 160));
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function updateGroup(Scope $scope, string $id, array $input): array
+    {
+        Input::only($input, ['name']);
+        $this->lessons->assertGroupMutable($this->lessons->group($scope, $id));
+        return $this->store->updateGroup($scope, $id, Input::text($input['name'] ?? null, 160));
+    }
+
+    /** @return array<string,mixed> */
+    public function archiveGroup(Scope $scope, string $id): array
+    {
+        $this->lessons->group($scope, $id);
+        return $this->store->archiveGroup($scope, $id);
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function enrollStudent(Scope $scope, array $input): array
+    {
+        Input::only($input, ['personId', 'groupId']);
+        $person = Input::uuid($input['personId'] ?? null);
+        $group = Input::uuid($input['groupId'] ?? null);
+        $this->lessons->assertGroupMutable($this->lessons->group($scope, $group));
+        if (!$this->access->member($person, $scope->organizationId)) {
+            throw new EducationError(403, 'person_outside_organization');
+        }
+        return $this->store->enrollStudent($scope, $person, $group);
+    }
+
+    /** @return array<string,mixed> */
+    public function removeGroupStudent(Scope $scope, string $groupId, string $studentId): array
+    {
+        $this->lessons->assertGroupMutable($this->lessons->group($scope, $groupId));
+        $this->store->removeGroupStudent($scope, $groupId, $studentId);
+        return ['updated' => true];
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function transferStudent(Scope $scope, string $groupId, string $studentId, array $input): array
+    {
+        Input::only($input, ['groupId']);
+        $target = Input::uuid($input['groupId'] ?? null);
+        if ($target === $groupId) {
+            throw new EducationError(422, 'same_group');
+        }
+        $this->lessons->assertGroupMutable($this->lessons->group($scope, $groupId));
+        $this->lessons->assertGroupMutable($this->lessons->group($scope, $target));
+        $this->store->transferStudent($scope, $groupId, $target, $studentId);
+        return ['updated' => true];
+    }
+
+    /** @return array<string,mixed> */
+    public function inviteStudent(Scope $scope, string $studentId): array
+    {
+        $this->students->assertStudent($scope, $studentId);
+        $code = bin2hex(random_bytes(12));
+        $expiresAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
+            ->modify('+72 hours')->format(DateTimeInterface::ATOM);
+        $invite = $this->store->createStudentInvite($scope, $studentId, hash('sha256', $code), $expiresAt);
+        return [...$invite, 'code' => $code];
+    }
+
+    /** @return array<string,mixed> */
+    public function revokeStudentAccount(Scope $scope, string $studentId): array
+    {
+        $this->students->assertStudent($scope, $studentId);
+        $this->store->revokeStudentAccount($scope, $studentId);
+        return ['studentId' => $studentId, 'revoked' => true];
+    }
+
+    /**
+     * @param array<array-key,mixed> $body
+     * @return array<string,mixed>
+     */
+    public function activateInvite(AuthenticatedIdentity $identity, string $personId, array $body): array
+    {
+        Input::only($body, ['code']);
+        $code = Input::text($body['code'] ?? null, 64);
+        $invite = $this->store->findStudentInvite(hash('sha256', $code));
+        if ($invite === null || (string) $invite['personId'] !== $personId) {
+            throw new EducationError(404, 'not_found');
+        }
+        if (!$this->organizations->activeMember($personId, (string) $invite['organizationId'])) {
+            throw new EducationError(403, 'access_denied');
+        }
+        /** @var non-empty-string $timezone */
+        $timezone = $identity->timezone ?? 'UTC';
+        $scope = new Scope(
+            (string) $invite['organizationId'],
+            $identity->accountId,
+            $personId,
+            $identity->locale ?? 'ru-RU',
+            $timezone,
+            (string) $invite['studentId'],
+        );
+        return $this->mutations->run(
+            $scope,
+            'activate_invite',
+            fn(): array => $this->store->activateStudentAccount(
+                (string) $invite['id'],
+                (string) $invite['studentId'],
+                (string) $invite['organizationId'],
+                $identity->accountId,
+                $personId,
+            ),
+        );
+    }
+}

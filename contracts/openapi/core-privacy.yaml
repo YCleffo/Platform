@@ -125,8 +125,8 @@ paths:
             maximum: 100000
             default: 0
       description: >-
-        Сначала новые submittedAt/id. Прежняя форма массива data сохранена. Собственные запросы и поданные аккаунтом по
-        ещё действующему полномочию с privacy.request.view. Общее число не обещается.
+        Сначала новые submittedAt/id. Собственные запросы и поданные аккаунтом по
+        ещё действующему полномочию с privacy.request.view.
       responses:
         "200":
           description: Страница видимых запросов
@@ -137,9 +137,30 @@ paths:
                   - $ref: "#/components/schemas/Success"
                   - properties:
                       data:
-                        type: array
-                        items:
-                          $ref: "#/components/schemas/PrivacyRequest"
+                        type: object
+                        additionalProperties: false
+                        required:
+                          - items
+                          - pagination
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/PrivacyRequest"
+                          pagination:
+                            type: object
+                            additionalProperties: false
+                            required:
+                              - limit
+                              - offset
+                              - total
+                            properties:
+                              limit:
+                                type: integer
+                              offset:
+                                type: integer
+                              total:
+                                type: integer
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":

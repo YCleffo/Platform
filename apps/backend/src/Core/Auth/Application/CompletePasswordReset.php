@@ -20,6 +20,7 @@ final readonly class CompletePasswordReset
         private PasswordHasherInterface $passwords,
         private SecurityAuditService $audit,
         private EmailService $email,
+        private AccountSecurityNotifier $securityNotifier,
         private ConnectionInterface $db,
     ) {}
 
@@ -59,6 +60,7 @@ final readonly class CompletePasswordReset
                 aggregateType: 'core.account',
                 aggregateId: $target->accountId,
             ));
+            $this->securityNotifier->notifyInbox($target->accountId, 'auth.password.reset');
 
             return true;
         });

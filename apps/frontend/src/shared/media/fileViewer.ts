@@ -12,6 +12,8 @@ export interface ViewerFile {
   src?: string;
   trackKey?: string;
   resolveSource?: ResolveMediaSource;
+  previewSource?: ResolveMediaSource;
+  resolveWaveform?: (signal: AbortSignal) => Promise<number[]>;
   download?: (signal: AbortSignal) => Promise<void>;
   downloadable?: boolean;
   onStart?: () => void;
@@ -52,23 +54,41 @@ export function normalizeMime(value?: string): string {
 }
 
 export type PreviewCapability = MediaKind | 'pdf' | 'text' | 'office' | 'unsupported';
-const raster = /^image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|svg\+xml)$/;
+const raster = /^image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
 const officeExtensions = /^(docx|xlsx|pptx)$/;
-const textExtensions = /^(txt|md|markdown|json|jsonl|csv|tsv|log|js|mjs|cjs|jsx|ts|tsx|vue|css|scss|html|xml|svg|py|php|sql|sh|ps1|yaml|yml|toml|ini|java|cpp|c|h|cs|go|rs|rb|kt|swift|diff|patch)$/;
+const textExtensions =
+  /^(txt|md|markdown|json|jsonl|csv|tsv|log|js|mjs|cjs|jsx|ts|tsx|vue|css|scss|html|xml|svg|py|php|sql|sh|ps1|yaml|yml|toml|ini|java|cpp|c|h|cs|go|rs|rb|kt|swift|diff|patch)$/;
 
-export function fileCapability(file: Pick<ViewerFile, 'mime' | 'name' | 'kind'>): PreviewCapability {
+export function fileCapability(
+  file: Pick<ViewerFile, 'mime' | 'name' | 'kind'>,
+): PreviewCapability {
   const mime = normalizeMime(file.mime);
   const extension = fileExtension(file.name);
   const generic = !mime || mime === 'application/octet-stream' || mime === 'binary/octet-stream';
   if (mime === 'application/pdf' || (generic && extension === 'pdf')) return 'pdf';
-  if (/^application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)$/.test(mime)
-    || ((generic || mime === 'application/zip') && officeExtensions.test(extension))) return 'office';
-  if (raster.test(mime) || (generic && /^(png|jpg|jpeg|gif|webp|avif|bmp|ico)$/.test(extension))) return 'image';
-  if (mime.startsWith('audio/') || (generic && /^(mp3|wav|ogg|m4a|flac|aac)$/.test(extension))
-    || (mime === 'video/webm' && (file.kind === 'voice' || file.kind === 'audio'))) return file.kind === 'voice' ? 'voice' : 'audio';
-  if (mime.startsWith('video/') || (generic && /^(mp4|webm|mov|mkv)$/.test(extension))) return file.kind === 'video_note' ? 'video_note' : 'video';
-  if (mime.startsWith('text/') || /^application\/(json|xml|javascript|x-javascript|x-yaml)$/.test(mime)
-    || (generic && textExtensions.test(extension))) return 'text';
+  if (
+    /^application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)$/.test(
+      mime,
+    ) ||
+    ((generic || mime === 'application/zip') && officeExtensions.test(extension))
+  )
+    return 'office';
+  if (raster.test(mime) || (generic && /^(png|jpg|jpeg|gif|webp|avif|bmp|ico)$/.test(extension)))
+    return 'image';
+  if (
+    mime.startsWith('audio/') ||
+    (generic && /^(mp3|wav|ogg|m4a|flac|aac)$/.test(extension)) ||
+    (mime === 'video/webm' && (file.kind === 'voice' || file.kind === 'audio'))
+  )
+    return file.kind === 'voice' ? 'voice' : 'audio';
+  if (mime.startsWith('video/') || (generic && /^(mp4|webm|mov|mkv)$/.test(extension)))
+    return file.kind === 'video_note' ? 'video_note' : 'video';
+  if (
+    mime.startsWith('text/') ||
+    /^application\/(json|xml|javascript|x-javascript|x-yaml)$/.test(mime) ||
+    (generic && textExtensions.test(extension))
+  )
+    return 'text';
   if (generic && file.kind && file.kind !== 'document') return file.kind;
   return 'unsupported';
 }
@@ -76,8 +96,15 @@ export function fileCapability(file: Pick<ViewerFile, 'mime' | 'name' | 'kind'>)
 export function safeFileUrl(source: MediaSource): URL {
   const url = new URL(source.url, window.location.href);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (url.username || url.password || (url.origin !== window.location.origin && !source.allowCrossOrigin)
-    || !(['https:', 'blob:'].includes(url.protocol) || (url.protocol === 'http:' && (loopback || url.origin === location.origin)))) {
+  if (
+    url.username ||
+    url.password ||
+    (url.origin !== window.location.origin && !source.allowCrossOrigin) ||
+    !(
+      ['https:', 'blob:'].includes(url.protocol) ||
+      (url.protocol === 'http:' && (loopback || url.origin === location.origin))
+    )
+  ) {
     throw new Error('Invalid viewer URL');
   }
   return url;
@@ -88,31 +115,43 @@ export function createFileSource(file: ViewerFile, signal: AbortSignal) {
   let pending: Promise<MediaSource> | undefined;
   function resolve(rejected?: MediaSource): Promise<MediaSource> {
     signal.throwIfAborted();
-    if (current && current !== rejected && (!current.expiresAt || Date.parse(current.expiresAt) > Date.now() + 5000)) {
+    if (
+      current &&
+      current !== rejected &&
+      (!current.expiresAt || Date.parse(current.expiresAt) > Date.now() + 5000)
+    ) {
       return Promise.resolve(current);
     }
     if (!pending) {
-      pending = Promise.resolve().then(async () => {
-        const next: MediaSource = await (file.resolveSource?.(signal) ?? { url: file.src ?? '' });
-        try {
-          signal.throwIfAborted();
-          if (!next.url) throw new Error('File source unavailable');
-          safeFileUrl(next);
-        } catch (error) {
-          next.release?.();
-          throw error;
-        }
-        current?.release?.();
-        current = next;
-        return next;
-      }).finally(() => { pending = undefined; });
+      pending = Promise.resolve()
+        .then(async () => {
+          const next: MediaSource = await (file.resolveSource?.(signal) ?? { url: file.src ?? '' });
+          try {
+            signal.throwIfAborted();
+            if (!next.url) throw new Error('File source unavailable');
+            safeFileUrl(next);
+          } catch (error) {
+            next.release?.();
+            throw error;
+          }
+          current?.release?.();
+          current = next;
+          return next;
+        })
+        .finally(() => {
+          pending = undefined;
+        });
     }
     return pending;
   }
-  signal.addEventListener('abort', () => {
-    current?.release?.();
-    current = undefined;
-  }, { once: true });
+  signal.addEventListener(
+    'abort',
+    () => {
+      current?.release?.();
+      current = undefined;
+    },
+    { once: true },
+  );
 
   return {
     resolve,
@@ -121,8 +160,11 @@ export function createFileSource(file: ViewerFile, signal: AbortSignal) {
         const headers = new Headers(source.headers);
         if (range) headers.set('Range', range);
         return fetch(safeFileUrl(source), {
-          headers, signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-          credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+          headers,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+          credentials: 'omit',
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
         });
       };
       const source = await resolve();
@@ -143,7 +185,8 @@ export async function downloadViewerFile(file: ViewerFile, signal: AbortSignal):
     signal.throwIfAborted();
     const source = await createFileSource(file, controller.signal).resolve();
     const url = safeFileUrl(source);
-    if (source.headers && Object.keys(source.headers).length) throw new Error('Download requires headers');
+    if (source.headers && Object.keys(source.headers).length)
+      throw new Error('Download requires headers');
     if (url.origin === location.origin && url.pathname.startsWith('/api/media/stream/')) {
       url.searchParams.set('download', '1');
     }

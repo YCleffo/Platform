@@ -22,11 +22,36 @@ describe('palette WCAG contrast', () => {
     const root = document.createElement('html');
 
     const configs = [
-      { colorMode: 'monochrome' as const, accentColor: '#2260FF', backgroundColor: '#F6F8FC', resolvedTheme: 'light' as const },
-      { colorMode: 'monochrome' as const, accentColor: '#0F766E', backgroundColor: '#0B1020', resolvedTheme: 'dark' as const },
-      { colorMode: 'custom' as const, accentColor: '#FACC15', backgroundColor: '#FFFFFF', resolvedTheme: 'light' as const },
-      { colorMode: 'custom' as const, accentColor: '#38BDF8', backgroundColor: '#0F172A', resolvedTheme: 'dark' as const },
-      { colorMode: 'accent' as const, accentColor: '#E11D48', backgroundColor: '#F6F8FC', resolvedTheme: 'light' as const },
+      {
+        colorMode: 'monochrome' as const,
+        accentColor: '#2260FF',
+        backgroundColor: '#F6F8FC',
+        resolvedTheme: 'light' as const,
+      },
+      {
+        colorMode: 'monochrome' as const,
+        accentColor: '#0F766E',
+        backgroundColor: '#0B1020',
+        resolvedTheme: 'dark' as const,
+      },
+      {
+        colorMode: 'custom' as const,
+        accentColor: '#FACC15',
+        backgroundColor: '#FFFFFF',
+        resolvedTheme: 'light' as const,
+      },
+      {
+        colorMode: 'custom' as const,
+        accentColor: '#38BDF8',
+        backgroundColor: '#0F172A',
+        resolvedTheme: 'dark' as const,
+      },
+      {
+        colorMode: 'accent' as const,
+        accentColor: '#E11D48',
+        backgroundColor: '#F6F8FC',
+        resolvedTheme: 'light' as const,
+      },
     ];
 
     for (const cfg of configs) {
@@ -71,7 +96,14 @@ describe('palette WCAG contrast', () => {
           expect(contrastRatio(color('--on-accent'), color(key)), key).toBeGreaterThanOrEqual(4.5);
         }
         if (colorMode !== 'accent') {
-          for (const key of ['--bg', '--surface', '--surface-2', '--surface-hover', '--card', '--overlay-surface']) {
+          for (const key of [
+            '--bg',
+            '--surface',
+            '--surface-2',
+            '--surface-hover',
+            '--card',
+            '--overlay-surface',
+          ]) {
             expect(relativeLuminance(color(key)), key).toBeLessThan(0.2);
             expect(contrastRatio(color('--text-1'), color(key)), key).toBeGreaterThanOrEqual(4.5);
           }

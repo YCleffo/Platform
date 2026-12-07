@@ -8,7 +8,9 @@ export function usePlanCatalog() {
   const plans = ref<Plan[]>([]);
   const loading = ref(true);
   const error = ref<unknown>(null);
-  const errorMessage = computed(() => (error.value === null ? null : resolveErrorMessage(error.value)));
+  const errorMessage = computed(() =>
+    error.value === null ? null : resolveErrorMessage(error.value),
+  );
 
   async function load(): Promise<void> {
     loading.value = true;

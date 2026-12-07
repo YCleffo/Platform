@@ -56,7 +56,10 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
   if (!element || fileCapability(file) !== 'image') return;
   const controller = new AbortController();
   const load = () => {
-    const source = createFileSource(file, controller.signal);
+    const source = createFileSource(
+      file.previewSource ? { ...file, resolveSource: file.previewSource } : file,
+      controller.signal,
+    );
     void source
       .resolve()
       .then((resolved) => imagePreviewUrl(file, resolved, source, controller.signal))

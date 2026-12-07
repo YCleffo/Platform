@@ -6,19 +6,38 @@ param(
     [Parameter(Mandatory)][uri]$BaseUri,
     [switch]$EnableNative,
     [string]$CredentialProviderPath,
+    [string]$ExpectedSignerThumbprint,
     [switch]$MigrateLegacyState
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TestVmGuard.ps1')
+function Assert-PlatformSignedFile {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Thumbprint)
+    $signature = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate) {
+        throw "Authenticode signature is not valid: $Path ($($signature.Status))"
+    }
+    $expected = $Thumbprint.Replace(' ', '').ToUpperInvariant()
+    if ($signature.SignerCertificate.Thumbprint.Replace(' ', '').ToUpperInvariant() -ne $expected) {
+        throw "Authenticode signer does not match the configured thumbprint: $Path"
+    }
+}
 if (-not $ConfirmIsolatedVm) { throw 'Explicit isolated-VM acknowledgement is required.' }
 $expiry = Assert-PlatformTestVm -RequireElevation
 if ($BaseUri.Scheme -ne 'https' -or $BaseUri.UserInfo -or $BaseUri.Query -or $BaseUri.Fragment) { throw 'Use an HTTPS backend URL without credentials, query or fragment.' }
 if ($CredentialProviderPath -and -not $EnableNative) { throw 'Credential Provider installation requires -EnableNative.' }
 if ($EnableNative -and -not $CredentialProviderPath) { throw 'Native prelogin deployment requires the built x64 Credential Provider DLL.' }
 $source = (Resolve-Path -LiteralPath $ServiceBinPath).Path
+if ($ExpectedSignerThumbprint) { Assert-PlatformSignedFile -Path $source -Thumbprint $ExpectedSignerThumbprint }
 if ([IO.Path]::GetFileName($source) -ne 'platform-agent.exe') { throw 'Select the published platform-agent.exe (net10.0-windows, win-x64).' }
 $sourceDirectory = Split-Path -Parent $source
 if (-not (Test-Path -LiteralPath (Join-Path $sourceDirectory 'platform-agent.runtimeconfig.json'))) { throw 'Publish the service with its runtime files before installation.' }
+$serviceAssembly = Join-Path $sourceDirectory 'platform-agent.dll'
+if (-not (Test-Path -LiteralPath $serviceAssembly)) { throw 'The published service assembly platform-agent.dll is missing.' }
+$sourceVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($serviceAssembly)
+if ($sourceVersion.ProductName -ne 'Platform Agent' -or [string]::IsNullOrWhiteSpace($sourceVersion.FileVersion)) {
+    throw 'The service assembly does not carry the canonical Platform Agent version metadata.'
+}
 $install = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Platform\Agent'
 $target = Join-Path $install 'platform-agent.exe'
 $state = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Platform\Agent'
@@ -36,16 +55,34 @@ if ($previous -or $legacyData) {
     if ($previous) {
         $previousTarget = Join-Path $legacy.InstallRoot $legacy.Executable
         if ($previous.PathName.Trim('"') -ne $previousTarget) { throw 'Previous service points outside its managed installation path.' }
-        if ($previous.State -ne 'Stopped') {
-            if (-not $MigrateLegacyState) { throw 'Stop the previous service through the explicit upgrade before starting Platform Agent.' }
-            Stop-Service -Name $legacy.ServiceName -ErrorAction Stop
-        }
+        if ($previous.State -ne 'Stopped') { Stop-Service -Name $legacy.ServiceName -ErrorAction Stop }
+        # After a verified migration the earlier registration must never run again.
+        # The binaries and ProgramData remain untouched for recovery.
+        Set-Service -Name $legacy.ServiceName -StartupType Disabled
     }
     if ($legacyData -and -not (Test-Path -LiteralPath $migrationReceipt)) {
         & $source --migrate-legacy-state
         if ($LASTEXITCODE -ne 0) { throw 'Verified state migration failed. Existing files and recovery data were retained.' }
     }
-    if ($previous -and $MigrateLegacyState) { Set-Service -Name $legacy.ServiceName -StartupType Disabled }
+    if ($legacyData -and -not (Test-Path -LiteralPath $migrationReceipt)) { throw 'The legacy state migration receipt is missing.' }
+}
+Move-PlatformLegacyVmPermit
+if (-not $CredentialProviderPath) {
+    # A non-native installation must not leave the earlier or current classroom provider active.
+    $providerServer = $legacy.CredentialProviderServer
+    if (Test-Path -LiteralPath $providerServer) {
+        $providerDll = (Get-Item -LiteralPath $providerServer).GetValue('')
+        if ($providerDll -and (Test-PlatformPathInside -Path $providerDll -Root $legacy.InstallRoot)) {
+            Remove-PlatformLegacyCredentialProviderRegistration
+        }
+        elseif ($providerDll -and (Test-PlatformPathInside -Path $providerDll -Root $install)) {
+            if (Test-Path -LiteralPath $legacy.CredentialProviderTile) {
+                Remove-Item -LiteralPath $legacy.CredentialProviderTile -Recurse
+            }
+            Remove-Item -LiteralPath ("HKLM:\SOFTWARE\Classes\CLSID\" + $legacy.CredentialProviderClsid) -Recurse
+        }
+        else { throw "The classroom CLSID points outside the managed installation paths: $providerDll" }
+    }
 }
 $existing = Get-CimInstance Win32_Service -Filter "Name='PlatformAgent'"
 if ($existing -and $existing.PathName.Trim('"') -ne $target) { throw 'Existing PlatformAgent registration points elsewhere; refusing to replace an unrelated service.' }
@@ -76,10 +113,15 @@ else { $environment += 'PLATFORM_AGENT_DANGEROUS_WINDOWS_MODE=0', 'PLATFORM_AGEN
 New-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\PlatformAgent' -Name Environment -PropertyType MultiString -Value $environment -Force | Out-Null
 if ($CredentialProviderPath) {
     $provider = (Resolve-Path -LiteralPath $CredentialProviderPath).Path
+    if ($ExpectedSignerThumbprint) { Assert-PlatformSignedFile -Path $provider -Thumbprint $ExpectedSignerThumbprint }
     $bytes = [IO.File]::ReadAllBytes($provider)
     if ($bytes.Length -lt 256 -or [BitConverter]::ToUInt16($bytes, 0) -ne 0x5a4d) { throw 'Credential Provider is not a PE DLL.' }
     $pe = [BitConverter]::ToInt32($bytes, 0x3c)
     if ($pe -lt 0 -or $pe + 24 -gt $bytes.Length -or [BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw 'Credential Provider must be an MSVC x64 DLL.' }
+    $providerVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($provider)
+    if ($providerVersion.ProductName -ne 'Platform Agent' -or [string]::IsNullOrWhiteSpace($providerVersion.FileVersion)) {
+        throw 'The Credential Provider does not carry the canonical Platform Agent version metadata.'
+    }
     $dll = Join-Path $install 'Platform.CredentialProvider.dll'
     if ($provider -ne $dll) { Copy-Item -LiteralPath $provider -Destination $dll -Force }
     $clsid = '{A14BF3C8-E945-47C4-83AB-38CF95BB7F02}'

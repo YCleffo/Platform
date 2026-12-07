@@ -12,7 +12,11 @@ export interface MediaSessionHandlers {
 }
 
 export function isMediaSessionSupported(): boolean {
-  return typeof navigator !== 'undefined' && 'mediaSession' in navigator && Boolean(navigator.mediaSession);
+  return (
+    typeof navigator !== 'undefined' &&
+    'mediaSession' in navigator &&
+    Boolean(navigator.mediaSession)
+  );
 }
 
 export function updateMediaSessionMetadata(track: MediaControllerTrack | null): void {
@@ -44,7 +48,11 @@ export function updateMediaSessionPlaybackState(state: 'none' | 'paused' | 'play
   }
 }
 
-export function updateMediaSessionPosition(duration: number, position: number, playbackRate: number): void {
+export function updateMediaSessionPosition(
+  duration: number,
+  position: number,
+  playbackRate: number,
+): void {
   if (!isMediaSessionSupported()) return;
   try {
     if (

@@ -12,7 +12,9 @@ export function useAccountInvitations(accountId: Ref<string>, enabled: Ref<boole
   const offset = ref(0);
   const loading = ref(false);
   const error = ref<unknown>(null);
-  const errorMessage = computed(() => (error.value === null ? null : resolveErrorMessage(error.value)));
+  const errorMessage = computed(() =>
+    error.value === null ? null : resolveErrorMessage(error.value),
+  );
   const page = computed(() => Math.floor(offset.value / limit.value) + 1);
   const pageCount = computed(() => Math.max(1, Math.ceil(total.value / limit.value)));
   const hasPrev = computed(() => offset.value > 0);
@@ -47,7 +49,11 @@ export function useAccountInvitations(accountId: Ref<string>, enabled: Ref<boole
       limit.value = result.limit;
       offset.value = result.offset;
     } catch (failure) {
-      if (token !== requestToken || epoch !== getSessionEpoch() || failure instanceof RequestAbortedError) {
+      if (
+        token !== requestToken ||
+        epoch !== getSessionEpoch() ||
+        failure instanceof RequestAbortedError
+      ) {
         return;
       }
       error.value = failure;

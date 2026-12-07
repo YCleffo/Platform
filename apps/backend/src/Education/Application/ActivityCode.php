@@ -7,28 +7,19 @@ namespace App\Education\Application;
 use App\Activity\Application\ActivityPluginRegistry;
 
 /**
- * Compatibility code mapping & canonical plugin-schema config validation for Education & Homework.
+ * Canonical plugin-schema config validation for the Education and Homework APIs.
  */
 final class ActivityCode
 {
-    public static function canonical(string $code): string
-    {
-        return match ($code) {
-            'kiberone-typing' => 'platform-typing',
-            'kiberone-logic' => 'platform-logic',
-            default => $code,
-        };
-    }
-
     /**
-     * Translates legacy Education shorthand keys and validates strictly against canonical plugin schema.
+     * Validates Education and Homework config strictly against the canonical plugin schema.
      *
      * @param array<array-key, mixed> $config
      * @return array<string, mixed>
      */
     public static function toCanonicalConfig(ActivityPluginRegistry $plugins, string $code, array $config, bool $includeDefaults = false): array
     {
-        $canonicalCode = self::canonical($code);
+        $canonicalCode = $code;
         if (!$plugins->has($canonicalCode)) {
             throw new EducationError(404, 'not_found');
         }
@@ -40,8 +31,6 @@ final class ActivityCode
         $schema = $plugin->configSchema();
         $out = $includeDefaults ? $plugin->defaultConfig() : [];
 
-        $aliasMap = self::configAliases($canonicalCode);
-
         $allowedEducationExtras = match ($canonicalCode) {
             'platform-assessment' => ['assessmentId', 'maxAttempts'],
             'platform-math-sprint' => ['targetScore', 'language', 'maxAttempts'],
@@ -52,7 +41,7 @@ final class ActivityCode
             if (!is_string($rawKey)) {
                 throw new EducationError(422, 'invalid_input');
             }
-            $key = $aliasMap[$rawKey] ?? $rawKey;
+            $key = $rawKey;
 
             if ($key === 'maxAttempts') {
                 if (!is_int($value) || $value < 1 || $value > 20) {
@@ -66,9 +55,6 @@ final class ActivityCode
                     $out['assessmentId'] = Input::uuid($value);
                 }
                 continue;
-            }
-            if ($canonicalCode === 'platform-typing' && $key === 'mode' && $value === 'phrases') {
-                $value = 'sentences';
             }
             if ($key === 'targetScore' && in_array('targetScore', $allowedEducationExtras, true)) {
                 if (!is_int($value) || $value < 1 || $value > 200) {
@@ -96,33 +82,6 @@ final class ActivityCode
         }
 
         return $out;
-    }
-
-    /**
-     * Preserve the Education API's field names when reading a canonical assignment.
-     *
-     * @param array<string, mixed> $config
-     * @return array<string, mixed>
-     */
-    public static function toEducationConfig(string $code, array $config): array
-    {
-        foreach (self::configAliases(self::canonical($code)) as $legacy => $canonical) {
-            if (array_key_exists($canonical, $config)) {
-                $config[$legacy] = $config[$canonical];
-                unset($config[$canonical]);
-            }
-        }
-        return $config;
-    }
-
-    /** @return array<string, string> */
-    private static function configAliases(string $code): array
-    {
-        return match ($code) {
-            'platform-typing', 'platform-math-sprint' => ['durationSeconds' => 'timeLimitSeconds'],
-            'platform-logic' => ['roundCount' => 'rounds'],
-            default => [],
-        };
     }
 
     /**
@@ -155,7 +114,7 @@ final class ActivityCode
         array $attemptRuntimeConfig,
         array $assignedConfig,
     ): bool {
-        $canonicalCode = self::canonical($code);
+        $canonicalCode = $code;
         if ($canonicalCode === 'platform-assessment' && isset($assignedConfig['assessmentId']) && is_string($assignedConfig['assessmentId'])) {
             return strtolower($attemptActivityId) === strtolower($assignedConfig['assessmentId']);
         }

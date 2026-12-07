@@ -2,8 +2,9 @@ import { chromium } from 'playwright';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const viewports = [
-  [320, 740], [360, 800], [375, 812], [393, 852], [430, 932], [768, 1024],
-  [844, 390], [1024, 768], [1280, 800], [1440, 900], [1920, 1080],
+  [320, 568], [320, 740], [360, 640], [360, 800], [375, 812], [390, 844], [393, 852],
+  [414, 896], [430, 932], [600, 960], [768, 1024], [820, 1180], [844, 390], [1024, 768],
+  [1280, 800], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440],
 ].map(([width, height]) => ({ width, height }));
 
 // No backend is required: these are static/guard states of the SPA.
@@ -92,6 +93,55 @@ async function verifyWidth(viewport) {
       if (overflow.scrollWidth > overflow.clientWidth + 1) {
         problems.push(`${label}: HORIZONTAL OVERFLOW ${overflow.scrollWidth} > ${overflow.clientWidth}`);
       }
+      const layoutIssues = await page.evaluate(() => {
+        const issues = [];
+        const seenIds = new Map();
+        for (const element of document.querySelectorAll('[id]')) {
+          const id = element.id;
+          const count = (seenIds.get(id) ?? 0) + 1;
+          seenIds.set(id, count);
+          if (count === 2) issues.push(`duplicate DOM id "${id}"`);
+        }
+        for (const image of document.images) {
+          if (
+            image.complete &&
+            image.currentSrc &&
+            image.naturalWidth === 0 &&
+            image.getAttribute('alt') !== ''
+          ) {
+            issues.push(`broken image ${image.currentSrc.slice(0, 120)}`);
+          }
+        }
+        const controls = document.querySelectorAll(
+          'button, a[href], input:not([type="hidden"]), select, textarea',
+        );
+        for (const control of controls) {
+          if (
+            control.closest('[aria-hidden="true"]') ||
+            (control instanceof HTMLInputElement &&
+              ['submit', 'button', 'reset'].includes(control.type) &&
+              control.value.trim())
+          ) {
+            continue;
+          }
+          const label = control.getAttribute('aria-label')?.trim();
+          const title = control.getAttribute('title')?.trim();
+          const text = control.textContent?.trim();
+          const labels = 'labels' in control ? control.labels?.length ?? 0 : 0;
+          const imageAlt = control.querySelector('img[alt]')?.getAttribute('alt')?.trim();
+          const labelledBy = control.getAttribute('aria-labelledby');
+          const labelled = labelledBy
+            ? labelledBy.split(/\s+/).some((id) => Boolean(document.getElementById(id)?.textContent?.trim()))
+            : false;
+          if (!label && !title && !text && labels === 0 && !labelled && !imageAlt) {
+            issues.push(
+              `interactive element without accessible name: ${control.tagName.toLowerCase()}.${String(control.className).slice(0, 80)}`,
+            );
+          }
+        }
+        return [...new Set(issues)];
+      });
+      for (const issue of layoutIssues) problems.push(`${label}: ${issue}`);
     } catch (error) {
       problems.push(`${label}: ERROR ${String(error)}`);
     }
@@ -226,14 +276,14 @@ async function verifyNavigation() {
 
     await page.goto(`${BASE}/plans`, { waitUntil: 'domcontentloaded' });
     await heading.waitFor();
-    const tableScroll = page.locator('.plans__scroll');
+    const tableScroll = page.locator('.plans__table');
     const caption = tableScroll.locator('caption');
     await caption.scrollIntoViewIfNeeded();
     const tableBounds = await tableScroll.boundingBox();
     const captionBounds = await caption.boundingBox();
     await swipe(tableBounds.x + tableBounds.width - 48, captionBounds.y + captionBounds.height / 2,
       tableBounds.x + 48);
-    await page.waitForFunction(() => document.querySelector('.plans__scroll')?.scrollLeft > 0);
+    await page.waitForFunction(() => document.querySelector('.plans__table')?.scrollLeft > 0);
     if (new URL(page.url()).pathname !== '/plans') throw new Error('Horizontal table drag changed section');
     await heading.scrollIntoViewIfNeeded();
     const title = await heading.boundingBox();

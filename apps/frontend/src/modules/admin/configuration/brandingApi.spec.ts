@@ -14,7 +14,12 @@ const responses: number[] = [];
 const upload = vi.fn();
 const makeRequest = (variant: string, expiresAt = new Date(Date.now() + 60_000).toISOString()) => ({
   id,
-  request: { url: `https://objects.example/temporary?sign=${variant}`, method: 'PUT', headers: {}, expiresAt },
+  request: {
+    url: `https://objects.example/temporary?sign=${variant}`,
+    method: 'PUT',
+    headers: {},
+    expiresAt,
+  },
 });
 
 class UploadRequest {
@@ -50,7 +55,8 @@ describe('signed favicon upload', () => {
   it('renews an expired link before sending bytes and applies the confirmed branding', async () => {
     const expired = makeRequest('old', '2000-01-01T00:00:00Z');
     const renewed = makeRequest('renewed');
-    const post = vi.mocked(coreAdminHttp.post)
+    const post = vi
+      .mocked(coreAdminHttp.post)
       .mockResolvedValueOnce(expired)
       .mockResolvedValueOnce(renewed)
       .mockResolvedValueOnce(publicBranding);
@@ -58,19 +64,30 @@ describe('signed favicon upload', () => {
 
     await expect(brandingApi.uploadIcon(file, signal, vi.fn())).resolves.toEqual(publicBranding);
     expect(upload).toHaveBeenCalledExactlyOnceWith(renewed.request.url, file);
-    expect(post.mock.calls.map(([path]) => path)).toEqual([base, `${base}/${id}/refresh`, `${base}/${id}/complete`]);
+    expect(post.mock.calls.map(([path]) => path)).toEqual([
+      base,
+      `${base}/${id}/refresh`,
+      `${base}/${id}/complete`,
+    ]);
   });
 
   it('renews a rejected link once, then aborts the pending upload on repeated rejection', async () => {
     responses.push(403, 403);
-    const post = vi.mocked(coreAdminHttp.post)
+    const post = vi
+      .mocked(coreAdminHttp.post)
       .mockResolvedValueOnce(makeRequest('first'))
       .mockResolvedValueOnce(makeRequest('renewed'))
       .mockResolvedValueOnce(publicBranding);
 
-    await expect(brandingApi.uploadIcon(file, new AbortController().signal, vi.fn())).rejects.toThrow(/rejected/);
+    await expect(
+      brandingApi.uploadIcon(file, new AbortController().signal, vi.fn()),
+    ).rejects.toThrow(/rejected/);
     expect(upload).toHaveBeenCalledTimes(2);
-    expect(post.mock.calls.map(([path]) => path)).toEqual([base, `${base}/${id}/refresh`, `${base}/${id}/abort`]);
+    expect(post.mock.calls.map(([path]) => path)).toEqual([
+      base,
+      `${base}/${id}/refresh`,
+      `${base}/${id}/abort`,
+    ]);
   });
 
   it('does not renew, finish or abort an old upload using a new session', async () => {
@@ -81,7 +98,9 @@ describe('signed favicon upload', () => {
       return makeRequest('first', '2000-01-01T00:00:00Z');
     });
     try {
-      await expect(brandingApi.uploadIcon(file, new AbortController().signal, vi.fn())).rejects.toThrow();
+      await expect(
+        brandingApi.uploadIcon(file, new AbortController().signal, vi.fn()),
+      ).rejects.toThrow();
       expect(upload).not.toHaveBeenCalled();
       expect(post.mock.calls.map(([path]) => path)).toEqual([base]);
     } finally {

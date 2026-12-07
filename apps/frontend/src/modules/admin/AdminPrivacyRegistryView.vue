@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminResourceConfigs } from './adminConfigs';
 import AdminResourceView from './AdminResourceView.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
 type RegistryKind = 'representation' | 'erasure' | 'incident' | 'distribution';
 
@@ -24,6 +25,12 @@ const tabs = computed(() =>
   })),
 );
 const active = computed(() => tabs.value.find((item) => item.key === tab.value) ?? tabs.value[0]);
+const tabItems = computed<AppTabItem[]>(() =>
+  tabs.value.map((item) => ({ value: item.key, label: item.label })),
+);
+function selectTab(value: string): void {
+  tab.value = value as RegistryKind;
+}
 </script>
 
 <template>
@@ -32,20 +39,12 @@ const active = computed(() => tabs.value.find((item) => item.key === tab.value) 
       <h2>{{ $t('admin.privacyRegistry') }}</h2>
       <p>{{ $t('admin.privacyRegistrySubtitle') }}</p>
     </header>
-    <nav
-      class="privacy-registry__tabs"
-      :aria-label="$t('admin.privacyRegistry')"
-    >
-      <button
-        v-for="item in tabs"
-        :key="item.key"
-        type="button"
-        :class="{ 'privacy-registry__tab--active': tab === item.key }"
-        @click="tab = item.key"
-      >
-        {{ item.label }}
-      </button>
-    </nav>
+    <AppTabs
+      :model-value="tab"
+      :items="tabItems"
+      :label="t('admin.privacyRegistry')"
+      @update:model-value="selectTab"
+    />
     <p
       v-if="active"
       class="privacy-registry__hint"
@@ -83,31 +82,7 @@ const active = computed(() => tabs.value.find((item) => item.key === tab.value) 
   color: var(--text-2);
   transition: var(--theme-transition);
 }
-.privacy-registry__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-  transition: var(--theme-transition);
-}
-.privacy-registry__tabs button {
-  min-height: 36px;
-  padding: 0 var(--space-12);
-  border-radius: var(--radius-control-s);
-  color: var(--text-2);
-  font-size: var(--type-body-small-emphasis-size);
-  letter-spacing: var(--type-body-small-emphasis-tracking);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  transition: var(--theme-transition);
-}
-.privacy-registry__tabs button.privacy-registry__tab--active {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
+
 .privacy-registry__hint {
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);

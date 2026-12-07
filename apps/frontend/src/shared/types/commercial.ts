@@ -44,7 +44,8 @@ export interface CurrentUser {
 
 export type AccountRole = 'owner' | 'admin' | 'billing' | 'technical';
 export type AccountStatus = 'draft' | 'active' | 'suspended' | 'closed';
-export type OnboardingState = 'profile_required' | 'catalog_selection_pending' | 'ready_for_subscription' | 'completed';
+export type OnboardingState =
+  'profile_required' | 'catalog_selection_pending' | 'ready_for_subscription' | 'completed';
 
 export interface CommercialAccountSummary {
   id: string;
@@ -182,8 +183,6 @@ export interface InvitationDeclineResult {
   status: 'declined';
 }
 
-
-
 export interface PlanPrice {
   id: string;
   currency: string;
@@ -320,7 +319,8 @@ export interface PlanChange {
   old_quantity: number;
   new_quantity: number;
   change_kind: 'upgrade' | 'downgrade';
-  status: 'scheduled' | 'payment_required' | 'applied' | 'cancelled' | 'paid_unapplied' | 'refunded';
+  status:
+    'scheduled' | 'payment_required' | 'applied' | 'cancelled' | 'paid_unapplied' | 'refunded';
   compensation_status: 'pending' | 'recovery_required' | 'succeeded' | null;
   compensation_reason: string | null;
   compensation_origin: 'provider' | 'external' | null;

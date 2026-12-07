@@ -157,7 +157,7 @@ async function main() {
     await captureAuthenticated(page, { ...accountCapture, screen: 'overview' });
 
     // Members (read-only).
-    await page.locator('.account-layout__tabs a', { hasText: 'Members' }).first().click();
+    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Members' }).first().click();
     await page.waitForURL(`**/accounts/${accountA}/members`, { timeout: 20_000 });
     await page.waitForSelector('.member__email', { timeout: 20_000 });
     await assertAccountNavigation(page, `/accounts/${accountA}/members`);
@@ -168,15 +168,15 @@ async function main() {
 
     const invitationsPath = `/accounts/${accountA}/invitations`;
     const billingPath = `/accounts/${accountA}/billing`;
-    const tabs = page.locator('.account-layout__tabs');
-    await tabs.getByRole('link', { name: 'Invitations', exact: true }).click();
+    const tabs = page.locator('.account-layout > .app-tabs');
+    await tabs.getByRole('tab', { name: 'Invitations', exact: true }).click();
     await page.waitForURL((url) => url.pathname === invitationsPath);
     await page.getByText('No invitations yet.', { exact: true }).waitFor();
     await assertAccountNavigation(page, invitationsPath);
     await assertNoOverflow(page, 'invitations 393');
 
     // Billing and usage pages are backed by the Commercial API.
-    await page.locator('.account-layout__tabs a', { hasText: 'Billing' }).first().click();
+    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Billing' }).first().click();
     await page.waitForURL(`**/accounts/${accountA}/billing`, { timeout: 20_000 });
     await page.waitForSelector('.billing__title', { timeout: 20_000 });
     await assertAccountNavigation(page, billingPath);
@@ -205,7 +205,7 @@ async function main() {
     await page.setViewportSize({ width: 393, height: 852 });
     verified.push('Billing nested subscription/invoice/profile sections and Security Center link with Back');
 
-    await page.locator('.account-layout__tabs a', { hasText: 'Usage' }).first().click();
+    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Usage' }).first().click();
     await page.waitForURL(`**/accounts/${accountA}/usage`, { timeout: 20_000 });
     await page.waitForSelector('.usage__title', { timeout: 20_000 });
     await assertAccountNavigation(page, `/accounts/${accountA}/usage`);
@@ -213,7 +213,7 @@ async function main() {
     await assertNoOverflow(page, 'usage 393');
     await stableScreenshot(page, join(outDir, 'frontend05-usage-393-light.png'));
 
-    await page.locator('.account-layout__tabs a', { hasText: 'Analytics' }).first().click();
+    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Analytics' }).first().click();
     await page.waitForURL(`**/accounts/${accountA}/analytics`, { timeout: 20_000 });
     await page.waitForSelector('.analytics__title', { timeout: 20_000 });
     await page.locator('.analytics__bar').first().waitFor({ state: 'visible', timeout: 20_000 });
@@ -223,7 +223,7 @@ async function main() {
     await assertNoOverflow(page, 'analytics 393');
     await stableScreenshot(page, join(outDir, 'frontend05-analytics-393-light.png'));
 
-    await page.locator('.account-layout__tabs a', { hasText: 'Audit log' }).first().click();
+    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Audit log' }).first().click();
     await page.waitForURL(`**/accounts/${accountA}/audit`, { timeout: 20_000 });
     await page.waitForSelector('.audit__title', { timeout: 20_000 });
     await page.locator('.audit__event').first().waitFor({ state: 'visible', timeout: 20_000 });
@@ -289,7 +289,7 @@ async function main() {
     await assertAccountNavigation(page, billingPath);
     check((await page.locator('.account-layout__name').textContent())?.includes(nameA), 'direct URL returns to account A after re-login');
     verified.push('Direct nested billing URL reauthenticates and restores account and active section');
-    await tabs.getByRole('link', { name: 'Overview', exact: true }).click();
+    await tabs.getByRole('tab', { name: 'Overview', exact: true }).click();
     await page.waitForURL((url) => url.pathname === `/accounts/${accountA}`);
 
     // Dark theme from the full-screen mobile menu.
@@ -320,7 +320,7 @@ async function main() {
     await page.getByRole('button', { name: 'EN: Change language' }).click();
     await page.waitForFunction(() => document.documentElement.lang === 'ru');
     await assertAccountNavigation(page, `/accounts/${accountA}`);
-    check(await tabs.getByRole('link', { name: 'Выставление счетов', exact: true }).isVisible(), 'account tabs translate while keeping current section');
+    check(await tabs.getByRole('tab', { name: 'Выставление счетов', exact: true }).isVisible(), 'account tabs translate while keeping current section');
     await captureAuthenticated(page, { ...accountCapture, screen: 'overview' });
     await page.getByRole('button', { name: 'RU: Сменить язык' }).click();
     await page.waitForFunction(() => document.documentElement.lang === 'en');
@@ -332,9 +332,9 @@ async function main() {
     await measureAuthenticatedNavigation(page, {
       suite: accountCapture.suite,
       targets: [
-        { path: `/accounts/${accountA}`, locator: () => tabs.getByRole('link', { name: 'Overview', exact: true }), ready: () => page.locator('.overview') },
-        { path: invitationsPath, locator: () => tabs.getByRole('link', { name: 'Invitations', exact: true }), ready: () => page.getByText('No invitations yet.', { exact: true }) },
-        { path: billingPath, locator: () => tabs.getByRole('link', { name: 'Billing', exact: true }), ready: () => page.locator('#billing-legal-name') },
+        { path: `/accounts/${accountA}`, locator: () => tabs.getByRole('tab', { name: 'Overview', exact: true }), ready: () => page.locator('.overview') },
+        { path: invitationsPath, locator: () => tabs.getByRole('tab', { name: 'Invitations', exact: true }), ready: () => page.getByText('No invitations yet.', { exact: true }) },
+        { path: billingPath, locator: () => tabs.getByRole('tab', { name: 'Billing', exact: true }), ready: () => page.locator('#billing-legal-name') },
       ],
     });
     await page.setViewportSize({ width: 393, height: 852 });

@@ -10,8 +10,10 @@ export async function imagePreviewUrl(
   source: ReturnType<typeof createFileSource>,
   signal: AbortSignal,
 ): Promise<string> {
-  if (file.sizeBytes !== undefined && file.sizeBytes > limit) throw new PreviewLimitError();
-  if (!resolved.headers || Object.keys(resolved.headers).length === 0) return safeFileUrl(resolved).href;
+  if (!file.previewSource && file.sizeBytes !== undefined && file.sizeBytes > limit)
+    throw new PreviewLimitError();
+  if (!resolved.headers || Object.keys(resolved.headers).length === 0)
+    return safeFileUrl(resolved).href;
   const response = await source.fetch();
   const mime = normalizeMime(response.headers.get('content-type') ?? file.mime);
   const bytes = await readPreviewBytes(response, limit);

@@ -10,11 +10,8 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { activityApi, type ActivityAttempt, type ActivityFinishedResult } from './activityApi';
 import { actT } from './activityI18n';
 import { loadLocalDraft, removeLocalDraft, saveLocalDraft } from './draftStorage';
-import TypingArenaPlugin from './plugins/TypingArenaPlugin.vue';
-import AssessmentRunnerPlugin from './plugins/AssessmentRunnerPlugin.vue';
-import MathSprintPlugin from './plugins/MathSprintPlugin.vue';
-import LogicLabPlugin from './plugins/LogicLabPlugin.vue';
-import MemoryStudioPlugin from './plugins/MemoryStudioPlugin.vue';
+import ActivityRunnerStage from './ActivityRunnerStage.vue';
+import { useActivityCountdown } from './useActivityCountdown';
 
 const props = defineProps<{
   activityId?: string;
@@ -49,14 +46,10 @@ const currentSubmission = ref<Record<string, unknown>>({});
 const initialAnswers = ref<Record<string, unknown>>({});
 const currentTelemetry = ref<Record<string, unknown>>({});
 const typingHistory = ref<Array<Record<string, unknown>>>([]);
-const secondsLeft = ref<number | null>(null);
 
-let serverDeadlinePerfMs: number | null = null;
-let countdownTimer: ReturnType<typeof setInterval> | null = null;
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let draftInFlight: Promise<void> | null = null;
 let draftDirty = false;
-let expiryRefreshTriggered = false;
 let unsubRealtime: (() => void) | null = null;
 let tabChannel: BroadcastChannel | null = null;
 let submitIdempotencyKey: string | null = null;
@@ -98,45 +91,21 @@ function restoreSubmission(
   currentTelemetry.value = current.telemetry;
 }
 
-const isDeadlineReached = computed(() => secondsLeft.value === 0);
+const countdown = useActivityCountdown({
+  attempt,
+  onExpire: (attemptId) => {
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    void syncAttemptStateFromServer(attemptId).catch(reportSyncFailure);
+  },
+});
+const { secondsLeft, formattedTimeLeft, isDeadlineReached } = countdown;
 
 const isReadonly = computed(
   () => attempt.value !== null && (!isActive(attempt.value) || isDeadlineReached.value),
 );
-
-const formattedTimeLeft = computed(() => {
-  if (secondsLeft.value === null) return null;
-  const mins = Math.floor(secondsLeft.value / 60);
-  const secs = secondsLeft.value % 60;
-  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-});
-
-function syncMonotonicDeadline(
-  remainingSeconds?: number | null,
-  expiresAt?: string | null,
-  serverNow?: string,
-  state?: string,
-): void {
-  if (state && !['CREATED', 'IN_PROGRESS'].includes(state)) {
-    serverDeadlinePerfMs = null;
-    secondsLeft.value = expiresAt ? 0 : null;
-    return;
-  }
-  if (typeof remainingSeconds === 'number') {
-    serverDeadlinePerfMs = performance.now() + Math.max(0, remainingSeconds) * 1000;
-    secondsLeft.value = Math.max(0, remainingSeconds);
-    return;
-  }
-  if (expiresAt) {
-    const baseMs = serverNow ? Date.parse(serverNow) : Date.now();
-    const diffMs = Math.max(0, Date.parse(expiresAt) - baseMs);
-    serverDeadlinePerfMs = performance.now() + diffMs;
-    secondsLeft.value = Math.ceil(diffMs / 1000);
-    return;
-  }
-  serverDeadlinePerfMs = null;
-  secondsLeft.value = null;
-}
 
 function activeSessionKey(oid: string, pid: string, aid: string, asgnId?: string): string {
   return `uact_active:${oid}:${pid}:${aid}:${asgnId ?? 'practice'}`;
@@ -233,7 +202,12 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
   )
     return;
   attempt.value = fresh;
-  syncMonotonicDeadline(fresh.remainingSeconds, fresh.expiresAt, fresh.serverNow, fresh.state);
+  countdown.syncMonotonicDeadline(
+    fresh.remainingSeconds,
+    fresh.expiresAt,
+    fresh.serverNow,
+    fresh.state,
+  );
   restoreSubmission(fresh);
   if (!isActive(fresh) && personId.value) {
     clearStoredAttemptId(
@@ -247,35 +221,9 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
   }
 }
 
-function updateClock(): void {
-  if (
-    !attempt.value ||
-    serverDeadlinePerfMs === null ||
-    !['CREATED', 'IN_PROGRESS'].includes(attempt.value.state)
-  ) {
-    if (attempt.value && !attempt.value.expiresAt) {
-      secondsLeft.value = null;
-    }
-    return;
-  }
-  const diff = Math.max(0, Math.ceil((serverDeadlinePerfMs - performance.now()) / 1000));
-  secondsLeft.value = diff;
-  if (diff === 0) {
-    if (autosaveTimer) {
-      clearTimeout(autosaveTimer);
-      autosaveTimer = null;
-    }
-    if (!expiryRefreshTriggered) {
-      expiryRefreshTriggered = true;
-      void syncAttemptStateFromServer(attempt.value.id).catch(reportSyncFailure);
-    }
-  }
-}
-
 function clearAttemptResources(): void {
-  if (countdownTimer) clearInterval(countdownTimer);
+  countdown.stop();
   if (autosaveTimer) clearTimeout(autosaveTimer);
-  countdownTimer = null;
   autosaveTimer = null;
   draftInFlight = null;
   draftDirty = false;
@@ -291,11 +239,9 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
   const activityId = props.activityId ?? attempt.value?.activityId;
   const assignmentId = resolvedAssignmentId.value;
   clearAttemptResources();
-  expiryRefreshTriggered = false;
+  countdown.reset();
   submitIdempotencyKey = null;
   finishedRevision = null;
-  serverDeadlinePerfMs = null;
-  secondsLeft.value = null;
   saveState.value = 'idle';
   submitting.value = false;
   loading.value = true;
@@ -361,7 +307,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
       current,
       local && local.revision >= current.revision ? local.answers : undefined,
     );
-    syncMonotonicDeadline(
+    countdown.syncMonotonicDeadline(
       current.remainingSeconds,
       current.expiresAt,
       current.serverNow,
@@ -407,8 +353,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
         void router.replace({ query: { ...route.query, attemptId: current.id } });
       }
     }
-    updateClock();
-    countdownTimer = setInterval(updateClock, 1000);
+    countdown.start();
     if (current.pluginCode === 'platform-typing') void refreshTypingHistory();
   } catch (error) {
     if (operation === generation) {
@@ -496,7 +441,7 @@ async function saveDraftNow(): Promise<void> {
 
       attempt.value.revision = response.revision;
       if (response.remainingSeconds !== undefined || response.serverNow) {
-        syncMonotonicDeadline(
+        countdown.syncMonotonicDeadline(
           response.remainingSeconds,
           attempt.value.expiresAt,
           response.serverNow,
@@ -585,7 +530,7 @@ async function submitNow(
     if (!current || submitted.revision < current.revision) return;
     attempt.value = submitted;
     restoreSubmission(submitted);
-    syncMonotonicDeadline(
+    countdown.syncMonotonicDeadline(
       attempt.value.remainingSeconds,
       attempt.value.expiresAt,
       attempt.value.serverNow,
@@ -750,56 +695,18 @@ onBeforeUnmount(() => {
         <p v-if="attempt.evaluation?.feedback">{{ attempt.evaluation.feedback }}</p>
       </div>
 
-      <TypingArenaPlugin
-        v-if="attempt.pluginCode === 'platform-typing'"
-        :exercise="attempt.exercise"
-        :initial-answers="initialAnswers"
-        :readonly="isReadonly"
-        :config="attempt.config"
+      <ActivityRunnerStage
         :attempt="attempt"
-        :assigned="!!attempt.assignmentId"
-        :history="typingHistory"
-        @update:submission="onSubmissionUpdate"
-        @submit="submitNow"
-        @restart="restartPractice"
-      />
-      <AssessmentRunnerPlugin
-        v-else-if="attempt.pluginCode === 'platform-assessment'"
-        :exercise="attempt.exercise"
         :initial-answers="initialAnswers"
         :readonly="isReadonly"
         :save-state="saveState"
         :is-online="isOnline"
         :submitting="submitting"
-        :evaluation="attempt.evaluation"
+        :typing-history="typingHistory"
         @update:submission="onSubmissionUpdate"
         @submit="submitNow"
+        @restart="restartPractice"
         @retry-sync="saveDraftNow"
-      />
-      <MathSprintPlugin
-        v-else-if="attempt.pluginCode === 'platform-math-sprint'"
-        :exercise="attempt.exercise"
-        :initial-answers="initialAnswers"
-        :readonly="isReadonly"
-        @update:submission="onSubmissionUpdate"
-        @submit="submitNow"
-      />
-      <LogicLabPlugin
-        v-else-if="attempt.pluginCode === 'platform-logic'"
-        :exercise="attempt.exercise"
-        :initial-answers="initialAnswers"
-        :readonly="isReadonly"
-        :evaluation="attempt.evaluation"
-        @update:submission="onSubmissionUpdate"
-        @submit="submitNow"
-      />
-      <MemoryStudioPlugin
-        v-else-if="attempt.pluginCode === 'platform-memory'"
-        :exercise="attempt.exercise"
-        :initial-answers="initialAnswers"
-        :readonly="isReadonly"
-        @update:submission="onSubmissionUpdate"
-        @submit="submitNow"
       />
     </template>
   </section>

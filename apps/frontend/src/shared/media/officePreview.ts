@@ -17,10 +17,18 @@ const packageRelationships = 'http://schemas.openxmlformats.org/package/2006/rel
 
 export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: AbortSignal) {
   const mime = normalizeMime(file.mime);
-  const format = mime.includes('wordprocessingml') ? 'docx' : mime.includes('spreadsheetml') ? 'xlsx'
-    : mime.includes('presentationml') ? 'pptx' : fileExtension(file.name);
+  const format = mime.includes('wordprocessingml')
+    ? 'docx'
+    : mime.includes('spreadsheetml')
+      ? 'xlsx'
+      : mime.includes('presentationml')
+        ? 'pptx'
+        : fileExtension(file.name);
   const archive = new ZipReader(new Uint8ArrayReader(bytes), {
-    useWebWorkers: false, checkCrc32: true, checkOverlappingEntry: true, signal,
+    useWebWorkers: false,
+    checkCrc32: true,
+    checkOverlappingEntry: true,
+    signal,
   });
   const entries = new Map<string, FileEntry>();
   const sections: OfficeSection[] = [];
@@ -28,7 +36,8 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
   let xmlBudget = 8 * 1024 * 1024;
   let textBudget = 250_000;
   const maxSectionText = 16_000;
-  const values = (node: Document | Element, ns: string, key: string) => Array.from(node.getElementsByTagNameNS(ns, key));
+  const values = (node: Document | Element, ns: string, key: string) =>
+    Array.from(node.getElementsByTagNameNS(ns, key));
   const content = (node: Document | Element, ns: string, key: string) => {
     let text = '';
     for (const child of node.getElementsByTagNameNS(ns, key)) {
@@ -49,19 +58,22 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
     signal.throwIfAborted();
     const entry = entries.get(path);
     if (!entry || entry.encrypted) throw new Error('Missing Office part');
-    if (entry.uncompressedSize > Math.min(2 * 1024 * 1024, xmlBudget)) throw new PreviewLimitError();
+    if (entry.uncompressedSize > Math.min(2 * 1024 * 1024, xmlBudget))
+      throw new PreviewLimitError();
     let remaining = entry.uncompressedSize;
     let text = '';
     const decoder = new TextDecoder('utf-8', { fatal: true });
-    await entry.getData(new WritableStream<Uint8Array>({
-      write(chunk) {
-        signal.throwIfAborted();
-        remaining -= chunk.length;
-        xmlBudget -= chunk.length;
-        if (remaining < 0 || xmlBudget < 0) throw new PreviewLimitError();
-        text += decoder.decode(chunk, { stream: true });
-      },
-    }));
+    await entry.getData(
+      new WritableStream<Uint8Array>({
+        write(chunk) {
+          signal.throwIfAborted();
+          remaining -= chunk.length;
+          xmlBudget -= chunk.length;
+          if (remaining < 0 || xmlBudget < 0) throw new PreviewLimitError();
+          text += decoder.decode(chunk, { stream: true });
+        },
+      }),
+    );
     text += decoder.decode();
     if (/<!\s*(DOCTYPE|ENTITY)/i.test(text)) throw new Error('XML declarations are disabled');
     const doc = new DOMParser().parseFromString(text, 'application/xml');
@@ -72,7 +84,8 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
   }
 
   const parts = (pattern: RegExp) => {
-    const names = [...entries.keys()].filter((name) => pattern.test(name))
+    const names = [...entries.keys()]
+      .filter((name) => pattern.test(name))
       .sort((a, b) => Number(a.match(/(\d+)\.xml$/)?.[1]) - Number(b.match(/(\d+)\.xml$/)?.[1]));
     if (!names.length) throw new Error('Missing Office content');
     if (names.length > 30) truncated = true;
@@ -83,20 +96,31 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
     return list.slice(0, max);
   };
   async function orderedParts(
-    folder: string, document: string, nodes: Element[], pattern: RegExp,
+    folder: string,
+    document: string,
+    nodes: Element[],
+    pattern: RegExp,
   ): Promise<{ path: string; label: string }[]> {
     const location = folder + '/_rels/' + document + '.xml.rels';
-    if (!entries.has(location)) return parts(pattern).map((path, index) => ({
-      path, label: nodes[index]?.getAttribute('name') ?? String(index + 1),
-    }));
-    const relations = values(await xml(location, packageRelationships, 'Relationships'), packageRelationships, 'Relationship');
-    const targets = new Map(relations.flatMap((entry) => {
-      const id = entry.getAttribute('Id');
-      const target = entry.getAttribute('Target');
-      if (!id || !target || entry.getAttribute('TargetMode') === 'External') return [];
-      const path = target.startsWith('/') ? target.slice(1) : folder + '/' + target;
-      return pattern.test(path) && entries.has(path) ? [[id, path] as const] : [];
-    }));
+    if (!entries.has(location))
+      return parts(pattern).map((path, index) => ({
+        path,
+        label: nodes[index]?.getAttribute('name') ?? String(index + 1),
+      }));
+    const relations = values(
+      await xml(location, packageRelationships, 'Relationships'),
+      packageRelationships,
+      'Relationship',
+    );
+    const targets = new Map(
+      relations.flatMap((entry) => {
+        const id = entry.getAttribute('Id');
+        const target = entry.getAttribute('Target');
+        if (!id || !target || entry.getAttribute('TargetMode') === 'External') return [];
+        const path = target.startsWith('/') ? target.slice(1) : folder + '/' + target;
+        return pattern.test(path) && entries.has(path) ? [[id, path] as const] : [];
+      }),
+    );
     const ordered = nodes.flatMap((node, index) => {
       const id = node.getAttributeNS(relationship, 'id');
       const path = id && targets.get(id);
@@ -117,15 +141,24 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
     if (!entries.has('[Content_Types].xml')) throw new Error('Invalid Office package');
     if (format === 'docx') {
       const doc = await xml('word/document.xml', word, 'document');
-      sections.push({ label: '', paragraphs: subset(values(doc, word, 'p'), 1000)
-        .map((paragraph) => cap(content(paragraph, word, 't'))) });
+      sections.push({
+        label: '',
+        paragraphs: subset(values(doc, word, 'p'), 1000).map((paragraph) =>
+          cap(content(paragraph, word, 't')),
+        ),
+      });
     } else if (format === 'xlsx') {
       const book = await xml('xl/workbook.xml', sheet, 'workbook');
-      const sheets = await orderedParts('xl', 'workbook', values(book, sheet, 'sheet'), /^xl\/worksheets\/sheet\d+\.xml$/);
+      const sheets = await orderedParts(
+        'xl',
+        'workbook',
+        values(book, sheet, 'sheet'),
+        /^xl\/worksheets\/sheet\d+\.xml$/,
+      );
       const strings = entries.has('xl/sharedStrings.xml')
         ? Array.from((await xml('xl/sharedStrings.xml', sheet, 'sst')).documentElement.children)
-          .filter((node) => node.namespaceURI === sheet && node.localName === 'si')
-          .map((node) => content(node, sheet, 't'))
+            .filter((node) => node.namespaceURI === sheet && node.localName === 'si')
+            .map((node) => content(node, sheet, 't'))
         : [];
       for (const { path, label } of sheets) {
         const doc = await xml(path, sheet, 'worksheet');
@@ -135,10 +168,17 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
             const type = cell.getAttribute('t');
             const value = content(cell, sheet, 'v');
             const column = /^([A-Z]+)\d+$/.exec(cell.getAttribute('r') ?? '')?.[1];
-            const position = column ? [...column].reduce((n, char) => n * 26 + char.charCodeAt(0) - 64, 0) - 1 : cells.length;
-            if (position >= 40) { truncated = true; continue; }
+            const position = column
+              ? [...column].reduce((n, char) => n * 26 + char.charCodeAt(0) - 64, 0) - 1
+              : cells.length;
+            if (position >= 40) {
+              truncated = true;
+              continue;
+            }
             const shared = type === 's' ? strings[Number(value)] : undefined;
-            cells[position] = cap(shared ?? (type === 'inlineStr' ? content(cell, sheet, 't') : value));
+            cells[position] = cap(
+              shared ?? (type === 'inlineStr' ? content(cell, sheet, 't') : value),
+            );
           }
           return Array.from(cells, (value) => value ?? '');
         });
@@ -147,12 +187,25 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
     } else if (format === 'pptx') {
       const pattern = /^ppt\/slides\/slide\d+\.xml$/;
       const slides = entries.has('ppt/presentation.xml')
-        ? await orderedParts('ppt', 'presentation', values(await xml('ppt/presentation.xml', presentation, 'presentation'), presentation, 'sldId'), pattern)
+        ? await orderedParts(
+            'ppt',
+            'presentation',
+            values(
+              await xml('ppt/presentation.xml', presentation, 'presentation'),
+              presentation,
+              'sldId',
+            ),
+            pattern,
+          )
         : parts(pattern).map((path, index) => ({ path, label: String(index + 1) }));
       for (const { path, label } of slides) {
         const doc = await xml(path, presentation, 'sld');
-        sections.push({ label, paragraphs: subset(values(doc, drawing, 'p'), 200)
-          .map((paragraph) => cap(content(paragraph, drawing, 't'))) });
+        sections.push({
+          label,
+          paragraphs: subset(values(doc, drawing, 'p'), 200).map((paragraph) =>
+            cap(content(paragraph, drawing, 't')),
+          ),
+        });
       }
     } else throw new Error('Unsupported Office type');
     return { sections, truncated };

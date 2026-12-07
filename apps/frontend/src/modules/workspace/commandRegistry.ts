@@ -33,7 +33,8 @@ export interface CommandRegistryContext {
 
 export function buildStaticCommands(ctx: CommandRegistryContext): CommandEntry[] {
   const can = ctx.can ?? (() => false);
-  const modules = ctx.availableModules && ctx.availableModules.length > 0 ? ctx.availableModules : null;
+  const modules =
+    ctx.availableModules && ctx.availableModules.length > 0 ? ctx.availableModules : null;
   const hasModule = (mod?: string): boolean => {
     if (!mod) return true;
     if (mod === 'education' && ctx.educationEnabled === false) return false;

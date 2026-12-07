@@ -1520,7 +1520,7 @@
       "TypingConfig": {
         "type": "object",
         "properties": {
-          "durationSeconds": {
+          "timeLimitSeconds": {
             "type": "integer",
             "enum": [
               15,
@@ -1593,7 +1593,7 @@
             "maximum": 3,
             "default": 1
           },
-          "roundCount": {
+          "rounds": {
             "type": "integer",
             "enum": [
               5,
@@ -1620,7 +1620,7 @@
       "TypingStart": {
         "type": "object",
         "properties": {
-          "durationSeconds": {
+          "timeLimitSeconds": {
             "type": "integer",
             "enum": [
               15,
@@ -1705,7 +1705,7 @@
             "maximum": 3,
             "default": 1
           },
-          "roundCount": {
+          "rounds": {
             "type": "integer",
             "enum": [
               5,
@@ -1909,7 +1909,7 @@
             "minimum": 1,
             "maximum": 3
           },
-          "durationSeconds": {
+          "timeLimitSeconds": {
             "type": "integer",
             "enum": [
               15,
@@ -1925,7 +1925,7 @@
           "language",
           "mode",
           "difficulty",
-          "durationSeconds"
+          "timeLimitSeconds"
         ],
         "additionalProperties": false
       },
@@ -2092,14 +2092,10 @@
             "type": "string",
             "maxLength": 2500
           },
-          "durationSeconds": {
+          "elapsedSeconds": {
             "type": "integer",
-            "enum": [
-              15,
-              30,
-              60
-            ],
-            "default": 30
+            "minimum": 0,
+            "maximum": 86400
           },
           "corrections": {
             "type": "integer",
@@ -2114,7 +2110,7 @@
         },
         "required": [
           "typed",
-          "durationSeconds"
+          "elapsedSeconds"
         ],
         "additionalProperties": false
       },

@@ -12,7 +12,9 @@ export function useAccountMemberships(accountId: Ref<string>, enabled: Ref<boole
   const offset = ref(0);
   const loading = ref(false);
   const error = ref<unknown>(null);
-  const errorMessage = computed(() => (error.value === null ? null : resolveErrorMessage(error.value)));
+  const errorMessage = computed(() =>
+    error.value === null ? null : resolveErrorMessage(error.value),
+  );
   const page = computed(() => Math.floor(offset.value / limit.value) + 1);
   const pageCount = computed(() => Math.max(1, Math.ceil(total.value / limit.value)));
   const hasPrev = computed(() => offset.value > 0);
@@ -29,7 +31,11 @@ export function useAccountMemberships(accountId: Ref<string>, enabled: Ref<boole
     loading.value = true;
     error.value = null;
     try {
-      const result = await commercialAccount.listMemberships(accountId.value, limit.value, nextOffset);
+      const result = await commercialAccount.listMemberships(
+        accountId.value,
+        limit.value,
+        nextOffset,
+      );
       if (token !== requestToken || epoch !== getSessionEpoch()) {
         return;
       }

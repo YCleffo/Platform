@@ -224,7 +224,11 @@ function createOperationsCenterState() {
     return organizationId.value;
   }
 
-  async function syncOperations(params?: { status?: string; limit?: number; offset?: number }): Promise<void> {
+  async function syncOperations(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<void> {
     const org = organizationId.value ?? (await ensureOrganization());
     if (!org || org !== organizationId.value) return;
     const revision = ++syncRevision;
@@ -277,7 +281,11 @@ function createOperationsCenterState() {
         entry.updatedAt = new Date().toISOString();
       },
       updateProgress(info) {
-        if (entry.status === 'cancelled' || entry.status === 'completed' || entry.status === 'failed') {
+        if (
+          entry.status === 'cancelled' ||
+          entry.status === 'completed' ||
+          entry.status === 'failed'
+        ) {
           return;
         }
         entry.status = 'uploading';
@@ -288,7 +296,9 @@ function createOperationsCenterState() {
           entry.percent = info.percent ?? null;
           entry.indeterminate = entry.percent === null;
         } else {
-          const pct = info.percent ?? Math.max(0, Math.min(100, Math.round((info.loaded / knownTotal) * 100)));
+          const pct =
+            info.percent ??
+            Math.max(0, Math.min(100, Math.round((info.loaded / knownTotal) * 100)));
           entry.percent = pct;
           entry.indeterminate = false;
         }
@@ -342,7 +352,10 @@ function createOperationsCenterState() {
 
     if (entry.mediaId) {
       try {
-        await mediaApi.cancelUpload(entry.mediaId, entry.organizationId ?? organizationId.value ?? undefined);
+        await mediaApi.cancelUpload(
+          entry.mediaId,
+          entry.organizationId ?? organizationId.value ?? undefined,
+        );
       } catch {
         // Server cancel is best-effort if upload wasn't confirmed or already expired
       }
@@ -435,7 +448,11 @@ function createOperationsCenterState() {
       ...payload,
       organizationId: org,
     });
-    if (res.operation && revision === scopeRevision && org === (organizationId.value ?? undefined)) {
+    if (
+      res.operation &&
+      revision === scopeRevision &&
+      org === (organizationId.value ?? undefined)
+    ) {
       upsertOperation(res.operation);
     }
     return res;
@@ -444,7 +461,10 @@ function createOperationsCenterState() {
   function initRealtime(): () => void {
     if (realtimeUnsub) return realtimeUnsub;
     const unsubscribe = realtimeClient.onAnyEvent((ev) => {
-      if (ev.eventType === 'workspace.operation.updated' && ev.organizationId === organizationId.value) {
+      if (
+        ev.eventType === 'workspace.operation.updated' &&
+        ev.organizationId === organizationId.value
+      ) {
         const raw = ev.payload.operation ?? ev.payload;
         if (raw && typeof raw === 'object' && 'id' in raw && 'status' in raw) {
           upsertOperation(normalizeWorkspaceOperation(raw));
@@ -481,7 +501,9 @@ function createOperationsCenterState() {
   watch(coreAdminSessionEpoch, reset, { flush: 'sync' });
 
   const visibleUploads = computed(() =>
-    clientUploads.value.filter((upload) => !organizationId.value || upload.organizationId === organizationId.value),
+    clientUploads.value.filter(
+      (upload) => !organizationId.value || upload.organizationId === organizationId.value,
+    ),
   );
   const runningUploads = computed(() =>
     visibleUploads.value.filter((u) => u.status === 'preparing' || u.status === 'uploading'),
@@ -500,9 +522,7 @@ function createOperationsCenterState() {
   const scheduledOperations = computed(() =>
     operations.value.filter((op) => isScheduledStatus(op.status)),
   );
-  const failedOperations = computed(() =>
-    operations.value.filter((op) => op.status === 'failed'),
-  );
+  const failedOperations = computed(() => operations.value.filter((op) => op.status === 'failed'));
   const completedOperations = computed(() =>
     operations.value.filter(
       (op) =>
@@ -556,7 +576,10 @@ function createOperationsCenterState() {
   };
 }
 
-export const useOperationsCenterStore = defineStore('operationsCenter', createOperationsCenterState);
+export const useOperationsCenterStore = defineStore(
+  'operationsCenter',
+  createOperationsCenterState,
+);
 
 let standaloneInstance: ReturnType<typeof useOperationsCenterStore> | null = null;
 
@@ -567,15 +590,17 @@ let standaloneInstance: ReturnType<typeof useOperationsCenterStore> | null = nul
 export function useOperationsCenter(): ReturnType<typeof useOperationsCenterStore> {
   const vm = getCurrentInstance();
   const hasAppPinia = vm
-    ? Boolean((vm.appContext.config.globalProperties as Record<string, unknown> | undefined)?.$pinia)
+    ? Boolean(
+        (vm.appContext.config.globalProperties as Record<string, unknown> | undefined)?.$pinia,
+      )
     : Boolean(getActivePinia());
   if (hasAppPinia) {
     return useOperationsCenterStore();
   }
   if (!standaloneInstance) {
-    standaloneInstance = reactive(
-      createOperationsCenterState(),
-    ) as unknown as ReturnType<typeof useOperationsCenterStore>;
+    standaloneInstance = reactive(createOperationsCenterState()) as unknown as ReturnType<
+      typeof useOperationsCenterStore
+    >;
   }
   return standaloneInstance;
 }

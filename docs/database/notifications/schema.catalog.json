@@ -679,7 +679,7 @@
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (category::text = ANY (ARRAY['message'::character varying, 'homework'::character varying, 'assessment'::character varying, 'activity'::character varying, 'schedule'::character varying, 'family'::character varying, 'security'::character varying, 'system'::character varying, 'general'::character varying]::text[]))",
+          "definition": "CHECK (category::text = ANY (ARRAY['message'::character varying, 'homework'::character varying, 'assessment'::character varying, 'activity'::character varying, 'schedule'::character varying, 'family'::character varying, 'security'::character varying, 'system'::character varying, 'storage'::character varying, 'media'::character varying, 'devices'::character varying, 'general'::character varying]::text[]))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -1393,6 +1393,42 @@
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_attempt_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_error",
+          "type": "character varying(120)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -1408,6 +1444,19 @@
           "key_count": 1,
           "predicate": null,
           "definition": "CREATE UNIQUE INDEX push_deliveries_click_token_key ON notifications.push_deliveries USING btree (click_token)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "closed_at"
+          ],
+          "name": "push_deliveries_closed_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(closed_at IS NOT NULL)",
+          "definition": "CREATE INDEX push_deliveries_closed_idx ON notifications.push_deliveries USING btree (closed_at) WHERE (closed_at IS NOT NULL)",
           "attribute_count": 1
         },
         {
@@ -1514,6 +1563,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL click_token",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "push_deliveries_created_at_not_null",
+          "columns": [
+            "created_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL created_at",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -1764,6 +1828,54 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_success_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_failure_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_failure_code",
+          "type": "character varying(80)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -1792,6 +1904,19 @@
           "key_count": 1,
           "predicate": null,
           "definition": "CREATE UNIQUE INDEX push_subscriptions_pkey ON notifications.push_subscriptions USING btree (id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "revoked_at"
+          ],
+          "name": "push_subscriptions_revoked_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(revoked_at IS NOT NULL)",
+          "definition": "CREATE INDEX push_subscriptions_revoked_idx ON notifications.push_subscriptions USING btree (revoked_at) WHERE (revoked_at IS NOT NULL)",
           "attribute_count": 1
         },
         {
@@ -1950,6 +2075,21 @@
           "target_schema": null,
           "target_columns": null,
           "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "push_subscriptions_updated_at_not_null",
+          "columns": [
+            "updated_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL updated_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
         }
       ]
     }
@@ -1976,7 +2116,8 @@
     "002_web_push_delivery.sql",
     "003_delivery_policy.sql",
     "004_family_push_audience.sql",
-    "005_revoke_ambiguous_push_endpoints.sql"
+    "005_revoke_ambiguous_push_endpoints.sql",
+    "006_notification_delivery_hardening.sql"
   ],
   "migration_sources": [
     {
@@ -2002,6 +2143,10 @@
     {
       "path": "apps/backend/migrations/notifications/005_revoke_ambiguous_push_endpoints.sql",
       "sha256": "4f2adf3bd230a3731483e0e2606ba8966265b31369c185af00b5ef2d7e4e69ea"
+    },
+    {
+      "path": "apps/backend/migrations/notifications/006_notification_delivery_hardening.sql",
+      "sha256": "74526f6f4f563c04edd0d102c995b6f39260e47a8988da0de10898047a69e976"
     }
   ]
 }

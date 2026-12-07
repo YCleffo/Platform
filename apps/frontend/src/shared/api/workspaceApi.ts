@@ -225,8 +225,13 @@ function asObject(value: unknown): Record<string, unknown> {
 
 export function normalizeWorkspaceOperation(rawInput: unknown): WorkspaceOperation {
   const envelope = asObject(rawInput);
-  const raw = envelope.operation && typeof envelope.operation === 'object' ? asObject(envelope.operation) : envelope;
-  const status = (typeof raw.status === 'string' ? raw.status : 'pending') as WorkspaceOperationStatus;
+  const raw =
+    envelope.operation && typeof envelope.operation === 'object'
+      ? asObject(envelope.operation)
+      : envelope;
+  const status = (
+    typeof raw.status === 'string' ? raw.status : 'pending'
+  ) as WorkspaceOperationStatus;
   const actionCode =
     typeof raw.actionCode === 'string'
       ? raw.actionCode
@@ -246,8 +251,15 @@ export function normalizeWorkspaceOperation(rawInput: unknown): WorkspaceOperati
     canCancel:
       typeof raw.canCancel === 'boolean'
         ? raw.canCancel
-        : status === 'pending' || status === 'queued' || status === 'running' || status === 'scheduled' || status === 'deferred',
-    canRetry: typeof raw.canRetry === 'boolean' ? raw.canRetry : status === 'failed' || status === 'cancelled',
+        : status === 'pending' ||
+          status === 'queued' ||
+          status === 'running' ||
+          status === 'scheduled' ||
+          status === 'deferred',
+    canRetry:
+      typeof raw.canRetry === 'boolean'
+        ? raw.canRetry
+        : status === 'failed' || status === 'cancelled',
     errorMessage: typeof raw.errorMessage === 'string' ? raw.errorMessage : null,
     errorCode: typeof raw.errorCode === 'string' ? raw.errorCode : null,
     scheduledFor:
@@ -351,7 +363,12 @@ function normalizeDashboard(rawInput: unknown): WorkspaceDashboardResponse {
           return {
             id: String(s.id ?? `item-${subIdx}`),
             title: String(s.title ?? s.actionKey ?? s.name ?? s.id ?? ''),
-            subtitle: typeof s.subtitle === 'string' ? s.subtitle : typeof s.entityType === 'string' ? s.entityType : undefined,
+            subtitle:
+              typeof s.subtitle === 'string'
+                ? s.subtitle
+                : typeof s.entityType === 'string'
+                  ? s.entityType
+                  : undefined,
             route: normalizeWorkspaceRoute(s.route),
             status: typeof s.status === 'string' ? s.status : undefined,
           };
@@ -375,7 +392,12 @@ function normalizeDashboard(rawInput: unknown): WorkspaceDashboardResponse {
       ...(r as Partial<WorkspaceActivityEntry>),
       id: String(r.id ?? `act-${idx}`),
       title: String(r.title ?? ''),
-      category: typeof r.category === 'string' ? r.category : typeof r.module === 'string' ? r.module : undefined,
+      category:
+        typeof r.category === 'string'
+          ? r.category
+          : typeof r.module === 'string'
+            ? r.module
+            : undefined,
       route: normalizeWorkspaceRoute(r.route),
       createdAt: String(r.createdAt ?? r.occurredAt ?? new Date().toISOString()),
     };
@@ -401,8 +423,10 @@ function normalizeSearchResponse(rawInput: unknown): WorkspaceSearchResponse {
   const facetsRaw = asObject(raw.facets) as Record<string, number>;
   const facets: Record<string, number> = { ...facetsRaw };
   if (typeof facets.people === 'number' && facets.users === undefined) facets.users = facets.people;
-  if (typeof facets.organizations === 'number' && facets.orgs === undefined) facets.orgs = facets.organizations;
-  if (typeof facets.activities === 'number' && facets.tests === undefined) facets.tests = facets.activities;
+  if (typeof facets.organizations === 'number' && facets.orgs === undefined)
+    facets.orgs = facets.organizations;
+  if (typeof facets.activities === 'number' && facets.tests === undefined)
+    facets.tests = facets.activities;
   return {
     query: String(raw.query ?? ''),
     category: String(raw.category ?? 'all'),
@@ -452,7 +476,8 @@ export const workspaceApi = {
     const isSignal = typeof AbortSignal !== 'undefined' && signalOrOptions instanceof AbortSignal;
     const opts = isSignal
       ? undefined
-      : (signalOrOptions as { signal?: AbortSignal; studentId?: string; view?: 'student' } | undefined);
+      : (signalOrOptions as
+          { signal?: AbortSignal; studentId?: string; view?: 'student' } | undefined);
     const signal = isSignal ? (signalOrOptions as AbortSignal) : opts?.signal;
     const studentId = opts?.studentId;
     const view = opts?.view;
@@ -532,7 +557,11 @@ export const workspaceApi = {
     const activeCount =
       typeof obj.activeCount === 'number'
         ? obj.activeCount
-        : items.filter((op) => ['pending', 'queued', 'running', 'undoable', 'scheduled', 'deferred'].includes(op.status)).length;
+        : items.filter((op) =>
+            ['pending', 'queued', 'running', 'undoable', 'scheduled', 'deferred'].includes(
+              op.status,
+            ),
+          ).length;
     return {
       items,
       activeCount,
@@ -617,16 +646,14 @@ export const workspaceApi = {
     };
   },
 
-  async moveToTrash(
-    payload: {
-      entityType: string;
-      entityId: string;
-      category?: string;
-      title?: string;
-      organizationId?: string | null;
-      metadata?: Record<string, unknown>;
-    },
-  ): Promise<{ item: TrashItem; operation?: WorkspaceOperation }> {
+  async moveToTrash(payload: {
+    entityType: string;
+    entityId: string;
+    category?: string;
+    title?: string;
+    organizationId?: string | null;
+    metadata?: Record<string, unknown>;
+  }): Promise<{ item: TrashItem; operation?: WorkspaceOperation }> {
     const { organizationId, ...body } = payload;
     const raw = await coreAdminHttp.request<Record<string, unknown>>('/workspace/trash', {
       method: 'POST',

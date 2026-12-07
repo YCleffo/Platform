@@ -1,7 +1,6 @@
 import { readonly, shallowRef } from 'vue';
 import { resetSessionLocales } from '@/shared/i18n';
-import { realtimeClient } from '@/shared/realtime/realtimeClient';
-import { clearAllActivityDrafts } from '@/modules/activity/draftStorage';
+import { runSessionReset } from '@/shared/session/resetHooks';
 
 export interface CoreAdminTokens {
   accessToken: string;
@@ -15,6 +14,25 @@ let tokens: CoreAdminTokens | null = null;
 const epoch = shallowRef(0);
 export const coreAdminSessionEpoch = readonly(epoch);
 let unauthorizedHandler: (() => void) | null = null;
+const SESSION_CHANNEL = 'platform.core.session';
+const channel =
+  typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(SESSION_CHANNEL);
+
+function clearLocalSession(): void {
+  tokens = null;
+  resetSessionLocales();
+  void import('@/shared/realtime/realtimeClient').then(({ realtimeClient }) =>
+    realtimeClient.disconnect(),
+  );
+  runSessionReset();
+  epoch.value += 1;
+}
+
+channel?.addEventListener('message', (event: MessageEvent<{ type?: string }>) => {
+  if (event.data?.type !== 'session-cleared' || tokens === null) return;
+  clearLocalSession();
+  unauthorizedHandler?.();
+});
 
 export const coreAdminSession = {
   accessToken(): string | null {
@@ -35,17 +53,20 @@ export const coreAdminSession = {
     epoch.value += 1;
   },
   rotate(next: CoreAdminTokens, expectedEpoch: number, expectedRefreshToken: string): boolean {
-    if (epoch.value !== expectedEpoch || tokens === null || tokens.refreshToken !== expectedRefreshToken
-      || tokens.sessionId !== next.sessionId) return false;
+    if (
+      epoch.value !== expectedEpoch ||
+      tokens === null ||
+      tokens.refreshToken !== expectedRefreshToken ||
+      tokens.sessionId !== next.sessionId
+    )
+      return false;
     tokens = next;
     return true;
   },
   clear(): void {
-    tokens = null;
-    resetSessionLocales();
-    realtimeClient.disconnect();
-    void clearAllActivityDrafts();
-    epoch.value += 1;
+    const hadSession = tokens !== null;
+    clearLocalSession();
+    if (hadSession) channel?.postMessage({ type: 'session-cleared' });
   },
   setUnauthorizedHandler(handler: () => void): void {
     unauthorizedHandler = handler;

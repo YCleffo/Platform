@@ -31,7 +31,9 @@ describe('useMfaEnrollment', () => {
       secret: 'SECRET',
       otpauth_uri: 'otpauth://totp/Platform:user?secret=SECRET',
     });
-    vi.mocked(commercialAuth.confirmTotpSetup).mockResolvedValue({ recovery_codes: ['code-1', 'code-2'] });
+    vi.mocked(commercialAuth.confirmTotpSetup).mockResolvedValue({
+      recovery_codes: ['code-1', 'code-2'],
+    });
 
     const state = useMfaEnrollment();
     await expect(state.begin()).resolves.toBe(true);

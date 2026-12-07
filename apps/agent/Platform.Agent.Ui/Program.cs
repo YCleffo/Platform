@@ -34,7 +34,7 @@ public static class Program
         {
             try
             {
-                await using var pipe = new NamedPipeClientStream(".", "platform-agent", PipeDirection.InOut,
+                await using var pipe = new NamedPipeClientStream(".", AgentIdentity.PipeName, PipeDirection.InOut,
                     PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation);
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 await pipe.ConnectAsync(timeout.Token);

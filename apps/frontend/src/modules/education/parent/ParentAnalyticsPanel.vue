@@ -42,16 +42,10 @@ const absentPercent = computed(() => {
   return Math.round((props.attendance.absent / props.attendance.total) * 100);
 });
 
-// 2. Academic Progress & Grade Dynamics (reuses canonical journal.ts mapping + legacy aliases)
-const legacyScoreMap: Record<string, number> = {
-  excellent: 5,
-  good: 4,
-  satisfactory: 3,
-  pass: 5,
-};
+// 2. Academic Progress & Grade Dynamics (canonical journal.ts mapping)
 const toScore = (status?: string | null): number | null => {
   if (!status) return null;
-  return resultStatusToScore(status) ?? legacyScoreMap[status] ?? null;
+  return resultStatusToScore(status);
 };
 
 const numericResults = computed(() => {

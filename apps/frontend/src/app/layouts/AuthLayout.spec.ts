@@ -6,9 +6,7 @@ import AuthLayout from './AuthLayout.vue';
 
 const router = createRouter({
   history: createMemoryHistory(),
-  routes: [
-    { path: '/', name: 'catalog', component: { template: '<div>Catalog</div>' } },
-  ],
+  routes: [{ path: '/', name: 'catalog', component: { template: '<div>Catalog</div>' } }],
 });
 
 describe('AuthLayout', () => {
@@ -39,4 +37,3 @@ describe('AuthLayout', () => {
     }
   });
 });
-

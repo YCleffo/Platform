@@ -8,12 +8,20 @@ export function useVideoPresentation(
 ) {
   const isFullscreen = ref(false);
   const isPipActive = ref(false);
-  const canFullscreen = computed(() => Boolean(getVideo() &&
-    (document.fullscreenEnabled || (getVideo() as NativeFullscreenVideo).webkitEnterFullscreen)));
+  const canFullscreen = computed(() =>
+    Boolean(
+      getVideo() &&
+      (document.fullscreenEnabled || (getVideo() as NativeFullscreenVideo).webkitEnterFullscreen),
+    ),
+  );
   const canPictureInPicture = computed(() => {
     const video = getVideo();
-    return Boolean(video && document.pictureInPictureEnabled && !video.disablePictureInPicture &&
-      typeof video.requestPictureInPicture === 'function');
+    return Boolean(
+      video &&
+      document.pictureInPictureEnabled &&
+      !video.disablePictureInPicture &&
+      typeof video.requestPictureInPicture === 'function',
+    );
   });
 
   function sync(): void {
@@ -23,15 +31,19 @@ export function useVideoPresentation(
     isFullscreen.value = Boolean(target && document.fullscreenElement === target);
   }
 
-  watch(getVideo, (video, _previous, cleanup) => {
-    video?.addEventListener('enterpictureinpicture', sync);
-    video?.addEventListener('leavepictureinpicture', sync);
-    cleanup(() => {
-      video?.removeEventListener('enterpictureinpicture', sync);
-      video?.removeEventListener('leavepictureinpicture', sync);
-    });
-    sync();
-  }, { flush: 'post' });
+  watch(
+    getVideo,
+    (video, _previous, cleanup) => {
+      video?.addEventListener('enterpictureinpicture', sync);
+      video?.addEventListener('leavepictureinpicture', sync);
+      cleanup(() => {
+        video?.removeEventListener('enterpictureinpicture', sync);
+        video?.removeEventListener('leavepictureinpicture', sync);
+      });
+      sync();
+    },
+    { flush: 'post' },
+  );
   onMounted(() => document.addEventListener('fullscreenchange', sync));
   onBeforeUnmount(() => document.removeEventListener('fullscreenchange', sync));
 
@@ -39,7 +51,8 @@ export function useVideoPresentation(
     const target = getFullscreenTarget();
     try {
       if (target && document.fullscreenElement === target) await document.exitFullscreen();
-      else if (document.fullscreenEnabled && target?.requestFullscreen) await target.requestFullscreen();
+      else if (document.fullscreenEnabled && target?.requestFullscreen)
+        await target.requestFullscreen();
       else (getVideo() as NativeFullscreenVideo | undefined)?.webkitEnterFullscreen?.();
     } catch {
       sync();
@@ -57,5 +70,12 @@ export function useVideoPresentation(
     }
   }
 
-  return { canFullscreen, canPictureInPicture, isFullscreen, isPipActive, toggleFullscreen, togglePip };
+  return {
+    canFullscreen,
+    canPictureInPicture,
+    isFullscreen,
+    isPipActive,
+    toggleFullscreen,
+    togglePip,
+  };
 }

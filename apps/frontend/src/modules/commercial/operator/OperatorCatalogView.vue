@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppTable from '@/shared/ui/data/AppTable.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -307,63 +308,59 @@ onMounted(load);
         >
           {{ $t('operator.catalogEditor.empty') }}
         </p>
-        <div
+        <AppTable
           v-else
-          class="catalog-editor__scroll"
-          role="region"
-          :aria-label="$t('operator.catalogEditor.plans')"
-          tabindex="0"
+          class="catalog-editor__table"
+          :label="$t('operator.catalogEditor.plans')"
         >
-          <table class="catalog-editor__table">
-            <caption class="catalog-editor__caption">
-              {{ $t('operator.catalogEditor.plans') }}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">{{ $t('operator.catalogEditor.code') }}</th>
-                <th scope="col">{{ $t('operator.catalogEditor.name') }}</th>
-                <th scope="col">v</th>
-                <th scope="col">{{ $t('operator.catalogEditor.statusHeading') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="plan in plans"
-                :key="plan.id"
-                :class="{ 'is-selected': selected?.id === plan.id }"
-              >
-                <td>
-                  <code>{{ plan.code }}</code>
-                </td>
-                <td>{{ plan.name }}</td>
-                <td>{{ plan.version }}</td>
-                <td>
-                  <span :class="['catalog-editor__status', 'is-' + plan.status]">
-                    {{ statusLabel(plan.status) }}
-                  </span>
-                </td>
-                <td class="catalog-editor__row-actions">
-                  <AppButton
-                    icon="pencil"
-                    :label="$t('operator.catalogEditor.edit')"
-                    v-if="plan.status === 'draft'"
-                    variant="secondary"
-                    size="s"
-                    @click="startEdit(plan)"
-                  />
-                  <AppButton
-                    icon="eye"
-                    :label="$t('operator.catalogEditor.view')"
-                    v-else
-                    variant="secondary"
-                    size="s"
-                    @click="startEdit(plan)"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+          <caption class="catalog-editor__caption">
+            {{ $t('operator.catalogEditor.plans') }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ $t('operator.catalogEditor.code') }}</th>
+              <th scope="col">{{ $t('operator.catalogEditor.name') }}</th>
+              <th scope="col">v</th>
+              <th scope="col">{{ $t('operator.catalogEditor.statusHeading') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="plan in plans"
+              :key="plan.id"
+              :class="{ 'is-selected': selected?.id === plan.id }"
+            >
+              <td>
+                <code>{{ plan.code }}</code>
+              </td>
+              <td>{{ plan.name }}</td>
+              <td>{{ plan.version }}</td>
+              <td>
+                <span :class="['catalog-editor__status', 'is-' + plan.status]">
+                  {{ statusLabel(plan.status) }}
+                </span>
+              </td>
+              <td class="catalog-editor__row-actions">
+                <AppButton
+                  icon="pencil"
+                  :label="$t('operator.catalogEditor.edit')"
+                  v-if="plan.status === 'draft'"
+                  variant="secondary"
+                  size="s"
+                  @click="startEdit(plan)"
+                />
+                <AppButton
+                  icon="eye"
+                  :label="$t('operator.catalogEditor.view')"
+                  v-else
+                  variant="secondary"
+                  size="s"
+                  @click="startEdit(plan)"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </AppTable>
       </AppCard>
 
       <AppCard
@@ -587,16 +584,7 @@ onMounted(load);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
 }
-.catalog-editor__scroll {
-  overflow-x: auto;
-}
-.catalog-editor__table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-}
+
 .catalog-editor__caption {
   position: absolute;
   width: 1px;
@@ -604,17 +592,7 @@ onMounted(load);
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
-.catalog-editor__table th,
-.catalog-editor__table td {
-  padding: var(--space-8);
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: middle;
-}
-.catalog-editor__table th {
-  color: var(--text-3);
-  font-weight: var(--type-body-small-weight);
-}
+
 .catalog-editor__status {
   display: inline-block;
   padding: var(--space-2) var(--space-8);

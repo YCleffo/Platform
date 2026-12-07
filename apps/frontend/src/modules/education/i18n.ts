@@ -225,6 +225,10 @@ export const educationCopy = {
     'Расписание ребёнка изменилось.',
     'Your child’s schedule changed.',
   ],
+  parentNotice_parent_schedule_created: [
+    'В расписании ребёнка появилось новое занятие.',
+    'A new lesson was added to your child’s schedule.',
+  ],
   parentNotice_parent_family_added: [
     'Добавлена семейная связь. Ожидается подтверждение.',
     'A family relationship was added and awaits confirmation.',
@@ -579,10 +583,7 @@ export const educationCopy = {
   filterLessons: ['Занятия', 'Lessons'],
   filterEvents: ['События', 'Events'],
   noCalendarItems: ['На выбранный период событий нет', 'Nothing scheduled for this period'],
-  noCategoryItems: [
-    'В выбранной категории событий нет',
-    'No items in this category',
-  ],
+  noCategoryItems: ['В выбранной категории событий нет', 'No items in this category'],
   eventCount: ['Событий: {count}', 'Events: {count}'],
   period: ['Период', 'Period'],
   workspace: ['Рабочее пространство', 'Workspace'],
@@ -1291,7 +1292,10 @@ export const educationCopy = {
   minutes: ['мин.', 'min.'],
   assessmentStudio: ['Студия тестирования', 'Assessment Studio'],
   assessments: ['Тесты и опросы', 'Assessments'],
-  noAssessments: ['Тестов пока нет. Создайте первый тест.', 'No assessments yet. Create your first one.'],
+  noAssessments: [
+    'Тестов пока нет. Создайте первый тест.',
+    'No assessments yet. Create your first one.',
+  ],
   createAssessment: ['Создать тест', 'Create assessment'],
   editAssessment: ['Редактировать тест', 'Edit assessment'],
   saveDraft: ['Сохранить черновик', 'Save draft'],

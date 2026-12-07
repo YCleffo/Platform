@@ -22,7 +22,7 @@ const input: HomeworkInput = {
   dueAt: now,
   allowLate: false,
   activityCode: null,
-  activityConfig: { durationSeconds: 30, language: 'en' },
+  activityConfig: { timeLimitSeconds: 30, language: 'en' },
   maxAttempts: 3,
   attemptPolicy: 'latest',
 };

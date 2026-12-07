@@ -3,7 +3,82 @@ info:
   title: Platform Media Playback API
   version: 1.0.0
 paths:
+  /api/media:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: media_list
+      summary: List the caller's media assets with processing state and derivative URLs
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: kind
+          schema:
+            type: string
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Owner-scoped page of media assets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: object
+                    required: [items, limit, offset]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/MediaAsset'
+                      limit:
+                        type: integer
+                      offset:
+                        type: integer
+        '401':
+          description: Authentication required
+  /api/media/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AssetId'
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: media_asset
+      summary: Read one authorized media asset
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Asset metadata, media state and derivative URLs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    $ref: '#/components/schemas/MediaAsset'
+        '401':
+          description: Authentication required
+        '403':
+          description: Access denied
+        '404':
+          description: Asset not found
   /api/media/{id}/playback:
+
     parameters:
       - $ref: '#/components/parameters/AssetId'
       - $ref: '#/components/parameters/Organization'
@@ -15,8 +90,15 @@ paths:
       parameters:
         - in: query
           name: variant
+          description: Explicit derivative key (thumbnail, preview, playback, waveform). Omit for automatic playback selection.
           schema:
             type: string
+        - in: query
+          name: original
+          description: Force the verified original object instead of an automatically selected playback derivative.
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           description: A private playback URL and its expiration
@@ -44,6 +126,12 @@ paths:
                       expiresAt:
                         type: string
                         format: date-time
+                      mediaState:
+                        type: string
+                        enum: [NONE, PENDING, PROCESSING, READY, FAILED, CANCELLED]
+                      variant:
+                        type: string
+                        nullable: true
         '401':
           description: Authentication required
         '403':
@@ -136,7 +224,178 @@ paths:
           description: Access denied or revoked
         '404':
           description: Asset or requested variant unavailable
+  /api/media/{id}/reprocess:
+    parameters:
+      - $ref: '#/components/parameters/AssetId'
+      - $ref: '#/components/parameters/Organization'
+    post:
+      operationId: media_reprocess
+      summary: Queue a fresh canonical processing pass for an owned verified asset
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The asset row with its updated media processing state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: object
+                    required: [id, kind, status, mediaState]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      kind:
+                        type: string
+                      status:
+                        type: string
+                      mediaState:
+                        type: string
+                        enum: [NONE, PENDING, PROCESSING, READY, FAILED, CANCELLED]
+                      mediaError:
+                        type: string
+                        nullable: true
+                      mediaProfileVersion:
+                        type: integer
+                      thumbnailUrl:
+                        type: string
+                        nullable: true
+                      previewUrl:
+                        type: string
+                        nullable: true
+                      playbackVariantUrl:
+                        type: string
+                        nullable: true
+                      waveformUrl:
+                        type: string
+                        nullable: true
+        '401':
+          description: Authentication required
+        '403':
+          description: The caller does not own the asset
+        '404':
+          description: Asset not found
+        '409':
+          description: The original upload is not verified
+        '422':
+          description: Documents are not processed by the media engine
 components:
+  schemas:
+    MediaVariant:
+      type: object
+      required: [variantKey, mimeType, sizeBytes, state]
+      properties:
+        variantKey:
+          type: string
+          enum: [thumbnail, preview, playback, waveform]
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+        durationSeconds:
+          type: number
+          nullable: true
+        profile:
+          type: string
+        profileVersion:
+          type: integer
+        sha256:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum: [PENDING, READY, FAILED]
+        url:
+          type: string
+          description: Short-lived playback ticket URL; no storage key is exposed
+    MediaAsset:
+      type: object
+      required: [id, kind, originalName, originalMime, sizeBytes, status, mediaState]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [image, video, audio, voice, video_note, document]
+        originalName:
+          type: string
+        originalMime:
+          type: string
+        verifiedMime:
+          type: string
+          nullable: true
+        sizeBytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        durationSeconds:
+          type: number
+          nullable: true
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+        codec:
+          type: string
+          nullable: true
+        status:
+          type: string
+          description: Verified storage lifecycle state
+        mediaState:
+          type: string
+          enum: [NONE, PENDING, PROCESSING, READY, FAILED, CANCELLED]
+        mediaError:
+          type: string
+          nullable: true
+        mediaProfileVersion:
+          type: integer
+        processedAt:
+          type: string
+          format: date-time
+          nullable: true
+        metadata:
+          type: object
+          additionalProperties: true
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaVariant'
+        thumbnailUrl:
+          type: string
+          nullable: true
+        previewUrl:
+          type: string
+          nullable: true
+        playbackVariantUrl:
+          type: string
+          nullable: true
+        waveformUrl:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
   parameters:
     AssetId:
       in: path

@@ -31,7 +31,8 @@ let wrapper: VueWrapper | undefined;
 const buttons = () => Array.from(document.querySelectorAll<HTMLButtonElement>('button'));
 async function click(name: string, dialog = false) {
   const b = buttons().find(
-    (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name &&
+    (b) =>
+      (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name &&
       (!dialog || b.closest('[role=dialog]')),
   );
   expect(b).toBeDefined();

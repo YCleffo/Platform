@@ -104,14 +104,20 @@ return [
         ],
     ],
     CredentialMutationGuard::class => [], // all dependencies auto-wired
-    ClientInterface::class => static fn(): Client => new Client([
-        'scheme' => 'tcp',
-        'host' => $redis['host'],
-        'port' => $redis['port'],
-        'database' => $redis['database'],
-        'timeout' => 1.0,
-        'read_write_timeout' => 1.0,
-    ]),
+    ClientInterface::class => static function () use ($redis): Client {
+        $options = [
+            'scheme' => 'tcp',
+            'host' => $redis['host'],
+            'port' => $redis['port'],
+            'database' => $redis['database'],
+            'timeout' => 1.0,
+            'read_write_timeout' => 1.0,
+        ];
+        if (is_string($redis['password'] ?? null) && $redis['password'] !== '') {
+            $options['password'] = $redis['password'];
+        }
+        return new Client($options);
+    },
     RateLimiterInterface::class => [
         'class' => RedisRateLimiter::class,
         '__construct()' => ['prefix' => $redis['rateLimitPrefix']],

@@ -120,6 +120,8 @@ services:
       WEB_PUSH_VAPID_PUBLIC_KEY: ${WEB_PUSH_VAPID_PUBLIC_KEY:-}
       WEB_PUSH_VAPID_PRIVATE_KEY: ${WEB_PUSH_VAPID_PRIVATE_KEY:-}
       WEB_PUSH_ALLOWED_HOSTS: ${WEB_PUSH_ALLOWED_HOSTS:-}
+      WEB_PUSH_PREVIEW: ${WEB_PUSH_PREVIEW:-generic}
+      NOTIFICATIONS_EMAIL_LINK_BASE: ${NOTIFICATIONS_EMAIL_LINK_BASE:-}
       CORE_SCHEDULER_ENABLED: ${CORE_SCHEDULER_ENABLED:-true}
       CORE_EMAIL_WORKER_ENABLED: ${CORE_EMAIL_WORKER_ENABLED:-true}
       CORE_SCHEDULER_HEALTH_TIMEOUT_SECONDS: ${CORE_SCHEDULER_HEALTH_TIMEOUT_SECONDS:-120}
@@ -182,7 +184,9 @@ services:
       AUTH_WEBAUTHN_CHALLENGE_TTL_SECONDS: ${AUTH_WEBAUTHN_CHALLENGE_TTL_SECONDS:-300}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       REDIS_DATABASE: ${REDIS_DATABASE:-0}
+      REALTIME_ALLOWED_ORIGINS: ${REALTIME_ALLOWED_ORIGINS:-}
       REDIS_RATE_LIMIT_PREFIX: ${REDIS_RATE_LIMIT_PREFIX:-platform:auth}
       AUTH_LOGIN_IP_LIMIT: ${AUTH_LOGIN_IP_LIMIT:-30}
       AUTH_LOGIN_IDENTIFIER_LIMIT: ${AUTH_LOGIN_IDENTIFIER_LIMIT:-10}
@@ -259,8 +263,8 @@ services:
           "-r",
           "exit(@file_get_contents('http://127.0.0.1/health/ready') === false ? 1 : 0);",
         ]
-      interval: 5s
-      timeout: 5s
+      interval: 10s
+      timeout: 15s
       retries: 20
       start_period: 10s
 
@@ -299,8 +303,8 @@ services:
           "-r",
           "exit(@file_get_contents('http://127.0.0.1/health/ready') === false ? 1 : 0);",
         ]
-      interval: 5s
-      timeout: 5s
+      interval: 10s
+      timeout: 15s
       retries: 12
       start_period: 30s
 
@@ -334,6 +338,49 @@ services:
       - ./apps/backend:/app
       - ./contracts:/contracts:ro
       - ./deployment/privacy:/run/privacy:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [backend_net]
+  backend-media-worker:
+    container_name: ${COMPOSE_PROJECT_NAME:-platform}-backend-media-worker
+    logging: *bounded_logs
+    image: platform-backend:latest
+    build:
+      context: ./apps/backend
+      dockerfile: docker/Dockerfile
+      target: dev
+    restart: unless-stopped
+    stop_grace_period: 60s
+    command: ["php", "yii", "media:process-jobs", "--worker=media-1"]
+    healthcheck:
+      test: ["CMD", "php", "yii", "ops:health", "backend-media-worker"]
+      interval: 15s
+      timeout: 15s
+      retries: 3
+      start_period: 45s
+    environment:
+      <<: *backend_environment
+      MEDIA_WORKER_ENABLED: ${MEDIA_WORKER_ENABLED:-true}
+      MEDIA_WORKER_HEALTH_TIMEOUT_SECONDS: ${MEDIA_WORKER_HEALTH_TIMEOUT_SECONDS:-300}
+      MEDIA_WORKER_BATCH_LIMIT: ${MEDIA_WORKER_BATCH_LIMIT:-5}
+      MEDIA_FFMPEG_TIMEOUT_SECONDS: ${MEDIA_FFMPEG_TIMEOUT_SECONDS:-900}
+      MEDIA_JOB_MAX_ATTEMPTS: ${MEDIA_JOB_MAX_ATTEMPTS:-3}
+    volumes:
+      - ./apps/backend:/app
+      - ./contracts:/contracts:ro
+      - ./deployment/privacy:/run/privacy:ro
+    tmpfs:
+      - /tmp:size=4g,mode=1777
+    mem_limit: 4g
+    cpus: 2
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       postgres:
         condition: service_healthy

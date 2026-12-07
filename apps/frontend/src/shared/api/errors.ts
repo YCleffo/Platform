@@ -5,7 +5,10 @@ export class ApiError extends Error {
   readonly meta?: Readonly<Record<string, unknown>>;
 
   constructor(
-    status: number, code: string, message: string, retryAfterSeconds: number | null = null,
+    status: number,
+    code: string,
+    message: string,
+    retryAfterSeconds: number | null = null,
     meta?: Readonly<Record<string, unknown>>,
   ) {
     super(message);

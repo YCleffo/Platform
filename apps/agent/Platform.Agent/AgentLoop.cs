@@ -81,14 +81,19 @@ public sealed class AgentLoop
         {
             return; // Waiting for enrollment; the UI performs enrollment and saves the journal.
         }
+        if (_state.EnrollmentState == "revoked")
+        {
+            return; // A revoked credential is never retried; an administrator must re-enroll the device.
+        }
         var serverSession = await _api.HeartbeatAsync(_state.Credential, cancellation, new
         {
-            version = "platform-agent/1.1", testAdapter = _sessions.IsTestAdapter,
+            version = AgentIdentity.WireVersion, testAdapter = _sessions.IsTestAdapter,
             machineReady = _state.SessionId is null && !_state.HasUnfinishedDocuments && _state.RetryOperations.Count == 0,
             hasUnfinishedDocuments = _state.HasUnfinishedDocuments || _state.RetryOperations.Count > 0,
             sessionId = _state.SessionId, progress = _state.Progress,
         });
         _state.ServerConnected = true;
+        if (_state.LastError is { Code: "network_error" }) _state.LastError = null;
         _state.EnrollmentState = "confirmed";
         _state.DeviceNumber = _api.DeviceNumber;
         _state.ClassroomName = _api.ClassroomName;
@@ -730,9 +735,6 @@ public sealed class AgentLoop
 
     private static bool IsExpired(ApiCommand command) =>
         !DateTimeOffset.TryParse(command.ExpiresAt, out var expiresAt) || expiresAt <= DateTimeOffset.UtcNow;
-
-    private static bool IsFatal(Exception failure) =>
-        failure is AgentConflictException or AgentIntegrityException;
 
     private static string SafeMessage(Exception failure) => failure switch
     {

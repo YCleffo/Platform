@@ -9,10 +9,12 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppTable from '@/shared/ui/data/AppTable.vue';
 import OperationDialog from './OperationDialog.vue';
 import RecordView from './RecordView.vue';
 import { rowsFrom, serialize, type Operation, type FormData, type Field } from './form';
@@ -161,6 +163,11 @@ function page(delta: number): void {
   offset.value = Math.max(0, offset.value + delta * Number(pageSize.value));
   void load();
 }
+
+function goToOffset(next: number): void {
+  offset.value = Math.max(0, next);
+  void load();
+}
 watch(
   () => props.config.path,
   () => {
@@ -256,7 +263,7 @@ onBeforeUnmount(() => {
         {{ t('workbench.applyFilters') }}
       </AppButton>
     </form>
-    <AppInput
+    <AppSearchField
       v-else
       id="wb-search"
       v-model="query"
@@ -281,106 +288,83 @@ onBeforeUnmount(() => {
       :columns="Math.min(6, Math.max(3, (config.columns?.length ?? 4) + 1))"
     />
     <template v-else-if="canRead && (!error || items.length > 0)">
-      <div
-        class="admin-resource__table-wrap"
-        tabindex="0"
-        :aria-label="config.title"
+      <AppTable
+        v-if="shown.length"
+        framed
+        class="admin-resource__table"
+        :label="config.title"
       >
-        <table v-if="shown.length">
-          <thead>
-            <tr>
-              <th
-                v-for="column in config.columns"
-                :key="column"
-                scope="col"
-              >
-                {{ label(column) }}
-              </th>
-              <th scope="col">{{ t('admin.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(row, index) in shown"
-              :key="String(row.id ?? index)"
+        <thead>
+          <tr>
+            <th
+              v-for="column in config.columns"
+              :key="column"
+              scope="col"
             >
-              <td
-                v-for="column in config.columns"
-                :key="column"
-              >
-                {{ cell(row[column]) }}
-              </td>
-              <td>
-                <div class="admin-resource__row-actions">
-                  <AppButton
-                    size="s"
-                    variant="secondary"
-                    @click="
-                      detail = row;
-                      detailOpen = true;
-                    "
-                  >
-                    {{ t('admin.details') }}
-                  </AppButton>
-                  <AppDropdown
-                    v-if="actions(row).length"
-                    :model-value="''"
-                    :label="t('admin.actions')"
-                    :placeholder="t('admin.actions')"
-                    size="s"
-                    :options="actions(row).map((o) => ({ value: o.key, label: t(o.label) }))"
-                    :disabled="!!error || refreshing"
-                    @update:model-value="choose(row, $event)"
-                  />
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p
-          v-else
-          class="admin-resource__empty"
-          role="status"
-        >
-          {{ t(query ? 'workbench.noMatches' : 'workbench.noRecords') }}
-        </p>
-      </div>
-      <div class="admin-resource__pager">
-        <AppDropdown
-          v-if="config.paginated"
-          v-model="pageSize"
-          :label="t('admin.pageSize')"
-          :options="['10', '25', '50', '100'].map((value) => ({ value, label: value }))"
-          size="s"
-        />
-        <span>
-          {{
-            t('admin.range', {
-              from: total ? offset + 1 : 0,
-              to: Math.min(offset + Number(pageSize), total),
-              total,
-            })
-          }}
-        </span>
-        <AppButton
-          icon="chevron-left"
-          :label="t('admin.previous')"
-          v-if="config.paginated"
-          size="s"
-          variant="secondary"
-          :disabled="offset === 0 || refreshing"
-          @click="page(-1)"
-        />
-        <AppButton
-          icon="chevron-right"
-          :label="t('admin.next')"
-          v-if="config.paginated"
-          size="s"
-          variant="secondary"
-          :disabled="offset + Number(pageSize) >= total || refreshing"
-          @click="page(1)"
-        />
-      </div>
+              {{ label(column) }}
+            </th>
+            <th scope="col">{{ t('admin.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(row, index) in shown"
+            :key="String(row.id ?? index)"
+          >
+            <td
+              v-for="column in config.columns"
+              :key="column"
+            >
+              {{ cell(row[column]) }}
+            </td>
+            <td>
+              <div class="admin-resource__row-actions">
+                <AppButton
+                  size="s"
+                  variant="secondary"
+                  @click="
+                    detail = row;
+                    detailOpen = true;
+                  "
+                >
+                  {{ t('admin.details') }}
+                </AppButton>
+                <AppDropdown
+                  v-if="actions(row).length"
+                  :model-value="''"
+                  :label="t('admin.actions')"
+                  :placeholder="t('admin.actions')"
+                  size="s"
+                  :options="actions(row).map((o) => ({ value: o.key, label: t(o.label) }))"
+                  :disabled="!!error || refreshing"
+                  @update:model-value="choose(row, $event)"
+                />
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </AppTable>
+      <p
+        v-else
+        class="admin-resource__empty"
+        role="status"
+      >
+        {{ t(query ? 'workbench.noMatches' : 'workbench.noRecords') }}
+      </p>
+      <AppPagination
+        v-if="config.paginated"
+        :offset="offset"
+        :limit="Number(pageSize)"
+        :total="total"
+        :page-size="Number(pageSize)"
+        :page-size-options="[10, 25, 50, 100]"
+        :loading="refreshing"
+        :label="config.title"
+        @prev="page(-1)"
+        @next="page(1)"
+        @update:offset="goToOffset"
+        @update:page-size="pageSize = String($event)"
+      />
     </template>
     <OperationDialog
       v-model="open"
@@ -410,54 +394,21 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .admin-resource__actions,
-.admin-resource__row-actions,
-.admin-resource__pager {
+.admin-resource__row-actions {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   flex-wrap: wrap;
 }
-.admin-resource__table-wrap {
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
-  background: var(--surface);
-}
-
-.admin-resource__table-wrap:focus-visible {
-  outline: 2px solid var(--focus-border);
-  outline-offset: 2px;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-td,
-th {
-  padding: var(--space-12);
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+.admin-resource__table td,
+.admin-resource__table th {
   max-width: 280px;
   min-width: 100px;
-}
-th {
-  font-size: var(--type-body-small-emphasis-size);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  color: var(--text-2);
 }
 .admin-resource__row-actions .app-dropdown {
   min-width: 150px;
 }
-.admin-resource__pager {
-  justify-content: end;
-}
-.admin-resource__pager .app-dropdown {
-  width: calc(var(--space-24) * 4);
-  flex: 0 0 calc(var(--space-24) * 4);
-}
+
 .admin-resource__empty {
   padding: var(--space-20);
 }

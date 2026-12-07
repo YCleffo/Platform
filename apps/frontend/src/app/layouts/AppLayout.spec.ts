@@ -35,9 +35,20 @@ describe('primary navigation', () => {
       global: { plugins: [pinia, router, i18n], stubs: { RouterView: true } },
     });
     try {
-      for (const path of ['/', '/cabinet', '/settings', '/settings/security', '/accounts/018f0000-0000-7000-8000-000000000001/members', '/?from=security']) {
+      for (const path of [
+        '/',
+        '/cabinet',
+        '/settings',
+        '/settings/security',
+        '/accounts/018f0000-0000-7000-8000-000000000001/members',
+        '/?from=security',
+      ]) {
         await router.push(path);
-        const expected = path.startsWith('/settings') ? '/settings' : path.startsWith('/accounts/') ? '/cabinet' : path.split('?')[0];
+        const expected = path.startsWith('/settings')
+          ? '/settings'
+          : path.startsWith('/accounts/')
+            ? '/cabinet'
+            : path.split('?')[0];
         for (const selector of ['.app-layout__nav-link--active', '.app-bottom-nav__link--active']) {
           const active = wrapper.findAll(selector);
           expect(active).toHaveLength(1);

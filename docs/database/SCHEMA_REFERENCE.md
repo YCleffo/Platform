@@ -14,12 +14,12 @@ DBML служит представлением для диаграммы, а н�
 | `commercial` | 62 | 619 | 98 | 273 | 177 | 53 |
 | `education` | 54 | 496 | 82 | 123 | 147 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
-| `media` | 3 | 37 | 5 | 5 | 13 | 0 |
+| `media` | 4 | 65 | 6 | 18 | 20 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 34 | 0 |
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
 | `chat` | 8 | 79 | 7 | 7 | 33 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
-| `notifications` | 6 | 62 | 2 | 6 | 18 | 1 |
+| `notifications` | 6 | 69 | 2 | 6 | 20 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
 
 Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
@@ -4294,6 +4294,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `created_at` | `timestamp with time zone` | нет | now() | — |
 | `updated_at` | `timestamp with time zone` | нет | now() | — |
 | `deleted_at` | `timestamp with time zone` | да | — | — |
+| `media_state` | `character varying(16)` | нет | 'NONE'::character varying | — |
+| `media_error` | `character varying(64)` | да | — | — |
+| `processed_at` | `timestamp with time zone` | да | — | — |
+| `media_profile_version` | `integer` | нет | 0 | — |
+| `probe` | `jsonb` | нет | '{}'::jsonb | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -4303,7 +4308,38 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `assets_owner_account_id_fkey`: `FOREIGN KEY (owner_account_id) REFERENCES core.accounts(id)`.
 - `assets_owner_person_id_fkey`: `FOREIGN KEY (owner_person_id) REFERENCES core.persons(id)`.
 
-Проверок CHECK: 4; индексов: 5; пользовательских триггеров: 0.
+Проверок CHECK: 7; индексов: 6; пользовательских триггеров: 0.
+
+## media.processing_jobs
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `asset_id` | `uuid` | нет | — | — |
+| `profile` | `character varying(64)` | нет | 'canonical'::character varying | — |
+| `profile_version` | `integer` | нет | 1 | — |
+| `state` | `character varying(16)` | нет | 'PENDING'::character varying | — |
+| `attempt_count` | `integer` | нет | 0 | — |
+| `max_attempts` | `integer` | нет | 3 | — |
+| `available_at` | `timestamp with time zone` | нет | now() | — |
+| `lease_expires_at` | `timestamp with time zone` | да | — | — |
+| `worker_id` | `character varying(128)` | да | — | — |
+| `started_at` | `timestamp with time zone` | да | — | — |
+| `finished_at` | `timestamp with time zone` | да | — | — |
+| `error_code` | `character varying(64)` | да | — | — |
+| `error_detail` | `character varying(512)` | да | — | — |
+| `progress` | `smallint` | нет | 0 | — |
+| `result` | `jsonb` | нет | '{}'::jsonb | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `processing_jobs_asset_id_fkey`: `FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 8; индексов: 5; пользовательских триггеров: 0.
 
 ## media.upload_sessions
 
@@ -4338,6 +4374,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `height` | `integer` | да | — | — |
 | `metadata` | `jsonb` | нет | '{}'::jsonb | — |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
+| `profile` | `character varying(64)` | нет | 'legacy'::character varying | — |
+| `profile_version` | `integer` | нет | 0 | — |
+| `sha256` | `character(64)` | да | — | — |
+| `duration_seconds` | `numeric(10,2)` | да | — | — |
+| `state` | `character varying(16)` | нет | 'READY'::character varying | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -4345,7 +4386,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 - `variants_asset_id_fkey`: `FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+Проверок CHECK: 3; индексов: 5; пользовательских триггеров: 0.
 
 ## storage.binary_cleanup
 
@@ -5229,6 +5270,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `closed_at` | `timestamp with time zone` | да | — | — |
 | `outcome` | `text` | да | — | — |
 | `click_token` | `uuid` | нет | gen_random_uuid() | — |
+| `created_at` | `timestamp with time zone` | нет | now() | — |
+| `last_attempt_at` | `timestamp with time zone` | да | — | — |
+| `last_error` | `character varying(120)` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (notification_id, subscription_id)`.
 
@@ -5237,7 +5281,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `push_deliveries_notification_id_fkey`: `FOREIGN KEY (notification_id) REFERENCES notifications.items(id) ON DELETE CASCADE`.
 - `push_deliveries_subscription_id_fkey`: `FOREIGN KEY (subscription_id) REFERENCES notifications.push_subscriptions(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+Проверок CHECK: 2; индексов: 4; пользовательских триггеров: 0.
 
 ## notifications.push_subscriptions
 
@@ -5255,12 +5299,16 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `created_at` | `timestamp with time zone` | нет | now() | — |
 | `last_used_at` | `timestamp with time zone` | да | — | — |
 | `revoked_at` | `timestamp with time zone` | да | — | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+| `last_success_at` | `timestamp with time zone` | да | — | — |
+| `last_failure_at` | `timestamp with time zone` | да | — | — |
+| `last_failure_code` | `character varying(80)` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
-Проверок CHECK: 0; индексов: 3; пользовательских триггеров: 0.
+Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
 
 ## workspace.module_migrations
 

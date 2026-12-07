@@ -8,22 +8,53 @@
 # - Removes host port bindings for PostgreSQL, Redis, and Mailpit.
 # - Disables Mailpit and backend-fast (dev-only services).
 # - Keeps backend, backend-realtime, and control-plane bound to 127.0.0.1 for native reverse proxy (infra/proxy/Caddyfile.example).
+# - Redis requires REDIS_PASSWORD and does not expose a host port.
+# - CPU/RAM/pids limits below are starting points for one host; raise them only after measured load.
 
 services:
   postgres:
     ports: !reset []
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 512
+    stop_grace_period: 60s
 
   redis:
     ports: !reset []
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+    command: !override
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --requirepass
+      - ${REDIS_PASSWORD:?}
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    stop_grace_period: 30s
 
   mailpit:
     profiles: ["dev-only"]
 
   control-postgres:
     ports: !reset []
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 512
+    stop_grace_period: 60s
 
   backend:
     image: platform-backend:prod
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 512
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
     build:
       context: ./apps/backend
       dockerfile: docker/Dockerfile
@@ -46,6 +77,10 @@ services:
 
   backend-email-worker:
     image: platform-backend:prod
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
     build:
       context: ./apps/backend
       dockerfile: docker/Dockerfile
@@ -59,8 +94,31 @@ services:
       - ./deployment/privacy:/run/privacy:ro
     stop_grace_period: 30s
 
+  backend-media-worker:
+    image: platform-backend:prod
+    mem_limit: 4g
+    cpus: 2
+    pids_limit: 256
+    build:
+      context: ./apps/backend
+      dockerfile: docker/Dockerfile
+      target: prod
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "0"
+      XDEBUG_MODE: "off"
+      LOCAL_MAIL_ENABLED: "false"
+      MEDIA_WORKER_ENABLED: "true"
+    volumes: !override
+      - ./deployment/privacy:/run/privacy:ro
+    stop_grace_period: 60s
+
   backend-realtime:
     image: platform-backend:prod
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
     build:
       context: ./apps/backend
       dockerfile: docker/Dockerfile
@@ -75,6 +133,10 @@ services:
 
   backend-scheduler:
     image: platform-backend:prod
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
     build:
       context: ./apps/backend
       dockerfile: docker/Dockerfile
@@ -89,17 +151,30 @@ services:
     stop_grace_period: 30s
 
   control-plane:
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
     environment:
       APP_ENV: prod
       APP_DEBUG: "0"
 
   control-scheduler:
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
     environment:
       APP_ENV: prod
       APP_DEBUG: "0"
     stop_grace_period: 30s
 
   control-outbox-worker:
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
     environment:
       APP_ENV: prod
       APP_DEBUG: "0"

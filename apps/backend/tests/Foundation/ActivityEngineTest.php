@@ -45,7 +45,7 @@ final class ActivityEngineTest extends ActivityEngineFixture
     {
         $assignment = $this->education->write('activities_assign', $this->teacher, [
             'groupId' => $this->group['id'],
-            'config' => ['durationSeconds' => 15, 'language' => 'en'],
+            'config' => ['timeLimitSeconds' => 15, 'language' => 'en'],
         ], 'platform-typing');
         $started = $this->startActivity(config: ['assignmentId' => $assignment['id']]);
         $attemptId = $started['attempt']['id'];
@@ -65,8 +65,8 @@ final class ActivityEngineTest extends ActivityEngineFixture
     {
         $started = $this->startActivity(config: ['language' => 'ru']);
         self::assertSame('ru', $started['exercise']['language']);
-        self::assertSame(15, $started['exercise']['durationSeconds']);
-        $input = ['typed' => mb_substr($started['exercise']['text'], 0, 20), 'durationSeconds' => 15];
+        self::assertSame(15, $started['exercise']['timeLimitSeconds']);
+        $input = ['typed' => mb_substr($started['exercise']['text'], 0, 20), 'elapsedSeconds' => 15];
         $result = $this->education->write('student_finish_attempt', $this->learner['scope'], $input, $started['attempt']['id']);
         self::assertSame(20, $result['keystrokes']);
         self::assertSame(20, $result['correctChars']);
@@ -84,8 +84,8 @@ final class ActivityEngineTest extends ActivityEngineFixture
 
     public static function invalidTypingSettings(): iterable
     {
-        yield 'unsupported duration' => [['durationSeconds' => 5]];
-        yield 'duration string' => [['durationSeconds' => '15']];
+        yield 'unsupported duration' => [['timeLimitSeconds' => 5]];
+        yield 'duration string' => [['timeLimitSeconds' => '15']];
         yield 'language' => [['language' => 'xx']];
         yield 'difficulty zero' => [['difficulty' => 0]];
         yield 'difficulty high' => [['difficulty' => 4]];
@@ -170,7 +170,7 @@ final class ActivityEngineTest extends ActivityEngineFixture
             $dupList[] = ['roundId' => $rid, 'optionId' => $opt];
         }
         $dupList[] = ['roundId' => $firstRoundId, 'optionId' => $answers[$firstRoundId]];
-        foreach ([['answers' => $answers, 'score' => 99999], ['answers' => $bad], ['answers' => $unknown], ['answers' => $dupList], ['typed' => 'answer', 'durationSeconds' => 15]] as $input) {
+        foreach ([['answers' => $answers, 'score' => 99999], ['answers' => $bad], ['answers' => $unknown], ['answers' => $dupList], ['typed' => 'answer', 'elapsedSeconds' => 15]] as $input) {
             $this->rejection(422, fn() => $this->education->write('student_finish_attempt', $this->learner['scope'], $input, $id));
         }
         self::assertSame('IN_PROGRESS', $this->savedAttempt($id)['state']);
@@ -193,26 +193,26 @@ final class ActivityEngineTest extends ActivityEngineFixture
             new Scope($this->outsider->organizationId, $own->accountId, $own->personId, $own->locale, $own->timezone, $own->studentId)];
         foreach ($scopes as $scope) {
             $this->rejection([403,404], fn() => $this->education->read('student_attempt', $scope, [], $id));
-            $this->rejection([403,404], fn() => $this->education->write('student_finish_attempt', $scope, ['typed' => '', 'durationSeconds' => 15], $id));
+            $this->rejection([403,404], fn() => $this->education->write('student_finish_attempt', $scope, ['typed' => '', 'elapsedSeconds' => 15], $id));
             $this->rejection([403,404], fn() => $this->education->write('student_save_attempt_state', $scope, ['version' => 0, 'state' => ['typed' => 'stolen']], $id));
         }
         $this->education->write('revoke_student_account', $this->teacher, [], $this->learner['id']);
-        $this->rejection([403,404], fn() => $this->education->write('student_finish_attempt', $own, ['typed' => '', 'durationSeconds' => 15], $id));
+        $this->rejection([403,404], fn() => $this->education->write('student_finish_attempt', $own, ['typed' => '', 'elapsedSeconds' => 15], $id));
         $this->rejection([403,404], fn() => $this->startActivity(scope: $own));
     }
 
     public function testGroupAndIndividualAssignmentsAreScopedAndUseTheirImmutableConfig(): void
     {
-        $group = $this->education->write('activities_assign', $this->teacher, ['groupId' => $this->group['id'], 'config' => ['durationSeconds' => 15, 'language' => 'en']], 'platform-typing');
-        $individual = $this->education->write('activities_assign', $this->teacher, ['studentId' => $this->learner['id'], 'config' => ['difficulty' => 2, 'language' => 'ru', 'roundCount' => 5]], 'platform-logic');
+        $group = $this->education->write('activities_assign', $this->teacher, ['groupId' => $this->group['id'], 'config' => ['timeLimitSeconds' => 15, 'language' => 'en']], 'platform-typing');
+        $individual = $this->education->write('activities_assign', $this->teacher, ['studentId' => $this->learner['id'], 'config' => ['difficulty' => 2, 'language' => 'ru', 'rounds' => 5]], 'platform-logic');
         $typing = $this->startActivity(config: ['assignmentId' => $group['id']]);
         self::assertSame($group['id'], $typing['attempt']['assignmentId']);
         $logic = $this->startActivity('platform-logic', ['assignmentId' => $individual['id'], 'difficulty' => 2, 'language' => 'ru']);
         self::assertSame('ru', $logic['exercise']['language']);
         $this->rejection([403,404], fn() => $this->startActivity('platform-logic', ['assignmentId' => $individual['id'], 'difficulty' => 2, 'language' => 'ru'], $this->peer['scope']));
-        $this->rejection(422, fn() => $this->startActivity(config: ['assignmentId' => $group['id'], 'durationSeconds' => 60]));
-        $this->rejection([403,404], fn() => $this->education->write('activities_assign', $this->outsider, ['groupId' => $this->group['id'], 'config' => ['durationSeconds' => 15, 'language' => 'en']], 'platform-typing'));
-        $this->rejection(422, fn() => $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => '', 'durationSeconds' => 15, 'activityCode' => 'platform-logic'], $typing['attempt']['id']));
+        $this->rejection(422, fn() => $this->startActivity(config: ['assignmentId' => $group['id'], 'timeLimitSeconds' => 60]));
+        $this->rejection([403,404], fn() => $this->education->write('activities_assign', $this->outsider, ['groupId' => $this->group['id'], 'config' => ['timeLimitSeconds' => 15, 'language' => 'en']], 'platform-typing'));
+        $this->rejection(422, fn() => $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => '', 'elapsedSeconds' => 15, 'activityCode' => 'platform-logic'], $typing['attempt']['id']));
     }
 
     public function testStartedExerciseAndFinishedHistoryKeepTheirVersionAfterCatalogChanges(): void
@@ -230,7 +230,7 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $loaded = $this->education->read('student_attempt', $this->learner['scope'], [], $id);
         self::assertSame($started['exercise'], $loaded['exercise']);
         self::assertSame($started['attempt']['contractVersion'], $loaded['attempt']['contractVersion']);
-        $input = ['typed' => mb_substr($started['exercise']['text'], 0, 25), 'durationSeconds' => 15];
+        $input = ['typed' => mb_substr($started['exercise']['text'], 0, 25), 'elapsedSeconds' => 15];
         $result = $this->education->write('student_finish_attempt', $this->learner['scope'], $input, $id);
         self::assertSame(25, $result['correctChars']);
         $this->sameResponse($result, $this->education->write('student_finish_attempt', $this->learner['scope'], $input, $id));
@@ -246,7 +246,7 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $this->rejection(409, fn() => $this->education->read('student_attempt', $this->learner['scope'], [], $id));
         $this->rejection(409, fn() => $this->education->write('student_finish_attempt', $this->learner['scope'], ['answers' => $this->correctLogicAnswers($id)], $id));
         $this->rejection(409, fn() => $this->education->write('student_save_attempt_state', $this->learner['scope'], ['version' => 0, 'state' => ['answers' => []]], $id));
-        $assigned = $this->education->write('activities_assign', $this->teacher, ['studentId' => $this->learner['id'], 'config' => ['durationSeconds' => 15, 'language' => 'en']], 'platform-typing');
+        $assigned = $this->education->write('activities_assign', $this->teacher, ['studentId' => $this->learner['id'], 'config' => ['timeLimitSeconds' => 15, 'language' => 'en']], 'platform-typing');
         $this->db->createCommand("UPDATE activity.items SET status='ARCHIVED' WHERE id=CAST(:aid AS uuid)", [':aid' => $assigned['activityId']])->execute();
         $this->rejection([403,404,409], fn() => $this->startActivity(config: ['assignmentId' => $assigned['id']]));
     }

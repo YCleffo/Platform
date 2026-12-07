@@ -41,10 +41,13 @@ afterEach(() => {
 });
 describe('independent Commercial operator session', () => {
   it('refreshes capabilities after a denied write and removes revoked finance access', async () => {
-    const fetch = vi.fn()
+    const fetch = vi
+      .fn()
       .mockResolvedValueOnce(response(tokens('a')))
       .mockResolvedValueOnce(response({ ...identity('a'), finance: true }))
-      .mockResolvedValueOnce(response({ error: { code: 'access_denied', message: 'Access denied.' } }, 403))
+      .mockResolvedValueOnce(
+        response({ error: { code: 'access_denied', message: 'Access denied.' } }, 403),
+      )
       .mockResolvedValueOnce(response(identity('a')));
     vi.stubGlobal('fetch', fetch);
     await loginOperator('a', 'pass');
@@ -53,10 +56,13 @@ describe('independent Commercial operator session', () => {
     expect(new URL(fetch.mock.calls[3]![0]).pathname).toBe('/api/control/operator/me');
   });
   it('preserves capabilities on a recent MFA challenge without fetching identity', async () => {
-    const fetch = vi.fn()
+    const fetch = vi
+      .fn()
       .mockResolvedValueOnce(response(tokens('a')))
       .mockResolvedValueOnce(response(identity('a')))
-      .mockResolvedValueOnce(response({ error: { code: 'recent_mfa_required', message: 'Recent MFA required.' } }, 403));
+      .mockResolvedValueOnce(
+        response({ error: { code: 'recent_mfa_required', message: 'Recent MFA required.' } }, 403),
+      );
     vi.stubGlobal('fetch', fetch);
     await loginOperator('a', 'pass');
     await expect(operatorHttp.post('/privacy/operator/requests/intake', {})).rejects.toThrow();

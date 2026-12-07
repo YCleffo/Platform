@@ -51,7 +51,8 @@ export interface ServiceHealthItem {
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
-const nullableText = (v: unknown): v is string | null => v === null || (typeof v === 'string' && v !== '');
+const nullableText = (v: unknown): v is string | null =>
+  v === null || (typeof v === 'string' && v !== '');
 const numberVal = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 export function isPlatformOrganization(v: unknown): v is PlatformOrganization {
@@ -141,10 +142,7 @@ export const platformAdminApi = {
     return checked<PlatformOrganization>(res, isPlatformOrganization, path);
   },
 
-  async createOrganization(payload: {
-    name: string;
-    slug: string;
-  }): Promise<PlatformOrganization> {
+  async createOrganization(payload: { name: string; slug: string }): Promise<PlatformOrganization> {
     const path = '/core/organizations';
     const res = await coreAdminHttp.post(path, payload);
     return checked<PlatformOrganization>(res, isPlatformOrganization, path);
@@ -250,7 +248,8 @@ export const platformAdminApi = {
       const latency = Math.round(performance.now() - t0);
       items.push({
         name: 'PostgreSQL Database',
-        status: object(res) && (res as Record<string, unknown>).status === 'ok' ? 'healthy' : 'degraded',
+        status:
+          object(res) && (res as Record<string, unknown>).status === 'ok' ? 'healthy' : 'degraded',
         latencyMs: latency,
         details: 'Schema ready (core, legal, runtime)',
         lastCheckedAt: now,
@@ -271,7 +270,8 @@ export const platformAdminApi = {
       const latency = Math.round(performance.now() - t1);
       items.push({
         name: 'SeaweedFS S3 Storage',
-        status: object(res) && (res as Record<string, unknown>).status === 'ok' ? 'healthy' : 'degraded',
+        status:
+          object(res) && (res as Record<string, unknown>).status === 'ok' ? 'healthy' : 'degraded',
         latencyMs: latency,
         details: 'Volume servers operational',
         lastCheckedAt: now,
@@ -292,7 +292,8 @@ export const platformAdminApi = {
       const latency = Math.round(performance.now() - t2);
       items.push({
         name: 'FrankenPHP Runtime',
-        status: object(res) && (res as Record<string, unknown>).status === 'ok' ? 'healthy' : 'degraded',
+        status:
+          object(res) && (res as Record<string, unknown>).status === 'ok' ? 'healthy' : 'degraded',
         latencyMs: latency,
         details: 'Worker threads active',
         lastCheckedAt: now,

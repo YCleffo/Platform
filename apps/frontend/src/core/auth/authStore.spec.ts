@@ -34,9 +34,16 @@ const user = (id: string): CurrentUser => ({
   updated_at: '2026-01-01T00:00:00Z',
 });
 
-const tokens = (suffix: string) => ({ access_token: `access-${suffix}`, refresh_token: `refresh-${suffix}` });
+const tokens = (suffix: string) => ({
+  access_token: `access-${suffix}`,
+  refresh_token: `refresh-${suffix}`,
+});
 
-const mfaChallenge = { status: 'mfa_required', challenge_token: 'challenge-1', expires_in: 300 } as const;
+const mfaChallenge = {
+  status: 'mfa_required',
+  challenge_token: 'challenge-1',
+  expires_in: 300,
+} as const;
 
 describe('authStore', () => {
   beforeEach(() => {
@@ -140,7 +147,9 @@ describe('authStore', () => {
     const secondAttempt = new Promise<SessionTokens>((resolve) => {
       resolveSecond = resolve;
     });
-    vi.mocked(commercialAuth.login).mockReturnValueOnce(firstAttempt).mockReturnValueOnce(secondAttempt);
+    vi.mocked(commercialAuth.login)
+      .mockReturnValueOnce(firstAttempt)
+      .mockReturnValueOnce(secondAttempt);
     vi.mocked(commercialAccount.me).mockResolvedValue(user('b'));
 
     const store = useAuthStore();
@@ -340,7 +349,9 @@ describe('authStore', () => {
 
     const store = useAuthStore();
     await store.login('a@example.test', 'password12345');
-    vi.mocked(commercialAccount.me).mockRejectedValueOnce(new ApiError(500, 'server_error', 'boom'));
+    vi.mocked(commercialAccount.me).mockRejectedValueOnce(
+      new ApiError(500, 'server_error', 'boom'),
+    );
 
     await expect(store.refreshUser()).rejects.toBeInstanceOf(ApiError);
     expect(store.currentUser?.id).toBe('a');

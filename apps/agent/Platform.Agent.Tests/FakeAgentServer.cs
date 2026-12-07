@@ -100,6 +100,8 @@ public sealed class FakeAgentServer
     public string DeviceId { get; } = Guid.NewGuid().ToString();
     public string Credential { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
     public List<string> Transitions { get; } = new();
+    public int HeartbeatCalls { get; private set; }
+    public bool Revoked { get; set; }
     public bool DeliverExpiredCommands { get; set; }
     public int FailConfirmCount { get; set; }
 
@@ -260,6 +262,10 @@ public sealed class FakeAgentServer
     {
         var path = request.RequestUri!.AbsolutePath;
         var method = request.Method.Method;
+        if (method == "POST" && path == "/api/device-agent/heartbeat") HeartbeatCalls++;
+        if (Revoked && path.StartsWith("/api/device-agent/", StringComparison.Ordinal)
+            && path != "/api/device-agent/enroll")
+            return Error(401, "device_revoked");
         if (path.StartsWith("/api/device-agent/storage/transfers", StringComparison.Ordinal))
             return await TransferAsync(request, cancellationToken);
         if (path.StartsWith("/test-objects/", StringComparison.Ordinal))

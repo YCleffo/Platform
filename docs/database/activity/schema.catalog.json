@@ -3924,7 +3924,8 @@
     "001_activity_engine.sql",
     "002_activity_consolidation.sql",
     "003_unified_results_grading.sql",
-    "004_activity_final_consolidation.sql"
+    "004_activity_final_consolidation.sql",
+    "005_activity_config_canonical.sql"
   ],
   "migration_sources": [
     {
@@ -3942,6 +3943,10 @@
     {
       "path": "apps/backend/migrations/activity/004_activity_final_consolidation.sql",
       "sha256": "8a432db528faddb65aaeb8cc6f2f4b21cba1f0cb9a4b7857f340f8397d1fbbb0"
+    },
+    {
+      "path": "apps/backend/migrations/activity/005_activity_config_canonical.sql",
+      "sha256": "0dcb64b62f18593a149ff669a0ace7bf98876358d65a7bf34c9fe5b098dde1c6"
     }
   ]
 }

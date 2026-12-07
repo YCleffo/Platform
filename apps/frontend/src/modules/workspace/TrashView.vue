@@ -17,6 +17,7 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const TRASH_CATEGORIES = [
@@ -70,6 +71,10 @@ function categoryLabel(cat: string): string {
   const translated = t(key);
   return translated === key ? cat : translated;
 }
+
+const categoryTabs = computed<AppTabItem[]>(() =>
+  categoryOptions.value.map((cat) => ({ value: cat, label: categoryLabel(cat) })),
+);
 
 function formatExpiryCountdown(expiresAt?: string | null): string {
   if (!expiresAt) return '';
@@ -234,24 +239,12 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <div
-      class="ws-trash__tabs"
-      role="tablist"
-      :aria-label="$t('workspace.trashTitle')"
-    >
-      <button
-        v-for="cat in categoryOptions"
-        :key="cat"
-        type="button"
-        role="tab"
-        class="ws-trash__tab"
-        :class="{ 'ws-trash__tab--active': category === cat }"
-        :aria-selected="category === cat"
-        @click="category = cat"
-      >
-        {{ categoryLabel(cat) }}
-      </button>
-    </div>
+    <AppTabs
+      v-model="category"
+      :items="categoryTabs"
+      :label="t('workspace.trashTitle')"
+      size="s"
+    />
 
     <AppSkeleton
       v-if="loading"
@@ -418,33 +411,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-}
-
-.ws-trash__tabs {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  gap: var(--space-6);
-  padding-bottom: var(--space-4);
-}
-
-.ws-trash__tab {
-  flex: 0 0 auto;
-  padding: var(--space-6) var(--space-12);
-  border-radius: var(--radius-badge-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  transition: var(--theme-transition);
-}
-
-.ws-trash__tab--active {
-  background: var(--selected-surface);
-  border-color: var(--selected-accent);
-  color: var(--accent-text);
 }
 
 .ws-trash__list {

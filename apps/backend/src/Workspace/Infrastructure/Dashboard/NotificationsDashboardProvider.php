@@ -31,8 +31,9 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
     {
         $center = $context->studentView ? '/student/notifications' : '/notifications-center';
         $inbox = $this->notifications->listNotifications($context->identity, $context->organizationId, ['limit' => 5]);
-        $unreadCount = $inbox['unreadCount'];
-        $latest = $inbox['items'];
+        $unreadCount = (int) $inbox['unreadCount'];
+        /** @var list<array<string, mixed>> $latest */
+        $latest = is_array($inbox['items'] ?? null) ? $inbox['items'] : [];
 
         $recentActivity = [];
         /** @var array<string, mixed> $n */

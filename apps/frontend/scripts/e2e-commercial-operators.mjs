@@ -30,10 +30,10 @@ const evidence = { externalTransactionReference: 'urn:test:transfer:' + suffix, 
 mkdirSync('screenshots', { recursive: true });
 async function tab(page, name) {
   const navigation = page.locator('.operator-console__tabs');
-  const button = navigation.getByRole('button', { name, exact: true });
+  const button = navigation.getByRole('tab', { name, exact: true });
   await button.click();
-  await button.and(navigation.locator('[aria-pressed="true"]')).waitFor();
-  assert.equal(await navigation.locator('[aria-pressed="true"]').count(), 1);
+  await button.and(navigation.locator('[aria-selected="true"]')).waitFor();
+  assert.equal(await navigation.locator('[aria-selected="true"]').count(), 1);
 }
 async function fill(page, values) { for (const [name, value] of Object.entries(values)) await page.getByRole('dialog').locator(`[data-field="${name}"] input`).fill(value); }
 async function confirm(page) { const d = page.getByRole('dialog'); const check = d.getByRole('checkbox', { name: 'I checked the target and confirm this action.', exact: true }); if (await check.count()) await check.check(); }
@@ -51,7 +51,7 @@ try {
     suite: 'commercial-operator', screen: 'privacy-queue',
     mask: ['.operator-console > p:first-of-type'],
   };
-  const requests = a.locator('.operator-console__tabs [aria-pressed="true"]');
+  const requests = a.locator('.operator-console__tabs [aria-selected="true"]');
   await requests.getByText('Subject requests', { exact: true }).waitFor();
   await a.getByRole('button', { name: 'Register a request', exact: true }).and(a.locator('button:enabled')).waitFor();
   await captureAuthenticated(a, operatorCapture);

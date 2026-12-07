@@ -15,7 +15,7 @@ namespace Platform.Agent.Service;
 /// </summary>
 public static class Program
 {
-    private const string PipeName = "platform-agent";
+    private const string PipeName = AgentIdentity.PipeName;
     private static readonly CancellationTokenSource Shutdown = new();
 
     public static async Task<int> Main(string[] args)
@@ -112,7 +112,7 @@ public static class Program
             return 0;
         }
 
-        var service = new ScmServiceHost("PlatformAgent");
+        var service = new ScmServiceHost(AgentIdentity.ServiceName);
         Task? loopTask = null;
         Task? ipcTask = null;
         if (!ScmService.Run(service, () =>
@@ -122,6 +122,17 @@ public static class Program
             ipcTask = Task.Run(() => Task.WhenAll(RunIpcServerAsync(handler),
                 broker is null ? Task.CompletedTask : RunLogonServerAsync(broker)));
             service.ReportState(ServiceState.Running);
+            // A corrupted journal or an unexpected IPC failure must stop the SCM
+            // service instead of leaving a Running service without its workers.
+            _ = Task.Run(async () =>
+            {
+                await Task.WhenAny(loopTask!, ipcTask!);
+                if (!Shutdown.IsCancellationRequested)
+                {
+                    Shutdown.Cancel();
+                    ScmService.RequestStop();
+                }
+            });
         }, () =>
         {
             service.ReportState(ServiceState.StopPending);
@@ -213,7 +224,7 @@ public static class Program
     {
         if (!OperatingSystem.IsWindows())
         {
-            return new NamedPipeServerStream(systemOnly ? PipeName + "-logon" : PipeName, PipeDirection.InOut, 1,
+            return new NamedPipeServerStream(systemOnly ? AgentIdentity.LogonPipeName : PipeName, PipeDirection.InOut, 1,
                 PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         }
         var security = new PipeSecurity();
@@ -229,7 +240,7 @@ public static class Program
             security.AddAccessRule(new PipeAccessRule(administrators, PipeAccessRights.FullControl, AccessControlType.Allow));
             security.AddAccessRule(new PipeAccessRule(users, PipeAccessRights.ReadWrite, AccessControlType.Allow));
         }
-        return NamedPipeServerStreamAcl.Create(systemOnly ? PipeName + "-logon" : PipeName, PipeDirection.InOut, 1,
+        return NamedPipeServerStreamAcl.Create(systemOnly ? AgentIdentity.LogonPipeName : PipeName, PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 4096, 4096, security);
     }
 
@@ -350,7 +361,7 @@ public sealed class ScmServiceHost
         {
             ServiceType = 0x10,
             CurrentState = (uint)state,
-            ControlsAccepted = state == ServiceState.Running ? 1u : 0u,
+            ControlsAccepted = state == ServiceState.Running ? 1u | 4u : 0u,
             ExitCode = exitCode,
             WaitHint = state is ServiceState.StartPending or ServiceState.StopPending ? 15000u : 0u,
         };
@@ -373,6 +384,8 @@ public static class ScmService
     private static readonly ManualResetEventSlim StopRequested = new(false);
     private static readonly ServiceMainCallback MainCallback = ServiceMain;
     private static readonly ControlHandlerCallback ControlCallback = ControlHandler;
+
+    public static void RequestStop() => StopRequested.Set();
 
     public static bool Run(ScmServiceHost service, Action onStart, Action onStop)
     {
@@ -409,7 +422,8 @@ public static class ScmService
     private static int ControlHandler(int control, int eventType, IntPtr eventData, IntPtr context)
     {
         const int serviceControlStop = 1;
-        if (control == serviceControlStop)
+        const int serviceControlShutdown = 5;
+        if (control is serviceControlStop or serviceControlShutdown)
         {
             _host!.ReportState(ServiceState.StopPending);
             StopRequested.Set(); // Keep the SCM control handler short; ServiceMain drains tasks.

@@ -10,8 +10,13 @@ import uuid
 
 def main():
     agent = Path(__file__).resolve().parents[1]
-    service = agent / "Platform.Agent.Service/bin/Debug/net10.0-windows/platform-agent.dll"
-    if not service.is_file():
+    service = next(
+        (agent / f"Platform.Agent.Service/bin/{configuration}/net10.0-windows/platform-agent.dll"
+         for configuration in ("Debug", "Release")
+         if (agent / f"Platform.Agent.Service/bin/{configuration}/net10.0-windows/platform-agent.dll").is_file()),
+        None,
+    )
+    if service is None:
         raise RuntimeError("Build Platform.Agent.sln before running this smoke check.")
     with tempfile.TemporaryDirectory(prefix="platform-ipc-smoke-") as directory:
         env = dict(os.environ)

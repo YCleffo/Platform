@@ -425,12 +425,12 @@ try {
             : '.admin-resource',
     );
     if (resource.key === 'permissions')
-      await page.locator('.admin-tabs__nav button').nth(1).click();
-    if (resource.key === 'legalHolds') await page.locator('.admin-tabs__nav button').nth(1).click();
-    if (resource.key === 'representations') await page.locator('.privacy-registry__tabs button').nth(0).click();
-    if (resource.key === 'erasureCases') await page.locator('.privacy-registry__tabs button').nth(1).click();
-    if (resource.key === 'privacyIncidents') await page.locator('.privacy-registry__tabs button').nth(2).click();
-    if (resource.key === 'distributionConsents') await page.locator('.privacy-registry__tabs button').nth(3).click();
+      await page.locator('.app-tabs__tab').nth(1).click();
+    if (resource.key === 'legalHolds') await page.locator('.app-tabs__tab').nth(1).click();
+    if (resource.key === 'representations') await page.locator('.app-tabs__tab').nth(0).click();
+    if (resource.key === 'erasureCases') await page.locator('.app-tabs__tab').nth(1).click();
+    if (resource.key === 'privacyIncidents') await page.locator('.app-tabs__tab').nth(2).click();
+    if (resource.key === 'distributionConsents') await page.locator('.app-tabs__tab').nth(3).click();
     await page.locator('.admin-resource tbody tr').first().waitFor();
     if (resource.create) {
       const op = coreOperations.find((o) => o.key === resource.create);
@@ -474,7 +474,7 @@ try {
     }
   }
   await navigate('/admin/privacy', '.admin-tabs');
-  await page.locator('.admin-tabs__nav button').nth(2).click();
+  await page.locator('.app-tabs__tab').nth(2).click();
   await page.locator('.wb-workflows').waitFor();
   for (const op of coreOperations.filter((o) =>
     ['representation', 'erasure', 'incident', 'distribution'].some((g) =>
@@ -580,7 +580,7 @@ try {
   ]) {
     await page
       .locator('.operator-console__tabs')
-      .getByRole('button', { name: opEn[tab], exact: true })
+      .getByRole('tab', { name: opEn[tab], exact: true })
       .click();
     for (const key of keys) {
       const op = operatorOperations.find((o) => o.key === 'commercial.' + key);

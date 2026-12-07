@@ -30,7 +30,9 @@ SQL)->queryScalar();
                 return false;
             }
             return $this->componentHealthy('backend-scheduler')
-                && $this->componentHealthy('backend-email-worker');
+                && $this->componentHealthy('backend-email-worker')
+                && (!SchedulerConfig::enabled('MEDIA_WORKER_REQUIRED', false)
+                    || $this->componentHealthy('backend-media-worker'));
         } catch (\Throwable) {
             return false;
         }
@@ -58,6 +60,9 @@ SQL, [':code' => $code])->queryScalar();
             'backend-email-worker' => ['backend_email_worker',
                 SchedulerConfig::enabled('CORE_EMAIL_WORKER_ENABLED', true),
                 SchedulerConfig::integer('CORE_EMAIL_WORKER_HEALTH_TIMEOUT_SECONDS', 120, 15, 3600)],
+            'backend-media-worker' => ['backend_media_worker',
+                SchedulerConfig::enabled('MEDIA_WORKER_ENABLED', true),
+                SchedulerConfig::integer('MEDIA_WORKER_HEALTH_TIMEOUT_SECONDS', 300, 30, 3600)],
             default => throw new \InvalidArgumentException('Unknown operational component.'),
         };
     }

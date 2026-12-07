@@ -91,41 +91,6 @@
       <code><![CDATA[str_replace('\\', '/', $input['name'])]]></code>
     </PossiblyInvalidArgument>
   </file>
-  <file src="src/Education/Application/EducationService.php">
-    <ArgumentTypeCoercion>
-      <code><![CDATA[$identity->timezone ?? 'UTC']]></code>
-    </ArgumentTypeCoercion>
-    <MixedArgument>
-      <code><![CDATA[$code]]></code>
-      <code><![CDATA[$code]]></code>
-      <code><![CDATA[$end]]></code>
-      <code><![CDATA[$end]]></code>
-      <code><![CDATA[$input['config'] ?? []]]></code>
-      <code><![CDATA[$lesson['id']]]></code>
-      <code><![CDATA[$lesson['id']]]></code>
-      <code><![CDATA[$start]]></code>
-      <code><![CDATA[$start]]></code>
-      <code><![CDATA[isset($query['from']) || isset($query['to']) ? $end : null]]></code>
-      <code><![CDATA[isset($query['from']) || isset($query['to']) ? $start : null]]></code>
-    </MixedArgument>
-    <MixedReturnTypeCoercion>
-      <code><![CDATA[$this->uploadStored($scope, $this->files->store($upload, $avatar), $lessonId, $avatar)]]></code>
-      <code><![CDATA[array<string,mixed>]]></code>
-    </MixedReturnTypeCoercion>
-    <PossiblyNullArgument>
-      <code><![CDATA[$input['config'] ?? []]]></code>
-    </PossiblyNullArgument>
-    <PossiblyUndefinedArrayOffset>
-      <code><![CDATA[$input['config']]]></code>
-    </PossiblyUndefinedArrayOffset>
-    <RedundantCastGivenDocblockType>
-      <code><![CDATA[(string) $file['mime']]]></code>
-      <code><![CDATA[(string) $file['name']]]></code>
-      <code><![CDATA[(string) $file['sha256']]]></code>
-      <code><![CDATA[(string) $file['sha256']]]></code>
-      <code><![CDATA[(string) $file['storageKey']]]></code>
-    </RedundantCastGivenDocblockType>
-  </file>
   <file src="src/Education/Application/FileStore.php">
     <MissingReturnType>
       <code><![CDATA[open]]></code>
@@ -306,24 +271,13 @@
   <file src="src/Education/Infrastructure/EducationObjectCleanup.php">
     <MixedArgument>
       <code><![CDATA[$key]]></code>
-      <code><![CDATA[$key]]></code>
-      <code><![CDATA[$key]]></code>
-      <code><![CDATA[$key]]></code>
       <code><![CDATA[$row['final_key']]]></code>
       <code><![CDATA[$row['staging_key']]]></code>
     </MixedArgument>
-    <MixedArrayAccess>
-      <code><![CDATA[$object['Key']]]></code>
-      <code><![CDATA[$object['LastModified']]]></code>
-    </MixedArrayAccess>
     <MixedOperand>
       <code><![CDATA[$key]]></code>
     </MixedOperand>
-    <PossiblyNullIterator>
-      <code><![CDATA[$page['Contents'] ?? []]]></code>
-    </PossiblyNullIterator>
-  </file>
-  <file src="src/Education/Infrastructure/HomeworkPrivacy.php">
+  </file>  <file src="src/Education/Infrastructure/HomeworkPrivacy.php">
     <MixedReturnTypeCoercion>
       <code><![CDATA[$keys]]></code>
       <code><![CDATA[list<array{storage_key:string}>]]></code>
@@ -332,7 +286,6 @@
   <file src="src/Education/Infrastructure/ParentNotifications.php">
     <MixedOperand>
       <code><![CDATA[$assignment['id']]]></code>
-      <code><![CDATA[$lesson['id']]]></code>
       <code><![CDATA[$student]]></code>
       <code><![CDATA[$submission['version'] ?? $assignment['version']]]></code>
     </MixedOperand>

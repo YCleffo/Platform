@@ -8,7 +8,10 @@ import {
   rotateSession,
 } from './session';
 
-const tokens = (access: string, refresh: string) => ({ access_token: access, refresh_token: refresh });
+const tokens = (access: string, refresh: string) => ({
+  access_token: access,
+  refresh_token: refresh,
+});
 
 describe('session', () => {
   beforeEach(() => {

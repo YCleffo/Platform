@@ -74,6 +74,35 @@ export class PlatformRealtimeClient {
   private readonly peers = new Map<string, { channels: string[]; updatedAt: number }>();
   private readonly wireChannels = new Set<string>();
   private readonly replaying = new Map<string, RealtimeEventEnvelope[]>();
+  private networkHooksInstalled = false;
+
+  private readonly handleBrowserOnline = (): void => {
+    if (!this.organizationId || this.manualClose) return;
+    if (this.coordination && !this.isLeader) return;
+    this.backoffMs = 500;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING) {
+      return;
+    }
+    void this.openSocket();
+  };
+
+  private readonly handleBrowserVisible = (): void => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    this.handleBrowserOnline();
+  };
+
+  private readonly handleBrowserOffline = (): void => {
+    if (!this.ws) return;
+    try {
+      this.ws.close(4000, 'network_offline');
+    } catch {
+      // The next heartbeat or close handler will clean up a broken socket.
+    }
+  };
 
   getConnectionStatus(): 'disconnected' | 'connecting' | 'connected' {
     return this.status;
@@ -128,10 +157,27 @@ export class PlatformRealtimeClient {
     };
   }
 
+  private installNetworkHooks(): void {
+    if (this.networkHooksInstalled || typeof window === 'undefined') return;
+    this.networkHooksInstalled = true;
+    window.addEventListener('online', this.handleBrowserOnline);
+    window.addEventListener('offline', this.handleBrowserOffline);
+    document.addEventListener('visibilitychange', this.handleBrowserVisible);
+  }
+
+  private removeNetworkHooks(): void {
+    if (!this.networkHooksInstalled || typeof window === 'undefined') return;
+    this.networkHooksInstalled = false;
+    window.removeEventListener('online', this.handleBrowserOnline);
+    window.removeEventListener('offline', this.handleBrowserOffline);
+    document.removeEventListener('visibilitychange', this.handleBrowserVisible);
+  }
+
   async connect(organizationId: string): Promise<void> {
     if (!organizationId) {
       return;
     }
+    this.installNetworkHooks();
     if (
       this.organizationId === organizationId &&
       (this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING)
@@ -186,6 +232,7 @@ export class PlatformRealtimeClient {
       this.accountId = '';
       this.sessionId = '';
       this.channelSubscribers.clear();
+      this.removeNetworkHooks();
     }
 
     this.setStatus('disconnected');
@@ -220,7 +267,7 @@ export class PlatformRealtimeClient {
       void coreAdminHttp
         .request('/realtime/typing', {
           method: 'POST',
-          headers: { 'X-Education-Organization': this.organizationId },
+          headers: { 'X-Platform-Organization': this.organizationId },
           body: { roomId, typing },
         })
         .catch(() => undefined);
@@ -238,10 +285,19 @@ export class PlatformRealtimeClient {
     try {
       for (;;) {
         const { items } = await coreAdminHttp.request<{ items: RealtimeEventEnvelope[] }>(
-          '/realtime/events?channel=' + encodeURIComponent(channel) + '&sinceSeq=' + cursor + '&limit=200',
+          '/realtime/events?channel=' +
+            encodeURIComponent(channel) +
+            '&sinceSeq=' +
+            cursor +
+            '&limit=200',
           { method: 'GET', headers: { 'X-Platform-Organization': organizationId }, signal },
         );
-        if (scope !== this.scopeVersion || socket !== this.ws || this.replaying.get(channel) !== buffered) return;
+        if (
+          scope !== this.scopeVersion ||
+          socket !== this.ws ||
+          this.replaying.get(channel) !== buffered
+        )
+          return;
         for (const event of items) this.dispatchEvent(event, true);
         if (items.length < 200) break;
         const next = items.at(-1)?.seq;
@@ -251,7 +307,8 @@ export class PlatformRealtimeClient {
       for (const event of buffered.sort((a, b) => a.seq - b.seq)) this.dispatchEvent(event, true);
     } catch {
       // Reconnect from the last delivered cursor if replay was interrupted.
-      if (scope === this.scopeVersion && socket === this.ws) socket?.close(4000, 'replay_interrupted');
+      if (scope === this.scopeVersion && socket === this.ws)
+        socket?.close(4000, 'replay_interrupted');
     } finally {
       if (this.replaying.get(channel) === buffered) this.replaying.delete(channel);
     }
@@ -261,7 +318,7 @@ export class PlatformRealtimeClient {
     if (!organizationId || personIds.length === 0) return [];
     const res = await coreAdminHttp.request<{ items: PresenceEntry[] }>(
       `/realtime/presence?personIds=${encodeURIComponent(personIds.join(','))}`,
-      { method: 'GET', headers: { 'X-Education-Organization': organizationId } },
+      { method: 'GET', headers: { 'X-Platform-Organization': organizationId } },
     );
     return res.items ?? [];
   }
@@ -272,8 +329,14 @@ export class PlatformRealtimeClient {
 
   private coordinateTabs(): boolean {
     const scopeKey = this.getScopeKey();
-    if (!scopeKey || !this.broadcast || typeof navigator === 'undefined' || !navigator.locks?.request
-        || typeof crypto.randomUUID !== 'function') return false;
+    if (
+      !scopeKey ||
+      !this.broadcast ||
+      typeof navigator === 'undefined' ||
+      !navigator.locks?.request ||
+      typeof crypto.randomUUID !== 'function'
+    )
+      return false;
     if (this.coordination) return true;
     const coordinator = new AbortController();
     this.coordination = coordinator;
@@ -292,17 +355,21 @@ export class PlatformRealtimeClient {
         this.updateSubscriptions();
       }
     }, 4000);
-    void navigator.locks.request('platform-realtime:' + scopeKey, { signal: coordinator.signal }, async () => {
-      if (coordinator.signal.aborted || this.getScopeKey() !== scopeKey) return;
-      this.isLeader = true;
-      await this.openSocket();
-      if (coordinator.signal.aborted) return;
-      await new Promise<void>((resolve) => coordinator.signal.addEventListener('abort', () => resolve(), { once: true }));
-    }).catch(() => {
-      if (coordinator.signal.aborted || this.coordination !== coordinator) return;
-      this.stopCoordination();
-      void this.openSocket();
-    });
+    void navigator.locks
+      .request('platform-realtime:' + scopeKey, { signal: coordinator.signal }, async () => {
+        if (coordinator.signal.aborted || this.getScopeKey() !== scopeKey) return;
+        this.isLeader = true;
+        await this.openSocket();
+        if (coordinator.signal.aborted) return;
+        await new Promise<void>((resolve) =>
+          coordinator.signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      })
+      .catch(() => {
+        if (coordinator.signal.aborted || this.coordination !== coordinator) return;
+        this.stopCoordination();
+        void this.openSocket();
+      });
     return true;
   }
 
@@ -319,13 +386,18 @@ export class PlatformRealtimeClient {
 
   private updateSubscriptions(): void {
     if (this.coordination && !this.isLeader) {
-      this.post({ kind: 'subscriptions', scopeKey: this.getScopeKey(), tabId: this.tabId,
-        channels: [...this.channelSubscribers.keys()] });
+      this.post({
+        kind: 'subscriptions',
+        scopeKey: this.getScopeKey(),
+        tabId: this.tabId,
+        channels: [...this.channelSubscribers.keys()],
+      });
       return;
     }
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     const desired = new Set(this.channelSubscribers.keys());
-    for (const { channels } of this.peers.values()) for (const channel of channels) desired.add(channel);
+    for (const { channels } of this.peers.values())
+      for (const channel of channels) desired.add(channel);
     for (const channel of desired) {
       if (this.wireChannels.has(channel)) continue;
       this.wireChannels.add(channel);
@@ -366,7 +438,8 @@ export class PlatformRealtimeClient {
       if (!msg || msg.scopeKey !== activeScope) return;
       switch (msg.kind) {
         case 'event':
-          if (msg.event?.organizationId === this.organizationId) this.dispatchEvent(msg.event, false);
+          if (msg.event?.organizationId === this.organizationId)
+            this.dispatchEvent(msg.event, false);
           break;
         case 'state':
           if (!this.coordination || this.isLeader) return;
@@ -374,7 +447,8 @@ export class PlatformRealtimeClient {
           this.setStatus(msg.status);
           break;
         case 'subscriptions':
-          if (!this.coordination || !Array.isArray(msg.channels) || typeof msg.tabId !== 'string') return;
+          if (!this.coordination || !Array.isArray(msg.channels) || typeof msg.tabId !== 'string')
+            return;
           this.peers.set(msg.tabId, {
             channels: msg.channels.filter((channel) => typeof channel === 'string').slice(0, 200),
             updatedAt: Date.now(),
@@ -392,7 +466,12 @@ export class PlatformRealtimeClient {
   private openSocket(): Promise<void> {
     if (this.pendingConnection) return this.pendingConnection;
     const orgId = this.organizationId;
-    if (!orgId || this.manualClose || this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING) {
+    if (
+      !orgId ||
+      this.manualClose ||
+      this.ws?.readyState === WebSocket.OPEN ||
+      this.ws?.readyState === WebSocket.CONNECTING
+    ) {
       return Promise.resolve();
     }
     if (this.reconnectTimer) {
@@ -415,7 +494,7 @@ export class PlatformRealtimeClient {
     try {
       const ticketRes = await coreAdminHttp.request<RealtimeTicketResponse>('/realtime/ticket', {
         method: 'POST',
-        headers: { 'X-Education-Organization': orgId },
+        headers: { 'X-Platform-Organization': orgId },
         body: { organizationId: orgId },
         signal: this.scopeAbort.signal,
       });
@@ -476,10 +555,19 @@ export class PlatformRealtimeClient {
               if (waiting.length >= 2000) ws.close(4000, 'replay_buffer_limit');
               else waiting.push(parsed.event);
             } else this.dispatchEvent(parsed.event, true);
-          } else if (parsed.type === 'replay_required' && parsed.channel && Number.isSafeInteger(parsed.sinceSeq)) {
+          } else if (
+            parsed.type === 'replay_required' &&
+            parsed.channel &&
+            Number.isSafeInteger(parsed.sinceSeq)
+          ) {
             void this.replayChannel(parsed.channel, parsed.sinceSeq!);
-          } else if (parsed.type === 'subscribed' && parsed.channel && Number.isSafeInteger(parsed.latestSeq)) {
-            if (!this.lastSeqByChannel.has(parsed.channel)) this.lastSeqByChannel.set(parsed.channel, parsed.latestSeq!);
+          } else if (
+            parsed.type === 'subscribed' &&
+            parsed.channel &&
+            Number.isSafeInteger(parsed.latestSeq)
+          ) {
+            if (!this.lastSeqByChannel.has(parsed.channel))
+              this.lastSeqByChannel.set(parsed.channel, parsed.latestSeq!);
           } else if (
             parsed.type === 'unsubscribed' &&
             parsed.channel &&

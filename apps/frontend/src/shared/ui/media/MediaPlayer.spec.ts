@@ -15,7 +15,7 @@ import FileAttachment from './FileAttachment.vue';
 import type { MediaAsset } from './types';
 
 vi.mock('vue-i18n', async (importOriginal) => ({
-  ...await importOriginal<typeof import('vue-i18n')>(),
+  ...(await importOriginal<typeof import('vue-i18n')>()),
   useI18n: () => ({
     t: (key: string) => key,
   }),
@@ -219,7 +219,9 @@ describe('Media UI Kit', () => {
 
   it('renders the unsupported state without embedding a native document frame', () => {
     const wrapper = mount(DocumentPreview, {
-      props: { file: { id: 'doc', src: '/report.doc', name: 'report.doc', mime: 'application/msword' } },
+      props: {
+        file: { id: 'doc', src: '/report.doc', name: 'report.doc', mime: 'application/msword' },
+      },
     });
     expect(wrapper.find('iframe').exists()).toBe(false);
     expect(wrapper.text()).toContain('media.unsupportedPreview');

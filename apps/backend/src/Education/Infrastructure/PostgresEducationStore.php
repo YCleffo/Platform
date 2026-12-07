@@ -308,7 +308,9 @@ final readonly class PostgresEducationStore implements EducationStore
                 WHERE group_id=CAST(:group AS uuid) AND organization_id=CAST(:org AS uuid) AND owner_account_id=CAST(:actor AS uuid)',
                 [...self::owner($scope), ':id' => $id, ':group' => $values['groupId']],
             )->execute();
-            return $this->lesson($scope, $id) ?? throw new EducationError(409, 'write_not_confirmed');
+            $lesson = $this->lesson($scope, $id) ?? throw new EducationError(409, 'write_not_confirmed');
+            $this->parentNotifications->schedule($scope, $lesson, [], true);
+            return $lesson;
         });
     }
 
@@ -1024,15 +1026,6 @@ final readonly class PostgresEducationStore implements EducationStore
             'SELECT id::text,code,name,kind,contract_version AS "contractVersion",enabled,config,metrics,required_permission AS "requiredPermission"
             FROM education.activity_definitions WHERE code=:code',
             [':code' => $code],
-        );
-    }
-
-    public function activityDefinitionById(string $id): ?array
-    {
-        return $this->one(
-            'SELECT id::text,code,name,kind,contract_version AS "contractVersion",enabled,config,metrics,required_permission AS "requiredPermission"
-            FROM education.activity_definitions WHERE id=CAST(:id AS uuid)',
-            [':id' => $id],
         );
     }
 

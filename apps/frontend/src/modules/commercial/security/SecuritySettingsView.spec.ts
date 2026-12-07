@@ -96,14 +96,20 @@ describe('SecuritySettingsView', () => {
 
   it('renders a fresh session with nullable last use and user agent', async () => {
     vi.mocked(commercialAuth.mfaStatus).mockResolvedValue({
-      enabled: false, factor_id: null, recovery_codes_remaining: 0,
+      enabled: false,
+      factor_id: null,
+      recovery_codes_remaining: 0,
     });
     vi.mocked(commercialAuth.sessions).mockResolvedValue({
-      items: [{ ...session, authentication_method: 'password', last_used_at: null, user_agent: null }],
+      items: [
+        { ...session, authentication_method: 'password', last_used_at: null, user_agent: null },
+      ],
     });
     const wrapper = mount(SecuritySettingsView, { global: { plugins: [i18n, createPinia()] } });
     try {
-      await vi.waitFor(() => expect(wrapper.find('.security-view__session-list').exists()).toBe(true));
+      await vi.waitFor(() =>
+        expect(wrapper.find('.security-view__session-list').exists()).toBe(true),
+      );
       expect(wrapper.text()).toContain('Unknown device');
       expect(wrapper.find('.security-view__session .app-error-state').exists()).toBe(false);
     } finally {

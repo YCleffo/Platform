@@ -1,6 +1,9 @@
 export class PreviewLimitError extends Error {}
 
-export async function readPreviewBytes(response: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function readPreviewBytes(
+  response: Response,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer>> {
   const size = Number(response.headers.get('content-length'));
   if (!response.ok || size > maxBytes || !response.body) {
     await response.body?.cancel();
@@ -35,8 +38,12 @@ export async function readPreviewBytes(response: Response, maxBytes: number): Pr
 }
 
 export function previewText(bytes: Uint8Array): string {
-  const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le'
-    : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
+  const encoding =
+    bytes[0] === 255 && bytes[1] === 254
+      ? 'utf-16le'
+      : bytes[0] === 254 && bytes[1] === 255
+        ? 'utf-16be'
+        : 'utf-8';
   const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
   if (text.includes('\0')) throw new Error('Invalid text');
   return text;

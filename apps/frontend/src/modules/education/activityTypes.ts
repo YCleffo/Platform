@@ -36,39 +36,6 @@ export interface AssessmentQuestion {
   tolerance?: number;
 }
 
-export interface AssessmentVersion {
-  id: string;
-  assessmentId: string;
-  versionNumber: number;
-  title: string;
-  instructions: string;
-  timeLimitSeconds: number | null;
-  passingScorePercent: number;
-  maxAttempts: number;
-  shuffleQuestions: boolean;
-  shuffleOptions: boolean;
-  revealAnswersPolicy: 'never' | 'immediate' | 'after_grading' | 'deadline';
-  gradingPolicy: 'highest' | 'latest' | 'average';
-  questionsCount?: number;
-  questions?: AssessmentQuestion[];
-  createdAt: string;
-}
-
-export interface AssessmentItem {
-  id: string;
-  title: string;
-  description: string;
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'ARCHIVED';
-  latestVersionId: string | null;
-  latestVersionNumber?: number | null;
-  questionsCount?: number;
-  versionsCount?: number;
-  attemptsCount?: number;
-  avgScore?: number | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface AssessmentQuestionEvaluation {
   questionId: string;
   type: QuestionType;
@@ -93,23 +60,6 @@ export interface AssessmentResult {
   questions?: AssessmentQuestionEvaluation[];
 }
 
-export interface AssessmentAttempt {
-  id: string;
-  versionId: string;
-  studentId: string;
-  state: 'IN_PROGRESS' | 'SUBMITTED' | 'EVALUATED' | 'AWAITING_MANUAL_REVIEW';
-  revision?: number;
-  startedAt: string;
-  submittedAt?: string | null;
-  answers: Record<string, unknown>;
-  result?: AssessmentResult | null;
-  score?: number | null;
-  maxScore?: number | null;
-  percentage?: number | null;
-  passed?: boolean | null;
-  manualReviewNotes?: string | null;
-}
-
 export interface QuestionBankItem {
   id: string;
   category: string;
@@ -132,16 +82,15 @@ export interface QuestionBankItem {
 
 export interface ActivityConfig {
   language: ActivityLanguage;
-  durationSeconds?: 15 | 30 | 60 | 90 | 120;
+  timeLimitSeconds?: number;
+  rounds?: 5 | 10;
   mode?: TypingMode;
   difficulty?: 1 | 2 | 3;
   minAccuracy?: number;
   targetWpm?: number;
   maxAttempts?: number;
-  roundCount?: 5 | 10;
   assessmentId?: string;
   versionId?: string;
-  timeLimitSeconds?: number;
   passingScorePercent?: number;
   shuffleQuestions?: boolean;
   shuffleOptions?: boolean;
@@ -273,10 +222,10 @@ export interface GroupActivityProgress {
 
 export function defaultActivityConfig(code = 'platform-typing'): ActivityConfig {
   if (code === 'platform-math-sprint') {
-    return { language: 'ru', durationSeconds: 60, difficulty: 1 };
+    return { language: 'ru', timeLimitSeconds: 60, difficulty: 1 };
   }
   if (code === 'platform-quiz') {
-    return { language: 'ru', difficulty: 1, roundCount: 5 };
+    return { language: 'ru', difficulty: 1, rounds: 5 };
   }
   if (code === 'platform-assessment') {
     return {
@@ -291,6 +240,6 @@ export function defaultActivityConfig(code = 'platform-typing'): ActivityConfig 
     };
   }
   return code === 'platform-logic'
-    ? { language: 'ru', difficulty: 1, roundCount: 5 }
-    : { language: 'ru', durationSeconds: 30, mode: 'words', difficulty: 1 };
+    ? { language: 'ru', difficulty: 1, rounds: 5 }
+    : { language: 'ru', timeLimitSeconds: 30, mode: 'words', difficulty: 1 };
 }

@@ -290,7 +290,13 @@ final readonly class HomeworkService
         $after = $this->store->assignment($scope, $id);
         $this->store->revision($scope, $after, 'recipients_added', $now);
         if ($after['status'] === 'PUBLISHED') {
-            $this->extensions->changed($scope, 'recipient_added', $after);
+            $this->extensions->changed(
+                $scope,
+                'recipient_added',
+                $after,
+                null,
+                array_values(array_map(static fn(array $student): string => (string) $student['id'], $students)),
+            );
         }
         return $this->teacherDetail($scope, $id, $now);
     }
@@ -393,10 +399,10 @@ final readonly class HomeworkService
         $activityCode = null;
         $config = [];
         if (in_array($type, ['typing', 'activity'], true)) {
-            $activityCode = $type === 'typing' ? 'platform-typing' : ActivityCode::canonical(Input::text($input['activityCode'] ?? null, 60));
+            $activityCode = $type === 'typing' ? 'platform-typing' : Input::text($input['activityCode'] ?? null, 60);
             $config = $input['activityConfig'] ?? ($activityCode === 'platform-logic'
-                ? ['language' => 'ru', 'difficulty' => 1, 'roundCount' => 5]
-                : ['durationSeconds' => 30, 'language' => 'ru']);
+                ? ['language' => 'ru', 'difficulty' => 1, 'rounds' => 5]
+                : ['timeLimitSeconds' => 30, 'language' => 'ru']);
             if (!is_array($config) || array_is_list($config)) {
                 throw new EducationError(422, 'invalid_activity_config');
             }

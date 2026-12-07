@@ -9,7 +9,7 @@ import type { AccountRole, CommercialMembership } from '@/shared/types';
 import { assignableRoles, canManageMembership } from './accountPresentation';
 import { useAccountMemberships } from './useAccountMemberships';
 import { useMembershipActions } from './useMembershipActions';
-import AccountPagination from './AccountPagination.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import MembershipList from './MembershipList.vue';
 import MemberRoleDialog from './MemberRoleDialog.vue';
 import type { RoleOption } from './accountPresentation';
@@ -36,21 +36,8 @@ const accountId = computed(() => String(route.params.accountId ?? ''));
 const permissions = computed(() => store.accountDetail?.permissions ?? null);
 const canView = computed(() => permissions.value?.view_members === true);
 
-const {
-  memberships,
-  total,
-  limit,
-  offset,
-  loading,
-  errorMessage,
-  page,
-  pageCount,
-  hasPrev,
-  hasNext,
-  loadPage,
-  nextPage,
-  prevPage,
-} = useAccountMemberships(accountId, canView);
+const { memberships, total, limit, offset, loading, errorMessage, loadPage } =
+  useAccountMemberships(accountId, canView);
 
 function canManageMember(member: CommercialMembership): boolean {
   return permissions.value !== null && canManageMembership(member.role, permissions.value);
@@ -261,15 +248,16 @@ async function confirmRemove(): Promise<void> {
         @change-role="openRole"
         @remove="openRemove"
       />
-      <AccountPagination
+      <AppPagination
         v-if="total > limit"
-        :page="page"
-        :page-count="pageCount"
-        :has-prev="hasPrev"
-        :has-next="hasNext"
+        :offset="offset"
+        :limit="limit"
+        :total="total"
         :range-label="rangeLabel"
-        @prev="prevPage()"
-        @next="nextPage()"
+        :label="t('account.members')"
+        @prev="loadPage(Math.max(0, offset - limit))"
+        @next="loadPage(offset + limit)"
+        @update:offset="loadPage"
       />
     </template>
 

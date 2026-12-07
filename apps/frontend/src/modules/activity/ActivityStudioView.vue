@@ -126,7 +126,6 @@ onMounted(() => void loadData());
 
     <AssessmentConstructor
       v-if="selectedPlugin === 'platform-assessment' && orgId"
-      mode="activity"
       :assessment-id="props.activityId"
       :organization-id="orgId"
       :show-back-button="false"
@@ -175,7 +174,7 @@ onMounted(() => void loadData());
 .uact-studio {
   max-width: 1180px;
   margin: 0 auto;
-  padding: var(--space-24) var(--space-16);
+  padding: var(--space-24) 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-16);

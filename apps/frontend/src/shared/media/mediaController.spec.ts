@@ -3,7 +3,13 @@ import { ApiError } from '@/shared/api/errors';
 import { mediaController } from './mediaController';
 import type { GlobalMediaHostControls, MediaControllerTrack, MediaSource } from './types';
 
-const audio: MediaControllerTrack = { id: 'a', trackKey: 'voice-a', kind: 'voice', src: '/a.ogg', durationHint: 90 };
+const audio: MediaControllerTrack = {
+  id: 'a',
+  trackKey: 'voice-a',
+  kind: 'voice',
+  src: '/a.ogg',
+  durationHint: 90,
+};
 const video: MediaControllerTrack = { id: 'b', trackKey: 'video-b', kind: 'video', src: '/b.webm' };
 const note: MediaControllerTrack = { id: 'c', kind: 'video_note', src: '/c.webm' };
 
@@ -41,21 +47,38 @@ describe('mediaController', () => {
   it('keeps already hosted playback and position when the originating player unmounts', async () => {
     const play = vi.fn();
     const remove = mediaController.registerInstance({
-      id: 'inline', policy: 'exclusive', getTrack: () => ({ ...audio, id: 'inline' }), play, pause: vi.fn(),
+      id: 'inline',
+      policy: 'exclusive',
+      getTrack: () => ({ ...audio, id: 'inline' }),
+      play,
+      pause: vi.fn(),
     });
     await mediaController.play('inline');
     mediaController.reportGlobalHostState({ currentTime: 31 });
     remove();
     expect(play).not.toHaveBeenCalled();
-    expect(host.load).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'inline' }), '/a.ogg', 0);
+    expect(host.load).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'inline' }),
+      '/a.ogg',
+      0,
+    );
     expect(host.stop).not.toHaveBeenCalled();
-    expect(mediaController.state).toMatchObject({ playing: true, currentTime: 31, hostedGlobally: true });
+    expect(mediaController.state).toMatchObject({
+      playing: true,
+      currentTime: 31,
+      hostedGlobally: true,
+    });
     expect(mediaController.isTrackMatchingActive(audio)).toBe(true);
   });
 
   it('ignores a stale source when a second track starts and releases late blobs', async () => {
     let finish!: (source: MediaSource) => void;
-    const resolveSource = vi.fn((_: AbortSignal) => new Promise<MediaSource>((resolve) => { finish = resolve; }));
+    const resolveSource = vi.fn(
+      (_: AbortSignal) =>
+        new Promise<MediaSource>((resolve) => {
+          finish = resolve;
+        }),
+    );
     const first = mediaController.playTrack({ ...audio, resolveSource });
     await mediaController.playTrack(video);
     expect(resolveSource.mock.calls[0]?.[0].aborted).toBe(true);
@@ -63,13 +86,22 @@ describe('mediaController', () => {
     finish({ url: 'blob:stale', release });
     await first;
     expect(release).toHaveBeenCalledOnce();
-    expect(host.load).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: video.id }), video.src, 0);
+    expect(host.load).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: video.id }),
+      video.src,
+      0,
+    );
     expect(mediaController.state.activeId).toBe(video.id);
   });
 
   it('aborts pending start on pause or reset and never reinstalls state after the boundary', async () => {
     let complete!: () => void;
-    host.play.mockImplementationOnce(() => new Promise<void>((resolve) => { complete = resolve; }));
+    host.play.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          complete = resolve;
+        }),
+    );
     const pending = mediaController.playTrack(video);
     mediaController.pause();
     complete();
@@ -82,7 +114,8 @@ describe('mediaController', () => {
   });
 
   it('refreshes an expired URL when resuming and restores position after a network error', async () => {
-    const resolveSource = vi.fn()
+    const resolveSource = vi
+      .fn()
       .mockResolvedValueOnce({ url: '/old', expiresAt: new Date(0).toISOString() })
       .mockResolvedValueOnce({ url: '/fresh' })
       .mockResolvedValueOnce({ url: '/recovered' });
@@ -90,10 +123,18 @@ describe('mediaController', () => {
     mediaController.seek(43);
     mediaController.pause();
     await mediaController.play();
-    expect(host.load).toHaveBeenLastCalledWith(expect.objectContaining({ id: audio.id }), '/fresh', 43);
+    expect(host.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: audio.id }),
+      '/fresh',
+      43,
+    );
     mediaController.recover(new Error('Network failed'));
     await vi.waitFor(() => expect(mediaController.state.playing).toBe(true));
-    expect(host.load).toHaveBeenLastCalledWith(expect.objectContaining({ id: audio.id }), '/recovered', 43);
+    expect(host.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: audio.id }),
+      '/recovered',
+      43,
+    );
     mediaController.recover(new Error('Network failed again'));
     expect(mediaController.state).toMatchObject({ playing: false, error: 'Network failed again' });
     expect(resolveSource).toHaveBeenCalledTimes(3);
@@ -101,7 +142,8 @@ describe('mediaController', () => {
 
   it('releases the old source and stops retrying after ACL revocation', async () => {
     const release = vi.fn();
-    const resolveSource = vi.fn()
+    const resolveSource = vi
+      .fn()
       .mockResolvedValueOnce({ url: '/old', release })
       .mockRejectedValue(new ApiError(403, 'access_denied', 'Access denied'));
     await mediaController.playTrack({ ...audio, resolveSource });
@@ -159,19 +201,30 @@ describe('mediaController', () => {
     const session = {
       metadata: null as MediaMetadata | null,
       playbackState: 'none',
-      setActionHandler: (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => actions.set(action, handler),
+      setActionHandler: (action: MediaSessionAction, handler: MediaSessionActionHandler | null) =>
+        actions.set(action, handler),
       setPositionState,
     };
     vi.stubGlobal('navigator', { mediaSession: session });
-    vi.stubGlobal('MediaMetadata', class {
-      constructor(data: MediaMetadataInit) { Object.assign(this, data); }
-    });
+    vi.stubGlobal(
+      'MediaMetadata',
+      class {
+        constructor(data: MediaMetadataInit) {
+          Object.assign(this, data);
+        }
+      },
+    );
 
-    await mediaController.playTrack({ ...audio, title: 'Voice fixture' }, { queue: [audio, video] });
+    await mediaController.playTrack(
+      { ...audio, title: 'Voice fixture' },
+      { queue: [audio, video] },
+    );
     expect(session.metadata?.title).toBe('Voice fixture');
     expect(session.playbackState).toBe('playing');
     actions.get('seekto')?.({ action: 'seekto', seekTime: 20 });
-    expect(setPositionState).toHaveBeenLastCalledWith(expect.objectContaining({ position: 20, duration: 90 }));
+    expect(setPositionState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ position: 20, duration: 90 }),
+    );
     actions.get('pause')?.({ action: 'pause' });
     expect(session.playbackState).toBe('paused');
     actions.get('nexttrack')?.({ action: 'nexttrack' });
@@ -187,7 +240,10 @@ describe('mediaController', () => {
 
   it('propagates playback preferences and releases the active Blob on scope reset', async () => {
     const release = vi.fn();
-    await mediaController.playTrack({ ...audio, resolveSource: async () => ({ url: 'blob:test', release }) });
+    await mediaController.playTrack({
+      ...audio,
+      resolveSource: async () => ({ url: 'blob:test', release }),
+    });
     mediaController.setVolume(0.6);
     mediaController.toggleMute();
     mediaController.setPlaybackRate(1.5);

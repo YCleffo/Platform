@@ -15,6 +15,7 @@ const solarLinear = {
   'arrow-up': 'arrows/arrow-up',
   backpack: 'school/backpack',
   bell: 'notifications/bell',
+  'bell-off': 'notifications/bell-off',
   book: 'school/book',
   building: 'building/buildings-2',
   calendar: 'time/calendar',

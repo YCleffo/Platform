@@ -1,336 +1,189 @@
-# Media Module — Architecture & Implementation
+# Media Engine — Storage, Processing and Playback
 
-**Date:** 2026-11-24
-**Depends on:** Core (identity, organization memberships), Storage (StorageFileAdapter, S3 / SeaweedFS), Media API Actions
-
----
-
-## Overview
-
-The Media module owns the **lifecycle of uploaded digital assets** — from initial reservation through processing to ready-for-use variants. It is the single source of truth for asset metadata. Bytes live in Storage (S3/SeaweedFS); Media owns the metadata and processing pipeline.
-
-Education, Chat, and any other module reference `MediaAsset.id` as a foreign key. They never write to media tables directly or invoke FFmpeg.
+**Status:** implemented in PLATFORM_26_R6
+**Depends on:** Core identity and organizations, Storage (`StorageFileAdapter`), SeaweedFS S3, PostgreSQL, the Realtime outbox, the Docker runtime
 
 ---
 
-## Entities
+## Responsibilities
 
-### MediaAsset
-
-The canonical record for an uploaded file.
-
-```sql
-CREATE TABLE media.media_assets (
-    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    upload_session_id uuid NOT NULL REFERENCES media.media_upload_sessions(id),
-    organization_id  uuid NOT NULL,              -- org-scoped; FK → core.organizations
-    owner_account_id uuid NOT NULL,              -- FK → core.accounts
-    state            varchar(20) NOT NULL DEFAULT 'reserved',
-                     -- 'reserved' | 'uploading' | 'uploaded' | 'processing' | 'ready' | 'failed' | 'quarantined'
-    kind             varchar(20) NOT NULL,
-                     -- 'image' | 'audio' | 'voice' | 'video_note' | 'document' | 'video'
-    original_filename varchar(512),
-    detected_mime    varchar(128),               -- set after MIME sniffing on upload complete
-    size_bytes       bigint,                     -- set after upload complete
-    sha256           char(64),                   -- hex; set after upload complete
-    duration_ms      int,                        -- for audio/voice/video; set after processing
-    width_px         int,                        -- for image/video
-    height_px        int,                        -- for image/video
-    storage_key      varchar(1024),              -- S3 object key for original
-    quarantine_reason varchar(256),              -- set if state = 'quarantined'
-    created_at       timestamptz NOT NULL DEFAULT now(),
-    ready_at         timestamptz,                -- set when state → 'ready'
-    expires_at       timestamptz,                -- for temporary/draft assets
-    deleted_at       timestamptz                 -- soft delete
-);
-
-CREATE INDEX ON media.media_assets (organization_id, owner_account_id, state);
-CREATE INDEX ON media.media_assets (state) WHERE state IN ('uploaded', 'processing');
-```
-
-### State Machine
+The Media module owns metadata and derivatives for uploaded digital assets. The original bytes and every derivative live in the same private SeaweedFS bucket that Storage uses. PostgreSQL stores only metadata, ownership, references and processing state.
 
 ```
-                    ┌──────────┐
-                    │ RESERVED │  (upload session created)
-                    └────┬─────┘
-                         │  client begins uploading
-                    ┌────▼─────┐
-                    │UPLOADING │  (direct S3 upload in progress)
-                    └────┬─────┘
-                         │  upload complete; server confirms
-                    ┌────▼─────┐
-                    │UPLOADED  │  (bytes in S3; MIME + SHA-256 verified)
-                    └────┬─────┘
-                         │  processing job enqueued
-                    ┌────▼─────────┐
-                    │  PROCESSING  │  (FFmpeg / variants being generated)
-                    └───┬──────┬───┘
-              success   │      │  virus/content check fail
-           ┌────────────▼─┐  ┌─▼─────────────┐
-           │    READY     │  │  QUARANTINED  │
-           └──────────────┘  └───────────────┘
-                                    │  manual or policy override
-                               ┌────▼──┐
-                               │ FAILED│  (also: processing timeout / resource exceeded)
-                               └───────┘
+Platform API / Messenger / Cloud Drive / Education
+                    │
+                    ▼
+          MediaService (authorization, lifecycle)
+                    │
+        ┌───────────┴────────────┐
+        ▼                        ▼
+ PostgreSQL metadata      StorageFileAdapter
+ (media.* schema)                │
+                                 ▼
+                       SeaweedFS S3 bucket
+                                 ▲
+                                 │
+                       Media Worker (FFmpeg)
+                                 ▲
+                                 │
+                    media.processing_jobs
 ```
 
-> [!CAUTION]
-> Assets in `QUARANTINED` state must never be served to clients. Presigned URL issuance must check `state = 'ready'` before returning a URL. Any other state → 404 or 403.
+Modules reference `media.assets.id`; they do not create a second file store, a second player or their own transcoding path.
 
-### MediaVariant
+## PostgreSQL Schema
 
-A processed derivative of a `MediaAsset`.
+The canonical tables are in the `storage` migration timeline because Media shares the Storage bucket and lifecycle:
 
-```sql
-CREATE TABLE media.media_variants (
-    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    asset_id         uuid NOT NULL REFERENCES media.media_assets(id),
-    variant_key      varchar(64) NOT NULL,
-                     -- 'original' | 'thumbnail_200' | 'thumbnail_800' | 'waveform_png' | 'transcript_vtt' | 'preview_gif'
-    storage_key      varchar(1024) NOT NULL,
-    size_bytes       bigint NOT NULL,
-    detected_mime    varchar(128) NOT NULL,
-    width_px         int,
-    height_px        int,
-    duration_ms      int,
-    created_at       timestamptz NOT NULL DEFAULT now()
-);
+- `media.assets` — original file metadata, owner, organization, verified MIME and SHA-256, storage key, soft-delete timestamp.
+- `media.variants` — immutable derivative objects with `variant_key`, MIME, size, dimensions, duration, SHA-256, `profile`, `profile_version` and `state`.
+- `media.upload_sessions` — short-lived upload reservations and staging keys.
+- `media.processing_jobs` — durable canonical processing queue; one row per asset and profile.
 
-UNIQUE (asset_id, variant_key)
+Storage state and media state are deliberately separate:
+
+| Field | Values | Meaning |
+|---|---|---|
+| `media.assets.status` | `RESERVED`, `UPLOADING`, `UPLOADED`, `PROCESSING`, `READY`, `FAILED`, `QUARANTINED`, `EXPIRED`, `CANCELLED` | Whether the verified original bytes are available. Only `READY` can be played or downloaded. |
+| `media.assets.media_state` | `NONE`, `PENDING`, `PROCESSING`, `READY`, `FAILED`, `CANCELLED` | Whether derivatives have been generated. `NONE` means no processing was requested (documents and legacy rows). |
+
+An asset can be downloaded as an original while derivatives are still processing. `media_state = READY` is set only after every required derivative has been uploaded to S3 and the database row has been verified.
+
+`media.assets.deleted_at` is the soft-delete marker. Physical objects are removed only by the trash purge path or reconciliation after reference checks.
+
+## Upload Lifecycle
+
+The current Media API is a bounded backend-proxied upload, not a browser-to-S3 presigned upload:
+
+1. `POST /api/media/uploads` reserves the asset and upload session (`RESERVED`).
+2. `PUT /api/media/upload/{id}` streams the request body to the Storage adapter, enforces the per-kind size limit, computes SHA-256 and verifies the stored object.
+3. The asset becomes `READY` (original verified) and a canonical processing job is queued for non-document kinds.
+4. `POST /api/media/{id}/confirm` accepts optional duration/dimension hints, validates the verified MIME against the kind allowlist and keeps the original metadata.
+5. When a worker finishes all required variants, `media_state` becomes `READY`.
+
+The upload endpoint never trusts the client MIME. The detected MIME (`verified_mime`) comes from `finfo`/magic bytes and must be in the kind allowlist. Client-supplied filenames are display metadata only; the physical object key is always a server-generated UUID under `objects/`.
+
+Storage's own direct-to-S3 multipart transfers (student documents and the Windows Agent) remain owned by the Storage module. Media does not duplicate that transfer protocol.
+
+## Processing Queue and Worker
+
+`media.processing_jobs` is the only Media queue. It is a PostgreSQL lease queue:
+
+- Claim uses `FOR UPDATE SKIP LOCKED`.
+- A worker owns the job through `worker_id` and a renewable `lease_expires_at`.
+- Expired leases are reclaimable; a stale worker cannot publish results because completion updates require the same owner and a running state.
+- Transient FFmpeg/storage failures retry with exponential backoff (30 s, 60 s, 120 s, ...).
+- Permanent failures and exhausted attempts set the job and `media_state` to `FAILED`.
+- `media:cleanup` closes exhausted or abandoned jobs and expires abandoned upload sessions.
+- Reprocessing is queued through `POST /api/media/{id}/reprocess` or `php yii media:process-jobs --asset=<uuid>`.
+
+The worker is `backend-media-worker` in `compose.yaml`. It runs the same backend image and mounts no Docker socket. Realtime events are written to the existing outbox:
+
+- `media.processing.started`
+- `media.processing.completed`
+- `media.processing.failed`
+
+## Processing Profiles
+
+`App\Media\Domain\MediaProfile` defines profile version `1` (`canonical`). Variants record both the profile and its version so an old derivative is distinguishable after a profile change.
+
+| Variant key | Source | Output | When |
+|---|---|---|---|
+| `thumbnail` | image | WebP, max 480 px | every image |
+| `thumbnail` | video / video note | JPEG poster, max 480×480 box | every video |
+| `preview` | image | WebP, max 1600 px | image longer than 1600 px or original larger than 1.5 MB |
+| `playback` | video / video note | MP4 H.264 + AAC, max 1920×1080, `+faststart` | original is not browser-compatible |
+| `playback` | audio / voice | M4A AAC 128 kbps | original is not browser-compatible |
+| `waveform` | audio / voice | JSON peaks derived from decoded mono PCM | every audio and voice asset |
+
+Compatible originals are not re-encoded: MP4 with H.264/AAC, WebM with VP8/VP9/AV1 + Opus/Vorbis, MP3, AAC/M4A, OGG/Opus, WAV/PCM are served directly. Matroska (`.mkv`) is transcoded even when its codecs are browser-compatible, unless the verified MIME is `video/webm`.
+
+The original is never overwritten. Variants are immutable S3 objects; replacing one writes a new key and queues the old key for reconciliation. Re-running a contribution for the same source SHA-256 and profile version is a no-op.
+
+## FFprobe and FFmpeg Runtime
+
+FFprobe provides structured JSON metadata: container, duration, bitrate, video/audio codecs, dimensions, frame rate, pixel format, sample rate, channels, rotation and subtitle streams. The probe is stored in `media.assets.probe` and normalized columns.
+
+FFmpeg is installed in the backend Docker image (`docker/Dockerfile`, Debian package from the pinned FrankenPHP base) and is available to API and worker containers. `php yii media:check` verifies FFmpeg, FFprobe and the required `libx264`, `aac` and `libwebp` encoders.
+
+Safety properties:
+
+- Arguments are passed as an array through `proc_open` with `bypass_shell`; user values never become shell syntax.
+- Input is a private temporary file downloaded from S3, not a URL. `-protocol_whitelist file` blocks network protocols.
+- Each process has a wall-clock timeout, bounded captured output and bounded output file size.
+- Input size, duration, pixel count and stream count are checked from server configuration before decoding.
+- Workers run with dropped capabilities, `no-new-privileges`, a PID limit, memory/CPU limits and a size-limited `/tmp` tmpfs.
+- Every job uses a private 0700 temporary directory that is deleted in `finally`, including failures and stale-result discards.
+
+## Download, Streaming and Access
+
+Playback URLs are short-lived HMAC tickets issued by the backend, not permanent S3 credentials. A ticket binds the asset, organization, person, variant and expiry.
+
+`GET /api/media/stream/{id}` supports:
+
+- `200 OK` full representation.
+- `206 Partial Content` with `Range`, `Content-Range` and `Content-Length`.
+- `HEAD` metadata.
+- `416 Range Not Satisfiable` for invalid ranges.
+- `401` expired or forged tickets.
+- `403`/`404` for revoked or unavailable access.
+
+The stream endpoint rechecks organization, ownership or the domain authorizer on every non-ticket request. Tickets are short-lived and variant-bound. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, a restrictive CSP and `Content-Disposition: attachment` for documents, SVG and other non-inline types.
+
+The API never exposes physical object keys. `GET /api/media/{id}` and `GET /api/media` return derivative URLs, media state and processing error codes, not storage keys.
+
+## Supported Formats
+
+Verified upload MIME allowlist by kind:
+
+| Kind | Accepted MIME | Derivatives actually verified |
+|---|---|---|
+| `image` | JPEG, PNG, WebP, GIF | WebP thumbnail; WebP preview for large images. Animated GIF originals play; derivatives use the first frame. SVG is rejected for new uploads; legacy SVG rows are download-only and never decoded or rendered inline. HEIC/HEIF, AVIF, BMP and TIFF are not accepted by the current kind allowlist. |
+| `audio` | MP3, OGG, WebM, WAV, FLAC, AAC, M4A | Waveform JSON; M4A AAC playback variant when the original is not browser-compatible. |
+| `voice` | OGG, WebM, M4A, AAC, WAV, MP3 | Same as audio. |
+| `video` | MP4, WebM, MOV, MKV | JPEG poster; MP4 H.264/AAC playback when needed. |
+| `video_note` | MP4, WebM, MOV | JPEG poster; MP4 H.264/AAC playback when needed. |
+| `document` | PDF, plain text, CSV, JSON, JavaScript, XML, YAML, ZIP, DOC/DOCX, XLSX, PPTX and generic binary | No Media derivatives. Preview capability is decided by the frontend viewer; unsupported types are download-only. |
+
+Formats outside this table are not claimed as previewable. `application/octet-stream` documents are stored and downloadable but are not automatically rendered.
+
+## Security Boundaries
+
+- Upload authorization is checked server-side against the organization and owner; confirmed MIME must match the kind allowlist.
+- Download, thumbnail, preview and every derivative use the same asset ACL. There is no public variant bypass.
+- SVG and HTML are never rendered in the application origin; stream responses force an attachment for them.
+- Processing input is untrusted. FFmpeg has no network access, no user-selected filters/protocols/paths and cannot write outside its temporary directory.
+- Object keys are server-generated UUIDs. Display-name changes do not move objects.
+- Physical deletion is reference-checked by Storage cleanup against `media.assets`, `media.variants` and Storage references.
+
+## Quotas
+
+Media currently enforces per-kind single-file limits and upload-session expiry. Organization/user storage quotas are not integrated into the Media API yet; the Storage module has its own quota model for student document spaces. A commercial entitlement key for Media quota has not been defined, so no artificial Media tariff was introduced.
+
+## Maintenance and Recovery
+
+- `php yii media:process-jobs` runs the worker loop; `--once`, `--limit`, `--asset` and `--enqueue-missing` are available for controlled operations.
+- `php yii media:cleanup` expires abandoned upload sessions and closes exhausted jobs. The scheduler runs it hourly (`MEDIA_CLEANUP_*`).
+- `php yii media:check` verifies the runtime binaries and encoders.
+- Storage cleanup treats media originals and variants as live references. Replaced derivatives are queued in `storage.object_cleanup` and deleted only when unreferenced.
+- Original objects are backed up with the SeaweedFS S3 data. Variants are reproducible from originals and the current profile version, but they are also part of the object backup. A restore is not considered verified until the metadata and object bytes are checked together.
+
+## Docker Development
+
+```bash
+docker compose -f compose.yaml -f compose.s3.yaml -f compose.storage.yaml up -d backend backend-media-worker
+docker exec platform-backend php yii media:check
+docker exec platform-backend php yii media:process-jobs --once --limit=1
+docker exec platform-backend php yii media:cleanup --limit=10
+docker logs -f platform-backend-media-worker
 ```
 
-### MediaProcessingJob
+The worker uses `MEDIA_*` settings from `.env.example`. `MEDIA_WORKER_ENABLED=false` disables processing; `MEDIA_WORKER_REQUIRED=true` makes `/health/ready` depend on a fresh worker heartbeat. The API health check for the worker is `php yii ops:health backend-media-worker`.
 
-Tracks the state of background processing tasks for a `MediaAsset`.
+## Known Gaps
 
-```sql
-CREATE TABLE media.media_processing_jobs (
-    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    asset_id         uuid NOT NULL REFERENCES media.media_assets(id),
-    job_type         varchar(64) NOT NULL,
-                     -- 'generate_thumbnails' | 'extract_waveform' | 'transcode_voice'
-                     -- 'transcode_video_note' | 'virus_scan' | 'content_moderation'
-    state            varchar(20) NOT NULL DEFAULT 'pending',
-                     -- 'pending' | 'claimed' | 'running' | 'done' | 'failed' | 'cancelled'
-    attempt_count    int NOT NULL DEFAULT 0,
-    max_attempts     int NOT NULL DEFAULT 3,
-    claimed_at       timestamptz,
-    worker_id        varchar(128),                -- identity of claiming worker process
-    lease_expires_at timestamptz,                -- worker must renew or job becomes reclaimable
-    started_at       timestamptz,
-    finished_at      timestamptz,
-    error_code       varchar(64),
-    error_detail     text,
-    enqueued_at      timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE INDEX ON media.media_processing_jobs (state, enqueued_at)
-    WHERE state IN ('pending', 'claimed');
-```
-
-**Claiming pattern:**
-```sql
-WITH candidate AS (
-    SELECT id FROM media.media_processing_jobs
-    WHERE state = 'pending'
-      AND enqueued_at <= now()
-    ORDER BY enqueued_at ASC
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED
-)
-UPDATE media.media_processing_jobs
-SET state = 'claimed',
-    claimed_at = now(),
-    worker_id = :worker_id,
-    lease_expires_at = now() + interval '5 minutes',
-    attempt_count = attempt_count + 1
-FROM candidate
-WHERE media.media_processing_jobs.id = candidate.id
-RETURNING *
-```
-
-### MediaUploadSession
-
-Short-lived record that brokers a client-side direct-to-S3 upload.
-
-```sql
-CREATE TABLE media.media_upload_sessions (
-    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    actor_account_id uuid NOT NULL,              -- FK → core.accounts
-    organization_id  uuid NOT NULL,
-    expected_kind    varchar(20) NOT NULL,       -- validated against detected MIME on completion
-    expected_mime    varchar(128),               -- optional hint from client
-    max_size_bytes   bigint NOT NULL,            -- enforced by presigned URL policy
-    presigned_url    text NOT NULL,              -- S3 presigned PUT URL
-    presigned_expires_at timestamptz NOT NULL,
-    storage_key      varchar(1024) NOT NULL,     -- S3 key for the upload
-    state            varchar(20) NOT NULL DEFAULT 'pending',
-                     -- 'pending' | 'completed' | 'expired' | 'cancelled'
-    created_at       timestamptz NOT NULL DEFAULT now(),
-    completed_at     timestamptz
-);
-
-CREATE INDEX ON media.media_upload_sessions (state, presigned_expires_at)
-    WHERE state = 'pending';
-```
-
----
-
-## Upload Flow
-
-```
-1. Client → POST /media/upload-sessions
-   Body: { kind, expected_mime?, context }
-   Server: validate quota; create MediaUploadSession + presigned S3 PUT URL
-   Response: 201 { session_id, presigned_url, expires_at, max_size_bytes }
-
-2. Client → PUT <presigned_url>  (direct to S3; server not involved)
-   Headers: Content-Type, Content-Length (enforced by S3 policy)
-
-3. Client → POST /media/upload-sessions/{sessionId}/complete
-   Server:
-     a. Verify object exists in S3 at expected storage_key
-     b. Fetch object; run MIME sniffing (libmagic / file signatures)
-     c. Validate MIME against expected_kind allowlist
-     d. Compute SHA-256
-     e. Check size ≤ max_size_bytes
-     f. Create MediaAsset (state = 'uploaded')
-     g. Enqueue MediaProcessingJob(s)
-     h. Update session state = 'completed'
-   Response: 201 { asset_id, state: 'uploaded' }
-
-4. Background worker → processes jobs
-   On success: MediaAsset.state → 'ready'; variants created
-   On failure (n attempts): MediaAsset.state → 'failed'
-   On content violation: MediaAsset.state → 'quarantined'
-
-5. Client polls GET /media/assets/{assetId}  OR  subscribes via Realtime
-   Until state = 'ready' (or 'failed'/'quarantined' for error handling)
-
-6. Client → GET /media/assets/{assetId}/download?variant=thumbnail_200
-   Server: verify state = 'ready'; verify actor has access; return presigned GET URL
-```
-
----
-
-## Security
-
-### MIME Sniffing & Signature Validation
-- MIME type is **always** determined from file content (libmagic / file magic bytes), never from client-supplied `Content-Type` or filename extension.
-- Each `expected_kind` maps to an allowlist of MIME types:
-  - `image`: `image/jpeg`, `image/png`, `image/webp`, `image/gif`
-  - `voice`: `audio/ogg`, `audio/webm`, `audio/mp4`, `audio/mpeg`
-  - `video_note`: `video/mp4`, `video/webm`
-  - `document`: `application/pdf`, `text/plain`, `application/zip`
-  - `audio`: same as `voice` + `audio/flac`, `audio/wav`
-- If detected MIME is not in allowlist → asset transitions to `QUARANTINED`.
-
-### File Signature Validation
-For images: validate magic bytes match MIME before accepting.  
-For video/audio: FFprobe container validation before processing.
-
-### Quota Enforcement
-- Per-organization storage quota tracked in `core.settings` or dedicated `media.quotas` table.
-- Quota checked synchronously during `POST /media/upload-sessions` — before presigned URL is issued.
-- Quota also checked in `POST .../complete` to handle race conditions.
-- Quota release: when `MediaAsset.deleted_at` is set (soft delete).
-
-### Presigned URL Authorization
-- Download presigned URLs are issued **only** to actors who pass access check (org membership + asset ownership or explicit grant).
-- Presigned URLs are **short-lived** (default: 15 minutes for downloads, 30 minutes for uploads).
-- Server stores no presigned URL in DB after issuance; generates fresh URL on each authorized request.
-- S3 bucket policy: no public access; all objects private.
-
-### QUARANTINE Protocol
-1. Asset enters `QUARANTINED` state.
-2. `MediaAsset.quarantine_reason` set by worker or moderation service.
-3. Object is moved to quarantine S3 prefix (separate bucket or prefix with no presigned access).
-4. All subsequent `GET /media/assets/{id}/download` requests return `403 asset_quarantined`.
-5. Admin review required before manual release or permanent deletion.
-
-### Resource Limits for FFmpeg
-- FFmpeg processes run in sandboxed container/subprocess with:
-  - `ulimit -t <cpu_seconds>` (default: 30s)
-  - `ulimit -v <virtual_memory>` (default: 512 MB)
-  - No network access
-  - Chroot or container namespace isolation
-- Exceeded limits → job `failed` → MediaAsset `failed`.
-- Timeout: lease expires in 5 minutes; unclaimed jobs are reclaimable after `lease_expires_at`.
-
----
-
-## Processing Jobs by Kind
-
-| Kind | Jobs Enqueued on Upload Complete |
-|------|----------------------------------|
-| `image` | `virus_scan`, `generate_thumbnails` (200px, 800px) |
-| `voice` | `virus_scan`, `transcode_voice` (normalized OGG), `extract_waveform` (PNG) |
-| `video_note` | `virus_scan`, `transcode_video_note` (H.264/720p circle crop), `generate_thumbnails` (200px poster) |
-| `audio` | `virus_scan`, `transcode_audio` (AAC normalized), `extract_waveform` |
-| `document` | `virus_scan` |
-| `video` | `virus_scan`, `transcode_video`, `generate_thumbnails` |
-
----
-
-## Public API
-
-```
-POST   /media/upload-sessions
-       Body: { kind, expected_mime?, max_size_bytes? }
-       → 201 { session_id, presigned_url, expires_at }
-
-POST   /media/upload-sessions/{sessionId}/complete
-       → 201 { asset_id, state }
-
-GET    /media/assets/{assetId}
-       → { id, state, kind, size_bytes, duration_ms?, width_px?, height_px?, variants[] }
-
-GET    /media/assets/{assetId}/download
-       ?variant=original|thumbnail_200|thumbnail_800|waveform_png
-       → 302 Location: <presigned S3 GET URL>  (or 200 { url, expires_at })
-
-DELETE /media/assets/{assetId}
-       → 204 (soft delete; quota released; bytes scheduled for purge)
-```
-
----
-
-## Integration with Other Modules
-
-### Education (current → target migration)
-- **Current:** `education.*` stores material files directly via `FileStore` → S3 adapter. SHA-256 and size stored in education tables.
-- **Target (PLATFORM_08_B):** New materials saved as `MediaAsset`. Education stores `media_asset_id` FK. `FileStore` adapter delegates to `MediaUploadService`. Existing files: dual-track (Education direct) until migrated or re-uploaded.
-
-### Chat
-- Voice messages: `Message.media_asset_id → media_assets.id` where `kind = 'voice'`.
-- `MessageKind::voice` only sendable after `MediaAsset.state = 'ready'`.
-- Frontend checks `MediaAsset.state` before showing "send" button.
-
-### Storage (dependency)
-- Media never stores S3 credentials. It calls `ObjectStoragePort` to:
-  - Issue presigned PUT URLs (for upload sessions)
-  - Issue presigned GET URLs (for downloads)
-  - Move objects between prefixes (quarantine)
-  - Delete objects (on asset deletion)
-
----
-
-## Current Status
-
-| Aspect | Status |
-|--------|--------|
-| `MediaAsset` entity | MISSING |
-| `MediaVariant` entity | MISSING |
-| `MediaProcessingJob` entity | MISSING |
-| `MediaUploadSession` entity | MISSING |
-| State machine implementation | MISSING |
-| FFmpeg processing worker | MISSING |
-| MIME sniffing (content-based) | PARTIAL — Education `FileStore` does it inline; not a module |
-| SHA-256 integrity | PARTIAL — Education materials only |
-| Quota enforcement | MISSING |
-| Presigned URL authorization | PARTIAL — Education + Storage module for student docs |
-| QUARANTINE state | MISSING |
-| `media.*` PostgreSQL schema | MISSING |
-| OpenAPI contract (`media.yaml`) | MISSING |
+- Media upload uses the canonical backend-proxied stream; presigned browser-to-S3 upload is not implemented for Media assets.
+- Media quota enforcement is not connected to Commercial entitlements.
+- HEIC/HEIF, AVIF, BMP and TIFF image kinds are not accepted yet, although FFmpeg can decode several of them.
+- HLS is not implemented; progressive MP4 with HTTP Range is the canonical video streaming path.
+- Office documents are not converted server-side; the document viewer supports native/text/PDF/ZIP-based previews and falls back to download.

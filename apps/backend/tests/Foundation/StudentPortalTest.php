@@ -206,26 +206,26 @@ final class StudentPortalTest extends TestCase
         $config = $this->service->read('student_activity_config', $scope, [], 'platform-typing');
         self::assertSame([15, 30, 60], $config['config']['durations']);
 
-        $started = $this->service->write('student_start_attempt', $scope, ['durationSeconds' => 15, 'language' => 'en'], 'platform-typing');
+        $started = $this->service->write('student_start_attempt', $scope, ['timeLimitSeconds' => 15, 'language' => 'en'], 'platform-typing');
         $text = $started['exercise']['text'];
         self::assertNotSame('', $text);
-        self::assertSame(15, $started['exercise']['durationSeconds']);
+        self::assertSame(15, $started['exercise']['timeLimitSeconds']);
         $attemptId = $started['attempt']['id'];
-        $this->assertError(422, fn() => $this->service->write('student_start_attempt', $scope, ['durationSeconds' => 5, 'language' => 'en'], 'platform-typing'));
+        $this->assertError(422, fn() => $this->service->write('student_start_attempt', $scope, ['timeLimitSeconds' => 5, 'language' => 'en'], 'platform-typing'));
 
-        $finished = $this->service->write('student_finish_attempt', $scope, ['typed' => $text, 'durationSeconds' => 15], $attemptId);
+        $finished = $this->service->write('student_finish_attempt', $scope, ['typed' => $text, 'elapsedSeconds' => 15], $attemptId);
         $expectedWpm = round(strlen($text) / 5 / 0.25, 1);
         self::assertSame($expectedWpm, $finished['wpm']);
         self::assertSame(100.0, $finished['accuracy']);
         self::assertSame(0, $finished['errors']);
-        $again = $this->service->write('student_finish_attempt', $scope, ['typed' => $text, 'durationSeconds' => 15], $attemptId);
+        $again = $this->service->write('student_finish_attempt', $scope, ['typed' => $text, 'elapsedSeconds' => 15], $attemptId);
         self::assertSame($attemptId, $again['attemptId']);
-        $this->assertError(409, fn() => $this->service->write('student_finish_attempt', $scope, ['typed' => $text . 'x', 'durationSeconds' => 15], $attemptId));
-        $this->assertError(422, fn() => $this->service->write('student_finish_attempt', $scope, ['typed' => $text, 'durationSeconds' => 30], $attemptId));
+        $this->assertError(409, fn() => $this->service->write('student_finish_attempt', $scope, ['typed' => $text . 'x', 'elapsedSeconds' => 15], $attemptId));
+        $this->assertError(422, fn() => $this->service->write('student_finish_attempt', $scope, ['typed' => $text, 'elapsedSeconds' => 30], $attemptId));
 
         $typedWithError = substr($text, 0, 10) . (substr($text, 10, 1) === 'a' ? 'b' : 'a') . substr($text, 11);
-        $secondAttempt = $this->service->write('student_start_attempt', $scope, ['durationSeconds' => 15, 'language' => 'en'], 'platform-typing');
-        $secondResult = $this->service->write('student_finish_attempt', $scope, ['typed' => $typedWithError, 'durationSeconds' => 15], $secondAttempt['attempt']['id']);
+        $secondAttempt = $this->service->write('student_start_attempt', $scope, ['timeLimitSeconds' => 15, 'language' => 'en'], 'platform-typing');
+        $secondResult = $this->service->write('student_finish_attempt', $scope, ['typed' => $typedWithError, 'elapsedSeconds' => 15], $secondAttempt['attempt']['id']);
         self::assertGreaterThan(0, $secondResult['errors']);
         self::assertLessThan(100.0, $secondResult['accuracy']);
 
@@ -242,7 +242,7 @@ final class StudentPortalTest extends TestCase
         $strangerInvite = $this->service->write('invite_student', $this->teacherScope, [], $strangerStudent['id']);
         $this->service->activateInvite($strangerIdentity, $stranger, ['code' => $strangerInvite['code']]);
         $strangerScope = $this->access->studentScope($strangerIdentity, $this->organization, 'education.activities.use');
-        $this->assertError(404, fn() => $this->service->write('student_finish_attempt', $strangerScope, ['typed' => $text, 'durationSeconds' => 15], $attemptId));
+        $this->assertError(404, fn() => $this->service->write('student_finish_attempt', $strangerScope, ['typed' => $text, 'elapsedSeconds' => 15], $attemptId));
     }
 
     public function testTeacherAssignsActivityAndReadsOnlyOwnGroupResults(): void
@@ -254,7 +254,7 @@ final class StudentPortalTest extends TestCase
         $assignment = $this->service->write(
             'activities_assign',
             $this->teacherScope,
-            ['groupId' => $group['id'], 'config' => ['durationSeconds' => 30]],
+            ['groupId' => $group['id'], 'config' => ['timeLimitSeconds' => 30]],
             'platform-typing',
         );
         self::assertSame('platform-typing', $assignment['activityCode']);
@@ -269,7 +269,7 @@ final class StudentPortalTest extends TestCase
         $this->assertError(422, fn() => $this->service->write(
             'activities_assign',
             $this->teacherScope,
-            ['groupId' => $group['id'], 'config' => ['durationSeconds' => 5]],
+            ['groupId' => $group['id'], 'config' => ['timeLimitSeconds' => 5]],
             'platform-typing',
         ));
 
@@ -280,14 +280,14 @@ final class StudentPortalTest extends TestCase
         $scope = $this->access->studentScope($identity, $this->organization, 'education.activities.use');
         $config = $this->service->read('student_activity_config', $scope, [], 'platform-typing');
         self::assertSame($assignment['id'], $config['assignments'][0]['id']);
-        self::assertSame(['durationSeconds' => 30], $config['assignments'][0]['config']);
+        self::assertSame(['timeLimitSeconds' => 30], $config['assignments'][0]['config']);
         $teacherAssignments = $this->service->read('activity_assignments', $this->teacherScope, []);
         self::assertSame($assignment['id'], $teacherAssignments['items'][0]['id']);
-        self::assertSame(['durationSeconds' => 30], $teacherAssignments['items'][0]['config']);
+        self::assertSame(['timeLimitSeconds' => 30], $teacherAssignments['items'][0]['config']);
         self::assertSame('en', $config['assignments'][0]['effectiveConfig']['language']);
 
-        $started = $this->service->write('student_start_attempt', $scope, ['durationSeconds' => 30, 'language' => 'en'], 'platform-typing');
-        $this->service->write('student_finish_attempt', $scope, ['typed' => $started['exercise']['text'], 'durationSeconds' => 30], $started['attempt']['id']);
+        $started = $this->service->write('student_start_attempt', $scope, ['timeLimitSeconds' => 30, 'language' => 'en'], 'platform-typing');
+        $this->service->write('student_finish_attempt', $scope, ['typed' => $started['exercise']['text'], 'elapsedSeconds' => 30], $started['attempt']['id']);
 
         $results = $this->service->read('group_activity_results', $this->teacherScope, ['activity' => 'platform-typing'], $group['id']);
         self::assertSame('Assign student Test', $results['items'][0]['name']);

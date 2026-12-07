@@ -11,7 +11,9 @@ export function useInvitationAcceptance() {
   const preview = ref<InvitationPreview | null>(null);
   const loading = ref(true);
   const error = ref<unknown>(null);
-  const errorMessage = computed(() => (error.value === null ? null : resolveErrorMessage(error.value)));
+  const errorMessage = computed(() =>
+    error.value === null ? null : resolveErrorMessage(error.value),
+  );
   const acting = ref(false);
   const actionError = ref<unknown>(null);
   const actionErrorMessage = computed(() =>

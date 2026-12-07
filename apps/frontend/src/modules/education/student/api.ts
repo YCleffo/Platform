@@ -80,21 +80,6 @@ export interface ActivityAttemptSummary {
   correctAnswers?: number | null;
   totalRounds?: number | null;
 }
-export interface TypingInput {
-  typed: string;
-  corrections?: number;
-  inputErrors?: number;
-}
-export interface TypingExercise {
-  attempt: {
-    id: string;
-    status: string;
-    startedAt: string;
-    stateVersion?: number;
-    state?: Partial<TypingInput>;
-  };
-  exercise: { text: string; durationSeconds: 15 | 30 | 60; language: 'ru' | 'en' };
-}
 export interface StudentHome {
   nextLesson: StudentDiaryLesson | null;
   groups: { id: string; name: string; archivedAt: string | null }[];
@@ -159,11 +144,11 @@ const definitionGuard: Guard<StudentActivityDefinition> = (v): v is StudentActiv
 const activityConfigGuard: Guard<ActivityConfig> = (v): v is ActivityConfig =>
   record(v) &&
   (v.language === 'ru' || v.language === 'en') &&
-  (v.durationSeconds === undefined || [15, 30, 60].some((value) => value === v.durationSeconds)) &&
+  (v.timeLimitSeconds === undefined || integer(v.timeLimitSeconds)) &&
   (v.mode === undefined ||
     ['words', 'sentences', 'numbers', 'code', 'accuracy'].some((value) => value === v.mode)) &&
   (v.difficulty === undefined || [1, 2, 3].some((value) => value === v.difficulty)) &&
-  (v.roundCount === undefined || v.roundCount === 5 || v.roundCount === 10) &&
+  (v.rounds === undefined || v.rounds === 5 || v.rounds === 10) &&
   (v.minAccuracy === undefined || number(v.minAccuracy)) &&
   (v.targetWpm === undefined || number(v.targetWpm)) &&
   (v.maxAttempts === undefined || integer(v.maxAttempts));
@@ -218,23 +203,6 @@ const attemptSummaryGuard: Guard<ActivityAttemptSummary> = (v): v is ActivityAtt
   instant(v.startedAt) &&
   nullableInstant(v.finishedAt) &&
   (v.assignmentId === undefined || v.assignmentId === null || uuid(v.assignmentId));
-const typingStateGuard: Guard<Partial<TypingInput>> = (v): v is Partial<TypingInput> =>
-  record(v) &&
-  (v.typed === undefined || text(v.typed)) &&
-  (v.corrections === undefined || integer(v.corrections)) &&
-  (v.inputErrors === undefined || integer(v.inputErrors));
-const exerciseGuard: Guard<TypingExercise> = (v): v is TypingExercise =>
-  record(v) &&
-  record(v.attempt) &&
-  uuid(v.attempt.id) &&
-  text(v.attempt.status) &&
-  instant(v.attempt.startedAt) &&
-  (v.attempt.stateVersion === undefined || integer(v.attempt.stateVersion)) &&
-  (v.attempt.state === undefined || typingStateGuard(v.attempt.state)) &&
-  record(v.exercise) &&
-  text(v.exercise.text) &&
-  [15, 30, 60].some((value) => record(v.exercise) && value === v.exercise.durationSeconds) &&
-  ['ru', 'en'].includes(String(v.exercise.language));
 const homeGuard: Guard<StudentHome> = (v): v is StudentHome =>
   record(v) &&
   (v.nextLesson === null || diaryLessonGuard(v.nextLesson)) &&
@@ -281,13 +249,6 @@ const configGuard: Guard<StudentActivityDefinition & { assignments: StudentAssig
   definitionGuard(v) &&
   Array.isArray((v as unknown as Record<string, unknown>).assignments) &&
   ((v as unknown as Record<string, unknown>).assignments as unknown[]).every(assignmentGuard);
-const typingHistoryGuard: Guard<Page<TypingResult> & { best: TypingResult | null }> = (
-  v,
-): v is Page<TypingResult> & { best: TypingResult | null } =>
-  pageGuard(typingResultGuard)(v) &&
-  ((v as unknown as Record<string, unknown>).best === null ||
-    typingResultGuard((v as unknown as Record<string, unknown>).best));
-
 async function get<T>(
   path: string,
   org: string,
@@ -297,40 +258,6 @@ async function get<T>(
   const payload = await coreAdminHttp.request<unknown>(path, {
     method: 'GET',
     headers: { 'X-Education-Organization': org },
-    signal,
-  });
-  if (guard(payload)) return payload;
-  throw new ApiResponseError(path);
-}
-
-async function write<T>(
-  path: string,
-  org: string,
-  body: unknown,
-  guard: Guard<T>,
-  signal?: AbortSignal,
-): Promise<T> {
-  const payload = await coreAdminHttp.request<unknown>(path, {
-    method: 'PUT',
-    headers: { 'X-Education-Organization': org },
-    body,
-    signal,
-  });
-  if (guard(payload)) return payload;
-  throw new ApiResponseError(path);
-}
-
-async function post<T>(
-  path: string,
-  org: string,
-  body: unknown,
-  guard: Guard<T>,
-  signal?: AbortSignal,
-): Promise<T> {
-  const payload = await coreAdminHttp.request<unknown>(path, {
-    method: 'POST',
-    headers: { 'X-Education-Organization': org },
-    body,
     signal,
   });
   if (guard(payload)) return payload;
@@ -378,51 +305,6 @@ export const studentPortalApi = {
     ),
   activityConfig: (org: string, code: string, signal?: AbortSignal) =>
     get(`/education/student/activities/${pathId(code)}`, org, configGuard, signal),
-  startAttempt: (
-    org: string,
-    code: string,
-    values: ActivityConfig & { durationSeconds: 15 | 30 | 60; assignmentId?: string },
-    signal?: AbortSignal,
-  ) =>
-    post(
-      `/education/student/activities/${pathId(code)}/attempts`,
-      org,
-      values,
-      exerciseGuard,
-      signal,
-    ),
-  typingAttempt: (org: string, attemptId: string, signal?: AbortSignal) =>
-    get(
-      `/education/student/attempts/${pathId(attemptId)}`,
-      org,
-      (value): value is TypingExercise => exerciseGuard(value) && value.attempt.id === attemptId,
-      signal,
-    ),
-  saveTypingState: (
-    org: string,
-    attemptId: string,
-    version: number,
-    state: TypingInput,
-    signal?: AbortSignal,
-  ) =>
-    write(
-      `/education/student/attempts/${pathId(attemptId)}/state`,
-      org,
-      { version, state },
-      (value): value is TypingExercise => exerciseGuard(value) && value.attempt.id === attemptId,
-      signal,
-    ),
-  finishAttempt: (
-    org: string,
-    attemptId: string,
-    values: TypingInput & { durationSeconds: number },
-  ) =>
-    write(
-      `/education/student/attempts/${pathId(attemptId)}/finish`,
-      org,
-      values,
-      typingResultGuard,
-    ),
   attempts: (org: string, offset = 0, signal?: AbortSignal) =>
     get(
       `/education/student/attempts?offset=${offset}`,
@@ -430,6 +312,4 @@ export const studentPortalApi = {
       pageGuard(attemptSummaryGuard),
       signal,
     ),
-  typingHistory: (org: string, offset = 0, signal?: AbortSignal) =>
-    get(`/education/student/typing?offset=${offset}`, org, typingHistoryGuard, signal),
 };

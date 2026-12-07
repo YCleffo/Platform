@@ -2,9 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Activity\Application\ActivityAccess;
+use App\Activity\Application\ActivityAnalyticsService;
+use App\Activity\Application\ActivityAttemptRows;
+use App\Activity\Application\ActivityAttemptService;
+use App\Activity\Application\ActivityAuthoringService;
 use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\ActivityGradingService;
+use App\Activity\Application\ActivityPluginCatalogService;
 use App\Activity\Application\ActivityPluginRegistry;
+use App\Activity\Application\ActivityQuestionBankService;
 use App\Activity\Application\ActivityResultListenerInterface;
 use App\Activity\Infrastructure\DefaultActivityDomainPolicy;
 use App\Core\Organization\Application\OrganizationRepository;
@@ -24,25 +32,79 @@ return [
         }
         return new DefaultActivityDomainPolicy($db, $permissions);
     },
-    ActivityEngineService::class => static function (
+    ActivityAccess::class => static function (
         ConnectionInterface $db,
         OrganizationRepository $organizations,
         PermissionService $permissions,
+        ActivityDomainPolicyInterface $domainPolicy,
+    ): ActivityAccess {
+        return new ActivityAccess($db, $organizations, $permissions, $domainPolicy);
+    },
+    ActivityAuthoringService::class => static function (
+        ConnectionInterface $db,
+        ActivityAccess $access,
         ActivityPluginRegistry $plugins,
         RealtimeService $realtime,
         NotificationsService $notifications,
-        ActivityDomainPolicyInterface $domainPolicy,
+    ): ActivityAuthoringService {
+        return new ActivityAuthoringService($db, $access, $plugins, $realtime, $notifications);
+    },
+    ActivityAttemptRows::class => static function (
+        ConnectionInterface $db,
+        ActivityPluginRegistry $plugins,
+    ): ActivityAttemptRows {
+        return new ActivityAttemptRows($db, $plugins);
+    },
+    ActivityAttemptService::class => static function (
+        ConnectionInterface $db,
+        ActivityAccess $access,
+        ActivityPluginRegistry $plugins,
+        RealtimeService $realtime,
+        NotificationsService $notifications,
+        ActivityAttemptRows $rows,
+    ): ActivityAttemptService {
+        return new ActivityAttemptService($db, $access, $plugins, $realtime, $notifications, $rows);
+    },
+    ActivityGradingService::class => static function (
+        ConnectionInterface $db,
+        ActivityAccess $access,
+        ActivityPluginRegistry $plugins,
+        RealtimeService $realtime,
+        NotificationsService $notifications,
+        ActivityAttemptRows $rows,
+        ActivityAttemptService $attempts,
         ?ActivityResultListenerInterface $resultListener = null,
+    ): ActivityGradingService {
+        return new ActivityGradingService($db, $access, $plugins, $realtime, $notifications, $rows, $attempts, $resultListener);
+    },
+    ActivityQuestionBankService::class => static function (
+        ConnectionInterface $db,
+        ActivityAccess $access,
+    ): ActivityQuestionBankService {
+        return new ActivityQuestionBankService($db, $access);
+    },
+    ActivityAnalyticsService::class => static function (
+        ConnectionInterface $db,
+        ActivityAccess $access,
+    ): ActivityAnalyticsService {
+        return new ActivityAnalyticsService($db, $access);
+    },
+    ActivityPluginCatalogService::class => static function (
+        ConnectionInterface $db,
+        ActivityAccess $access,
+        ActivityPluginRegistry $plugins,
+        ActivityAuthoringService $authoring,
+    ): ActivityPluginCatalogService {
+        return new ActivityPluginCatalogService($db, $access, $plugins, $authoring);
+    },
+    ActivityEngineService::class => static function (
+        ActivityAuthoringService $authoring,
+        ActivityAttemptService $attempts,
+        ActivityGradingService $grading,
+        ActivityQuestionBankService $questionBank,
+        ActivityAnalyticsService $analytics,
+        ActivityPluginCatalogService $pluginCatalog,
     ): ActivityEngineService {
-        return new ActivityEngineService(
-            $db,
-            $organizations,
-            $permissions,
-            $plugins,
-            $realtime,
-            $notifications,
-            $domainPolicy,
-            $resultListener,
-        );
+        return new ActivityEngineService($authoring, $attempts, $grading, $questionBank, $analytics, $pluginCatalog);
     },
 ];

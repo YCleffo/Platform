@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { ActivityAttempt } from '../activityApi';
 import {
+  appendWpmSample,
   buildPromptWords,
+  buildTypingSubmission,
+  buildTypingTelemetry,
+  buildWpmChartGeometry,
   calculateTypingStats,
+  computeCharacterStates,
+  defaultTypingArenaConfig,
   diffInputUpdate,
+  mapTypingHistoryRows,
   normalizeTypingAttemptResult,
+  resolveTypingContext,
   splitGraphemes,
 } from './typingEngine';
 
@@ -41,7 +49,12 @@ describe('typingEngine', () => {
     expect(step1).toEqual({ correctionsDelta: 0, inputErrorsDelta: 1 });
 
     // Backspace removes 'x'
-    const step2 = diffInputUpdate(splitGraphemes('hx', 'en'), splitGraphemes('h', 'en'), target, false);
+    const step2 = diffInputUpdate(
+      splitGraphemes('hx', 'en'),
+      splitGraphemes('h', 'en'),
+      target,
+      false,
+    );
     expect(step2).toEqual({ correctionsDelta: 1, inputErrorsDelta: 0 });
 
     // Replace/paste rest of word correctly
@@ -133,5 +146,103 @@ describe('typingEngine', () => {
     expect(res.telemetryVerified).toBe(false);
     expect(res.language).toBe('ru');
     expect(res.wpmSamples).toHaveLength(1);
+  });
+
+  it('computes per-grapheme character states without duplicating prompt data', () => {
+    const expected = splitGraphemes('abc def', 'en');
+    expect(computeCharacterStates(expected, splitGraphemes('ax', 'en'))).toEqual([
+      'ok',
+      'err',
+      'pending',
+      'pending',
+      'pending',
+      'pending',
+      'pending',
+    ]);
+  });
+
+  it('resolves effective typing context from exercise and config', () => {
+    const config = defaultTypingArenaConfig({ submode: 'time', language: 'en' });
+    expect(
+      resolveTypingContext({ promptText: 'hello', submode: 'words', language: 'ru' }, config),
+    ).toEqual({
+      promptText: 'hello',
+      submode: 'words',
+      isZen: false,
+      language: 'ru',
+      timeLimitSeconds: 0,
+      wordCount: 30,
+    });
+    expect(resolveTypingContext({ mode: 'zen' }, config, true)).toMatchObject({
+      submode: 'zen',
+      isZen: true,
+    });
+    expect(resolveTypingContext({ promptText: '' }, config).isZen).toBe(true);
+  });
+
+  it('builds WPM chart geometry from samples', () => {
+    const geometry = buildWpmChartGeometry([
+      { second: 1, wpm: 20, rawWpm: 24, errors: 0 },
+      { second: 2, wpm: 40, rawWpm: 44, errors: 1 },
+    ]);
+    expect(geometry).not.toBeNull();
+    expect(geometry?.maxWpm).toBe(44);
+    expect(geometry?.pts).toHaveLength(2);
+    expect(geometry?.pts[0]?.x).toBe(20);
+    expect(geometry?.pts[1]?.x).toBe(580);
+    expect(buildWpmChartGeometry([])).toBeNull();
+    expect(buildWpmChartGeometry([{ second: 1, wpm: 20, rawWpm: 24, errors: 0 }])).toBeNull();
+  });
+
+  it('maps history rows and appends deduplicated telemetry samples', () => {
+    const rows = mapTypingHistoryRows([
+      {
+        id: 7,
+        metrics: { wpm: 42, accuracy: 97, cpm: 210, language: 'ru', submode: 'time' },
+        completedAt: '2026-11-27T00:00:10Z',
+      },
+    ]);
+    expect(rows[0]).toMatchObject({
+      id: '7',
+      wpm: 42,
+      accuracy: 97,
+      cpm: 210,
+      language: 'RU',
+      submode: 'time',
+    });
+
+    const sample = { second: 1, wpm: 20, rawWpm: 24, errors: 0 };
+    const first = appendWpmSample([], sample);
+    expect(first).toHaveLength(1);
+    expect(appendWpmSample(first, sample)).toBe(first);
+    const second = appendWpmSample(first, { ...sample, second: 2 });
+    expect(second).toHaveLength(2);
+    expect(appendWpmSample(second, { ...sample, second: 2 }, { dedupeSecond: false })).toHaveLength(
+      3,
+    );
+  });
+
+  it('assembles submission and telemetry without score fields', () => {
+    const submission = buildTypingSubmission('hello', 12.34);
+    expect(submission).toEqual({ typedText: 'hello', elapsedSeconds: 12.34 });
+
+    const telemetry = buildTypingTelemetry({
+      corrections: 2,
+      inputErrors: 1,
+      consistency: 91,
+      wpmSamples: [{ second: 1, wpm: 20, rawWpm: 24, errors: 0 }],
+      elapsedSeconds: 12.34,
+    });
+    expect(telemetry).toEqual({
+      backspaceCount: 2,
+      corrections: 2,
+      inputErrors: 1,
+      consistency: 91,
+      wpmSamples: [{ second: 1, wpm: 20, rawWpm: 24, errors: 0 }],
+      elapsedSeconds: 12.34,
+      telemetryVerified: false,
+    });
+    expect('score' in submission).toBe(false);
+    expect('accuracy' in submission).toBe(false);
   });
 });

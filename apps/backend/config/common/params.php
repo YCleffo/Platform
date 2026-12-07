@@ -64,6 +64,17 @@ if (Environment::isProd() && $totpEncryptionKey === null) {
     throw new \RuntimeException('AUTH_TOTP_ENCRYPTION_KEY is required in production.');
 }
 
+if (Environment::isProd()) {
+    $productionEnvironment = getenv();
+    if (!is_array($productionEnvironment)) {
+        $productionEnvironment = [];
+    }
+    \App\Shared\Application\ProductionConfigGuard::assertSafe(
+        $productionEnvironment + $_ENV,
+        Environment::appDebug(),
+    );
+}
+
 $educationParams = (getenv('EDUCATION_ENABLED') === '1' && class_exists(\App\Education\Infrastructure\Configuration::class))
     ? \App\Education\Infrastructure\Configuration::params()
     : [];
@@ -232,6 +243,7 @@ return [
         'host' => $envOr('REDIS_HOST', '127.0.0.1'),
         'port' => (int) $envOr('REDIS_PORT', '6379'),
         'database' => (int) $envOr('REDIS_DATABASE', '0'),
+        'password' => $nullableEnv('REDIS_PASSWORD'),
         'rateLimitPrefix' => $envOr('REDIS_RATE_LIMIT_PREFIX', 'platform:auth'),
     ],
 

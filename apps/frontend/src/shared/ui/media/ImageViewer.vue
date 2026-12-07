@@ -64,7 +64,12 @@ watch(
 
     loadImage = (file, refresh = false) => {
       if (pending.has(file.id)) return;
-      const source = sources.get(file.id) ?? createFileSource(file, signal);
+      const source =
+        sources.get(file.id) ??
+        createFileSource(
+          file.previewSource ? { ...file, resolveSource: file.previewSource } : file,
+          signal,
+        );
       sources.set(file.id, source);
       const update = () => {
         if (file.id !== props.selectedId) return;

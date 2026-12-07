@@ -141,6 +141,7 @@ watch(
           </AppIconButton>
           <AppIconButton
             :label="t('education.signOut')"
+            data-testid="logout"
             @click="auth.logout()"
           >
             <LogOut
@@ -214,6 +215,13 @@ watch(
           variant="soft"
         >
           {{ t('education.activateStudentAccount') }}
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          data-testid="logout"
+          @click="auth.logout()"
+        >
+          {{ t('education.signOut') }}
         </AppButton>
       </p>
     </template>

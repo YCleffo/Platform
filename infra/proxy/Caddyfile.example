@@ -1,9 +1,30 @@
 # Production Reverse Proxy (Native Caddy on host)
 # Serves built Vue SPA (apps/frontend/dist) and proxies API / WebSocket to loopback-bound containers.
-# Replace {$APP_HOSTNAME} with your production domain (e.g. app.example.com).
+# Required: APP_HOSTNAME (e.g. app.example.com), S3_PUBLIC_ORIGIN (e.g. https://s3.example.com).
+# MAX_UPLOAD_SIZE must be at least the largest configured storage/media upload.
+# Use trusted HTTPS certificates; Caddy obtains them automatically for public hostnames.
 
 {$APP_HOSTNAME} {
 	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=()"
+		X-Frame-Options "DENY"
+	}
+
+	# Bound JSON and form request bodies at the edge. Streaming upload endpoints
+	# are excluded and enforce their configured file-specific limits while reading.
+	@streaming_upload path /api/storage/files /api/device-agent/storage/file /api/media/upload/*
+	request_body @streaming_upload {
+		max_size {$MAX_UPLOAD_SIZE:10GB}
+	}
+	@bounded_request not path /api/storage/files /api/device-agent/storage/file /api/media/upload/*
+	request_body @bounded_request {
+		max_size 6MB
+	}
 
 	# Block internal-only endpoints from public internet access
 	@internal path /metrics /health/isolation /api/health/isolation
@@ -12,24 +33,18 @@
 	# Commercial Control Plane API
 	handle /api/control* {
 		reverse_proxy 127.0.0.1:8090 {
-			header_up X-Forwarded-Proto {scheme}
-			header_up X-Forwarded-Host {host}
 		}
 	}
 
 	# WebSocket Realtime
 	handle /ws* {
 		reverse_proxy 127.0.0.1:8084 {
-			header_up X-Forwarded-Proto {scheme}
-			header_up X-Forwarded-Host {host}
 		}
 	}
 
 	# Core API & Healthchecks
 	handle /api* {
 		reverse_proxy 127.0.0.1:8080 {
-			header_up X-Forwarded-Proto {scheme}
-			header_up X-Forwarded-Host {host}
 		}
 	}
 	handle /health* {
@@ -41,5 +56,16 @@
 		root * /var/www/platform/frontend/dist
 		try_files {path} /index.html
 		file_server
+
+		header {
+			Content-Security-Policy "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$S3_PUBLIC_ORIGIN}; media-src 'self' blob: {$S3_PUBLIC_ORIGIN}; font-src 'self' data:; connect-src 'self' wss://{$APP_HOSTNAME} {$S3_PUBLIC_ORIGIN}; worker-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'"
+			Cross-Origin-Opener-Policy "same-origin"
+			Cross-Origin-Resource-Policy "same-origin"
+		}
+
+		@spa_assets path /assets/*
+		header @spa_assets Cache-Control "public, max-age=31536000, immutable"
+		@spa_document not path /assets/*
+		header @spa_document Cache-Control "no-cache"
 	}
 }

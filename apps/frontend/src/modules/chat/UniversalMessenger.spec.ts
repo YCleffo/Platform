@@ -216,6 +216,7 @@ describe('UniversalMessenger', () => {
         },
       ],
       hasMore: true,
+      hasNewer: false,
       offset: 0,
     });
     vi.mocked(chatApi.markRead).mockResolvedValue({ read: true });
@@ -326,6 +327,7 @@ describe('UniversalMessenger', () => {
     vi.mocked(chatApi.listMessages).mockResolvedValue({
       items: [],
       hasMore: false,
+      hasNewer: false,
       offset: 0,
     });
     const wrapper = mount(UniversalMessenger, {
@@ -380,6 +382,7 @@ describe('UniversalMessenger', () => {
         },
       ],
       hasMore: false,
+      hasNewer: false,
       offset: 0,
     });
     const wrapper = mount(UniversalMessenger, {
@@ -437,6 +440,338 @@ describe('UniversalMessenger', () => {
     }
   });
 
+  it('keeps the jump control mounted until a smooth scroll settles', async () => {
+    vi.mocked(chatApi.listMessages).mockResolvedValue({
+      items: [
+        {
+          id: 'msg-1',
+          roomId: 'room-1',
+          seq: 10,
+          senderPersonId: 'person-2',
+          senderName: 'Student One',
+          body: 'Hello teacher',
+          kind: 'text',
+          mediaAssetId: null,
+          replyToId: null,
+          forwardedFromMessageId: null,
+          forwardedFromRoomId: null,
+          metadata: {},
+          editedAt: null,
+          deletedAt: null,
+          deletedForAll: false,
+          pinnedAt: null,
+          createdAt: '2026-11-27T10:00:00Z',
+          media: null,
+          replyTo: null,
+          isReadByPeer: false,
+          reactions: [],
+        },
+      ],
+      hasMore: false,
+      hasNewer: false,
+      offset: 0,
+    });
+    const wrapper = mount(UniversalMessenger, {
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      const timeline = wrapper.get('.uchat__messages').element as HTMLElement;
+      const geometry = mockScrollGeometry(timeline, 2000, 500);
+      geometry.setTop(0);
+      await wrapper.get('.uchat__messages').trigger('scroll');
+
+      roomEventHandler()?.({
+        eventType: 'chat.message.created',
+        payload: {
+          message: {
+            id: 'msg-2',
+            roomId: 'room-1',
+            seq: 11,
+            senderPersonId: 'person-2',
+            senderName: 'Student One',
+            body: 'Another message',
+            kind: 'text',
+            mediaAssetId: null,
+            replyToId: null,
+            forwardedFromMessageId: null,
+            forwardedFromRoomId: null,
+            metadata: {},
+            editedAt: null,
+            deletedAt: null,
+            deletedForAll: false,
+            pinnedAt: null,
+            createdAt: '2026-11-27T10:01:00Z',
+            media: null,
+            replyTo: null,
+            isReadByPeer: false,
+            reactions: [],
+          },
+        },
+      });
+      await flushPromises();
+      await nextTick();
+
+      const jump = wrapper.get('.uchat__jump');
+      let pendingTop = 0;
+      Object.defineProperty(timeline, 'scrollTo', {
+        configurable: true,
+        value: (options: ScrollToOptions) => {
+          pendingTop = options.top ?? 0;
+        },
+      });
+      await jump.trigger('click');
+      await nextTick();
+
+      expect(wrapper.find('.uchat__jump').exists()).toBe(true);
+
+      geometry.setTop(pendingTop);
+      await wrapper.get('.uchat__messages').trigger('scroll');
+      await nextTick();
+
+      expect(wrapper.find('.uchat__jump').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('marks the room read only when the reader returns to the latest position', async () => {
+    vi.mocked(chatApi.listMessages).mockResolvedValue({
+      items: [
+        {
+          id: 'msg-1',
+          roomId: 'room-1',
+          seq: 10,
+          senderPersonId: 'person-2',
+          senderName: 'Student One',
+          body: 'Hello teacher',
+          kind: 'text',
+          mediaAssetId: null,
+          replyToId: null,
+          forwardedFromMessageId: null,
+          forwardedFromRoomId: null,
+          metadata: {},
+          editedAt: null,
+          deletedAt: null,
+          deletedForAll: false,
+          pinnedAt: null,
+          createdAt: '2026-11-27T10:00:00Z',
+          media: null,
+          replyTo: null,
+          isReadByPeer: false,
+          reactions: [],
+        },
+      ],
+      hasMore: false,
+      hasNewer: false,
+      offset: 0,
+    });
+    const wrapper = mount(UniversalMessenger, {
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      vi.mocked(chatApi.markRead).mockClear();
+
+      const timeline = wrapper.get('.uchat__messages').element as HTMLElement;
+      const geometry = mockScrollGeometry(timeline, 2000, 500);
+      geometry.setTop(0);
+      await wrapper.get('.uchat__messages').trigger('scroll');
+
+      roomEventHandler()?.({
+        eventType: 'chat.message.created',
+        payload: {
+          message: {
+            id: 'msg-2',
+            roomId: 'room-1',
+            seq: 11,
+            senderPersonId: 'person-2',
+            senderName: 'Student One',
+            body: 'New while reading history',
+            kind: 'text',
+            mediaAssetId: null,
+            replyToId: null,
+            forwardedFromMessageId: null,
+            forwardedFromRoomId: null,
+            metadata: {},
+            editedAt: null,
+            deletedAt: null,
+            deletedForAll: false,
+            pinnedAt: null,
+            createdAt: '2026-11-27T10:01:00Z',
+            media: null,
+            replyTo: null,
+            isReadByPeer: false,
+            reactions: [],
+          },
+        },
+      });
+      await flushPromises();
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      expect(chatApi.markRead).not.toHaveBeenCalled();
+
+      geometry.setTop(geometry.bottom());
+      await wrapper.get('.uchat__messages').trigger('scroll');
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      expect(chatApi.markRead).toHaveBeenCalledWith('org-1', 'room-1', 'msg-2');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('throttles typing pulses while the composer changes rapidly', async () => {
+    const wrapper = mount(UniversalMessenger, {
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      vi.mocked(realtimeClient.sendTyping).mockClear();
+      const composer = wrapper.get('.uchat__composer textarea');
+      await composer.setValue('a');
+      await composer.setValue('ab');
+      await composer.setValue('abc');
+      expect(realtimeClient.sendTyping).toHaveBeenCalledTimes(1);
+      expect(realtimeClient.sendTyping).toHaveBeenCalledWith('room-1', true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('orders out-of-order realtime events by sequence and ignores duplicates', async () => {
+    const base = {
+      id: 'msg-1',
+      roomId: 'room-1',
+      seq: 10,
+      senderPersonId: 'person-2',
+      senderName: 'Student One',
+      body: 'Base',
+      kind: 'text',
+      mediaAssetId: null,
+      replyToId: null,
+      forwardedFromMessageId: null,
+      forwardedFromRoomId: null,
+      metadata: {},
+      editedAt: null,
+      deletedAt: null,
+      deletedForAll: false,
+      pinnedAt: null,
+      createdAt: '2026-11-27T10:00:00Z',
+      media: null,
+      replyTo: null,
+      isReadByPeer: false,
+      reactions: [],
+    };
+    vi.mocked(chatApi.listMessages).mockResolvedValue({
+      items: [base],
+      hasMore: false,
+      hasNewer: false,
+      offset: 0,
+    });
+    const wrapper = mount(UniversalMessenger, {
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    const emitCreated = (seq: number, body: string) => {
+      roomEventHandler()?.({
+        eventType: 'chat.message.created',
+        payload: {
+          message: {
+            ...base,
+            id: `msg-${seq}`,
+            seq,
+            body,
+            createdAt: `2026-11-27T10:${String(seq).padStart(2, '0')}:00Z`,
+          },
+        },
+      });
+    };
+    try {
+      await flushPromises();
+      emitCreated(12, 'Later');
+      emitCreated(11, 'Earlier');
+      emitCreated(12, 'Later');
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.findAll('.uchat__msg-body').map((node) => node.text().trim())).toEqual([
+        'Base',
+        'Earlier',
+        'Later',
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('reloads the latest page from a historical message window', async () => {
+    const aroundMessage = {
+      id: 'msg-history',
+      roomId: 'room-1',
+      seq: 100,
+      senderPersonId: 'person-2',
+      senderName: 'Student One',
+      body: 'Historical',
+      kind: 'text',
+      mediaAssetId: null,
+      replyToId: null,
+      forwardedFromMessageId: null,
+      forwardedFromRoomId: null,
+      metadata: {},
+      editedAt: null,
+      deletedAt: null,
+      deletedForAll: false,
+      pinnedAt: null,
+      createdAt: '2026-11-27T10:00:00Z',
+      media: null,
+      replyTo: null,
+      isReadByPeer: false,
+      reactions: [],
+    };
+    const latestMessage = { ...aroundMessage, id: 'msg-latest', seq: 2400, body: 'Latest' };
+    vi.mocked(chatApi.listMessages)
+      .mockResolvedValueOnce({
+        items: [aroundMessage],
+        hasMore: true,
+        hasNewer: true,
+        offset: 0,
+      })
+      .mockResolvedValueOnce({
+        items: [latestMessage],
+        hasMore: false,
+        hasNewer: false,
+        offset: 0,
+      });
+    const wrapper = mount(UniversalMessenger, {
+      props: {
+        organizationId: 'org-1',
+        currentPersonId: 'person-1',
+        initialRoomId: 'room-1',
+        initialMessageId: 'msg-history',
+      },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.find('.uchat__jump').exists()).toBe(true);
+      await wrapper.get('.uchat__jump').trigger('click');
+      await flushPromises();
+      await nextTick();
+      expect(chatApi.listMessages).toHaveBeenCalledTimes(2);
+      const secondCall = vi.mocked(chatApi.listMessages).mock.calls[1];
+      expect(secondCall?.[2]?.aroundMessageId).toBeUndefined();
+      expect(wrapper.findAll('.uchat__msg-body').map((node) => node.text().trim())).toEqual([
+        'Latest',
+      ]);
+      expect(wrapper.find('.uchat__jump').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('preserves the visible anchor when older history is prepended', async () => {
     const first = {
       id: 'msg-1',
@@ -464,6 +799,7 @@ describe('UniversalMessenger', () => {
     let finishOlder!: (value: {
       items: (typeof first)[];
       hasMore: boolean;
+      hasNewer: boolean;
       offset: number;
     }) => void;
     vi.mocked(chatApi.listMessages).mockImplementation((_org, _room, params) => {
@@ -472,7 +808,7 @@ describe('UniversalMessenger', () => {
           finishOlder = resolve;
         });
       }
-      return Promise.resolve({ items: [first], hasMore: true, offset: 0 });
+      return Promise.resolve({ items: [first], hasMore: true, hasNewer: false, offset: 0 });
     });
     const wrapper = mount(UniversalMessenger, {
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
@@ -489,6 +825,7 @@ describe('UniversalMessenger', () => {
       finishOlder({
         items: [{ ...first, id: 'msg-0', seq: 9, body: 'Earlier message' }],
         hasMore: false,
+        hasNewer: false,
         offset: 0,
       });
       await flushPromises();
@@ -503,7 +840,11 @@ describe('UniversalMessenger', () => {
 
   it('scrolls to the newest message after the reader sends a reply', async () => {
     const history = await chatApi.listMessages('org-1', 'room-1');
-    vi.mocked(chatApi.listMessages).mockResolvedValue({ ...history, hasMore: false });
+    vi.mocked(chatApi.listMessages).mockResolvedValue({
+      ...history,
+      hasMore: false,
+      hasNewer: false,
+    });
     vi.mocked(chatApi.sendMessage).mockResolvedValue({
       ...history.items[0]!,
       id: 'msg-sent',

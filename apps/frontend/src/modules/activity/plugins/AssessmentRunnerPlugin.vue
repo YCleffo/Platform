@@ -3,12 +3,15 @@ import '@/modules/education/i18n';
 import { AppIcon } from '@/shared/ui/icons';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import { assessmentMedia } from '../assessmentMedia';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import { actT } from '../activityI18n';
+const { t } = useI18n();
 
 interface QuestionView {
   id: string;
@@ -270,18 +273,10 @@ function confirmSubmit(): void {
           <template v-else-if="saveState === 'error'">{{ actT('saveError') }}</template>
         </span>
       </div>
-      <div
-        class="uact-assess__track"
-        role="progressbar"
-        :aria-valuenow="progressPercent"
-        aria-valuemin="0"
-        aria-valuemax="100"
-      >
-        <div
-          class="uact-assess__fill"
-          :style="{ width: `${progressPercent}%` }"
-        />
-      </div>
+      <AppProgress
+        :label="t('common.progress')"
+        :value="progressPercent"
+      />
     </div>
 
     <!-- Question Navigator -->
@@ -662,21 +657,7 @@ function confirmSubmit(): void {
 .uact-assess__save-pill--error {
   color: var(--danger-text);
 }
-.uact-assess__track {
-  height: 8px;
-  width: 100%;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-.uact-assess__fill {
-  height: 100%;
-  background: var(--accent);
-  transition:
-    var(--theme-transition),
-    width var(--motion-control-duration) var(--motion-ease);
-}
+
 .uact-assess__nav {
   display: flex;
   flex-wrap: wrap;

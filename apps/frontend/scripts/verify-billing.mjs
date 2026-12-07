@@ -85,12 +85,10 @@ try {
   await signIn();
   await page.setViewportSize({ width: 320, height: 740 });
   await page.waitForFunction(() => {
-    const strip = document.querySelector('.account-layout__tabs');
-    const active = strip?.querySelector('[aria-current="page"]');
-    if (!active || !(strip.scrollWidth > strip.clientWidth)) return false;
-    const bounds = strip.getBoundingClientRect();
+    const active = document.querySelector('.account-layout > .app-tabs .app-tabs__tab[aria-selected="true"]');
+    if (!active) return false;
     const tab = active.getBoundingClientRect();
-    return bounds.left <= tab.left + 1 && bounds.right >= tab.right - 1;
+    return tab.left >= 0 && tab.right <= window.innerWidth + 1;
   }, undefined, { timeout: 3000 });
   states.push('mobile billing opens with the active account section visible');
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -141,8 +141,6 @@ interface EducationStore
     public function activityCatalog(): array;
     /** @return array<string,mixed>|null */
     public function activityDefinition(string $code): ?array;
-    /** @return array<string,mixed>|null */
-    public function activityDefinitionById(string $id): ?array;
     /** @return list<array<string,mixed>> */
     public function studentAssignments(Scope $scope): array;
     /** @return list<array<string,mixed>> */

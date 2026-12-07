@@ -114,7 +114,7 @@ $result = $db->transaction(function () use ($db, $container, $access, $scope, $i
                 'instructions' => $kind === 'typing' ? 'Запусти тренажёр, затем отправь сохранённый результат преподавателю.' : 'Выполни задание и объясни ход решения. Можно приложить разрешённый файл.',
                 'type' => $kind === 'typing' ? 'typing' : ($kind === 'files' ? 'files' : 'text'), 'groupId' => $groups[0]['id'],
                 'dueAt' => $now->modify($kind === 'overdue' ? '-1 day' : '+3 days')->format(DATE_ATOM), 'allowLate' => $kind === 'overdue',
-                'activityConfig' => ['durationSeconds' => 30, 'language' => 'ru'], 'maxAttempts' => 3, 'attemptPolicy' => 'best']);
+                'activityConfig' => ['timeLimitSeconds' => 30, 'language' => 'ru'], 'maxAttempts' => 3, 'attemptPolicy' => 'best']);
             $id = $draft['assignment']['id'];
             $published = $homework->write('publish', $scope, ['version' => $draft['assignment']['version']], $id);
             if (in_array($kind, ['in_progress','submitted','returned','reviewed','archived'], true)) {

@@ -106,7 +106,12 @@ describe('useOperationsCenter', () => {
     store.upsertOperation(oldOperation);
     let resolveOldRequest!: (result: WorkspaceOperationsResponse) => void;
     vi.mocked(workspaceApi.listOperations)
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveOldRequest = resolve; }))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOldRequest = resolve;
+          }),
+      )
       .mockResolvedValueOnce({ items: [], activeCount: 0, total: 0 });
 
     const oldRequest = store.syncOperations();

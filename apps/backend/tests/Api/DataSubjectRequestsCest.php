@@ -88,22 +88,27 @@ final readonly class DataSubjectRequestsCest
         }
         $I->sendGET('/api/auth/me/privacy/requests', ['limit' => 2, 'offset' => 0]);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $first = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        $firstPage = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        assertSame(2, $firstPage['pagination']['limit']);
+        assertSame(0, $firstPage['pagination']['offset']);
+        assertSame(3, $firstPage['pagination']['total']);
+        $first = $firstPage['items'];
         assertSame(2, count($first));
         assertSame(null, $first[0]['representationId']);
         $I->sendGET('/api/auth/me/privacy/requests', ['limit' => 2, 'offset' => 2]);
-        $second = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        $secondPage = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        $second = $secondPage['items'];
         assertSame(1, count($second));
         assertSame(3, count(array_unique([...array_column($first, 'id'), ...array_column($second, 'id')])));
         $I->sendGET('/api/auth/me/privacy/requests');
-        assertSame(3, count(json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']));
+        assertSame(3, count(json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']['items']));
         foreach ([['limit' => 0], ['limit' => 101], ['offset' => -1], ['limit' => 'invalid']] as $query) {
             $I->sendGET('/api/auth/me/privacy/requests', $query);
             $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         }
         $I->amAuthenticatedAccount($other['accountId']);
         $I->sendGET('/api/auth/me/privacy/requests');
-        assertSame([], json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']);
+        assertSame([], json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']['items']);
         $I->sendGET('/api/auth/me/privacy/requests/' . $ids[0]);
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
     }

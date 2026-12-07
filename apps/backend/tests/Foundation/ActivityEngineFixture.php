@@ -14,8 +14,8 @@ abstract class ActivityEngineFixture extends HomeworkFixture
     protected function startActivity(string $code = 'platform-typing', array $config = [], ?Scope $scope = null): array
     {
         $defaults = $code === 'platform-typing'
-            ? ['language' => 'en', 'durationSeconds' => 15]
-            : ['language' => 'en', 'difficulty' => 1, 'roundCount' => 5];
+            ? ['language' => 'en', 'timeLimitSeconds' => 15]
+            : ['language' => 'en', 'difficulty' => 1, 'rounds' => 5];
 
         return $this->education->write('student_start_attempt', $scope ?? $this->learner['scope'], array_replace($defaults, $config), $code);
     }
@@ -25,11 +25,11 @@ abstract class ActivityEngineFixture extends HomeworkFixture
         $scope ??= $this->learner['scope'];
         $started = $this->startActivity(config: $config, scope: $scope);
         $text = (string) ($started['exercise']['text'] ?? $started['exercise']['promptText'] ?? '');
-        $duration = (int) ($started['exercise']['durationSeconds'] ?? $started['exercise']['timeLimitSeconds'] ?? 15);
+        $duration = (int) ($started['exercise']['timeLimitSeconds'] ?? 15);
 
         return $this->education->write('student_finish_attempt', $scope, [
             'typed' => mb_substr($text, 0, $characters, 'UTF-8'),
-            'durationSeconds' => $duration,
+            'elapsedSeconds' => $duration,
         ], $started['attempt']['id']);
     }
 

@@ -10,6 +10,7 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppTable from '@/shared/ui/data/AppTable.vue';
 import { comparisonRows, latestPlans } from './comparison';
 import { usePlanCatalog } from './usePlanCatalog';
 import { usePlanTarget } from './planTarget';
@@ -84,100 +85,99 @@ function detailTarget(plan: Plan) {
       :title="$t('catalog.noPlans')"
     />
 
-    <div
+    <AppTable
       v-else
-      class="plans__scroll"
-      role="region"
-      :aria-label="$t('plans.compareTitle')"
-      tabindex="0"
+      class="plans__table"
+      framed
+      sticky-header
+      min-width="760px"
+      :label="$t('plans.compareTitle')"
     >
-      <table class="plans__table">
-        <caption class="plans__caption">{{ $t('plans.compareTitle') }}</caption>
-        <thead>
-          <tr>
-            <th
-              class="plans__feature-head"
-              scope="col"
-            >
-              {{ $t('plans.feature') }}
-            </th>
-            <th
-              v-for="plan in comparedPlans"
-              :key="plan.id"
-              class="plans__plan-head"
-              scope="col"
-            >
-              <div class="plans__plan-name">{{ plan.name }}</div>
-              <div class="plans__plan-meta">v{{ plan.version }} · {{ plan.code }}</div>
-              <ul
-                v-if="plan.prices.length > 0"
-                class="plans__prices"
-              >
-                <li
-                  v-for="price in plan.prices"
-                  :key="price.id"
-                >
-                  {{ priceText(price) }}
-                </li>
-              </ul>
-              <RouterLink
-                class="plans__details"
-                :to="detailTarget(plan)"
-              >
-                {{ $t('plans.viewDetails') }}
-              </RouterLink>
-              <RouterLink
-                class="plans__cta"
-                :to="target(plan)"
-              >
-                {{ $t('catalog.choosePlan') }}
-              </RouterLink>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in rows"
-            :key="row.code"
+      <caption class="plans__caption">{{ $t('plans.compareTitle') }}</caption>
+      <thead>
+        <tr>
+          <th
+            class="plans__feature-head"
+            scope="col"
           >
-            <th
-              class="plans__feature"
-              scope="row"
+            {{ $t('plans.feature') }}
+          </th>
+          <th
+            v-for="plan in comparedPlans"
+            :key="plan.id"
+            class="plans__plan-head"
+            scope="col"
+          >
+            <div class="plans__plan-name">{{ plan.name }}</div>
+            <div class="plans__plan-meta">v{{ plan.version }} · {{ plan.code }}</div>
+            <ul
+              v-if="plan.prices.length > 0"
+              class="plans__prices"
             >
-              {{ row.label }}
-            </th>
-            <td
-              v-for="(value, index) in row.values"
-              :key="(comparedPlans[index]?.id ?? '') + row.code"
+              <li
+                v-for="price in plan.prices"
+                :key="price.id"
+              >
+                {{ priceText(price) }}
+              </li>
+            </ul>
+            <RouterLink
+              class="plans__details"
+              :to="detailTarget(plan)"
             >
-              <span
-                v-if="value?.kind === 'included'"
-                class="plans__included"
-              >
-                <Check
-                  :size="14"
-                  aria-hidden="true"
-                />
-                {{ $t('plans.included') }}
-              </span>
-              <span
-                v-else-if="value?.kind === 'value'"
-                class="plans__value"
-              >
-                {{ value.value }}
-              </span>
-              <span
-                v-else
-                class="plans__na"
-                :aria-label="$t('plans.notIncluded')"
-              >
-                —
-              </span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+              {{ $t('plans.viewDetails') }}
+            </RouterLink>
+            <RouterLink
+              class="plans__cta"
+              :to="target(plan)"
+            >
+              {{ $t('catalog.choosePlan') }}
+            </RouterLink>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="row in rows"
+          :key="row.code"
+        >
+          <th
+            class="plans__feature"
+            scope="row"
+          >
+            {{ row.label }}
+          </th>
+          <td
+            v-for="(value, index) in row.values"
+            :key="(comparedPlans[index]?.id ?? '') + row.code"
+          >
+            <span
+              v-if="value?.kind === 'included'"
+              class="plans__included"
+            >
+              <Check
+                :size="14"
+                aria-hidden="true"
+              />
+              {{ $t('plans.included') }}
+            </span>
+            <span
+              v-else-if="value?.kind === 'value'"
+              class="plans__value"
+            >
+              {{ value.value }}
+            </span>
+            <span
+              v-else
+              class="plans__na"
+              :aria-label="$t('plans.notIncluded')"
+            >
+              —
+            </span>
+          </td>
+        </tr>
+      </tbody>
+    </AppTable>
   </section>
 </template>
 
@@ -226,26 +226,6 @@ function detailTarget(plan: Plan) {
 
 .plans__back {
   flex: 0 0 auto;
-}
-
-.plans__scroll {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
-  background: var(--card);
-  transition: var(--theme-transition);
-}
-
-.plans__scroll:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.plans__table {
-  width: 100%;
-  min-width: 760px;
-  border-collapse: collapse;
-  text-align: left;
 }
 
 .plans__caption {
@@ -376,10 +356,6 @@ function detailTarget(plan: Plan) {
 @media (max-width: 767px) {
   .plans__header {
     flex-direction: column;
-  }
-
-  .plans__table {
-    min-width: 680px;
   }
 
   .plans__feature-head,

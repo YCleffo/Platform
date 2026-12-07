@@ -24,7 +24,10 @@ describe('mediaApi uploadBinaryWithProgress and cancelUpload', () => {
     const headers: Record<string, string> = {};
 
     class MockXhr {
-      upload: { onprogress: ((e: { loaded: number; total: number; lengthComputable: boolean }) => void) | null } = {
+      upload: {
+        onprogress:
+          ((e: { loaded: number; total: number; lengthComputable: boolean }) => void) | null;
+      } = {
         onprogress: null,
       };
       onload: (() => void) | null = null;

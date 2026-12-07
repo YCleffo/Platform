@@ -63,11 +63,11 @@ def main() -> None:
     assert {"platform-typing", "platform-logic"}.issubset({item["code"] for item in catalog["items"]})
 
     typing = request(prefix + "/activities/platform-typing/attempts", student, "POST",
-                     {"durationSeconds": 15, "language": "ru"}, expected=(200, 201))
+                     {"timeLimitSeconds": 15, "language": "ru"}, expected=(200, 201))
     attempt = typing["attempt"]["id"]
     typed = typing["exercise"]["text"][:25]
     finish_path = prefix + f"/attempts/{attempt}/finish"
-    finish = {"typed": typed, "durationSeconds": 15}
+    finish = {"typed": typed, "elapsedSeconds": 15}
     request(finish_path, peer, "PUT", finish, expected=(403, 404))
     request(finish_path, student, "PUT", finish, expected=(403, 404), org=fixture["otherOrganizationId"])
     request(finish_path, student, "PUT", {**finish, "score": 100000}, expected=422)
@@ -82,7 +82,7 @@ def main() -> None:
     assert request(prefix + "/achievements", student) == achievements_before
 
     logic = request(prefix + "/activities/platform-logic/attempts", student, "POST",
-                    {"language": "en", "difficulty": 1, "roundCount": 5}, expected=(200, 201))
+                    {"language": "en", "difficulty": 1, "rounds": 5}, expected=(200, 201))
     no_solutions(logic)
     logic_id = logic["attempt"]["id"]
     rounds = logic["exercise"]["rounds"]

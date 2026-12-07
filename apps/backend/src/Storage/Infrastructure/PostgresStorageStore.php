@@ -409,7 +409,7 @@ final readonly class PostgresStorageStore implements StorageStore
                     $this->notifications?->notify(
                         organizationId: $scope->organizationId,
                         personId: $recipient,
-                        category: 'system',
+                        category: 'storage',
                         kind: 'storage_file_conflict',
                         title: 'File synchronization conflict',
                         resourceType: 'storage.file',

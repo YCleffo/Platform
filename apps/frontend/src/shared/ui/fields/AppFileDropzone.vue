@@ -3,6 +3,7 @@ import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, useId } from 'vue';
 import { Book, Upload, X } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
+import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -278,20 +279,13 @@ function clearSelection(): void {
           {{ cancelLabel || t('fileDropzone.cancelUpload') }}
         </button>
       </div>
-      <div
-        class="app-dropzone__track"
-        role="progressbar"
-        :aria-labelledby="`${inputId}-progress-label`"
-        :aria-valuemin="0"
-        :aria-valuemax="100"
-        :aria-valuenow="normalizedProgress ?? undefined"
-      >
-        <div
-          class="app-dropzone__bar"
-          :class="{ 'app-dropzone__bar--indeterminate': normalizedProgress === null }"
-          :style="normalizedProgress !== null ? { width: `${normalizedProgress}%` } : undefined"
-        />
-      </div>
+      <AppProgress
+        :label="statusText || t('fileDropzone.uploading')"
+        :labelled-by="`${inputId}-progress-label`"
+        :value="normalizedProgress"
+        :indeterminate="normalizedProgress === null"
+        size="s"
+      />
     </div>
 
     <div
@@ -554,35 +548,6 @@ function clearSelection(): void {
   font-weight: var(--type-button-s-weight);
   cursor: pointer;
   transition: var(--theme-transition);
-}
-
-.app-dropzone__track {
-  position: relative;
-  height: 6px;
-  border-radius: var(--radius-badge-pill);
-  background: var(--surface-2);
-  overflow: hidden;
-}
-
-.app-dropzone__bar {
-  height: 100%;
-  border-radius: var(--radius-badge-pill);
-  background: var(--accent);
-  transition: var(--theme-transition);
-}
-
-.app-dropzone__bar--indeterminate {
-  width: 38%;
-  animation: app-dropzone-slide var(--motion-skeleton-duration) infinite var(--motion-pulse-ease);
-}
-
-@keyframes app-dropzone-slide {
-  0% {
-    transform: translateX(-110%);
-  }
-  100% {
-    transform: translateX(280%);
-  }
 }
 
 .app-dropzone__error-row {

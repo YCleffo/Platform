@@ -11,6 +11,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import { formatMoney } from '@/shared/formatting/money';
 import { formatDateTime } from '@/shared/formatting/date';
 import OperationDialog from '@/modules/admin/workbench/OperationDialog.vue';
@@ -48,6 +49,15 @@ let controller: AbortController | undefined;
 const canView = computed(() =>
   tab.value === 'compensations' ? operatorIdentity.value?.finance : operatorIdentity.value?.privacy,
 );
+const tabItems = computed<AppTabItem[]>(() => {
+  const values: Array<'requests' | 'incidents' | 'compensations'> = [];
+  if (operatorIdentity.value?.privacy) values.push('requests', 'incidents');
+  if (operatorIdentity.value?.finance) values.push('compensations');
+  return values.map((value) => ({ value, label: t('operator.' + value) }));
+});
+function selectTab(value: string): void {
+  tab.value = value as 'requests' | 'incidents' | 'compensations';
+}
 function state(value: unknown): string {
   const key = String(value ?? '');
   return te('operator.states.' + key)
@@ -319,22 +329,14 @@ onBeforeUnmount(() => {
     <template v-else>
       <p>{{ operatorIdentity.user.email }}</p>
       <OperatorSecurity />
-      <nav
-        class="operator-console__tabs"
-        :aria-label="t('operator.title')"
-      >
-        <AppButton
-          v-for="item in (operatorIdentity.privacy ? ['requests', 'incidents'] : []).concat(
-            operatorIdentity.finance ? ['compensations'] : [],
-          )"
-          :key="item"
-          :variant="tab === item ? 'primary' : 'secondary'"
-          :aria-pressed="tab === item"
-          @click="tab = item as typeof tab"
-        >
-          {{ t('operator.' + item) }}
-        </AppButton>
-      </nav>
+      <div class="operator-console__tabs">
+        <AppTabs
+          :model-value="tab"
+          :items="tabItems"
+          :label="t('operator.title')"
+          @update:model-value="selectTab"
+        />
+      </div>
       <div class="operator-console__actions">
         <AppButton
           v-if="tab === 'requests'"

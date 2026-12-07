@@ -56,11 +56,7 @@ function wallMinute(value: string): number {
   return Number(value.slice(11, 13)) * 60 + Number(value.slice(14, 16));
 }
 
-function rangeForDay(
-  item: TimeGridSource,
-  day: string,
-  timezone: string,
-): DayRange | null {
+function rangeForDay(item: TimeGridSource, day: string, timezone: string): DayRange | null {
   const startMs = Date.parse(item.startsAt);
   const endMs = Date.parse(item.endsAt);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return null;
@@ -72,7 +68,12 @@ function rangeForDay(
   const startOfDay = wallMinute(startLocal);
   const endOfDay = wallMinute(endLocal);
   if (startDay === endDay && startDay === day && startMs === endMs) {
-    return { start: startOfDay, end: Math.min(1440, startOfDay + 1), startsBefore: false, endsAfter: false };
+    return {
+      start: startOfDay,
+      end: Math.min(1440, startOfDay + 1),
+      startsBefore: false,
+      endsAfter: false,
+    };
   }
   const start = startDay < day ? 0 : startOfDay;
   let end = endDay > day ? 1440 : endOfDay;
@@ -100,11 +101,7 @@ function rangeForDay(
   };
 }
 
-export function eventIntersectsDay(
-  item: TimeGridSource,
-  day: string,
-  timezone: string,
-): boolean {
+export function eventIntersectsDay(item: TimeGridSource, day: string, timezone: string): boolean {
   return rangeForDay(item, day, timezone) !== null;
 }
 
@@ -143,9 +140,7 @@ export function eventSegmentsForDay<T extends TimeGridSource>(
 export function assignLanes<T extends TimeGridSource>(segments: TimeGridSegment<T>[]): void {
   const ordered = [...segments].sort(
     (a, b) =>
-      a.start - b.start ||
-      a.end - b.end ||
-      String(a.item.id).localeCompare(String(b.item.id)),
+      a.start - b.start || a.end - b.end || String(a.item.id).localeCompare(String(b.item.id)),
   );
   segments.splice(0, segments.length, ...ordered);
   let cluster: TimeGridSegment<T>[] = [];

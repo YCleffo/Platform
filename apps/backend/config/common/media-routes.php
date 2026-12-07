@@ -43,6 +43,11 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(MediaAction::class)
         ->name('media/copy'),
+    Route::post('/api/media/{id}/reprocess')
+        ->defaults(['operation' => 'reprocess'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(MediaAction::class)
+        ->name('media/reprocess'),
     Route::methods(['GET', 'HEAD'], '/api/media/stream/{id}')
         ->defaults(['operation' => 'stream'])
         ->middleware(PrivateResponse::class)

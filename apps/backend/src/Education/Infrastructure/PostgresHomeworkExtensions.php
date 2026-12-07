@@ -152,32 +152,42 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         return $submission;
     }
 
-    public function changed(Scope $scope, string $event, array $assignment, ?array $submission = null): void
+    public function changed(Scope $scope, string $event, array $assignment, ?array $submission = null, ?array $addedStudentIds = null): void
     {
         $id = (string) $assignment['id'];
         if (in_array($event, ['published', 'recipient_added'], true)) {
+            $filterStudents = $event === 'recipient_added'
+                ? array_values(array_filter($addedStudentIds ?? [], static fn(mixed $value): bool => is_string($value) && $value !== ''))
+                : [];
+            if ($event === 'recipient_added' && $filterStudents === []) {
+                return;
+            }
+            $params = [':id' => $id, ':org' => $scope->organizationId];
+            $filter = '';
+            if ($filterStudents !== []) {
+                $filter = ' AND r.student_id = ANY(CAST(:students AS uuid[]))';
+                $params[':students'] = '{' . implode(',', $filterStudents) . '}';
+            }
             foreach ($this->db->createCommand(
                 'SELECT r.id::text,r.student_id::text,r.person_id::text,s.owner_account_id::text
                  FROM education.homework_recipients r JOIN education.students s ON s.id=r.student_id
-                 WHERE r.assignment_id=CAST(:id AS uuid) AND r.organization_id=CAST(:org AS uuid)',
-                [':id' => $id, ':org' => $scope->organizationId],
+                 WHERE r.assignment_id=CAST(:id AS uuid) AND r.organization_id=CAST(:org AS uuid)' . $filter,
+                $params,
             )->queryAll() as $recipient) {
                 if (in_array($assignment['type'], ['typing', 'activity'], true)) {
                     $this->activityAssignment($scope, $assignment, $recipient);
                 }
-                if ($event === 'published') {
-                    $this->notify(
-                        $scope,
-                        (string) $recipient['person_id'],
-                        'assigned',
-                        $assignment,
-                        '/student/homework/' . $id,
-                        'published:' . $id . ':' . $recipient['id'],
-                    );
-                }
+                $this->notify(
+                    $scope,
+                    (string) $recipient['person_id'],
+                    'assigned',
+                    $assignment,
+                    '/student/homework/' . $id,
+                    'published:' . $id . ':' . $recipient['id'],
+                );
             }
         }
-        $this->parents->homework($scope, $event, $assignment, $submission);
+        $this->parents->homework($scope, $event, $assignment, $submission, $addedStudentIds);
         if ($event === 'deadline_changed') {
             $this->db->createCommand(
                 'UPDATE activity.assignments a SET due_at=CAST(:due AS timestamptz)
@@ -257,7 +267,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
             return;
         }
 
-        $code = ActivityCode::canonical((string) $assignment['activityCode']);
+        $code = (string) $assignment['activityCode'];
         if (!$this->activityPlugins->has($code)) {
             throw new EducationError(422, 'activity_unavailable');
         }
@@ -424,21 +434,14 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
             'returned' => 'homework_returned',
             default => 'homework_reviewed',
         };
-        $prefix = match ($event) {
-            'assigned' => 'Новое домашнее задание: ',
-            'deadline_changed' => 'Обновлён срок: ',
-            'submitted' => 'Работа сдана: ',
-            'returned' => 'Работа возвращена на доработку: ',
-            default => 'Работа проверена: ',
-        };
-        $title = $prefix . (string) $assignment['title'];
+        $title = (string) $assignment['title'];
         $this->notifications->notify(
             organizationId: $scope->organizationId,
             personId: $person,
             category: 'homework',
             kind: $kind,
             title: $title,
-            body: $title,
+            body: '',
             resourceType: 'homework',
             resourceId: (string) $assignment['id'],
             resourcePath: $path,

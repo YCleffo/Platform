@@ -68,6 +68,7 @@ npm run check:tokens   # токены соответствуют design/design-t
 npm run typecheck
 npm run lint
 npm run test           # Vitest, без БД
+node --test scripts/*.test.mjs  # архитектурные границы и проверки исходников
 npm run build
 ```
 

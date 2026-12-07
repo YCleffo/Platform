@@ -2,10 +2,26 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { commercialAccount, commercialAuth } from '@/core/api';
 import { SupersededOperationError } from '@/shared/api/errors';
-import { beginSession, endSession, getAccessToken, getSessionEpoch, hasSession, sessionTokens } from './session';
-import type { CurrentUser, LoginResult, MfaChallenge, RecoveryCodesResult, RegisterResult, SessionTokens, StatusResult } from '@/shared/types';
+import {
+  beginSession,
+  endSession,
+  getAccessToken,
+  getSessionEpoch,
+  hasSession,
+  sessionTokens,
+} from './session';
+import type {
+  CurrentUser,
+  LoginResult,
+  MfaChallenge,
+  RecoveryCodesResult,
+  RegisterResult,
+  SessionTokens,
+  StatusResult,
+} from '@/shared/types';
 
-export type AuthStatus = 'anonymous' | 'authenticating' | 'mfa_required' | 'authenticated' | 'signing_out';
+export type AuthStatus =
+  'anonymous' | 'authenticating' | 'mfa_required' | 'authenticated' | 'signing_out';
 
 export class MfaChallengeMissingError extends Error {
   constructor() {
@@ -23,7 +39,9 @@ export const useAuthStore = defineStore('auth', () => {
   let operationId = 0;
   let refreshUserId = 0;
 
-  const isAuthenticated = computed(() => status.value === 'authenticated' && sessionTokens.value !== null);
+  const isAuthenticated = computed(
+    () => status.value === 'authenticated' && sessionTokens.value !== null,
+  );
   const currentUser = computed(() => user.value);
 
   async function establishSession(

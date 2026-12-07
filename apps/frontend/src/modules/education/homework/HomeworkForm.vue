@@ -47,7 +47,7 @@ const initial = (): HomeworkInput => ({
   dueAt: null,
   allowLate: false,
   activityCode: null,
-  activityConfig: { durationSeconds: 30, language: 'ru' },
+  activityConfig: { timeLimitSeconds: 30, language: 'ru' },
   maxAttempts: 3,
   attemptPolicy: 'best',
 });

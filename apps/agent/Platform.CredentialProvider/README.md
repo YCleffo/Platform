@@ -6,6 +6,6 @@ This x64 COM DLL supplies one manually selected `CPUS_LOGON` tile. The title is 
 msbuild .\Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
 ```
 
-Requires MSVC v143 x64 and Windows SDK/C++ WinRT headers. The .NET solution does not build this native project. On this task's development host the explicit build failed with MSB4019 because `Microsoft.Cpp.Default.props` is absent; compilation and prelogin remain NOT_VERIFIED.
+Requires MSVC v143 x64 and Windows SDK/C++ WinRT headers. The .NET solution does not build this native project. Native compilation and prelogin remain NOT_VERIFIED until the Windows agent CI build and the dedicated VM acceptance run. The earlier classroom provider used the same CLSID; the guarded installer replaces or removes that registration so two providers cannot be active. `regsvr32` is not supported.
 
-Use [the guarded installer](../Install-Service.ps1) with the built x64 DLL; `regsvr32` is not supported. Read [Windows deployment guide](../VM_DEPLOYMENT.md) before deployment. Installer/uninstaller touch only this component's exact COM/tile CLSID. Separate administrator sign-in and a snapshot remain the recovery path.
+Use [the guarded installer](../Install-Service.ps1) with the built x64 DLL. Read [Windows deployment guide](../VM_DEPLOYMENT.md) before deployment. Installer/uninstaller touch only this component's exact COM/tile CLSID. Separate administrator sign-in and a snapshot remain the recovery path.

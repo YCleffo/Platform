@@ -67,4 +67,72 @@ final class ActivityPayload
         }
         return $out;
     }
+
+    public static function normalizeRevealPolicy(mixed $policy): string
+    {
+        return is_string($policy) && in_array($policy, ['never', 'immediate', 'after_grading', 'deadline'], true)
+            ? $policy
+            : 'after_grading';
+    }
+
+    /**
+     * @param array<string, mixed> $clientCfg
+     * @return array<string, mixed>
+     */
+    public static function filterParticipantConfig(ActivityPluginInterface $plugin, array $clientCfg): array
+    {
+        $allowedKeys = $plugin->safeParticipantConfigKeys();
+        if ($allowedKeys === [] || $clientCfg === []) {
+            return [];
+        }
+        $filtered = array_intersect_key($clientCfg, array_flip($allowedKeys));
+        $schema = $plugin->configSchema();
+        $out = [];
+        foreach ($filtered as $k => $v) {
+            $rule = $schema[$k] ?? [];
+            $type = $rule['type'] ?? null;
+            if ($type === 'enum' && isset($rule['values']) && is_array($rule['values'])) {
+                if (!in_array($v, $rule['values'], true)) {
+                    continue;
+                }
+                $out[$k] = $v;
+            } elseif ($type === 'integer') {
+                if (!is_numeric($v)) {
+                    continue;
+                }
+                $intVal = (int) $v;
+                if (isset($rule['min']) && $intVal < (int) $rule['min']) {
+                    $intVal = (int) $rule['min'];
+                }
+                if (isset($rule['max']) && $intVal > (int) $rule['max']) {
+                    $intVal = (int) $rule['max'];
+                }
+                $out[$k] = $intVal;
+            } elseif ($type === 'boolean') {
+                $out[$k] = (bool) $v;
+            } elseif ($type === 'string') {
+                if (!is_string($v)) {
+                    continue;
+                }
+                $maxLen = isset($rule['maxLength']) ? (int) $rule['maxLength'] : 2000;
+                $out[$k] = mb_substr(trim($v), 0, $maxLen, 'UTF-8');
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $overrideCfg
+     * @return array<string, mixed>
+     */
+    public static function filterAssignmentOverrideConfig(ActivityPluginInterface $plugin, array $overrideCfg): array
+    {
+        if ($overrideCfg === []) {
+            return [];
+        }
+        $schemaKeys = array_keys($plugin->configSchema());
+        $blocked = ['questions', 'answerKey', 'answer_key', 'explanations', '_answerKey', '_answerKeys', 'openPractice', 'examOnly'];
+        $allowed = array_diff($schemaKeys, $blocked);
+        return array_intersect_key($overrideCfg, array_flip($allowed));
+    }
 }

@@ -204,7 +204,7 @@ public sealed class MainForm : Form
 
     private static async Task<AgentIpcResponse> SendAsync(string command, string? code = null, string? sessionId = null)
     {
-        await using var pipe = new NamedPipeClientStream(".", "platform-agent", PipeDirection.InOut,
+        await using var pipe = new NamedPipeClientStream(".", AgentIdentity.PipeName, PipeDirection.InOut,
             PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         await pipe.ConnectAsync(timeout.Token);

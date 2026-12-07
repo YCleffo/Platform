@@ -24,14 +24,33 @@ export interface DropdownOption<Value extends string = string> {
 }
 
 /** Search leaves across all levels, retaining their path and inherited disabled state. */
-export function searchMenu(items: readonly MenuItem[], query: string, path: string[] = [], disabled = false): MenuItem[] {
+export function searchMenu(
+  items: readonly MenuItem[],
+  query: string,
+  path: string[] = [],
+  disabled = false,
+): MenuItem[] {
   const needle = query.trim().toLocaleLowerCase();
-  return items.flatMap(item => {
+  return items.flatMap((item) => {
     if (item.kind === 'separator' || item.kind === 'group') return [];
-    if (item.children?.length) return searchMenu(item.children, query, [...path, item.label], disabled || item.disabled === true);
+    if (item.children?.length)
+      return searchMenu(
+        item.children,
+        query,
+        [...path, item.label],
+        disabled || item.disabled === true,
+      );
     const breadcrumb = path.join(' / ');
-    return `${breadcrumb} ${item.label} ${item.description ?? ''}`.toLocaleLowerCase().includes(needle)
-      ? [{ ...item, disabled: disabled || item.disabled, description: [breadcrumb, item.description].filter(Boolean).join(' · ') }]
+    return `${breadcrumb} ${item.label} ${item.description ?? ''}`
+      .toLocaleLowerCase()
+      .includes(needle)
+      ? [
+          {
+            ...item,
+            disabled: disabled || item.disabled,
+            description: [breadcrumb, item.description].filter(Boolean).join(' · '),
+          },
+        ]
       : [];
   });
 }

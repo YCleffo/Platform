@@ -35,6 +35,11 @@ return [
         'workspace:migrate' => \App\Workspace\Console\MigrateCommand::class,
         'workspace:process-operations' => \App\Workspace\Console\ProcessOperationsCommand::class,
     ] : []),
+    ...(class_exists(\App\Media\Console\ProcessMediaJobsCommand::class) ? [
+        'media:process-jobs' => \App\Media\Console\ProcessMediaJobsCommand::class,
+        'media:cleanup' => \App\Media\Console\MediaCleanupCommand::class,
+        'media:check' => \App\Media\Console\MediaCheckCommand::class,
+    ] : []),
     'scheduler:run' => Console\SchedulerRunCommand::class,
     'ops:status' => Console\OpsStatusCommand::class,
     'ops:health' => Console\OpsHealthCommand::class,

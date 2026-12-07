@@ -293,7 +293,7 @@ final readonly class AchievementService
                 case 'personal-best':
                     if ($typing) {
                         $c = ActivityPayload::assoc($payload['config'] ?? null);
-                        $dur = $c['durationSeconds'] ?? $c['timeLimitSeconds'] ?? 30;
+                        $dur = $c['timeLimitSeconds'] ?? 30;
                         $key = implode(':', [(string) ($c['language'] ?? 'en'), (string) ($c['mode'] ?? 'words'), (int) ($c['difficulty'] ?? 1), (int) $dur]);
                         $wpm = (float) ($result['wpm'] ?? 0);
                         if (isset($best[$key]) && $wpm > $best[$key]) {

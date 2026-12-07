@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
-use App\Education\Application\AssessmentService;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -109,25 +108,6 @@ final class AssessmentDomainTest extends TestCase
         $this->assertSame(6.0, (float) $eval['rawScore']);
         $this->assertSame(10.0, (float) $eval['maxScore']);
         $this->assertTrue($eval['requiresManualReview']);
-    }
-
-    public function testAssessmentServiceRequiresActivityEngineAndIdentity(): void
-    {
-        $ref = new \ReflectionClass(AssessmentService::class);
-        $ctor = $ref->getConstructor();
-        $this->assertNotNull($ctor);
-        $params = $ctor->getParameters();
-        $this->assertCount(3, $params);
-        $this->assertSame('engine', $params[1]->getName());
-        $this->assertFalse($params[1]->allowsNull());
-
-        foreach ($ref->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
-            foreach ($method->getParameters() as $param) {
-                if ($param->getName() === 'identity') {
-                    $this->assertFalse($param->allowsNull(), $method->getName() . '::$identity must be required.');
-                }
-            }
-        }
     }
 
     public function testValidateQuestionDefinitionsRejectsUnknownTypeWith422(): void

@@ -85,6 +85,12 @@ final class PrivacyProductionConfigurationTest extends TestCase
         $env['APP_ENV'] = 'prod';
         $env['PRIVACY_CONFIG_FILE'] = $fixture;
         $env['S3_PUBLIC_ENDPOINT'] = 'https://s3.platform.test';
+        $env['S3_ACCESS_KEY_ID'] = 'synthetic-s3-access';
+        $env['S3_SECRET_ACCESS_KEY'] = 'synthetic-s3-secret';
+        $env['REALTIME_ALLOWED_ORIGINS'] = 'https://platform.test';
+        $env['REDIS_PASSWORD'] = 'synthetic-redis-password';
+        $env['TRUSTED_PROXIES'] = '127.0.0.1/32';
+        $env['AUTH_PUBLIC_BASE_URL'] = 'https://platform.test';
         $process = new Process(['php', 'yii', 'privacy/compliance/check'], dirname(__DIR__, 4), $env);
         $process->run();
 

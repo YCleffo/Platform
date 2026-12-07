@@ -146,8 +146,7 @@ final readonly class DataSubjectRequestService
             ':due' => $due->format(DATE_ATOM), ':allowed' => $rule['extensionDays'] > 0])->execute();
     }
 
-    /** @return list<DataSubjectRequestView> */
-    public function listOwn(AuthenticatedIdentity $actor, int $limit = 100, int $offset = 0): array
+    public function listOwn(AuthenticatedIdentity $actor, int $limit = 100, int $offset = 0): DataSubjectRequestPage
     {
         if ($limit < 1 || $limit > 100 || $offset < 0 || $offset > 100_000) {
             throw new DomainException('Invalid privacy request pagination.');
@@ -156,23 +155,32 @@ final readonly class DataSubjectRequestService
             throw new DomainException('A human Account linked to a Person is required.');
         }
         $this->assertHumanActor($actor);
-        $rows = $this->db->createCommand(<<<'SQL'
-            SELECT r.id::text, r.subject_person_id::text, r.legal_representation_id::text, r.request_type, r.status,
-                   r.submitted_at, r.completed_at, r.resolution_code, r.intake_channel
-            FROM core.data_subject_requests r
-            WHERE r.subject_person_id = CAST(:person AS uuid)
+        $where = <<<'SQL'
+            (r.subject_person_id = CAST(:person AS uuid)
                OR (r.submitted_by_account_id = CAST(:account AS uuid) AND r.legal_representation_id IS NOT NULL
                    AND EXISTS (SELECT 1 FROM core.legal_representations a
                        JOIN core.legal_representation_scopes s ON s.representation_id = a.id
                        WHERE a.id = r.legal_representation_id AND a.status = 'verified'
                          AND a.revoked_at IS NULL AND a.valid_from <= CAST(:now AS timestamptz)
                          AND (a.valid_until IS NULL OR a.valid_until >= CAST(:now AS timestamptz))
-                         AND s.scope_code = 'privacy.request.view'))
-            ORDER BY r.submitted_at DESC, r.id DESC LIMIT :limit OFFSET :offset
-            SQL, [':person' => $actor->personId, ':account' => $actor->accountId,
-            ':now' => $this->clock->now()->format(DATE_ATOM), ':limit' => $limit, ':offset' => $offset])->queryAll();
+                         AND s.scope_code = 'privacy.request.view')))
+            SQL;
+        $params = [':person' => $actor->personId, ':account' => $actor->accountId,
+            ':now' => $this->clock->now()->format(DATE_ATOM)];
+        $total = (int) $this->db->createCommand(
+            'SELECT count(*) FROM core.data_subject_requests r WHERE ' . $where,
+            $params,
+        )->queryScalar();
+        $rows = $this->db->createCommand(
+            'SELECT r.id::text, r.subject_person_id::text, r.legal_representation_id::text, r.request_type, r.status,
+                    r.submitted_at, r.completed_at, r.resolution_code, r.intake_channel
+             FROM core.data_subject_requests r
+             WHERE ' . $where . '
+             ORDER BY r.submitted_at DESC, r.id DESC LIMIT :limit OFFSET :offset',
+            [...$params, ':limit' => $limit, ':offset' => $offset],
+        )->queryAll();
         /** @var list<array<string, mixed>> $rows */
-        return $this->viewsFromRows($rows);
+        return new DataSubjectRequestPage($this->viewsFromRows($rows), $limit, $offset, $total);
     }
 
     public function getVisible(AuthenticatedIdentity $actor, string $id, bool $management = false): ?DataSubjectRequestView

@@ -106,13 +106,7 @@ export function isDriveConflict(v: unknown): v is DriveConflict {
 }
 
 export function isUploadTicket(v: unknown): v is UploadTicket {
-  return (
-    object(v) &&
-    text(v.ticketId) &&
-    text(v.fileId) &&
-    text(v.uploadUrl) &&
-    text(v.expiresAt)
-  );
+  return object(v) && text(v.ticketId) && text(v.fileId) && text(v.uploadUrl) && text(v.expiresAt);
 }
 
 function checked<T>(value: unknown, valid: (v: unknown) => boolean, path: string): T {

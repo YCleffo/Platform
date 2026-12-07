@@ -16,7 +16,10 @@ function plan(code: string, version: number, features: Record<string, unknown>):
 describe('plan comparison', () => {
   it('keeps the latest version per plan code', () => {
     const plans = [plan('start', 1, {}), plan('start', 2, {}), plan('business', 1, {})];
-    expect(latestPlans(plans).map((item) => `${item.code}@${item.version}`)).toEqual(['start@2', 'business@1']);
+    expect(latestPlans(plans).map((item) => `${item.code}@${item.version}`)).toEqual([
+      'start@2',
+      'business@1',
+    ]);
   });
 
   it('builds a first-seen feature matrix and drops false values', () => {

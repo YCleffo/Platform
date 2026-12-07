@@ -219,9 +219,9 @@ async function reconcile(): Promise<void> {
           <template v-else>
             <p>
               {{
-                data.assignment.activityConfig.durationSeconds
-                  ? `${data.assignment.activityConfig.durationSeconds} ${t('education.seconds')}`
-                  : `${data.assignment.activityConfig.roundCount ?? 5} ${t('education.logicRounds')}`
+                data.assignment.activityConfig.timeLimitSeconds
+                  ? `${data.assignment.activityConfig.timeLimitSeconds} ${t('education.seconds')}`
+                  : `${data.assignment.activityConfig.rounds ?? 5} ${t('education.logicRounds')}`
               }}
               · {{ data.assignment.activityConfig.language.toUpperCase() }} ·
               {{ t('education.homeworkMaxAttempts') }}: {{ data.assignment.maxAttempts }} ·

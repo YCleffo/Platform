@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { request as pwRequest } from 'playwright';
 import { launchBrowser, navigateClientSide } from './e2e-support.mjs';
-import { requireLegacyCoreRuntime } from './legacy-core-e2e-runtime.mjs';
+import { requireCoreE2ERuntime } from './core-e2e-runtime.mjs';
 
 const {
   backendUrl: BACKEND_URL,
   frontendUrl: FRONTEND_URL,
   fixture: runFixture,
-} = await requireLegacyCoreRuntime('tests/e2e/platform12-workspace-fixture.php');
+} = await requireCoreE2ERuntime('tests/e2e/platform12-workspace-fixture.php');
 
 async function apiReq(
   apiCtx,
@@ -41,6 +41,25 @@ async function apiReq(
   return { status: res.status(), json, text };
 }
 
+async function readRoomUnread(apiCtx, token, orgId, roomId) {
+  const res = await apiReq(apiCtx, '/api/chat/rooms', { token, orgId });
+  assert.equal(res.status, 200, `listRooms failed: ${res.text}`);
+  const room = res.json.data.items.find((item) => item.id === roomId);
+  assert.ok(room, `Conversation ${roomId} disappeared from the room list`);
+  return room.unreadCount;
+}
+
+async function waitForRoomUnread(apiCtx, token, orgId, roomId, expected, timeout = 8_000) {
+  const deadline = Date.now() + timeout;
+  let last = -1;
+  while (Date.now() < deadline) {
+    last = await readRoomUnread(apiCtx, token, orgId, roomId);
+    if (last === expected) return;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  assert.fail(`Conversation unread count settled at ${last}, expected ${expected}`);
+}
+
 async function relogin(page, actor, targetPath) {
   await Promise.race([
     page.locator('#admin-identifier').waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined),
@@ -55,8 +74,10 @@ async function relogin(page, actor, targetPath) {
 }
 
 async function loginBrowser(browser, actor, targetPath) {
+  const width = Number(process.env.E2E_VIEWPORT_WIDTH || 1366);
+  const height = Number(process.env.E2E_VIEWPORT_HEIGHT || 840);
   const context = await browser.newContext({
-    viewport: { width: 1366, height: 840 },
+    viewport: { width, height },
     ignoreHTTPSErrors: true,
   });
   context.setDefaultTimeout(30_000);
@@ -136,8 +157,9 @@ function testVoice() {
 
 async function main() {
   const fixture = runFixture('seed');
-  const { nonce, orgA: orgId, teacher, student1, student2 } = fixture;
+  const { nonce, orgA: orgId, orgB, teacher, student1, student2 } = fixture;
   assert.ok(orgId, 'Missing orgA in fixture');
+  assert.ok(orgB, 'Missing orgB in fixture');
 
   const apiCtx = await pwRequest.newContext({ baseURL: BACKEND_URL, ignoreHTTPSErrors: true });
   const browser = await launchBrowser();
@@ -160,6 +182,24 @@ async function main() {
     });
     assert.equal(groupRes.status, 201, `createRoom failed: ${groupRes.text}`);
     const groupRoom = groupRes.json.data;
+
+    const foreignOrgRooms = await apiReq(apiCtx, '/api/chat/rooms', {
+      token: student1.token,
+      orgId: orgB,
+    });
+    assert.equal(foreignOrgRooms.status, 403, 'A person from org A could list org B conversations');
+    const foreignOrgMessages = await apiReq(
+      apiCtx,
+      `/api/chat/rooms/${groupRoom.id}/messages`,
+      {
+        token: student1.token,
+        orgId: orgB,
+      },
+    );
+    assert.ok(
+      [403, 404].includes(foreignOrgMessages.status),
+      'A conversation from another organization leaked messages through a tenant header',
+    );
 
     // 1. Two users in separate browser contexts: Teacher (/chat/:id) & Student (/student/messages/:id)
     teacherCtx = await loginBrowser(browser, teacher, `/chat/${groupRoom.id}`);
@@ -185,8 +225,41 @@ async function main() {
       .locator('.uchat__msg-body')
       .getByText('Initial group message')
       .waitFor({ timeout: 15_000 });
-    await teacherCtx.page.locator('.uchat__ws-pill .uchat__dot--online').waitFor();
-    await studentCtx.page.locator('.uchat__ws-pill .uchat__dot--online').waitFor();
+    await teacherCtx.page.waitForFunction(() => document.querySelector('.uchat')?.getAttribute('data-ws-status') === 'connected');
+    await studentCtx.page.waitForFunction(() => document.querySelector('.uchat')?.getAttribute('data-ws-status') === 'connected');
+
+    if (Number(process.env.E2E_VIEWPORT_WIDTH || 1366) <= 430) {
+      for (const [name, ctx] of [
+        ['teacher', teacherCtx],
+        ['student', studentCtx],
+      ]) {
+        assert.ok(
+          await ctx.page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+          ),
+          `${name} messenger must not overflow horizontally on a phone viewport`,
+        );
+        assert.ok(
+          await ctx.page
+            .locator('.uchat__composer')
+            .isVisible()
+            .catch(() => false),
+          `${name} composer must remain visible on a phone viewport`,
+        );
+      }
+    }
+
+    // Typing is ephemeral: it appears for the peer and disappears when the composer is cleared.
+    await teacherCtx.page.locator('.uchat__composer textarea').fill('typing check');
+    await studentCtx.page
+      .locator('.uchat__header-meta')
+      .getByText(/is typing/i)
+      .waitFor({ timeout: 5_000 });
+    await teacherCtx.page.locator('.uchat__composer textarea').fill('');
+    await studentCtx.page
+      .locator('.uchat__header-meta')
+      .getByText(/is typing/i)
+      .waitFor({ state: 'detached', timeout: 5_000 });
 
     // 2. Real-time message from Teacher -> Student
     const liveMsgText = `Live P15B ${Date.now()}`;
@@ -255,12 +328,77 @@ async function main() {
       ),
       'Incoming message pulled a reader away from history',
     );
+    const unreadWhileReading = await readRoomUnread(apiCtx, teacher.token, orgId, groupRoom.id);
+    assert.ok(
+      unreadWhileReading >= 1,
+      'A message received while the reader is in history must remain unread',
+    );
     await jump.click();
     await teacherCtx.page.waitForFunction(() => {
       const element = document.querySelector('.uchat__messages');
       return element && element.scrollHeight - element.scrollTop - element.clientHeight < 4;
     });
     await teacherCtx.page.locator('.uchat__jump').waitFor({ state: 'detached' });
+    await waitForRoomUnread(apiCtx, teacher.token, orgId, groupRoom.id, 0);
+
+    // 2b. Missed messages while the recipient is offline are replayed exactly once on reconnect.
+    await studentCtx.context.setOffline(true);
+    await studentCtx.page.waitForFunction(
+      () => document.querySelector('.uchat')?.getAttribute('data-ws-status') !== 'connected',
+      { timeout: 10_000 },
+    );
+    const missed = [`Missed A ${Date.now()}`, `Missed B ${Date.now()}`, `Missed C ${Date.now()}`];
+    for (const body of missed) {
+      const res = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages`, {
+        method: 'POST',
+        token: teacher.token,
+        orgId,
+        jsonBody: { body },
+      });
+      assert.equal(res.status, 201, res.text);
+    }
+    await studentCtx.context.setOffline(false);
+    await studentCtx.page.waitForFunction(
+      () => document.querySelector('.uchat')?.getAttribute('data-ws-status') === 'connected',
+      { timeout: 20_000 },
+    );
+    for (const body of missed) {
+      await studentCtx.page
+        .locator('.uchat__msg-body')
+        .getByText(body, { exact: true })
+        .waitFor({ timeout: 15_000 });
+      assert.equal(
+        await studentCtx.page.locator('.uchat__msg-body').getByText(body, { exact: true }).count(),
+        1,
+        `Reconnect duplicated the missed message: ${body}`,
+      );
+    }
+
+    // 2c. Message search loads the target page and highlights the found message.
+    const mobileSearch = Number(process.env.E2E_VIEWPORT_WIDTH || 1366) <= 767;
+    if (mobileSearch) {
+      await teacherCtx.page.locator('.uchat__header .uchat__mobile-only button').click();
+    }
+    const searchRoot = mobileSearch
+      ? teacherCtx.page.locator('.uchat__mobile-search')
+      : teacherCtx.page.locator('.uchat__sidebar');
+    const searchInput = teacherCtx.page.locator(
+      mobileSearch ? '#uchat-mobile-search' : '#uchat-search',
+    );
+    await searchInput.fill('History scroll 10');
+    const searchHit = searchRoot
+      .locator('button.uchat__room-btn')
+      .filter({ hasText: 'History scroll 10' })
+      .first();
+    await searchHit.waitFor({ timeout: 10_000 });
+    await searchHit.click();
+    await teacherCtx.page
+      .locator('.uchat__msg--highlighted .uchat__msg-body')
+      .getByText('History scroll 10', { exact: true })
+      .waitFor({ timeout: 10_000 });
+    if (!mobileSearch) {
+      await searchInput.fill('');
+    }
 
     await teacherCtx.context.setOffline(true);
     await teacherCtx.page.waitForFunction(() => navigator.onLine === false);
@@ -414,6 +552,15 @@ async function main() {
     const mediaUrl = new URL(ticket.json.data.url, BACKEND_URL);
     assert.equal((await apiCtx.get(mediaUrl.href)).status(), 200);
 
+    const foreignDocTicket = await apiReq(apiCtx, `/api/media/${docId}/playback`, {
+      token: student1.token,
+      orgId: orgB,
+    });
+    assert.ok(
+      [403, 404].includes(foreignDocTicket.status),
+      'Attachment playback crossed the organization boundary',
+    );
+
     const rem1Res = await apiReq(
       apiCtx,
       `/api/chat/rooms/${groupRoom.id}/members/${student1.personId}`,
@@ -465,6 +612,24 @@ async function main() {
 
     const legacy = runFixture('legacy-message-count', nonce);
     assert.equal(legacy.count, 0, 'Legacy message table remained in the schema');
+
+    // 9. Logout tears down the session and the realtime connection, and Messenger requires a new login.
+    await navigateClientSide(teacherCtx.page, '/admin');
+    await teacherCtx.page.locator('[data-testid="logout"]').first().click();
+    await teacherCtx.page.waitForURL((u) => u.pathname.includes('login'), { timeout: 15_000 });
+    const postLogoutStatus = await teacherCtx.page.evaluate(async (organization) => {
+      const response = await fetch('/api/chat/rooms', {
+        headers: { 'X-Platform-Organization': organization },
+        credentials: 'include',
+      });
+      return response.status;
+    }, orgId);
+    assert.ok(
+      [401, 403].includes(postLogoutStatus),
+      `Messenger APIs stayed authorized after logout: ${postLogoutStatus}`,
+    );
+    await teacherCtx.page.goto(`${FRONTEND_URL}/chat`, { waitUntil: 'domcontentloaded' });
+    await teacherCtx.page.waitForURL((u) => u.pathname.includes('login'), { timeout: 15_000 });
 
     console.log('PLATFORM_22_R4_MESSENGER_E2E_PASS');
   } finally {

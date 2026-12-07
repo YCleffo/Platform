@@ -2,13 +2,10 @@ import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activityApi } from '@/modules/activity/activityApi';
-import { assessmentApi } from './assessmentApi';
+import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import AssessmentListView from './AssessmentListView.vue';
 import AssessmentEditorView from './AssessmentEditorView.vue';
 import StudentAssessmentRunner from './StudentAssessmentRunner.vue';
-import AssessmentResultView from './AssessmentResultView.vue';
-import type { AssessmentItem, AssessmentResult } from '../activityTypes';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({
   coreAdminHttp: {
@@ -28,6 +25,14 @@ vi.mock('@/shared/realtime/realtimeClient', () => ({
 
 vi.mock('@/modules/activity/activityApi', () => ({
   activityApi: {
+    listActivities: vi.fn(),
+    getActivity: vi.fn(),
+    createActivity: vi.fn(),
+    updateActivity: vi.fn(),
+    duplicateActivity: vi.fn(),
+    listVersions: vi.fn(),
+    listQuestionBank: vi.fn(),
+    createQuestionBankItem: vi.fn(),
     startAttempt: vi.fn(),
     getAttempt: vi.fn(),
     saveDraft: vi.fn(),
@@ -55,27 +60,6 @@ vi.mock('../i18n', () => ({
   }),
 }));
 
-vi.mock('./assessmentApi', () => ({
-  assessmentApi: {
-    listAssessments: vi.fn(),
-    getAssessment: vi.fn(),
-    createAssessment: vi.fn(),
-    updateAssessment: vi.fn(),
-    publishAssessment: vi.fn(),
-    listVersions: vi.fn(),
-    listQuestionBank: vi.fn(),
-    createQuestionBankItem: vi.fn(),
-    deleteQuestionBankItem: vi.fn(),
-    listStudentAssessments: vi.fn(),
-    startStudentAssessment: vi.fn(),
-    getStudentAssessmentAttempt: vi.fn(),
-    saveStudentAssessmentAttempt: vi.fn(),
-    submitStudentAssessmentAttempt: vi.fn(),
-    listAssessmentAttempts: vi.fn(),
-    reviewAssessmentAttempt: vi.fn(),
-  },
-}));
-
 config.global.plugins = [i18n];
 config.global.mocks = { $t: (key: string) => key };
 const wrappers: VueWrapper[] = [];
@@ -87,34 +71,50 @@ afterEach(() => {
 
 describe('Assessment Studio Components', () => {
   it('AssessmentListView renders list of assessments with correct badges and stats', async () => {
-    const mockItems: AssessmentItem[] = [
+    const mockItems: ActivityItem[] = [
       {
         id: 'asm-1',
+        pluginCode: 'platform-assessment',
+        pluginTitle: 'Assessment',
+        category: 'assessment',
         title: 'Python Basics Test',
         description: 'Variables, loops, and functions',
         status: 'PUBLISHED',
-        latestVersionId: 'v-1',
-        versionsCount: 1,
+        visibility: 'organization',
+        tags: [],
+        activeVersionId: 'v-1',
+        versionNumber: 1,
+        timeLimitSeconds: null,
+        passingScorePercent: 60,
+        maxAttempts: 1,
+        updatedAt: '2026-11-20T12:00:00Z',
+        questionsCount: 5,
         attemptsCount: 12,
         avgScore: 84.5,
-        createdAt: '2026-11-20T10:00:00Z',
-        updatedAt: '2026-11-20T12:00:00Z',
       },
       {
         id: 'asm-2',
+        pluginCode: 'platform-assessment',
+        pluginTitle: 'Assessment',
+        category: 'assessment',
         title: 'Algorithms & Data Structures',
         description: 'Draft quiz',
         status: 'DRAFT',
-        latestVersionId: 'v-2',
-        versionsCount: 1,
+        visibility: 'organization',
+        tags: [],
+        activeVersionId: 'v-2',
+        versionNumber: 1,
+        timeLimitSeconds: null,
+        passingScorePercent: 60,
+        maxAttempts: 1,
+        updatedAt: '2026-11-22T10:00:00Z',
+        questionsCount: 0,
         attemptsCount: 0,
         avgScore: null,
-        createdAt: '2026-11-22T10:00:00Z',
-        updatedAt: '2026-11-22T10:00:00Z',
       },
     ];
 
-    vi.mocked(assessmentApi.listAssessments).mockResolvedValue({ items: mockItems });
+    vi.mocked(activityApi.listActivities).mockResolvedValue({ items: mockItems });
 
     const wrapper = mount(AssessmentListView);
     wrappers.push(wrapper);
@@ -164,39 +164,42 @@ describe('Assessment Studio Components', () => {
   });
 
   it('AssessmentEditorView supports all 8 question types, unique option IDs, duplication, preview, and published immutability', async () => {
-    vi.mocked(assessmentApi.getAssessment).mockResolvedValue({
+    vi.mocked(activityApi.getActivity).mockResolvedValue({
       id: 'asm-pub-1',
-      assessmentId: 'asm-pub-1',
-      versionNumber: 1,
+      pluginCode: 'platform-assessment',
+      pluginTitle: 'Assessment',
+      category: 'assessment',
       title: 'Published Math Quiz',
       description: 'Algebra',
       status: 'PUBLISHED',
-      latestVersionId: 'ver-1',
+      visibility: 'organization',
+      tags: [],
+      activeVersionId: 'ver-1',
+      versionNumber: 1,
       instructions: 'Solve all',
       timeLimitSeconds: 900,
       passingScorePercent: 70,
       maxAttempts: 2,
-      shuffleQuestions: false,
-      shuffleOptions: false,
-      revealAnswersPolicy: 'after_grading',
       gradingPolicy: 'highest',
-      questions: [
-        {
-          id: 'q-1',
-          type: 'matching',
-          prompt: 'Match countries',
-          points: 2,
-          pairs: [
-            { left: 'FR', right: 'Paris' },
-            { left: 'JP', right: 'Tokyo' },
-          ],
-          answerKey: { FR: 'Paris', JP: 'Tokyo' },
-        },
-      ],
-      createdAt: '2026-11-20T10:00:00Z',
+      revealAnswersPolicy: 'after_grading',
       updatedAt: '2026-11-20T10:00:00Z',
+      config: { openPractice: false, shuffleQuestions: false, shuffleOptions: false },
+      content: {
+        questions: [
+          {
+            id: 'q-1',
+            type: 'matching',
+            prompt: 'Match countries',
+            points: 2,
+            pairs: [
+              { left: 'FR', right: 'Paris' },
+              { left: 'JP', right: 'Tokyo' },
+            ],
+            answerKey: { FR: 'Paris', JP: 'Tokyo' },
+          },
+        ],
+      },
     });
-
     const wrapper = mount(AssessmentEditorView, {
       props: { assessmentId: 'asm-pub-1' },
     });
@@ -328,59 +331,5 @@ describe('Assessment Studio Components', () => {
     await flushPromises();
 
     expect(optionLabel!.classes()).toContain('is-selected');
-  });
-
-  it('AssessmentResultView displays score, percentage and question breakdown', () => {
-    const mockResult: AssessmentResult = {
-      score: 8,
-      maxScore: 10,
-      percentage: 80,
-      passed: true,
-      passingScorePercent: 70,
-      totalQuestions: 5,
-      correctQuestions: 4,
-      elapsedSeconds: 145,
-      questions: [
-        {
-          questionId: 'q1',
-          type: 'single_choice',
-          correct: true,
-          earnedPoints: 2,
-          possiblePoints: 2,
-          correctAnswer: 'opt_kernel',
-          clientAnswer: 'opt_kernel',
-          explanation: 'The kernel handles process scheduling.',
-        },
-        {
-          questionId: 'q2',
-          type: 'true_false',
-          correct: false,
-          earnedPoints: 0,
-          possiblePoints: 1,
-          correctAnswer: false,
-          clientAnswer: true,
-          explanation: 'RAM is volatile memory; data is lost on power off.',
-        },
-      ],
-    };
-
-    const wrapper = mount(AssessmentResultView, {
-      props: { result: mockResult, title: 'Test Final' },
-    });
-    wrappers.push(wrapper);
-
-    expect(wrapper.text()).toContain('education.assessmentPassed');
-    expect(wrapper.text()).toContain('8 / 10');
-    expect(wrapper.text()).toContain('80%');
-    expect(wrapper.findAll('.edu-breakdown-card')).toHaveLength(2);
-    expect(wrapper.text()).toContain('RAM is volatile memory');
-    expect(wrapper.get('.edu-result-banner__icon use').attributes('href')).toMatch(/#confetti$/);
-    const statusIcons = wrapper.findAll('.edu-breakdown-card__status use');
-    expect(statusIcons.map((icon) => icon.attributes('href') ?? '')).toEqual([
-      expect.stringMatching(/#check$/),
-      expect.stringMatching(/#close$/),
-    ]);
-    expect(wrapper.text()).toContain('education.correctAnswer');
-    expect(wrapper.text()).toContain('education.incorrectAnswer');
   });
 });

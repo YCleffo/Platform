@@ -38,13 +38,12 @@ export const useCorePrivacyRequests = defineStore('corePrivacyRequests', () => {
       moreError.value = null;
     }
     try {
-      const result = await corePrivacy.list(start, 26);
+      const result = await corePrivacy.list(start, 25);
       if (!current()) return;
-      const page = result.slice(0, 25);
-      const rows = more ? [...items.value, ...page] : page;
+      const rows = more ? [...items.value, ...result.items] : result.items;
       items.value = [...new Map(rows.map((row) => [row.id, row])).values()];
-      offset = start + page.length;
-      hasMore.value = result.length > 25;
+      offset = start + result.items.length;
+      hasMore.value = result.pagination.offset + result.items.length < result.pagination.total;
       loaded.value = true;
     } catch (caught) {
       if (current()) {

@@ -8,7 +8,7 @@ import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AccountCreateDialog from './AccountCreateDialog.vue';
 import AccountList from './AccountList.vue';
-import AccountPagination from './AccountPagination.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 
 const store = useAccountStore();
 const toast = useToast();
@@ -102,15 +102,16 @@ async function onCreated(accountId: string): Promise<void> {
       @retry="store.loadPage(store.offset)"
     />
 
-    <AccountPagination
+    <AppPagination
       v-if="store.total > store.limit"
-      :page="store.page"
-      :page-count="store.pageCount"
-      :has-prev="store.hasPrev"
-      :has-next="store.hasNext"
+      :offset="store.offset"
+      :limit="store.limit"
+      :total="store.total"
       :range-label="rangeLabel"
+      :label="t('cabinet.title')"
       @prev="store.prevPage()"
       @next="store.nextPage()"
+      @update:offset="store.loadPage"
     />
 
     <AccountCreateDialog

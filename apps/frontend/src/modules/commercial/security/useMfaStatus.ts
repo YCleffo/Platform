@@ -9,7 +9,9 @@ export function useMfaStatus() {
   const status = ref<MfaStatus | null>(null);
   const loading = ref(false);
   const error = ref<unknown>(null);
-  const errorMessage = computed(() => (error.value === null ? null : resolveErrorMessage(error.value)));
+  const errorMessage = computed(() =>
+    error.value === null ? null : resolveErrorMessage(error.value),
+  );
 
   let requestId = 0;
 
@@ -25,7 +27,11 @@ export function useMfaStatus() {
       }
       status.value = result;
     } catch (failure) {
-      if (id !== requestId || epoch !== getSessionEpoch() || failure instanceof RequestAbortedError) {
+      if (
+        id !== requestId ||
+        epoch !== getSessionEpoch() ||
+        failure instanceof RequestAbortedError
+      ) {
         return;
       }
       error.value = failure;

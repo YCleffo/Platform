@@ -23,34 +23,99 @@ import powershell from 'highlight.js/lib/languages/powershell';
 import ini from 'highlight.js/lib/languages/ini';
 import { fileExtension, normalizeMime, type ViewerFile } from './fileViewer';
 
-export interface TextRun { text: string; tone?: 'literal' | 'comment' | 'keyword' }
+export interface TextRun {
+  text: string;
+  tone?: 'literal' | 'comment' | 'keyword';
+}
 
 for (const [name, grammar] of Object.entries({
-  javascript, typescript, json, markdown, xml, css, python, php, sql, bash, yaml, diff,
-  java, cpp, csharp, go, rust, ruby, kotlin, swift, powershell, ini,
+  javascript,
+  typescript,
+  json,
+  markdown,
+  xml,
+  css,
+  python,
+  php,
+  sql,
+  bash,
+  yaml,
+  diff,
+  java,
+  cpp,
+  csharp,
+  go,
+  rust,
+  ruby,
+  kotlin,
+  swift,
+  powershell,
+  ini,
 })) {
   hljs.registerLanguage(name, grammar);
 }
 
 export function textHighlight(file: ViewerFile, text: string): TextRun[] {
   const languageByExtension: Record<string, string> = {
-    js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript',
-    json: 'json', md: 'markdown', markdown: 'markdown', xml: 'xml', html: 'xml', svg: 'xml', vue: 'xml',
-    css: 'css', scss: 'css', py: 'python', php: 'php', sql: 'sql', sh: 'bash', yaml: 'yaml', yml: 'yaml',
-    diff: 'diff', patch: 'diff', java: 'java', cpp: 'cpp', c: 'cpp', h: 'cpp', cs: 'csharp', go: 'go',
-    rs: 'rust', rb: 'ruby', kt: 'kotlin', swift: 'swift', ps1: 'powershell', ini: 'ini', toml: 'ini',
+    js: 'javascript',
+    jsx: 'javascript',
+    mjs: 'javascript',
+    cjs: 'javascript',
+    ts: 'typescript',
+    tsx: 'typescript',
+    json: 'json',
+    md: 'markdown',
+    markdown: 'markdown',
+    xml: 'xml',
+    html: 'xml',
+    svg: 'xml',
+    vue: 'xml',
+    css: 'css',
+    scss: 'css',
+    py: 'python',
+    php: 'php',
+    sql: 'sql',
+    sh: 'bash',
+    yaml: 'yaml',
+    yml: 'yaml',
+    diff: 'diff',
+    patch: 'diff',
+    java: 'java',
+    cpp: 'cpp',
+    c: 'cpp',
+    h: 'cpp',
+    cs: 'csharp',
+    go: 'go',
+    rs: 'rust',
+    rb: 'ruby',
+    kt: 'kotlin',
+    swift: 'swift',
+    ps1: 'powershell',
+    ini: 'ini',
+    toml: 'ini',
   };
   const extension = fileExtension(file.name);
   const mime = normalizeMime(file.mime);
-  if ((extension === 'csv' || extension === 'tsv' || mime === 'text/csv') && text.length <= 64_000) {
+  if (
+    (extension === 'csv' || extension === 'tsv' || mime === 'text/csv') &&
+    text.length <= 64_000
+  ) {
     return text.split(/("(?:[^"]|"")*"|[,\t])/).map((token, index) => ({
-      text: token, tone: index % 2 ? (token.startsWith('"') ? 'literal' : 'keyword') : undefined,
+      text: token,
+      tone: index % 2 ? (token.startsWith('"') ? 'literal' : 'keyword') : undefined,
     }));
   }
   const languageByMime: Record<string, string> = {
-    'application/json': 'json', 'text/markdown': 'markdown', 'text/html': 'xml',
-    'text/xml': 'xml', 'application/xml': 'xml', 'text/javascript': 'javascript', 'application/javascript': 'javascript',
-    'text/css': 'css', 'application/yaml': 'yaml', 'application/x-yaml': 'yaml',
+    'application/json': 'json',
+    'text/markdown': 'markdown',
+    'text/html': 'xml',
+    'text/xml': 'xml',
+    'application/xml': 'xml',
+    'text/javascript': 'javascript',
+    'application/javascript': 'javascript',
+    'text/css': 'css',
+    'application/yaml': 'yaml',
+    'application/x-yaml': 'yaml',
   };
   const language = languageByExtension[extension] ?? languageByMime[mime];
   if (!language || text.length > 64_000) return [{ text }];
@@ -63,8 +128,13 @@ export function textHighlight(file: ViewerFile, text: string): TextRun[] {
       return;
     }
     const classes = node instanceof Element ? node.className : '';
-    const next = /comment|quote/.test(classes) ? 'comment'
-      : /string|number|literal/.test(classes) ? 'literal' : classes ? 'keyword' : tone;
+    const next = /comment|quote/.test(classes)
+      ? 'comment'
+      : /string|number|literal/.test(classes)
+        ? 'literal'
+        : classes
+          ? 'keyword'
+          : tone;
     for (const child of node.childNodes) walk(child, next);
   }
   walk(parsed.body);

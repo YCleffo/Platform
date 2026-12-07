@@ -58,7 +58,7 @@ export function addCalendarMonths(date: string, months: number): string {
   const { year, month, day } = parts(date);
   const total = year * 12 + (month - 1) + months;
   const nextYear = Math.floor(total / 12);
-  const nextMonth = ((total % 12) + 12) % 12 + 1;
+  const nextMonth = (((total % 12) + 12) % 12) + 1;
   if (nextYear < 1 || nextYear > 9999) return date;
   return iso(utcNoon(nextYear, nextMonth, Math.min(day, daysInMonth(nextYear, nextMonth))));
 }

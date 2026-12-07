@@ -438,7 +438,11 @@ export const coreOperations: Operation[] = [
     'POST',
     '/core/privacy/incidents/{id}/transition',
     'core.privacy.incidents.manage',
-    [id(), choice('status', ['investigating', 'contained', 'resolved'], { fromRow: false }), code('reasonCode')],
+    [
+      id(),
+      choice('status', ['investigating', 'contained', 'resolved'], { fromRow: false }),
+      code('reasonCode'),
+    ],
     { danger: true },
   ),
   op(

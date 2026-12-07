@@ -31,15 +31,21 @@ watch(
       const result = await notificationsApi.resolvePushClick(token, request.signal);
       if (request.signal.aborted) return;
       operations.setOrganizationId(result.organizationId);
-      const path = notificationTarget(result.item, router);
+      const roles = auth.identity?.roles ?? [];
+      const isStudentOnly =
+        roles.includes('education.student') &&
+        !roles.some((role) => role === 'core.admin' || role.startsWith('education.teacher'));
+      const roomsPath = result.parentStudentId
+        ? '/parent/messages'
+        : isStudentOnly
+          ? '/student/messages'
+          : '/chat';
+      const path = notificationTarget(result.item, router, roomsPath);
       if (path) {
         if (!result.item.readAt && !result.item.archivedAt) {
-          await notificationsApi.markRead(
-            result.organizationId,
-            result.item.id,
-            undefined,
-            request.signal,
-          );
+          void notificationsApi
+            .markRead(result.organizationId, result.item.id, result.parentStudentId ?? undefined)
+            .catch(() => undefined);
         }
         if (!request.signal.aborted) await router.replace(path);
         return;

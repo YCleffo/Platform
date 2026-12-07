@@ -1,8 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { APPEARANCE_KEY, DEFAULT_APPEARANCE, initAppearance, normalizeAppearance, useAppearance } from './index';
+import {
+  APPEARANCE_KEY,
+  DEFAULT_APPEARANCE,
+  initAppearance,
+  normalizeAppearance,
+  useAppearance,
+} from './index';
 
 let stop: (() => void) | undefined;
-afterEach(() => { stop?.(); vi.unstubAllGlobals(); vi.restoreAllMocks(); useAppearance().resetAppearance(); });
+afterEach(() => {
+  stop?.();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  useAppearance().resetAppearance();
+});
 
 describe('appearance preferences', () => {
   it('coalesces a continuous edit into one undo and does not record no-op updates', () => {
@@ -30,11 +41,20 @@ describe('appearance preferences', () => {
     prefs.updateAppearance({ animations: false, themeDuration: 420 });
     prefs.applyPreset('reading');
     expect(prefs.activePreset.value).toBe('reading');
-    expect(prefs.appearance).toMatchObject({ fontScale: 1.2, buttonPaddingX: 20, animations: false, themeDuration: 420 });
+    expect(prefs.appearance).toMatchObject({
+      fontScale: 1.2,
+      buttonPaddingX: 20,
+      animations: false,
+      themeDuration: 420,
+    });
     prefs.resetAppearance();
     expect(prefs.isDefault.value).toBe(true);
     prefs.undoAppearance();
-    expect(prefs.appearance).toMatchObject({ fontScale: 1.2, animations: false, themeDuration: 420 });
+    expect(prefs.appearance).toMatchObject({
+      fontScale: 1.2,
+      animations: false,
+      themeDuration: 420,
+    });
     prefs.updateAppearance({ buttonPaddingX: 22 });
     expect(prefs.activePreset.value).toBe(null);
   });
@@ -44,28 +64,39 @@ describe('appearance preferences', () => {
     stop = initAppearance();
     const prefs = useAppearance();
     prefs.updateAppearance({ fontScale: 1.4 });
-    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ fontScale: .95 }));
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ fontScale: 0.95 }));
     window.dispatchEvent(new StorageEvent('storage', { key: APPEARANCE_KEY }));
     expect(prefs.canUndo.value).toBe(false);
     prefs.undoAppearance();
-    expect(prefs.appearance.fontScale).toBe(.95);
+    expect(prefs.appearance.fontScale).toBe(0.95);
   });
 
   it('reports blocked storage immediately and keeps corrupt JSON recoverable', () => {
     localStorage.setItem(APPEARANCE_KEY, '{broken');
     stop = initAppearance();
     expect(useAppearance().storageAvailable.value).toBe(true);
-    vi.stubGlobal('localStorage', { getItem: () => { throw new DOMException('Blocked', 'SecurityError'); } });
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new DOMException('Blocked', 'SecurityError');
+      },
+    });
     stop = initAppearance();
     expect(useAppearance().storageAvailable.value).toBe(false);
     expect(useAppearance().isDefault.value).toBe(true);
   });
 
   it('bounds untrusted stored values and drops unknown fields', () => {
-    const value = normalizeAppearance({ fontScale: 99, spacingScale: -1, themeDuration: 'url(https://invalid)',
-      radiusScale: NaN, density: 'unknown', buttonPaddingX: Infinity, extra: 'ignored' });
+    const value = normalizeAppearance({
+      fontScale: 99,
+      spacingScale: -1,
+      themeDuration: 'url(https://invalid)',
+      radiusScale: NaN,
+      density: 'unknown',
+      buttonPaddingX: Infinity,
+      extra: 'ignored',
+    });
     expect(value.fontScale).toBe(1.4);
-    expect(value.spacingScale).toBe(.75);
+    expect(value.spacingScale).toBe(0.75);
     expect(value.themeDuration).toBe(DEFAULT_APPEARANCE.themeDuration);
     expect(value.radiusScale).toBe(1);
     expect(value.density).toBe('comfortable');
@@ -77,7 +108,7 @@ describe('appearance preferences', () => {
     const value = normalizeAppearance({
       fontScale: 1.03,
       spacingScale: 1.03,
-      radiusScale: .12,
+      radiusScale: 0.12,
       buttonPaddingX: 16.6,
       buttonPaddingY: 9.4,
       animationSpeed: 1.1,
@@ -86,7 +117,7 @@ describe('appearance preferences', () => {
     expect(value).toMatchObject({
       fontScale: 1.05,
       spacingScale: 1.05,
-      radiusScale: .1,
+      radiusScale: 0.1,
       buttonPaddingX: 17,
       buttonPaddingY: 9,
       animationSpeed: 1,
@@ -107,7 +138,10 @@ describe('appearance preferences', () => {
     expect(appearance.density).toBe('compact');
     expect(document.documentElement.style.getPropertyValue('--ui-font-scale')).toBe('1.2');
     updateAppearance({ animationSpeed: 2, shadows: 'none', buttonPaddingX: 24 });
-    expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!)).toMatchObject({ animationSpeed: 2, buttonPaddingX: 24 });
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!)).toMatchObject({
+      animationSpeed: 2,
+      buttonPaddingX: 24,
+    });
     expect(document.documentElement.style.getPropertyValue('--ui-motion-scale')).toBe('0.5');
     expect(document.documentElement.dataset.shadows).toBe('none');
     resetAppearance();
@@ -123,7 +157,11 @@ describe('appearance preferences', () => {
     localStorage.removeItem(APPEARANCE_KEY);
     window.dispatchEvent(new StorageEvent('storage', { key: APPEARANCE_KEY, newValue: null }));
     expect(appearance.density).toBe('comfortable');
-    vi.stubGlobal('localStorage', { setItem: () => { throw new Error('blocked'); } });
+    vi.stubGlobal('localStorage', {
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    });
     updateAppearance({ fontScale: 1.3 });
     expect(appearance.fontScale).toBe(1.3);
     expect(storageAvailable.value).toBe(false);
@@ -131,8 +169,11 @@ describe('appearance preferences', () => {
 
   it('honors live system reduced motion and explicit animation disabling', () => {
     let onChange: ((event: MediaQueryListEvent) => void) | undefined;
-    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true,
-      addEventListener: (_: string, callback: EventListenerOrEventListenerObject) => { onChange = callback as (event: MediaQueryListEvent) => void; },
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      addEventListener: (_: string, callback: EventListenerOrEventListenerObject) => {
+        onChange = callback as (event: MediaQueryListEvent) => void;
+      },
       removeEventListener: vi.fn(),
     } as unknown as MediaQueryList);
     stop = initAppearance();

@@ -1,6 +1,10 @@
 # Platform Agent
 
-An existing installation upgrades through `Install-Service.ps1 -MigrateLegacyState`. The installer stops its earlier owned service, invokes the published service's `--migrate-legacy-state` operation and disables the earlier registration after successful migration. The operation verifies a retained backup and a staged copy before publishing `ProgramData\Platform\Agent`. It preserves unfinished sessions, Documents, managed account SIDs and protected credentials. Conflicting journals and orphaned account records stop the migration for recovery. Service startup checks the migration receipt before using the default state location. Historical names appear in the explicit `LegacyInstallation` compatibility files to locate and read earlier data.
+`Platform.Agent.sln` is the only Windows agent solution. It builds the privileged service, the unprivileged UI, the credential provider, the protocol/recovery tests, the S3 storage tests and the isolated HTTP scenario. The earlier KiberOne Agent projects were removed; their runtime behavior and tests are carried by this solution. Historical identifiers survive only in the explicit upgrade-compatibility files (`Platform.Agent/LegacyInstallation.cs`, `Platform.CredentialProvider/LegacyInstallation.h`, `LegacyInstallation.ps1`) that locate and read an earlier installation.
+
+An existing installation upgrades through `Install-Service.ps1 -MigrateLegacyState`. The installer stops and disables the earlier owned service, moves a matching machine-bound test VM permit to the canonical `Platform\Agent\TestVm` key, invokes the published service's `--migrate-legacy-state` operation, and retires an earlier or currently registered classroom Credential Provider when native mode is not requested. The operation verifies a retained backup and a staged copy before publishing `ProgramData\Platform\Agent`. It preserves unfinished sessions, Documents, managed account SIDs and protected credentials. Conflicting journals and orphaned account records stop the migration for recovery. Service startup checks the migration receipt before using the default state location. The old ProgramData tree, account profiles and binaries are retained after migration for recovery; they are never a fallback runtime.
+
+The device credential is stored with machine-scope DPAPI and the state directory is restricted to SYSTEM/administrators. Journals written by earlier agent versions are upgraded on load and the plaintext credential property is removed on the next save. A credential rejected by the backend is marked revoked and is not polled again; an administrator may enroll a replacement device credential over the authenticated UI IPC.
 
 Windows service and desktop UI for managed classroom sessions and Documents synchronization through the existing Platform DeviceManagement and Storage APIs.
 
@@ -30,20 +34,23 @@ The targeted lifecycle and IPC regressions use a controlled HTTP implementation.
 - `Platform.Agent.Service`: LocalSystem SCM host and OS-authenticated named-pipe IPC; `--console` is available for safe development.
 - `Platform.Agent.Ui`: unprivileged Windows Forms UI and optional JSON `--console` status client. Enrollment requires an administrator; a managed student can request the end of their own session.
 - `Platform.CredentialProvider`: separate VM-only x64 COM logon tile. C++ v143/Windows SDK build and native VM validation are still required.
-- `Platform.Agent.Tests`, `Platform.Agent.RegressionTests`: targeted autonomous tests using isolated temporary Documents and a controlled HTTP double.
+- `Platform.Agent.Tests`, `Platform.Agent.RegressionTests`: targeted autonomous tests using isolated temporary Documents and a controlled HTTP double. The regression suite also rejects a second agent family or legacy solution/project files.
+- `Platform.Agent.StorageTests`: 260 MiB direct-stream upload, multipart/range resume, restart, expired-transfer and cross-tenant secret-leak checks against a controlled S3 HTTP double.
 - `Platform.Agent.HttpScenario`: opt-in integration against production HTTP Device/Storage actions in the separate classroom test database. It uses the test profile adapter and does not verify native Windows logon.
 
 ## Targeted local verification
 
 ```powershell
-dotnet build .\apps\agent\Platform.Agent.Service\Platform.Agent.Service.csproj
-dotnet build .\apps\agent\Platform.Agent.Ui\Platform.Agent.Ui.csproj
+dotnet build .\apps\agent\Platform.Agent.sln
 dotnet run --project .\apps\agent\Platform.Agent.Tests
 dotnet run --project .\apps\agent\Platform.Agent.RegressionTests
+dotnet run --project .\apps\agent\Platform.Agent.StorageTests
 python .\apps\agent\tests\ipc_smoke.py
 ```
 
 The IPC smoke explicitly disables both native-mode switches. It starts a disposable console process, checks the actual named pipe, then removes only its own temporary test directory. It never registers a service or COM provider and never changes Windows accounts/profiles.
+
+`Install-Service.ps1 -ExpectedSignerThumbprint` requires a valid Authenticode signature from that exact publisher on the service executable and, when supplied, on the Credential Provider DLL. The repository contains no signing key or approved publisher thumbprint; a deployment with a signing policy must supply it, and an unsigned package is rejected in that mode. The installer also rejects packages whose service assembly or Credential Provider version resource does not identify the product as `Platform Agent`.
 
 Run the HTTP scenario against the `backend-test` and `postgres-test` services of the same disposable Compose project with the test S3 overlay. The launcher checks isolation, creates a separate `classroom02_test` database and copies the current PHP sources and installed Composer dependencies into the scenario container. The scenario accepts only the container's dedicated loopback endpoint at `127.0.0.1:19762`.
 

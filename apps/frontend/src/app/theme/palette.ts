@@ -120,9 +120,10 @@ export function accessibleOnColor(backgroundHex: string): string {
 
 function ensureTextContrast(foregroundHex: string, backgroundHex: string, minRatio = 4.6): string {
   if (contrastRatio(foregroundHex, backgroundHex) >= minRatio) return foregroundHex;
-  const target = contrastRatio('#FFFFFF', backgroundHex) >= contrastRatio('#000000', backgroundHex)
-    ? '#FFFFFF'
-    : '#000000';
+  const target =
+    contrastRatio('#FFFFFF', backgroundHex) >= contrastRatio('#000000', backgroundHex)
+      ? '#FFFFFF'
+      : '#000000';
   let candidate = foregroundHex;
   for (let step = 1; step <= 16; step++) {
     candidate = mix(target, foregroundHex, step / 16);
@@ -146,9 +147,7 @@ function constrainLuminance(color: string, target: string, limit: number): strin
 }
 
 export function accentControlColors(accent: string, isDark: boolean) {
-  const fill = isDark
-    ? constrainLuminance(mix(accent, '#FFFFFF', 0.76), '#000000', 0.29)
-    : accent;
+  const fill = isDark ? constrainLuminance(mix(accent, '#FFFFFF', 0.76), '#000000', 0.29) : accent;
   const text = accessibleOnColor(fill);
   const hover = isDark ? mix(fill, '#FFFFFF', 0.93) : mix(fill, '#000000', 0.86);
   const pressed = mix(fill, '#000000', isDark ? 0.88 : 0.72);
@@ -297,9 +296,21 @@ export function applyPaletteToRoot(
       surface,
       3.1,
     );
-    const text1 = ensureTextContrast(isDark ? mix(accent, '#F8FAFC', 0.14) : mix(accent, '#0B1020', 0.25), surface, 7);
-    const text2 = ensureTextContrast(isDark ? mix(accent, '#CBD5E1', 0.18) : mix(accent, '#334155', 0.24), surface, 4.8);
-    const text3 = ensureTextContrast(isDark ? mix(accent, '#94A3B8', 0.16) : mix(accent, '#475569', 0.22), surface, 4.6);
+    const text1 = ensureTextContrast(
+      isDark ? mix(accent, '#F8FAFC', 0.14) : mix(accent, '#0B1020', 0.25),
+      surface,
+      7,
+    );
+    const text2 = ensureTextContrast(
+      isDark ? mix(accent, '#CBD5E1', 0.18) : mix(accent, '#334155', 0.24),
+      surface,
+      4.8,
+    );
+    const text3 = ensureTextContrast(
+      isDark ? mix(accent, '#94A3B8', 0.16) : mix(accent, '#475569', 0.22),
+      surface,
+      4.6,
+    );
     const disabledSurface = surface2;
     const disabledBorder = border;
     const disabledText = ensureTextContrast('#64748B', disabledSurface, 3.0);

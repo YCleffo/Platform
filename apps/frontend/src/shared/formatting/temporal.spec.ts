@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { displayTemporal, normalizeTemporal, shiftDay, temporalStep, validDate, withinTemporal } from './temporal';
+import {
+  displayTemporal,
+  normalizeTemporal,
+  shiftDay,
+  temporalStep,
+  validDate,
+  withinTemporal,
+} from './temporal';
 describe('temporal field contracts', () => {
   it('rejects impossible calendar dates instead of normalizing them into another month', () => {
     expect(validDate('2024-02-29')).toBe(true);
@@ -13,7 +20,9 @@ describe('temporal field contracts', () => {
     expect(normalizeTemporal('2026-11-04', 'date', 'ru')).toBe('2026-11-04');
   });
   it('keeps wall time and seconds without an implicit UTC conversion', () => {
-    expect(normalizeTemporal('04.11.2026 13:52:15', 'datetime-local', 'ru')).toBe('2026-11-04T13:52:15');
+    expect(normalizeTemporal('04.11.2026 13:52:15', 'datetime-local', 'ru')).toBe(
+      '2026-11-04T13:52:15',
+    );
     expect(displayTemporal('2026-11-04T13:52', 'datetime-local', 'ru')).toBe('04.11.2026 13:52');
     expect(normalizeTemporal('24:00', 'time', 'en')).toBeNull();
     expect(normalizeTemporal('7:5', 'time', 'en')).toBe('07:05');
@@ -21,7 +30,9 @@ describe('temporal field contracts', () => {
   it('applies exact date and datetime bounds including minute precision', () => {
     expect(withinTemporal('2026-11-05', 'date', '2026-11-05', '2026-11-06')).toBe(true);
     expect(withinTemporal('2026-11-04', 'date', '2026-11-05')).toBe(false);
-    expect(withinTemporal('2026-11-05T13:30:01', 'datetime-local', undefined, '2026-11-05T13:30')).toBe(false);
+    expect(
+      withinTemporal('2026-11-05T13:30:01', 'datetime-local', undefined, '2026-11-05T13:30'),
+    ).toBe(false);
   });
   it('supports a time range that crosses midnight', () => {
     expect(withinTemporal('23:00', 'time', '22:00', '06:00')).toBe(true);

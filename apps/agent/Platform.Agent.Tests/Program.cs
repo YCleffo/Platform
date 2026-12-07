@@ -1,4 +1,5 @@
 using Platform.Agent;
+using System.Text.Json.Nodes;
 
 namespace Platform.Agent.Tests;
 
@@ -15,6 +16,7 @@ public static class Program
             ("manifest diff detects add/update/delete", ManifestDiff),
             ("manifest normalization rejects traversal-style paths", ManifestNormalization),
             ("journal survives atomic save and reload", JournalRoundTrip),
+            ("legacy plaintext credential is upgraded to DPAPI protection", LegacyCredentialUpgrade),
             ("legacy state upgrade retains documents, account ownership and verified backup", LegacyStateUpgrade),
             ("legacy state upgrade refuses divergent journals and orphaned recovery", LegacyUpgradeRejectsDivergence),
             ("legacy download partial is copied with verified bytes", LegacyDownloadPartial),
@@ -26,6 +28,7 @@ public static class Program
             ("agent keeps the profile when storage confirmation fails", AgentConfirmRetry),
             ("agent resumes from a restarted journal", AgentRestart),
             ("agent ignores an expired end command", AgentExpiredCommand),
+            ("revoked credential stops automatic polling", AgentRevokedCredential),
             ("sync-in network recovery retries restoration before any upload", AgentSyncInRecovery),
             ("canceled sync-in resumes without reporting a failure", AgentCanceledSyncIn),
             ("canceled sync-out preserves the pending manifest and student bytes", AgentCanceledSyncOut),
@@ -144,7 +147,12 @@ public static class Program
     {
         Assert.Equal("docs/a.txt", ManifestEngine.Normalize("\\docs\\a.txt"), "backslashes normalized");
         Assert.Equal("docs/a.txt", ManifestEngine.Normalize("/docs/a.txt"), "leading slash stripped");
-        foreach (var unsafePath in new[] { "../x", "a/../b", "/abs", "C:\\x", "a//b", "a/./b" })
+        foreach (var unsafePath in new[]
+                 {
+                     "../x", "a/../b", "/abs", "C:\\x", "a//b", "a/./b",
+                     "CON", "nul.txt", "AUX", "COM1", "lpt9.log", "dir/CON.txt", "CONIN$", "CONOUT$",
+                     "a./b", "a /b", "a<b", "a|b", "a?b", "a*b", "a\u0001b",
+                 })
         {
             var rejected = false;
             try
@@ -156,6 +164,10 @@ public static class Program
                 rejected = true;
             }
             Assert.True(rejected, $"unsafe path rejected: {unsafePath}");
+        }
+        foreach (var safePath in new[] { "папка/файл-😀.txt", "кон", "COM10", "a.b", "a b/c-d.txt" })
+        {
+            ManifestEngine.ValidateRelative(safePath);
         }
     }
 
@@ -180,6 +192,32 @@ public static class Program
             Assert.Equal(3L, loaded.LastManifestVersion, "confirmed version persists");
             Assert.Equal(1, loaded.ConfirmedManifest.Count, "confirmed manifest persists");
             Assert.Equal("a.txt", loaded.ConfirmedManifest[0].Path, "manifest path persists");
+            var raw = File.ReadAllText(Path.Combine(directory, StateJournal.FileName));
+            Assert.True(!raw.Contains("secret", StringComparison.Ordinal), "device credential is never written in plain text");
+            Assert.True(raw.Contains("ProtectedCredential", StringComparison.Ordinal), "device credential uses DPAPI storage");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static void LegacyCredentialUpgrade()
+    {
+        var directory = TemporaryDirectory();
+        try
+        {
+            var path = Path.Combine(directory, StateJournal.FileName);
+            File.WriteAllText(path,
+                "{\"SchemaVersion\":3,\"DeviceId\":\"legacy-device\",\"Credential\":\"legacy-plaintext-token\"}");
+            var loaded = StateJournal.Load(directory);
+            Assert.Equal("legacy-plaintext-token", loaded.Credential ?? string.Empty, "legacy journal remains usable");
+            loaded.Save();
+            var upgraded = File.ReadAllText(path);
+            Assert.True(!upgraded.Contains("legacy-plaintext-token", StringComparison.Ordinal),
+                "upgrade removes the legacy plaintext credential");
+            Assert.Equal("legacy-plaintext-token", StateJournal.Load(directory).Credential ?? string.Empty,
+                "upgraded credential round-trips through DPAPI");
         }
         finally
         {
@@ -440,6 +478,24 @@ public static class Program
         Assert.True(Directory.Exists(harness.ProfileRoot("student-a")), "expired command does not close the profile");
     }
 
+    private static void AgentRevokedCredential()
+    {
+        using var harness = Harness.Create();
+        harness.Server.Revoked = true;
+        try
+        {
+            harness.Loop.TickOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+            throw new InvalidOperationException("A revoked credential was accepted.");
+        }
+        catch (AgentApiException failure) when (failure.StatusCode == 401) { }
+        Assert.Equal("revoked", harness.State.EnrollmentState, "401 marks the enrollment as revoked");
+        var calls = harness.Server.HeartbeatCalls;
+        Assert.Equal(1, calls, "the first heartbeat detected revocation");
+        harness.Loop.TickOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal(calls, harness.Server.HeartbeatCalls, "revoked credentials are not retried automatically");
+        Assert.True(harness.State.LastError is not null, "the revoked state remains observable");
+    }
+
     private static void AssertTransitionOrder(FakeAgentServer server, params string[] expected)
     {
         var previousIndex = -1;
@@ -476,6 +532,12 @@ public static class Program
             var document = Path.Combine(state.DocumentsRoot, "unique.txt");
             File.WriteAllText(document, "UNCONFIRMED UNIQUE DOCUMENT");
             state.Save();
+            var legacyJournal = Path.Combine(previous, StateJournal.FileName);
+            var legacyNode = JsonNode.Parse(File.ReadAllText(legacyJournal))!.AsObject();
+            legacyNode["SchemaVersion"] = 2;
+            legacyNode["Credential"] = "migrated-device-token";
+            legacyNode.Remove("ProtectedCredential");
+            File.WriteAllText(legacyJournal, legacyNode.ToJsonString());
             var account = Path.Combine(previous, "accounts", state.SessionId, "account.json");
             Directory.CreateDirectory(Path.GetDirectoryName(account)!);
             File.WriteAllText(account, System.Text.Json.JsonSerializer.Serialize(new
@@ -490,6 +552,11 @@ public static class Program
             Assert.Equal(state.SessionId, migrated.SessionId!, "unfinished session survives upgrade");
             Assert.Equal(state.SessionStatus, migrated.SessionStatus, "recovery status survives upgrade");
             Assert.Equal(Path.Combine(current, "test-profiles", "Documents"), migrated.DocumentsRoot!, "copied test documents point at the copied tree");
+            Assert.Equal("migrated-device-token", migrated.Credential ?? string.Empty, "device credential survives migration");
+            Assert.True(!File.ReadAllText(Path.Combine(previous, StateJournal.FileName)).Contains("migrated-device-token", StringComparison.Ordinal),
+                "earlier journal no longer stores the credential in plain text");
+            Assert.True(!File.ReadAllText(Path.Combine(receipt.BackupRoot, StateJournal.FileName)).Contains("migrated-device-token", StringComparison.Ordinal),
+                "retained backup no longer stores the credential in plain text");
             Assert.Equal("UNCONFIRMED UNIQUE DOCUMENT", File.ReadAllText(document), "old unique bytes retained");
             Assert.Equal("UNCONFIRMED UNIQUE DOCUMENT", File.ReadAllText(Path.Combine(migrated.DocumentsRoot!, "unique.txt")), "new tree contains verified bytes");
             Assert.Equal(ManifestEngine.HashFile(account), ManifestEngine.HashFile(Path.Combine(current, "accounts", state.SessionId, "account.json")), "native SID and credentials retained");
@@ -562,6 +629,7 @@ public static class Program
         Assert.True(!harness.State.DocumentsRestored && !harness.State.UserSessionEnded, "no completed restore or signout");
         harness.RunUntil(() => harness.State.SessionStatus == SessionStateMachine.Active);
         Assert.Equal("saved", File.ReadAllText(Path.Combine(harness.Documents("student-a"), "a.txt")), "retry restores the server file");
+        Assert.True(harness.State.LastError is null, "successful reconnect clears the transport error");
         Assert.True(!harness.Server.Transitions.Contains(SessionStateMachine.SyncingOut), "partial restore is never uploaded");
     }
 

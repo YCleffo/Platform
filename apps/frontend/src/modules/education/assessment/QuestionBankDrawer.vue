@@ -5,21 +5,13 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { ref, onMounted, watch } from 'vue';
 import { useEducationI18n } from '../i18n';
-import { assessmentApi } from './assessmentApi';
 import { activityApi } from '@/modules/activity/activityApi';
 import type { QuestionBankItem, AssessmentQuestion, QuestionType } from '../activityTypes';
 
-const props = withDefaults(
-  defineProps<{
-    open: boolean;
-    mode?: 'education' | 'activity';
-    organizationId?: string;
-  }>(),
-  {
-    mode: 'education',
-    organizationId: '',
-  },
-);
+const props = defineProps<{
+  open: boolean;
+  organizationId: string;
+}>();
 
 const emit = defineEmits<{
   close: [];
@@ -42,43 +34,34 @@ function nextUniqueId(prefix: string): string {
 async function loadQuestions(): Promise<void> {
   loading.value = true;
   try {
-    if (props.mode === 'activity' && props.organizationId) {
-      const res = await activityApi.listQuestionBank(props.organizationId, {
-        q: search.value || undefined,
-        difficulty: selectedDifficulty.value ?? undefined,
-        category: category.value || undefined,
-      });
-      items.value = res.items.map((it) => ({
-        id: it.id,
-        category: it.category,
-        tags: it.tags,
-        difficulty: (it.difficulty as 1 | 2 | 3) || 1,
-        questionType: it.questionType as QuestionType,
-        content: {
-          prompt: String(it.content?.prompt ?? ''),
-          options: Array.isArray(it.content?.options)
-            ? (it.content.options as QuestionBankItem['content']['options'])
-            : undefined,
-          pairs: Array.isArray(it.content?.pairs)
-            ? (it.content.pairs as QuestionBankItem['content']['pairs'])
-            : undefined,
-          items: Array.isArray(it.content?.items) ? (it.content.items as string[]) : undefined,
-          tolerance: typeof it.content?.tolerance === 'number' ? it.content.tolerance : undefined,
-        },
-        answerKey: it.answerKey,
-        explanation: it.explanation,
-        defaultPoints: it.defaultPoints,
-        createdAt: it.updatedAt,
-        updatedAt: it.updatedAt,
-      }));
-    } else {
-      const res = await assessmentApi.listQuestionBank({
-        search: search.value || undefined,
-        difficulty: selectedDifficulty.value ?? undefined,
-        category: category.value || undefined,
-      });
-      items.value = res.items;
-    }
+    const res = await activityApi.listQuestionBank(props.organizationId, {
+      q: search.value || undefined,
+      difficulty: selectedDifficulty.value ?? undefined,
+      category: category.value || undefined,
+    });
+    items.value = res.items.map((it) => ({
+      id: it.id,
+      category: it.category,
+      tags: it.tags,
+      difficulty: (it.difficulty as 1 | 2 | 3) || 1,
+      questionType: it.questionType as QuestionType,
+      content: {
+        prompt: String(it.content?.prompt ?? ''),
+        options: Array.isArray(it.content?.options)
+          ? (it.content.options as QuestionBankItem['content']['options'])
+          : undefined,
+        pairs: Array.isArray(it.content?.pairs)
+          ? (it.content.pairs as QuestionBankItem['content']['pairs'])
+          : undefined,
+        items: Array.isArray(it.content?.items) ? (it.content.items as string[]) : undefined,
+        tolerance: typeof it.content?.tolerance === 'number' ? it.content.tolerance : undefined,
+      },
+      answerKey: it.answerKey,
+      explanation: it.explanation,
+      defaultPoints: it.defaultPoints,
+      createdAt: it.updatedAt,
+      updatedAt: it.updatedAt,
+    }));
   } catch {
     items.value = [];
   } finally {

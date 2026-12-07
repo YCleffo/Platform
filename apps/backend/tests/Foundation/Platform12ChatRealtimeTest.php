@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Chat\Application\ChatAccess;
+use App\Chat\Application\ChatAfterCommit;
+use App\Chat\Application\ChatDiscoveryService;
+use App\Chat\Application\ChatMessageComposer;
+use App\Chat\Application\ChatMessageQueryService;
+use App\Chat\Application\ChatMessageService;
+use App\Chat\Application\ChatRoomService;
 use App\Chat\Application\ChatService;
 use App\Chat\Infrastructure\ChatPrivacyContributor;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -60,14 +67,22 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->educationPolicy = $container->get(EducationChatContextPolicy::class);
 
         $notifications = $container->get(NotificationsService::class);
-        $this->chat = new ChatService(
+        $access = new ChatAccess($this->db, $this->organizations, $this->permissions);
+        $afterCommit = new ChatAfterCommit($this->db, $this->realtime);
+        $composer = new ChatMessageComposer($this->db, $access);
+        $messages = new ChatMessageService($this->db, $access, $this->realtime, $notifications, $afterCommit, $composer);
+        $messageQueries = new ChatMessageQueryService($this->db, $access);
+        $rooms = new ChatRoomService(
             $this->db,
-            $this->organizations,
             $this->permissions,
             $this->realtime,
-            $notifications,
             $this->educationPolicy,
+            $access,
+            $messages,
+            $afterCommit,
         );
+        $discovery = new ChatDiscoveryService($this->db, $access, $this->educationPolicy);
+        $this->chat = new ChatService($rooms, $messages, $messageQueries, $discovery);
     }
 
     protected function tearDown(): void
@@ -470,11 +485,31 @@ final class Platform12ChatRealtimeTest extends TestCase
             'limit' => 50, 'beforeSeq' => $first['items'][49]['seq'],
         ]);
         self::assertSame('Message 2400', $first['items'][0]['body']);
+        self::assertFalse($first['hasNewer']);
+        self::assertTrue($first['hasMore']);
         self::assertSame('Message 2350', $second['items'][0]['body']);
+        self::assertTrue($second['hasNewer']);
         $target = $second['items'][30]['id'];
         $around = $this->chat->listMessages($reader['identity'], $org, $room, ['aroundMessageId' => $target, 'limit' => 30]);
         self::assertContains($target, array_column($around['items'], 'id'));
         self::assertCount(30, $around['items']);
+        self::assertTrue($around['hasMore']);
+        self::assertTrue($around['hasNewer']);
+
+        $anchorSeq = (int) $second['items'][0]['seq'];
+        $newer = $this->chat->listMessages($reader['identity'], $org, $room, [
+            'limit' => 10, 'afterSeq' => $anchorSeq,
+        ]);
+        self::assertCount(10, $newer['items']);
+        self::assertGreaterThan($anchorSeq, (int) $newer['items'][0]['seq']);
+        self::assertTrue($newer['hasNewer']);
+        self::assertTrue($newer['hasMore']);
+
+        $found = $this->chat->searchMessages($reader['identity'], $org, 'Message 2399', $room);
+        self::assertNotEmpty($found['items']);
+        self::assertSame('Message 2399', $found['items'][0]['body']);
+        $partial = $this->chat->searchMessages($reader['identity'], $org, '239', $room);
+        self::assertNotEmpty($partial['items']);
 
         $sent = $this->chat->sendMessage($sender['identity'], $org, $room, ['body' => 'Shared message']);
         $this->chat->acknowledgeDelivery($reader['identity'], $org, $room, $sent['id']);
@@ -485,6 +520,44 @@ final class Platform12ChatRealtimeTest extends TestCase
         $history = $this->realtime->sinceSeq($reader['accountId'], $reader['personId'], $org, 'room:' . $room, 0);
         self::assertNotContains('chat.message.created', array_column($history, 'eventType'));
         self::assertSame('Message 2400', $this->chat->listMessages($reader['identity'], $org, $room, ['limit' => 1])['items'][0]['body']);
+    }
+
+    public function testGateChatMembershipRequiresActiveOrganizationMember(): void
+    {
+        $orgA = $this->createOrg('acl-a');
+        $orgB = $this->createOrg('acl-b');
+        $actor = $this->createMember($orgA, 'Acl Actor', 'core.admin');
+        $foreign = $this->createMember($orgB, 'Foreign Actor', 'core.admin');
+
+        try {
+            $this->chat->createRoom($actor['identity'], $orgA, [
+                'roomType' => 'direct',
+                'memberPersonIds' => [$foreign['personId']],
+            ]);
+            $this->fail('A direct room must not include a person from another organization');
+        } catch (HttpError $e) {
+            $this->assertSame(403, $e->status);
+        }
+
+        $room = $this->chat->createRoom($actor['identity'], $orgA, [
+            'roomType' => 'group',
+            'title' => 'ACL group',
+            'memberPersonIds' => [],
+        ]);
+
+        try {
+            $this->chat->addMember($actor['identity'], $orgA, (string) $room['id'], $foreign['personId']);
+            $this->fail('A foreign organization member must not be added to a group');
+        } catch (HttpError $e) {
+            $this->assertSame(403, $e->status);
+        }
+
+        try {
+            $this->chat->addMember($actor['identity'], $orgA, (string) $room['id'], $actor['personId']);
+            $this->fail('Adding the caller again must be rejected');
+        } catch (HttpError $e) {
+            $this->assertSame(422, $e->status);
+        }
     }
 
     public function testGate07ChatSendMessageAndListRoomsLateralAndBatchPresence(): void

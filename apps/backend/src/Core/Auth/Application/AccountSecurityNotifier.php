@@ -10,7 +10,7 @@ use App\Core\Communication\Application\QueueEmailCommand;
 use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Notification\Application\NotificationPreferenceResolver;
 use App\Core\Organization\Application\OrganizationRepository;
-use App\Notifications\Application\NotificationsService;
+use App\Core\Notification\Application\SecurityNotificationPort;
 
 final readonly class AccountSecurityNotifier
 {
@@ -20,7 +20,7 @@ final readonly class AccountSecurityNotifier
         private AccountSecurityRepository $accounts,
         private SupportedLocales $supportedLocales,
         private NotificationPreferenceResolver $preferences,
-        private ?NotificationsService $inbox = null,
+        private ?SecurityNotificationPort $inbox = null,
         private ?OrganizationRepository $organizations = null,
     ) {}
 
@@ -29,27 +29,12 @@ final readonly class AccountSecurityNotifier
         if (!$this->preferences->allows($accountId, 'security', 'email')) {
             throw new \LogicException('Security email policy must not be disabled by account preferences.');
         }
-        $state = $this->accounts->findSecurityState($accountId);
-        $personId = $state?->personId;
-        if ($this->inbox !== null && $this->organizations !== null && $personId !== null) {
-            foreach ($this->organizations->listFor($personId) as $organization) {
-                $this->inbox->notify(
-                    organizationId: $organization->id,
-                    personId: $personId,
-                    category: 'security',
-                    kind: 'core_account_security_changed',
-                    title: 'Account security updated',
-                    resourcePath: '/admin/security',
-                    priority: 'high',
-                    accountId: $accountId,
-                );
-            }
-        }
+        $this->notifyInbox($accountId, $templateCode);
         $target = $this->identifiers->findRecoveryEmailByAccount($accountId);
         if ($target === null) {
             return;
         }
-        $accountLocale = $state?->locale;
+        $accountLocale = $this->accounts->findSecurityState($accountId)?->locale;
         $resolvedLocale = $this->supportedLocales->resolve($locale ?? $accountLocale ?? '')->tag;
         $this->email->queue(new QueueEmailCommand(
             producerModule: 'core.auth',
@@ -61,5 +46,20 @@ final readonly class AccountSecurityNotifier
             aggregateType: 'core.account',
             aggregateId: $accountId,
         ));
+    }
+
+    /**
+     * Writes only the canonical in-app security notice (used when the caller
+     * already queued its own out-of-band transactional email).
+     */
+    public function notifyInbox(string $accountId, string $templateCode): void
+    {
+        $state = $this->accounts->findSecurityState($accountId);
+        $personId = $state?->personId;
+        if ($this->inbox !== null && $this->organizations !== null && $personId !== null) {
+            foreach ($this->organizations->listFor($personId) as $organization) {
+                $this->inbox->accountSecurityUpdated($accountId, $personId, $organization->id, $templateCode);
+            }
+        }
     }
 }

@@ -70,32 +70,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.uchat__tabs {
-  display: flex;
-  gap: var(--space-4);
-  padding: var(--space-6) var(--space-10);
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-}
-
-.uchat__tab {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-2);
-  border-radius: var(--radius-control-s);
-  padding: var(--space-4) var(--space-8);
-  cursor: pointer;
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  line-height: var(--type-body-small-line);
-  white-space: nowrap;
-}
-
-.uchat__tab--active {
-  background: var(--bg);
-  color: var(--text-1);
-  border-color: var(--border);
-}
 
 .uchat__rooms {
   flex: 1;
@@ -146,6 +120,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.uchat__room-top > .uchat__room-name {
+  flex: 1 1 auto;
 }
 
 .uchat__room-preview {
@@ -172,6 +152,11 @@
   color: var(--text-2);
 }
 
+.uchat__room-flag {
+  display: inline-flex;
+  color: var(--text-2);
+}
+
 .uchat__main {
   position: relative;
   flex: 1;
@@ -192,10 +177,32 @@
 }
 
 .uchat__header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
   line-height: var(--type-body-small-line);
   color: var(--text-2);
+}
+
+.uchat__header-ws {
+  display: none;
+}
+
+.uchat__mobile-only,
+.uchat__mobile-search {
+  display: none;
+}
+
+.uchat__header .uchat__room-name {
+  flex-wrap: wrap;
+}
+
+.uchat__header .uchat__room-name strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .uchat__pin-bar {
@@ -310,6 +317,7 @@
   line-height: var(--type-body-medium-line);
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .uchat__msg-footer {
@@ -462,6 +470,19 @@
   .uchat__header {
     flex-wrap: wrap;
   }
+  .uchat__header-ws {
+    display: inline-flex;
+  }
+  .uchat__mobile-only {
+    display: inline-flex;
+  }
+  .uchat__mobile-search {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
+    border-bottom: 1px solid var(--border);
+  }
   .uchat__messages {
     overscroll-behavior: contain;
   }
@@ -506,7 +527,6 @@
 }
 
 @media (pointer: coarse) {
-  .uchat__tab,
   .uchat__reaction {
     min-width: 44px;
     min-height: 44px;

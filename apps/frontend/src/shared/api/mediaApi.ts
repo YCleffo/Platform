@@ -5,8 +5,6 @@ import { coreClientHeaders } from '@/core/admin/clientInstance';
 
 export interface ReservedMediaUpload {
   id: string;
-  storageKey: string;
-  stagingKey: string;
   uploadUrl: string;
   expiresAt: string;
 }
@@ -19,6 +17,20 @@ export interface UploadedMediaResult {
   verifiedMime?: string;
 }
 
+export interface MediaVariant {
+  variantKey: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  durationSeconds?: number | null;
+  profile?: string;
+  profileVersion?: number;
+  state?: string;
+  url?: string;
+  metadata?: Record<string, unknown>;
+}
+
 export interface MediaAsset {
   id: string;
   kind: string;
@@ -27,13 +39,21 @@ export interface MediaAsset {
   verifiedMime?: string;
   sizeBytes: number;
   sha256: string;
-  storageKey?: string;
   durationSeconds?: number | null;
   width?: number | null;
   height?: number | null;
   codec?: string | null;
   status: string;
+  mediaState?: 'NONE' | 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED' | 'CANCELLED';
+  mediaError?: string | null;
+  mediaProfileVersion?: number;
+  processedAt?: string | null;
   metadata?: Record<string, unknown>;
+  variants?: MediaVariant[];
+  thumbnailUrl?: string | null;
+  previewUrl?: string | null;
+  playbackVariantUrl?: string | null;
+  waveformUrl?: string | null;
   createdAt: string;
   updatedAt?: string;
 }
@@ -43,6 +63,8 @@ export interface PlaybackInfo {
   mime: string;
   durationSeconds: number | null;
   expiresAt: string;
+  mediaState?: string;
+  variant?: string | null;
 }
 
 export interface UploadProgressInfo {
@@ -100,7 +122,11 @@ function parseXhrError(status: number, raw: string): ApiError {
       parsed.error !== null &&
       typeof (parsed.error as { code?: unknown }).code === 'string'
     ) {
-      const err = parsed.error as { code: string; message?: string; meta?: Record<string, unknown> };
+      const err = parsed.error as {
+        code: string;
+        message?: string;
+        meta?: Record<string, unknown>;
+      };
       return new ApiError(status, err.code, err.message ?? 'Upload failed.', null, err.meta);
     }
     if (typeof parsed?.error === 'string' && typeof parsed?.message === 'string') {
@@ -204,7 +230,9 @@ export async function uploadBinaryWithProgress<T = UploadedMediaResult>(
             ? fileOrBlob.size
             : 0;
         const percent =
-          knownTotal > 0 ? Math.max(0, Math.min(100, Math.round((event.loaded / knownTotal) * 100))) : null;
+          knownTotal > 0
+            ? Math.max(0, Math.min(100, Math.round((event.loaded / knownTotal) * 100)))
+            : null;
         options.onProgress?.({
           loaded: event.loaded,
           total: knownTotal,
@@ -268,15 +296,19 @@ export const mediaApi = {
     options?: { signal?: AbortSignal; onProgress?: (info: UploadProgressInfo) => void },
   ): Promise<UploadedMediaResult> {
     if (options?.signal || options?.onProgress) {
-      return uploadBinaryWithProgress<UploadedMediaResult>(`/api/media/upload/${encodeURIComponent(assetId)}`, blob, {
-        headers: {
-          'X-Education-Organization': organizationId,
-          'Content-Type': blob.type || 'application/octet-stream',
-          'X-Content-Sha256': sha256,
+      return uploadBinaryWithProgress<UploadedMediaResult>(
+        `/api/media/upload/${encodeURIComponent(assetId)}`,
+        blob,
+        {
+          headers: {
+            'X-Education-Organization': organizationId,
+            'Content-Type': blob.type || 'application/octet-stream',
+            'X-Content-Sha256': sha256,
+          },
+          signal: options.signal,
+          onProgress: options.onProgress,
         },
-        signal: options.signal,
-        onProgress: options.onProgress,
-      });
+      );
     }
     return coreAdminHttp.request<UploadedMediaResult>(`/media/upload/${assetId}`, {
       method: 'POST',
@@ -320,11 +352,15 @@ export const mediaApi = {
     assetId: string,
     variant?: string,
     signal?: AbortSignal,
+    original = false,
   ): Promise<PlaybackInfo> {
     return coreAdminHttp.request<PlaybackInfo>(`/media/${assetId}/playback`, {
       method: 'GET',
       headers: { 'X-Education-Organization': organizationId },
-      query: variant ? { variant } : undefined,
+      query: {
+        ...(variant ? { variant } : {}),
+        ...(original ? { original: '1' } : {}),
+      },
       signal,
     });
   },
@@ -334,6 +370,23 @@ export const mediaApi = {
       method: 'GET',
       headers: { 'X-Education-Organization': organizationId },
     });
+  },
+
+  async getWaveform(
+    organizationId: string,
+    assetId: string,
+    signal?: AbortSignal,
+  ): Promise<number[]> {
+    const playback = await this.getPlaybackUrl(organizationId, assetId, 'waveform', signal);
+    const response = await fetch(playback.url, { signal, credentials: 'omit' });
+    if (!response.ok) return [];
+    const payload: unknown = await response.json();
+    const peaks = (payload as { peaks?: unknown })?.peaks;
+    if (!Array.isArray(peaks)) return [];
+    return peaks
+      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
+      .slice(0, 512)
+      .map((value) => Math.max(0, Math.min(1, value)));
   },
 
   async listAssets(
@@ -384,9 +437,16 @@ export const mediaApi = {
   },
 
   async getDownloadUrl(organizationId: string, assetId: string): Promise<string> {
-    const playback = await this.getPlaybackUrl(organizationId, assetId);
+    const playback = await this.getPlaybackUrl(organizationId, assetId, undefined, undefined, true);
     const sep = playback.url.includes('?') ? '&' : '?';
     return `${playback.url}${sep}download=1`;
+  },
+
+  async reprocessAsset(organizationId: string, assetId: string): Promise<MediaAsset> {
+    return coreAdminHttp.request<MediaAsset>(`/media/${encodeURIComponent(assetId)}/reprocess`, {
+      method: 'POST',
+      headers: { 'X-Education-Organization': organizationId },
+    });
   },
 
   async uploadAsset(
@@ -405,8 +465,13 @@ export const mediaApi = {
   ): Promise<string> {
     const sha256 = await computeBlobSha256(blob);
     options?.signal?.throwIfAborted();
-    const mime = blob.type || (input.kind === 'voice' ? 'audio/webm' :
-      input.kind === 'video_note' ? 'video/webm' : 'application/octet-stream');
+    const mime =
+      blob.type ||
+      (input.kind === 'voice'
+        ? 'audio/webm'
+        : input.kind === 'video_note'
+          ? 'video/webm'
+          : 'application/octet-stream');
     const reserved = await this.reserveUpload(organizationId, {
       kind: input.kind,
       name: input.name,
@@ -423,7 +488,9 @@ export const mediaApi = {
       });
       options?.signal?.throwIfAborted();
       if (input.durationSeconds !== undefined) {
-        await this.confirmUpload(organizationId, reserved.id, { durationSeconds: input.durationSeconds });
+        await this.confirmUpload(organizationId, reserved.id, {
+          durationSeconds: input.durationSeconds,
+        });
       }
       options?.signal?.throwIfAborted();
       return reserved.id;
@@ -449,10 +516,26 @@ export const mediaApi = {
       onProgress?: (info: UploadProgressInfo) => void;
       onReserved?: (reservation: ReservedMediaUpload) => void;
     },
-  ): Promise<{ id: string; url: string; mimeType: string; durationSeconds?: number }> {
-    const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'mp4' :
-      blob.type.includes('webm') || kind === 'voice' || kind === 'video_note' ? 'webm' : 'bin';
-    const id = await this.uploadAsset(organizationId, blob, { kind, name: `${kind}_${Date.now()}.${ext}`, durationSeconds }, options);
+  ): Promise<{
+    id: string;
+    url: string;
+    mimeType: string;
+    durationSeconds?: number;
+    mediaState?: string;
+  }> {
+    const ext = blob.type.includes('ogg')
+      ? 'ogg'
+      : blob.type.includes('mp4')
+        ? 'mp4'
+        : blob.type.includes('webm') || kind === 'voice' || kind === 'video_note'
+          ? 'webm'
+          : 'bin';
+    const id = await this.uploadAsset(
+      organizationId,
+      blob,
+      { kind, name: `${kind}_${Date.now()}.${ext}`, durationSeconds },
+      options,
+    );
     const playback = await this.getPlaybackUrl(organizationId, id);
 
     return {
@@ -460,6 +543,7 @@ export const mediaApi = {
       url: playback.url,
       mimeType: playback.mime,
       durationSeconds: durationSeconds ?? playback.durationSeconds ?? undefined,
+      mediaState: playback.mediaState,
     };
   },
 };

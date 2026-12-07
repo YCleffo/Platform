@@ -10,12 +10,7 @@ interface Event extends TimeGridSource {
   title: string;
 }
 
-function event(
-  id: string,
-  startsAt: string,
-  endsAt: string,
-  title = id,
-): Event {
+function event(id: string, startsAt: string, endsAt: string, title = id): Event {
   return { id, startsAt, endsAt, title };
 }
 
@@ -34,10 +29,7 @@ describe('calendar time grid', () => {
     const second = event('b', '2026-11-04T11:00:00Z', '2026-11-04T12:00:00Z');
     const midnight = event('c', '2026-11-04T22:00:00Z', '2026-11-05T00:00:00Z');
     expect(eventIntersectsDay(midnight, '2026-11-05', 'UTC')).toBe(false);
-    const layout = buildTimeGrid(
-      [{ day: '2026-11-04', items: [first, second] }],
-      'UTC',
-    );
+    const layout = buildTimeGrid([{ day: '2026-11-04', items: [first, second] }], 'UTC');
     expect(layout.columns[0]!.segments.map((segment) => segment.lane)).toEqual([0, 0]);
     expect(layout.columns[0]!.segments.map((segment) => segment.lanes)).toEqual([1, 1]);
   });
@@ -46,10 +38,7 @@ describe('calendar time grid', () => {
     const long = event('long', '2026-11-04T10:00:00Z', '2026-11-04T12:00:00Z');
     const overlap = event('overlap', '2026-11-04T10:30:00Z', '2026-11-04T11:30:00Z');
     const short = event('short', '2026-11-04T10:05:00Z', '2026-11-04T10:15:00Z');
-    const layout = buildTimeGrid(
-      [{ day: '2026-11-04', items: [overlap, short, long] }],
-      'UTC',
-    );
+    const layout = buildTimeGrid([{ day: '2026-11-04', items: [overlap, short, long] }], 'UTC');
     const segments = layout.columns[0]!.segments;
     expect(segments.map((segment) => segment.item.id)).toEqual(['long', 'short', 'overlap']);
     expect(segments.map((segment) => segment.lane)).toEqual([0, 1, 1]);

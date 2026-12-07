@@ -378,8 +378,25 @@ internal static class WindowsSecret
     [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
     public static byte[] Protect(byte[] secret) => Transform(secret, true);
     public static byte[] Unprotect(byte[] secret) => Transform(secret, false);
+
+    public static string ProtectCredential(string value)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+        try { return Convert.ToBase64String(Protect(bytes)); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    public static string UnprotectCredential(string value)
+    {
+        var bytes = Convert.FromBase64String(value);
+        try { return Encoding.UTF8.GetString(Unprotect(bytes)); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
     private static byte[] Transform(byte[] secret, bool protect)
     {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("DPAPI is available only on Windows.");
         var input = new Blob { Length = secret.Length, Data = Marshal.AllocHGlobal(secret.Length) };
         try
         {

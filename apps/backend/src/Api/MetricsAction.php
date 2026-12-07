@@ -103,6 +103,53 @@ final readonly class MetricsAction
             $lines[] = 'platform_metrics_error{plane="core",section="outbox"} 1';
         }
 
+        try {
+            $notifications = $db->createCommand(<<<'SQL'
+                SELECT
+                    count(*) FILTER (WHERE outcome IS NULL AND closed_at IS NULL)::integer AS pending,
+                    count(*) FILTER (WHERE outcome = 'sent')::integer AS accepted,
+                    count(*) FILTER (WHERE outcome = 'failed')::integer AS failed,
+                    count(*) FILTER (WHERE outcome = 'expired')::integer AS expired,
+                    count(*) FILTER (WHERE outcome = 'skipped')::integer AS skipped,
+                    EXTRACT(EPOCH FROM (clock_timestamp() - min(available_at)
+                        FILTER (WHERE outcome IS NULL AND closed_at IS NULL)))::integer AS oldest_age,
+                    COALESCE(sum(attempts) FILTER (WHERE outcome IS NULL AND closed_at IS NULL), 0)::integer AS attempts
+                FROM notifications.push_deliveries
+                SQL)->queryOne();
+            $lines[] = '# HELP platform_notification_push_delivery Delivery jobs by terminal state.';
+            $lines[] = '# TYPE platform_notification_push_delivery gauge';
+            $lines[] = '# HELP platform_notification_push_pending Push jobs waiting for a worker.';
+            $lines[] = '# TYPE platform_notification_push_pending gauge';
+            $lines[] = '# HELP platform_notification_push_oldest_age_seconds Age of the oldest waiting push job.';
+            $lines[] = '# TYPE platform_notification_push_oldest_age_seconds gauge';
+            if (is_array($notifications)) {
+                foreach (['accepted' => 'accepted', 'failed' => 'failed', 'expired' => 'expired', 'skipped' => 'skipped'] as $column => $label) {
+                    $lines[] = 'platform_notification_push_delivery{plane="core",outcome="' . $label . '"} '
+                        . (int) ($notifications[$column] ?? 0);
+                }
+                $lines[] = 'platform_notification_push_pending{plane="core"} ' . (int) ($notifications['pending'] ?? 0);
+                if (($notifications['oldest_age'] ?? null) !== null) {
+                    $lines[] = 'platform_notification_push_oldest_age_seconds{plane="core"} ' . (int) $notifications['oldest_age'];
+                }
+                $lines[] = '# HELP platform_notification_push_attempts Push attempts recorded for waiting jobs.';
+                $lines[] = '# TYPE platform_notification_push_attempts gauge';
+                $lines[] = 'platform_notification_push_attempts{plane="core"} ' . (int) ($notifications['attempts'] ?? 0);
+            }
+            $subscriptions = $db->createCommand(<<<'SQL'
+                SELECT count(*) FILTER (WHERE revoked_at IS NULL)::integer AS active,
+                       count(*) FILTER (WHERE revoked_at IS NOT NULL)::integer AS revoked
+                FROM notifications.push_subscriptions
+                SQL)->queryOne();
+            $lines[] = '# HELP platform_notification_push_subscriptions Push subscriptions by state.';
+            $lines[] = '# TYPE platform_notification_push_subscriptions gauge';
+            if (is_array($subscriptions)) {
+                $lines[] = 'platform_notification_push_subscriptions{plane="core",state="active"} ' . (int) ($subscriptions['active'] ?? 0);
+                $lines[] = 'platform_notification_push_subscriptions{plane="core",state="revoked"} ' . (int) ($subscriptions['revoked'] ?? 0);
+            }
+        } catch (Throwable) {
+            $lines[] = 'platform_metrics_error{plane="core",section="notifications"} 1';
+        }
+
         return $responses->createResponse(200)
             ->withHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
             ->withHeader('Cache-Control', 'no-store')

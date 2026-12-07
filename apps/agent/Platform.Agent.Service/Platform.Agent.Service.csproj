@@ -7,6 +7,11 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <InvariantGlobalization>true</InvariantGlobalization>
         <RootNamespace>Platform.Agent.Service</RootNamespace>
+        <AssemblyTitle>Platform Agent Service</AssemblyTitle>
+        <Product>Platform Agent</Product>
+        <Company>Platform</Company>
+        <Description>Platform Windows classroom agent service.</Description>
+        <Version>1.1.0</Version>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <AssemblyName>platform-agent</AssemblyName>
     </PropertyGroup>

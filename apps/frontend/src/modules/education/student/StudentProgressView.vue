@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { ref } from 'vue';
 import { studentPortalApi } from './api';

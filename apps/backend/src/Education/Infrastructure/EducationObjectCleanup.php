@@ -60,29 +60,6 @@ final readonly class EducationObjectCleanup
         return ['expired' => $expired, 'deleted' => $deleted];
     }
 
-    public function queueOrphans(int $limit = 100): int
-    {
-        if ($this->db->getTransaction() !== null) {
-            throw new \DomainException('Education reconciliation requires committed metadata.');
-        }
-        $count = 0;
-        $before = new \DateTimeImmutable('-1 day');
-        foreach ($this->clients->internal()->getPaginator('ListObjectsV2', ['Bucket' => $this->config->bucketEducation]) as $page) {
-            foreach ($page['Contents'] ?? [] as $object) {
-                $key = $object['Key'];
-                if (!preg_match('~^(objects/[0-9a-f-]{36}|staging/[0-9a-f-]{36}/[0-9a-f]{32})$~D', $key)
-                    || $object['LastModified'] >= $before || $this->referenced($key)) {
-                    continue;
-                }
-                $this->files->queue($key);
-                if (++$count >= max(1, min(1000, $limit))) {
-                    return $count;
-                }
-            }
-        }
-        return $count;
-    }
-
     private function referenced(string $key): bool
     {
         $uuid = str_starts_with($key, 'objects/') ? substr($key, 8) : null;

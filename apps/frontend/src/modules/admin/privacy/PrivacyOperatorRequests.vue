@@ -19,6 +19,7 @@ import { useAdminOperation } from '../useAdminOperation';
 import PrivacyPersonPicker from './PrivacyPersonPicker.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -312,26 +313,17 @@ onMounted(() => {
           </RouterLink>
         </AppCard>
       </div>
-      <div
+      <AppPagination
         v-if="page"
-        class="core-privacy__actions"
-      >
-        <AppButton
-          icon="chevron-left"
-          :label="$t('privacyOperator.previous')"
-          variant="secondary"
-          :disabled="loading || page.pagination.offset === 0"
-          @click="load(applied, Math.max(0, page.pagination.offset - 25))"
-        />
-        <p>{{ $t('privacyOperator.count', { count: page.pagination.total }) }}</p>
-        <AppButton
-          icon="chevron-right"
-          :label="$t('privacyOperator.next')"
-          variant="secondary"
-          :disabled="loading || page.pagination.offset + page.items.length >= page.pagination.total"
-          @click="load(applied, page.pagination.offset + 25)"
-        />
-      </div>
+        :offset="page.pagination.offset"
+        :limit="25"
+        :total="page.pagination.total"
+        :loading="loading"
+        :label="$t('admin.privacyRequests')"
+        @prev="load(applied, Math.max(0, page.pagination.offset - 25))"
+        @next="load(applied, page.pagination.offset + 25)"
+        @update:offset="load(applied, $event)"
+      />
     </template>
     <AppDialog
       v-model="createOpen"

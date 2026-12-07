@@ -8,9 +8,10 @@ export interface CommercialAnalyticsApi {
 
 export function createCommercialAnalyticsApi(http: HttpClient): CommercialAnalyticsApi {
   return {
-    get: (accountId, days) => http.get<AccountAnalytics>(
-      `/accounts/${encodeURIComponent(accountId)}/analytics?days=${encodeURIComponent(String(days))}`,
-      { validate: isAccountAnalytics },
-    ),
+    get: (accountId, days) =>
+      http.get<AccountAnalytics>(
+        `/accounts/${encodeURIComponent(accountId)}/analytics?days=${encodeURIComponent(String(days))}`,
+        { validate: isAccountAnalytics },
+      ),
   };
 }

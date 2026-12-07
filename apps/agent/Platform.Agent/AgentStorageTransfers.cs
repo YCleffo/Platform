@@ -117,22 +117,31 @@ public sealed partial class AgentApiClient
         ValidateExpected(ticket.ExpectedSize, ticket.ExpectedSha256);
         if (ticket.TicketId is null) throw new AgentIntegrityException("Download ticket is missing its identifier.");
         var operation = Operation(journal, "download", relative, ticket.ExpectedSha256, ticket.ExpectedSize, null);
-        await TransferAsync(token, ticket.TicketId, ticket.Token, operation, journal, cancellation);
         var absoluteRoot = Path.GetFullPath(root);
         var parent = Path.GetDirectoryName(absoluteRoot) ?? throw new IOException("Documents has no parent.");
-        var stage = Path.Combine(parent, ".platform-transfer-staging");
-        StateDirectorySecurity.ProtectDirectory(stage);
-        var partial = Path.Combine(stage, operation.Key + ".partial");
-        ManagedPaths.RejectReparseAncestors(partial);
-        LegacyInstallation.RestoreDownloadPartial(parent, operation.Key, partial);
-        if (File.Exists(partial) && (File.GetAttributes(partial) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("Download partial is a reparse point.");
         var target = ManifestEngine.ResolvePath(root, relative);
         if (ManifestEngine.ContentMatches(target, ticket.ExpectedSha256, ticket.ExpectedSize))
         {
             Update(journal, operation, () => operation.Status = "confirmed");
             return;
         }
+        if (operation.Status is "expired" or "aborted" or "confirmed")
+        {
+            // The ticket is new and the verified chunks belong to the pinned object.
+            // Reusing a closed transfer would make the download permanently unrecoverable.
+            Update(journal, operation, () => { operation.TransferId = null; operation.Status = "pending"; });
+        }
+        await TransferAsync(token, ticket.TicketId, ticket.Token, operation, journal, cancellation);
+        var stage = Path.Combine(parent, ".platform-transfer-staging");
+        ManagedPaths.RejectReparseAncestors(stage);
+        StateDirectorySecurity.ProtectDirectory(stage);
+        var partial = Path.Combine(stage, operation.Key + ".partial");
+        ManagedPaths.RejectReparseAncestors(partial);
+        LegacyInstallation.RestoreDownloadPartial(parent, operation.Key, partial);
+        if (File.Exists(partial) && (File.GetAttributes(partial) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Download partial is a reparse point.");
+        if (!File.Exists(partial) && operation.DownloadChunks.Count > 0)
+            Update(journal, operation, () => operation.DownloadChunks.Clear());
         await RetryAsync(async ct =>
         {
             var fresh = await RefreshAsync(token, operation, journal, ct);

@@ -24,10 +24,10 @@ final class HomeworkPrivacyTest extends HomeworkFixture
 
     public function testAuthorizedErasureRemovesOwnEvidenceAndPreservesPeerHomework(): void
     {
-        $assignment = $this->publish(['type' => 'typing', 'activityConfig' => ['durationSeconds' => 15, 'language' => 'en']]);
+        $assignment = $this->publish(['type' => 'typing', 'activityConfig' => ['timeLimitSeconds' => 15, 'language' => 'en']]);
         $activities = $this->container->get(HomeworkActivityService::class);
         $attempt = $activities->start($this->learner['scope'], $assignment['id']);
-        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => 'sample', 'durationSeconds' => 15], $attempt['attempt']['id']);
+        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => 'sample', 'elapsedSeconds' => 15], $attempt['attempt']['id']);
         $this->submit($assignment['id']);
         $person = $this->learner['scope']->personId;
         $this->container->get(WorkspaceErasureHandler::class)->execute($person, $person, 'delete', $this->id());

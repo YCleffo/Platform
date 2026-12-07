@@ -11,7 +11,7 @@ import { useInvitationActions } from './useInvitationActions';
 import InvitationCard from './InvitationCard.vue';
 import InvitationCreateDialog from './InvitationCreateDialog.vue';
 import ReauthenticateDialog from '@/modules/commercial/security/ReauthenticateDialog.vue';
-import AccountPagination from '@/modules/commercial/account/AccountPagination.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
@@ -27,21 +27,8 @@ const { t } = useI18n();
 const accountId = computed(() => String(route.params.accountId ?? ''));
 const canManage = computed(() => store.accountDetail?.permissions.manage_members === true);
 
-const {
-  invitations,
-  total,
-  limit,
-  offset,
-  loading,
-  errorMessage,
-  page,
-  pageCount,
-  hasPrev,
-  hasNext,
-  loadPage,
-  nextPage,
-  prevPage,
-} = useAccountInvitations(accountId, canManage);
+const { invitations, total, limit, offset, loading, errorMessage, loadPage } =
+  useAccountInvitations(accountId, canManage);
 
 const createOpen = ref(false);
 const revokeOpen = ref(false);
@@ -185,15 +172,16 @@ async function confirmRevoke(): Promise<void> {
           @revoke="openRevoke(invitation)"
         />
       </ul>
-      <AccountPagination
+      <AppPagination
         v-if="total > limit"
-        :page="page"
-        :page-count="pageCount"
-        :has-prev="hasPrev"
-        :has-next="hasNext"
+        :offset="offset"
+        :limit="limit"
+        :total="total"
         :range-label="rangeLabel"
-        @prev="prevPage()"
-        @next="nextPage()"
+        :label="t('invitations.title')"
+        @prev="loadPage(Math.max(0, offset - limit))"
+        @next="loadPage(offset + limit)"
+        @update:offset="loadPage"
       />
     </template>
 

@@ -71,7 +71,7 @@ final readonly class DataSubjectRequestsCest
             assertSame('submitted', $service->getVisible($self, $id)?->status);
             assertSame('2026-10-12', $service->getVisible($self, $id)?->deadlines[0]->dueAt->format('Y-m-d'));
             assertSame(2, count($service->getVisible($self, $id)?->deadlines ?? []));
-            assertSame(1, count($service->listOwn($self)));
+            assertSame(1, count($service->listOwn($self)->items));
             assertSame(null, $service->getVisible($rep, $id));
             $extended = $service->extendDeadline($self, $id, 'access_response', 'complex_review');
             assertSame('2026-10-19', $extended->format('Y-m-d'));

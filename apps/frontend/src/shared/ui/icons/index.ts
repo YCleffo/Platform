@@ -45,6 +45,7 @@ export const TriangleAlert = icon('alert-triangle');
 export const X = icon('close');
 
 export const Bell = icon('bell');
+export const BellOff = icon('bell-off');
 export const People = icon('people');
 export const Message = icon('message');
 export const Home = icon('home');

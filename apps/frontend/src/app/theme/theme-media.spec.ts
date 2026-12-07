@@ -23,7 +23,10 @@ describe('theme system preference', () => {
       dispatchEvent: () => false,
     } as unknown as MediaQueryList;
 
-    vi.stubGlobal('matchMedia', vi.fn(() => media));
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => media),
+    );
     vi.resetModules();
 
     const { initTheme, useTheme } = await import('./index');

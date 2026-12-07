@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Education\Application;
+
+use App\Activity\Application\ActivityPayload;
+
+/**
+ * Shared response shaping for Education collections, people projections and activity payloads.
+ */
+final class EducationPage
+{
+    /**
+     * @param list<array<string,mixed>> $items
+     * @return array<string,mixed>
+     */
+    public static function page(array $items, int $offset): array
+    {
+        return [
+            'items' => array_slice($items, 0, 50),
+            'limit' => 50,
+            'offset' => $offset,
+            'nextOffset' => count($items) > 50 ? $offset + 50 : null,
+        ];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $items
+     * @return array<string,mixed>
+     */
+    public static function resourcePage(EducationAccess $access, Scope $scope, array $items, int $offset, string $type): array
+    {
+        $page = self::page($items, $offset);
+        $page['items'] = array_values(array_filter(
+            array_slice($items, 0, 50),
+            fn(array $row): bool => $access->resourceAllowed($scope->personId, $type, (string) $row['id']),
+        ));
+        return $page;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $items
+     * @return list<array<string,mixed>>
+     */
+    public static function namedPeople(EducationAccess $access, Scope $scope, array $items): array
+    {
+        $visible = [];
+        foreach ($items as $item) {
+            $personId = (string) $item['personId'];
+            if (!$access->member($personId, $scope->organizationId)) {
+                continue;
+            }
+            if (isset($item['id']) && !$access->resourceAllowed($personId, 'student', (string) $item['id'])) {
+                continue;
+            }
+            $name = $access->personName($personId);
+            if ($name !== null) {
+                $visible[] = [...$item, 'name' => $name];
+            }
+        }
+        return $visible;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $items
+     * @return array<string,mixed>
+     */
+    public static function peoplePage(EducationAccess $access, Scope $scope, array $items, int $offset): array
+    {
+        $page = self::page($items, $offset);
+        $page['items'] = self::namedPeople($access, $scope, array_slice($items, 0, 50));
+        return $page;
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @param list<string> $fields
+     * @return array<string,mixed>
+     */
+    public static function jsonFields(array $row, array $fields): array
+    {
+        foreach ($fields as $field) {
+            if (is_string($row[$field] ?? null)) {
+                $row[$field] = json_decode((string) $row[$field], true) ?? $row[$field];
+            }
+        }
+        return $row;
+    }
+
+    public static function optionalText(mixed $value, int $maximum): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $text = Input::text($value, $maximum, false);
+        return $text === '' ? null : $text;
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    public static function activityAssignmentPayload(array $row): array
+    {
+        $row = self::jsonFields($row, ['config', 'completion']);
+        $activityCode = $row['activityCode'] ?? null;
+        if (is_string($activityCode)) {
+            $row['config'] = ActivityPayload::assoc($row['config'] ?? null);
+        }
+        // These settings are JSON objects even when they have no properties.
+        foreach (['config', 'completion'] as $field) {
+            if (($row[$field] ?? null) === []) {
+                $row[$field] = (object) [];
+            }
+        }
+        return $row;
+    }
+}

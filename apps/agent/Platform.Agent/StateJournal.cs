@@ -36,8 +36,9 @@ public sealed class JournalOperation
 public sealed class StateJournal
 {
     public const string FileName = "agent-state.json";
+    public const int CurrentSchemaVersion = 4;
 
-    public int SchemaVersion { get; set; } = 3;
+    public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public string BaseUrl { get; set; } = "http://127.0.0.1:8080";
     public string? DeviceId { get; set; }
     public string? DeviceNumber { get; set; }
@@ -51,7 +52,12 @@ public sealed class StateJournal
     public SessionProgress? Progress { get; set; }
     public SessionError? LastError { get; set; }
     public string? CredentialId { get; set; }
-    public string? Credential { get; set; }
+    [JsonIgnore] public string? Credential { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ProtectedCredential { get; set; }
+    // Schema 1-3 journals stored the device credential in plain text. It is read once
+    // and re-saved as a DPAPI-protected value; the property is never written back.
+    [JsonPropertyName("Credential"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyCredential { get; set; }
     public string? SessionId { get; set; }
     public string SessionStatus { get; set; } = "CLOSED";
     public string? DesiredStatus { get; set; }
@@ -105,11 +111,25 @@ public sealed class StateJournal
         {
             var state = JsonSerializer.Deserialize<StateJournal>(File.ReadAllText(path), Options)
                 ?? throw new JsonException("Journal is empty.");
+            if (state.SchemaVersion > CurrentSchemaVersion)
+                throw new JsonException("Journal was written by a newer agent version.");
             state.Directory = directory;
             state.RecoveredFromBackup = fromBackup;
+            if (!string.IsNullOrEmpty(state.ProtectedCredential))
+            {
+                state.Credential = WindowsSecret.UnprotectCredential(state.ProtectedCredential);
+            }
+            else if (!string.IsNullOrEmpty(state.LegacyCredential))
+            {
+                state.Credential = state.LegacyCredential;
+            }
+            state.LegacyCredential = null;
+            state.SchemaVersion = CurrentSchemaVersion;
             return state;
         }
-        catch (Exception failure) when (failure is JsonException or NotSupportedException or IOException)
+        catch (Exception failure) when (failure is JsonException or NotSupportedException or IOException
+            or FormatException or System.Security.Cryptography.CryptographicException
+            or System.ComponentModel.Win32Exception)
         {
             throw new JournalCorruptedException(path, failure);
         }
@@ -122,6 +142,11 @@ public sealed class StateJournal
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            // Bearer tokens and other credentials never reach the journal in plain text.
+            ProtectedCredential = string.IsNullOrEmpty(Credential)
+                ? null : WindowsSecret.ProtectCredential(Credential);
+            LegacyCredential = null;
+            SchemaVersion = CurrentSchemaVersion;
             var json = JsonSerializer.Serialize(this, Options);
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                        4096, FileOptions.WriteThrough))

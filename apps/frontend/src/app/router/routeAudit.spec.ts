@@ -24,19 +24,29 @@ const requiredQueries: Record<string, readonly string[]> = {
 const literal = (node: ts.Expression | undefined): string | undefined =>
   node && ts.isStringLiteralLike(node) ? node.text : undefined;
 const property = (object: ts.ObjectLiteralExpression, key: string) =>
-  object.properties.find((item): item is ts.PropertyAssignment =>
-    ts.isPropertyAssignment(item)
-    && (ts.isIdentifier(item.name) || ts.isStringLiteralLike(item.name))
-    && item.name.text === key,
+  object.properties.find(
+    (item): item is ts.PropertyAssignment =>
+      ts.isPropertyAssignment(item) &&
+      (ts.isIdentifier(item.name) || ts.isStringLiteralLike(item.name)) &&
+      item.name.text === key,
   )?.initializer;
 
 function classifyRuntimeLink({ source, kind, target }: Result): RuntimeClass {
   if (kind === 'navigation-item' || /^\{\s*query\s*:/.test(target)) return 'INTERNAL';
-  if (/\/(?:AdminLayout|AdminDashboardView|EducationContextView|EducationLayout|StudentLayout)\.vue:/.test(source)) {
+  if (
+    /\/(?:AdminLayout|AdminDashboardView|EducationContextView|EducationLayout|StudentLayout)\.vue:/.test(
+      source,
+    )
+  ) {
     return 'ROLE_RESTRICTED';
   }
-  if (kind.startsWith('location.') || target.includes('${')
-    || /\b(?:route\.query|workspace\.child|redirectTarget|requestRoute|\w*Target\(|childSection\()/.test(target)) {
+  if (
+    kind.startsWith('location.') ||
+    target.includes('${') ||
+    /\b(?:route\.query|workspace\.child|redirectTarget|requestRoute|\w*Target\(|childSection\()/.test(
+      target,
+    )
+  ) {
     return 'CONTEXT_DEPENDENT';
   }
   return 'NOT_VERIFIED';
@@ -44,16 +54,22 @@ function classifyRuntimeLink({ source, kind, target }: Result): RuntimeClass {
 
 it('checks static navigation against the registered Vue Router routes', () => {
   const router = createAppRouter(createMemoryHistory(), true);
-  const routes = router.getRoutes().flatMap((record) => {
-    if (typeof record.name !== 'string') return [];
-    return [{
-      name: record.name,
-      path: record.path,
-      requiredParams: [...record.path.matchAll(/:([\w]+)(?:\([^)]*\))?([?*+]?)/g)]
-        .filter((part) => part[2] !== '?' && part[2] !== '*').map((part) => part[1]!),
-      requiredQuery: requiredQueries[record.name] ?? [],
-    }];
-  }).sort((left, right) => left.name.localeCompare(right.name, 'en'));
+  const routes = router
+    .getRoutes()
+    .flatMap((record) => {
+      if (typeof record.name !== 'string') return [];
+      return [
+        {
+          name: record.name,
+          path: record.path,
+          requiredParams: [...record.path.matchAll(/:([\w]+)(?:\([^)]*\))?([?*+]?)/g)]
+            .filter((part) => part[2] !== '?' && part[2] !== '*')
+            .map((part) => part[1]!),
+          requiredQuery: requiredQueries[record.name] ?? [],
+        },
+      ];
+    })
+    .sort((left, right) => left.name.localeCompare(right.name, 'en'));
   const byName = new Map(routes.map((record) => [record.name, record]));
   const results: Result[] = [];
 
@@ -64,23 +80,31 @@ it('checks static navigation against the registered Vue Router routes', () => {
       try {
         const url = new URL(target, 'https://platform.invalid');
         const safeScheme = /^(https?|mailto|tel):$/.test(url.protocol);
-        const safeTarget = !externalTarget || rel.split(/\s+/).some((value) => /^(noopener|noreferrer)$/.test(value));
+        const safeTarget =
+          !externalTarget ||
+          rel.split(/\s+/).some((value) => /^(noopener|noreferrer)$/.test(value));
         return {
           target,
-          status: safeScheme && safeTarget && !url.username && !url.password ? 'external' : 'broken',
-          ...(!safeScheme || !safeTarget || url.username || url.password ? { detail: 'Unsafe external scheme, credentials or opener' } : {}),
+          status:
+            safeScheme && safeTarget && !url.username && !url.password ? 'external' : 'broken',
+          ...(!safeScheme || !safeTarget || url.username || url.password
+            ? { detail: 'Unsafe external scheme, credentials or opener' }
+            : {}),
         };
       } catch {
         return { target, status: 'broken', detail: 'Malformed external URL' };
       }
     }
-    if (!target.startsWith('/')) return { target, status: 'browser-verification', detail: 'Relative to the current route' };
+    if (!target.startsWith('/'))
+      return { target, status: 'browser-verification', detail: 'Relative to the current route' };
     const resolved = router.resolve(target);
     if (!resolved.matched.length || resolved.name === 'not-found') {
       return { target, status: 'broken', detail: 'No registered route for path' };
     }
     const keys = requiredQueries[String(resolved.name)] ?? [];
-    const missing = keys.filter((key) => typeof resolved.query[key] !== 'string' || !resolved.query[key]);
+    const missing = keys.filter(
+      (key) => typeof resolved.query[key] !== 'string' || !resolved.query[key],
+    );
     return missing.length
       ? { target, status: 'broken', detail: `Missing action query: ${missing.join(', ')}` }
       : { target, status: 'resolved' };
@@ -89,8 +113,13 @@ it('checks static navigation against the registered Vue Router routes', () => {
   function checkTarget(node: ts.Expression, file: ts.SourceFile, navigationItem = false): Target {
     const value = literal(node);
     if (value !== undefined) return checkPath(value);
-    if (ts.isParenthesizedExpression(node)) return checkTarget(node.expression, file, navigationItem);
-    const deferred: Target = { target: node.getText(file), status: 'browser-verification', detail: 'Runtime destination or context' };
+    if (ts.isParenthesizedExpression(node))
+      return checkTarget(node.expression, file, navigationItem);
+    const deferred: Target = {
+      target: node.getText(file),
+      status: 'browser-verification',
+      detail: 'Runtime destination or context',
+    };
     if (!ts.isObjectLiteralExpression(node)) return deferred;
     const path = literal(property(node, 'path'));
     if (!navigationItem && path !== undefined) return checkPath(path);
@@ -99,18 +128,43 @@ it('checks static navigation against the registered Vue Router routes', () => {
     const record = byName.get(name);
     if (!record) return { target: name, status: 'broken', detail: 'Unknown route name' };
     if (navigationItem && property(node, 'to')) return { target: name, status: 'resolved' };
-    for (const [container, keys] of [['params', record.requiredParams], ['query', record.requiredQuery]] as const) {
+    for (const [container, keys] of [
+      ['params', record.requiredParams],
+      ['query', record.requiredQuery],
+    ] as const) {
       const argument = property(node, container);
       if (!keys.length) continue;
-      if (!argument || !ts.isObjectLiteralExpression(argument) || argument.properties.some(ts.isSpreadAssignment)) {
-        if (container === 'query' && !argument) return { target: name, status: 'broken', detail: `Missing action query: ${keys.join(', ')}` };
-        return { ...deferred, target: name, detail: `Verify ${container} from the current route: ${keys.join(', ')}` };
+      if (
+        !argument ||
+        !ts.isObjectLiteralExpression(argument) ||
+        argument.properties.some(ts.isSpreadAssignment)
+      ) {
+        if (container === 'query' && !argument)
+          return {
+            target: name,
+            status: 'broken',
+            detail: `Missing action query: ${keys.join(', ')}`,
+          };
+        return {
+          ...deferred,
+          target: name,
+          detail: `Verify ${container} from the current route: ${keys.join(', ')}`,
+        };
       }
-      const provided = new Set(argument.properties.flatMap((entry) =>
-        entry.name && (ts.isIdentifier(entry.name) || ts.isStringLiteralLike(entry.name)) ? [entry.name.text] : [],
-      ));
+      const provided = new Set(
+        argument.properties.flatMap((entry) =>
+          entry.name && (ts.isIdentifier(entry.name) || ts.isStringLiteralLike(entry.name))
+            ? [entry.name.text]
+            : [],
+        ),
+      );
       const missing = keys.filter((key) => !provided.has(key));
-      if (missing.length) return { target: name, status: 'broken', detail: `Missing ${container}: ${missing.join(', ')}` };
+      if (missing.length)
+        return {
+          target: name,
+          status: 'broken',
+          detail: `Missing ${container}: ${missing.join(', ')}`,
+        };
     }
     return { target: name, status: 'resolved' };
   }
@@ -124,17 +178,34 @@ it('checks static navigation against the registered Vue Router routes', () => {
       if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
         const { expression, name } = node.expression;
         const target = node.arguments[0];
-        if (target && ['push', 'replace'].includes(name.text) && /(?:^|\.)(?:\$?router)$/.test(expression.getText(file))) {
-          results.push({ source: sourceAt(node), kind: `router.${name.text}`, ...checkTarget(target, file) });
+        if (
+          target &&
+          ['push', 'replace'].includes(name.text) &&
+          /(?:^|\.)(?:\$?router)$/.test(expression.getText(file))
+        ) {
+          results.push({
+            source: sourceAt(node),
+            kind: `router.${name.text}`,
+            ...checkTarget(target, file),
+          });
         }
-        if (target && ['assign', 'replace'].includes(name.text) && /(?:^|\.)location$/.test(expression.getText(file))) {
-          results.push({ source: sourceAt(node), kind: `location.${name.text}`, ...checkTarget(target, file) });
+        if (
+          target &&
+          ['assign', 'replace'].includes(name.text) &&
+          /(?:^|\.)location$/.test(expression.getText(file))
+        ) {
+          results.push({
+            source: sourceAt(node),
+            kind: `location.${name.text}`,
+            ...checkTarget(target, file),
+          });
         }
       } else if (ts.isObjectLiteralExpression(node) && property(node, 'routeName')) {
         const source = sourceAt(node);
         results.push({ source, kind: 'navigation-item', ...checkTarget(node, file, true) });
         const destination = property(node, 'to');
-        if (destination) results.push({ source, kind: 'navigation-to', ...checkTarget(destination, file) });
+        if (destination)
+          results.push({ source, kind: 'navigation-to', ...checkTarget(destination, file) });
       }
       ts.forEachChild(node, visit);
     }
@@ -144,37 +215,65 @@ it('checks static navigation against the registered Vue Router routes', () => {
   function inspectTemplate(node: TemplateChildNode, path: string) {
     if (node.type !== NodeTypes.ELEMENT) return;
     const source = `${path}:${node.loc.start.line}`;
-    const attr = (name: string) => node.props.find((prop) => prop.type === NodeTypes.ATTRIBUTE && prop.name === name);
+    const attr = (name: string) =>
+      node.props.find((prop) => prop.type === NodeTypes.ATTRIBUTE && prop.name === name);
     const attrValue = (name: string) => {
       const prop = attr(name);
       return prop?.type === NodeTypes.ATTRIBUTE ? prop.value?.content : undefined;
     };
-    const kind = /^(routerlink|router-link)$/i.test(node.tag) ? 'RouterLink' : node.tag === 'a' ? 'href' : '';
+    const kind = /^(routerlink|router-link)$/i.test(node.tag)
+      ? 'RouterLink'
+      : node.tag === 'a'
+        ? 'href'
+        : '';
     const key = kind === 'RouterLink' ? 'to' : 'href';
     if (kind) {
       const plain = attrValue(key);
-      if (plain !== undefined) results.push({ source, kind, ...checkPath(plain, attrValue('target') === '_blank', attrValue('rel')) });
+      if (plain !== undefined)
+        results.push({
+          source,
+          kind,
+          ...checkPath(plain, attrValue('target') === '_blank', attrValue('rel')),
+        });
     }
     for (const prop of node.props) {
-      if (prop.type !== NodeTypes.DIRECTIVE || prop.exp?.type !== NodeTypes.SIMPLE_EXPRESSION) continue;
+      if (prop.type !== NodeTypes.DIRECTIVE || prop.exp?.type !== NodeTypes.SIMPLE_EXPRESSION)
+        continue;
       if (prop.name === 'on') {
         inspectScript(prop.exp.content, path, prop.exp.loc.start.line - 1);
-      } else if (kind && prop.name === 'bind' && prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION && prop.arg.content === key) {
-        const file = ts.createSourceFile(path, `(${prop.exp.content})`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+      } else if (
+        kind &&
+        prop.name === 'bind' &&
+        prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION &&
+        prop.arg.content === key
+      ) {
+        const file = ts.createSourceFile(
+          path,
+          `(${prop.exp.content})`,
+          ts.ScriptTarget.Latest,
+          true,
+          ts.ScriptKind.TS,
+        );
         const statement = file.statements[0];
         if (!statement || !ts.isExpressionStatement(statement)) continue;
-        const value = ts.isParenthesizedExpression(statement.expression) ? statement.expression.expression : statement.expression;
+        const value = ts.isParenthesizedExpression(statement.expression)
+          ? statement.expression.expression
+          : statement.expression;
         const destination = literal(value);
         results.push({
-          source, kind,
-          ...(destination === undefined ? checkTarget(value, file) : checkPath(destination, attrValue('target') === '_blank', attrValue('rel'))),
+          source,
+          kind,
+          ...(destination === undefined
+            ? checkTarget(value, file)
+            : checkPath(destination, attrValue('target') === '_blank', attrValue('rel'))),
         });
       }
     }
     for (const child of node.children) inspectTemplate(child, path);
   }
 
-  const sources = readdirSync('src', { encoding: 'utf8', recursive: true }).sort()
+  const sources = readdirSync('src', { encoding: 'utf8', recursive: true })
+    .sort()
     .map((path) => path.split(sep).join('/'))
     .filter((path) => /\.(vue|ts)$/.test(path) && !/\.(?:spec|test|d)\.ts$/.test(path));
   for (const file of sources) {
@@ -193,7 +292,8 @@ it('checks static navigation against the registered Vue Router routes', () => {
 
   const output = join('screenshots', 'frontend09-route-audit.json');
   mkdirSync('screenshots', { recursive: true });
-  const runtimeLinks = results.filter(({ status }) => status === 'browser-verification')
+  const runtimeLinks = results
+    .filter(({ status }) => status === 'browser-verification')
     .map((link) => ({ ...link, classification: classifyRuntimeLink(link) }));
   writeFileSync(output, JSON.stringify({ routes, links: results, runtimeLinks }, null, 2) + '\n');
   expect(routes.length).toBeGreaterThan(0);

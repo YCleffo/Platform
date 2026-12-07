@@ -106,7 +106,7 @@ describe('teacher activity assignment and period integration', () => {
     configFields.vm.$emit('update:modelValue', {
       ...configFields.props('modelValue'),
       difficulty: 3,
-      roundCount: 10,
+      rounds: 10,
       maxAttempts: 2,
     });
     await wrapper.vm.$nextTick();
@@ -114,7 +114,7 @@ describe('teacher activity assignment and period integration', () => {
     await flushPromises();
     expect(educationApi.assignActivity).toHaveBeenCalledWith('school-a', 'platform-logic', {
       studentId: 'student-a',
-      config: { language: 'ru', difficulty: 3, roundCount: 10, maxAttempts: 2 },
+      config: { language: 'ru', difficulty: 3, rounds: 10, maxAttempts: 2 },
     });
     expect(wrapper.text()).toContain('education.activityAssigned');
   });

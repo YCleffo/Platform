@@ -97,7 +97,7 @@ try {
 
       await open(page, '/settings');
       await capture(page, variant, 'public-settings');
-      const tabs = page.locator('.settings-layout__tabs');
+      const tabs = page.locator('.app-tabs:has(a[href="/settings/components"])');
       const components = tabs.locator('a[href="/settings/components"]');
       await components.click();
       await page.waitForURL('**/settings/components');

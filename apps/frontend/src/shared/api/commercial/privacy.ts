@@ -8,6 +8,7 @@ export interface CommercialPrivacyApi {
 
 export function createCommercialPrivacyApi(http: HttpClient): CommercialPrivacyApi {
   return {
-    exportMyData: () => http.get<PersonalDataExport>('/privacy/me/export', { validate: isPersonalDataExport }),
+    exportMyData: () =>
+      http.get<PersonalDataExport>('/privacy/me/export', { validate: isPersonalDataExport }),
   };
 }

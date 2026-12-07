@@ -9,7 +9,9 @@ export function useSessions() {
   const sessions = ref<ControlSession[]>([]);
   const loading = ref(false);
   const error = ref<unknown>(null);
-  const errorMessage = computed(() => (error.value === null ? null : resolveErrorMessage(error.value)));
+  const errorMessage = computed(() =>
+    error.value === null ? null : resolveErrorMessage(error.value),
+  );
   const current = computed(() => sessions.value.find((session) => session.current) ?? null);
 
   let requestId = 0;
@@ -26,7 +28,11 @@ export function useSessions() {
       }
       sessions.value = result.items;
     } catch (failure) {
-      if (id !== requestId || epoch !== getSessionEpoch() || failure instanceof RequestAbortedError) {
+      if (
+        id !== requestId ||
+        epoch !== getSessionEpoch() ||
+        failure instanceof RequestAbortedError
+      ) {
         return;
       }
       error.value = failure;

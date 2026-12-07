@@ -15,5 +15,5 @@ interface HomeworkExtensions
     public function submissionView(Scope $scope, array $assignment, array $submission): array;
 
     /** Called within the same transaction as the state transition. */
-    public function changed(Scope $scope, string $event, array $assignment, ?array $submission = null): void;
+    public function changed(Scope $scope, string $event, array $assignment, ?array $submission = null, ?array $addedStudentIds = null): void;
 }

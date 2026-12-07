@@ -4,7 +4,7 @@ import { clearAllActivityDrafts, loadLocalDraft, saveLocalDraft } from './draftS
 const organization = '01950000-0000-7000-8000-000000000001';
 const person = '01950000-0000-7000-8000-000000000002';
 const attempt = '01950000-0000-7000-8000-000000000003';
-const legacyKey = `${organization}:${person}:${attempt}`;
+const draftKey = `uact_draft:${organization}:${person}:${attempt}`;
 
 describe('activity draft storage without IndexedDB', () => {
   beforeEach(() => {
@@ -17,9 +17,9 @@ describe('activity draft storage without IndexedDB', () => {
     sessionStorage.clear();
   });
 
-  it('restores a previous installation draft and clears it at the session boundary', async () => {
-    const legacyDraft = {
-      key: legacyKey,
+  it('restores a session draft and clears it at the session boundary', async () => {
+    const draft = {
+      key: `${organization}:${person}:${attempt}`,
       organizationId: organization,
       personId: person,
       attemptId: attempt,
@@ -27,10 +27,10 @@ describe('activity draft storage without IndexedDB', () => {
       answers: { round: '1' },
       updatedAt: '2026-11-28T00:00:00Z',
     };
-    sessionStorage.setItem(legacyKey, JSON.stringify(legacyDraft));
+    sessionStorage.setItem(draftKey, JSON.stringify(draft));
     sessionStorage.setItem('unrelated-setting', 'retained');
 
-    await expect(loadLocalDraft(organization, person, attempt)).resolves.toEqual(legacyDraft);
+    await expect(loadLocalDraft(organization, person, attempt)).resolves.toEqual(draft);
     await clearAllActivityDrafts();
     await expect(loadLocalDraft(organization, person, attempt)).resolves.toBeNull();
     expect(sessionStorage.getItem('unrelated-setting')).toBe('retained');

@@ -626,6 +626,12 @@ components:
         title: { type: string }
         status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED, ARCHIVED] }
         activeVersionId: { type: string, format: uuid, nullable: true }
+        versionNumber: { type: integer }
+        questionsCount: { type: integer }
+        attemptsCount: { type: integer }
+        avgScore: { type: number, nullable: true }
+        myAttemptsCount: { type: integer }
+        myBestPercentage: { type: number, nullable: true }
         config: { $ref: '#/components/schemas/Record' }
         content: { $ref: '#/components/schemas/Record' }
     ActivityWrite:

@@ -6,10 +6,26 @@ export function isPlayableMedia(kind: string): kind is 'audio' | 'voice' | 'vide
 }
 
 export function assetPlayback(organizationId: string, assetId: string, occurrence?: string) {
-  const resolveSource: ResolveMediaSource = (signal) => mediaApi.getPlaybackUrl(organizationId, assetId, undefined, signal);
+  const resolveSource: ResolveMediaSource = (signal) =>
+    mediaApi.getPlaybackUrl(organizationId, assetId, undefined, signal);
+  const resolveWaveform = (signal: AbortSignal) =>
+    mediaApi.getWaveform(organizationId, assetId, signal);
   return {
     trackKey: JSON.stringify([organizationId, assetId, occurrence]),
     resolveSource,
+    resolveWaveform,
+  };
+}
+
+/** Progressive image source: prefers the optimized preview and falls back to the original. */
+export function assetImagePreview(organizationId: string, assetId: string): ResolveMediaSource {
+  return async (signal) => {
+    try {
+      return await mediaApi.getPlaybackUrl(organizationId, assetId, 'preview', signal);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return mediaApi.getPlaybackUrl(organizationId, assetId, undefined, signal);
+    }
   };
 }
 

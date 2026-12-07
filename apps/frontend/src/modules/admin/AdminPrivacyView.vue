@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAdminResourceConfigs } from './adminConfigs';
 import AdminResourceView from './AdminResourceView.vue';
 import WorkflowPanel from './workbench/WorkflowPanel.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import PrivacyOperatorRequests from './privacy/PrivacyOperatorRequests.vue';
 
 const { t } = useI18n();
@@ -12,13 +13,13 @@ const route = useRoute();
 const router = useRouter();
 const configs = useAdminResourceConfigs();
 const holdsConfig = computed(() => configs.value.legalHolds!);
-const tabs = computed(() => [
-  { key: 'requests' as const, label: t('admin.privacyRequests') },
-  { key: 'holds' as const, label: holdsConfig.value.title },
-  { key: 'advanced' as const, label: t('admin.advancedPrivacy') },
+const tabs = computed<AppTabItem[]>(() => [
+  { value: 'requests', label: t('admin.privacyRequests') },
+  { value: 'holds', label: holdsConfig.value.title },
+  { value: 'advanced', label: t('admin.advancedPrivacy') },
 ]);
 const tab = computed(
-  () => tabs.value.find(({ key }) => key === route.query.tab)?.key ?? 'requests',
+  () => tabs.value.find(({ value }) => value === route.query.tab)?.value ?? 'requests',
 );
 function chooseTab(key: string): void {
   if (key !== tab.value) void router.push({ query: { ...route.query, tab: key } });
@@ -27,21 +28,12 @@ function chooseTab(key: string): void {
 
 <template>
   <section class="admin-tabs">
-    <nav
-      class="admin-tabs__nav"
-      :aria-label="$t('admin.privacy')"
-    >
-      <button
-        v-for="item in tabs"
-        :key="item.key"
-        type="button"
-        :class="{ 'admin-tabs__tab--active': tab === item.key }"
-        :aria-current="tab === item.key ? 'page' : undefined"
-        @click="chooseTab(item.key)"
-      >
-        {{ item.label }}
-      </button>
-    </nav>
+    <AppTabs
+      :model-value="tab"
+      :items="tabs"
+      :label="t('admin.privacy')"
+      @update:model-value="chooseTab"
+    />
     <PrivacyOperatorRequests v-if="tab === 'requests'" />
     <AdminResourceView
       v-else-if="tab === 'holds'"
@@ -55,28 +47,5 @@ function chooseTab(key: string): void {
 .admin-tabs {
   display: grid;
   gap: var(--space-16);
-}
-.admin-tabs__nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-}
-.admin-tabs__nav button {
-  min-height: 36px;
-  padding: 0 var(--space-12);
-  border-radius: var(--radius-control-s);
-  color: var(--text-2);
-  font-size: var(--type-body-small-emphasis-size);
-  letter-spacing: var(--type-body-small-emphasis-tracking);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-}
-.admin-tabs__nav button.admin-tabs__tab--active {
-  background: var(--accent-soft);
-  color: var(--accent-text);
 }
 </style>

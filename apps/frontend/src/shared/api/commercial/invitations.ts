@@ -16,7 +16,11 @@ import type {
 
 export interface CommercialInvitationApi {
   list(accountId: string, limit?: number, offset?: number): Promise<AccountInvitationList>;
-  create(accountId: string, payload: CreateInvitationPayload, idempotencyKey: string): Promise<AccountInvitation>;
+  create(
+    accountId: string,
+    payload: CreateInvitationPayload,
+    idempotencyKey: string,
+  ): Promise<AccountInvitation>;
   revoke(accountId: string, invitationId: string): Promise<void>;
   resend(accountId: string, invitationId: string): Promise<AccountInvitation>;
   preview(token: string): Promise<InvitationPreview>;
@@ -39,14 +43,25 @@ export function createCommercialInvitationApi(http: HttpClient): CommercialInvit
     revoke: (accountId, invitationId) =>
       http.delete<void>(`/accounts/${accountId}/invitations/${invitationId}`),
     resend: (accountId, invitationId) =>
-      http.post<AccountInvitation>(`/accounts/${accountId}/invitations/${invitationId}/resend`, undefined, {
-        validate: isAccountInvitation,
-      }),
+      http.post<AccountInvitation>(
+        `/accounts/${accountId}/invitations/${invitationId}/resend`,
+        undefined,
+        {
+          validate: isAccountInvitation,
+        },
+      ),
     preview: (token) =>
-      http.post<InvitationPreview>('/invitations/preview', { token }, { validate: isInvitationPreview }),
+      http.post<InvitationPreview>(
+        '/invitations/preview',
+        { token },
+        { validate: isInvitationPreview },
+      ),
     accept: (token) =>
-      http.post<InvitationAcceptResult>('/invitations/accept', { token }, { validate: isInvitationAcceptResult }),
-    decline: (token) =>
-      http.post<InvitationDeclineResult>('/invitations/decline', { token }),
+      http.post<InvitationAcceptResult>(
+        '/invitations/accept',
+        { token },
+        { validate: isInvitationAcceptResult },
+      ),
+    decline: (token) => http.post<InvitationDeclineResult>('/invitations/decline', { token }),
   };
 }

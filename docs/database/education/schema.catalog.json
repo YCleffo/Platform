@@ -20129,7 +20129,7 @@
       "definition": "CREATE OR REPLACE FUNCTION education.parent_account_identity()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF NOT EXISTS(SELECT 1 FROM core.accounts a WHERE a.id=NEW.account_id AND a.person_id=NEW.guardian_person_id AND a.account_type='human')\n THEN RAISE EXCEPTION 'Parent account person mismatch' USING ERRCODE='23514'; END IF;\n RETURN NEW;\nEND $function$\n"
     }
   ],
-  "server_version": "18.3",
+  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "external_tables": [
     {
       "rls": false,
@@ -22789,12 +22789,13 @@
     "023_activity_journal_adapter.sql",
     "023a_question_bank_archive.sql",
     "024_homework_activity_consolidation.sql",
-    "025_workspace_and_homework_integrity.sql",
     "025a_reconcile_chat_history.sql",
+    "025_workspace_and_homework_integrity.sql",
     "026_reconcile_notifications.sql",
     "027_activity_result_revision_source.sql",
     "028_drop_reconciled_messaging.sql",
-    "029_canonical_messaging_permissions.sql"
+    "029_canonical_messaging_permissions.sql",
+    "030_activity_config_canonical.sql"
   ],
   "migration_sources": [
     {
@@ -22920,6 +22921,10 @@
     {
       "path": "apps/backend/migrations/education/029_canonical_messaging_permissions.sql",
       "sha256": "2f054eba238f9b2fa328e52e80d9bb6a3e0fa911e0f6f1e5eeeeb471caad00de"
+    },
+    {
+      "path": "apps/backend/migrations/education/030_activity_config_canonical.sql",
+      "sha256": "dbf692150d31b0b8536fe4fe05608bb6944c5c1d951e72a2d2ba699884af936c"
     }
   ]
 }

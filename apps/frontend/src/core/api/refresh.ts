@@ -32,7 +32,11 @@ export async function refreshAccessToken(expectedEpoch: number): Promise<Refresh
   if (response.status === 429 || response.status >= 500) {
     return {
       status: 'unavailable',
-      error: new ApiError(response.status, 'refresh_unavailable', 'The session could not be refreshed.'),
+      error: new ApiError(
+        response.status,
+        'refresh_unavailable',
+        'The session could not be refreshed.',
+      ),
     };
   }
   if (!response.ok) {

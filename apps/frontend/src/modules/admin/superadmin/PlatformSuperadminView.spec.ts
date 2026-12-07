@@ -116,7 +116,7 @@ describe('PlatformSuperadminView', () => {
     });
     await flushPromises();
 
-    const tabs = wrapper.findAll('.superadmin__tab-btn');
+    const tabs = wrapper.findAll('.app-tabs__tab');
     // Tab index 1: accounts moderation
     await tabs[1]?.trigger('click');
     await flushPromises();
@@ -133,7 +133,7 @@ describe('PlatformSuperadminView', () => {
     });
     await flushPromises();
 
-    const tabs = wrapper.findAll('.superadmin__tab-btn');
+    const tabs = wrapper.findAll('.app-tabs__tab');
     // Tab index 2: suspicious sessions
     await tabs[2]?.trigger('click');
     await flushPromises();
@@ -154,7 +154,7 @@ describe('PlatformSuperadminView', () => {
     });
     await flushPromises();
 
-    const tabs = wrapper.findAll('.superadmin__tab-btn');
+    const tabs = wrapper.findAll('.app-tabs__tab');
     // Tab index 3: health
     await tabs[3]?.trigger('click');
     await flushPromises();

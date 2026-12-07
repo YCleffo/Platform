@@ -197,7 +197,7 @@ async function main() {
     await page.getByRole('heading', { name: 'Commercial accounts' }).waitFor({ timeout: 20_000 });
     await page.locator('a[href^="/accounts/"]').filter({ hasText: `Invitation E2E ${runId}` }).first().click();
     await page.waitForURL(`**/accounts/${accountId}`, { timeout: 20_000 });
-    await page.locator('.account-layout__tabs a', { hasText: 'Invitations' }).first().click();
+    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Invitations' }).first().click();
     await page.waitForURL(`**/accounts/${accountId}/invitations`, { timeout: 20_000 });
     await page.getByRole('heading', { name: 'Invitations' }).waitFor({ timeout: 20_000 });
     await assertAccountNavigation(page, `/accounts/${accountId}/invitations`);
@@ -224,7 +224,7 @@ async function main() {
     check((await pageB.locator('.account-layout__name').textContent())?.includes(`Invitation E2E ${runId}`), 'invitee opens the joined account');
     await pageB.screenshot({ path: join(outDir, 'e2e-invitation-accepted.png') });
 
-    await page.locator('.account-layout__tabs a', { hasText: 'Members' }).first().click();
+    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Members' }).first().click();
     await page.waitForURL(`**/accounts/${accountId}/members`, { timeout: 20_000 });
     const memberB = page.locator('.member').filter({ hasText: emailB });
     await memberB.waitFor({ timeout: 20_000 });
@@ -249,7 +249,7 @@ async function main() {
     await removeDialog.getByRole('button', { name: 'Cancel' }).click();
     await removeDialog.waitFor({ state: 'hidden', timeout: 20_000 });
 
-    await page.locator('.account-layout__tabs a', { hasText: 'Invitations' }).first().click();
+    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Invitations' }).first().click();
     await page.waitForURL(`**/accounts/${accountId}/invitations`, { timeout: 20_000 });
 
     const inviteC = await createInvitation(page, emailC, 'technical');

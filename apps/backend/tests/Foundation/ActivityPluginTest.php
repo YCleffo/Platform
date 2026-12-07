@@ -30,20 +30,20 @@ final class ActivityPluginTest extends TestCase
         }
     }
 
-    public function testLegacyConfigAliasesNormalizeToCanonicalPluginSchemas(): void
+    public function testConfigValidationAcceptsOnlyCanonicalPluginSchemas(): void
     {
-        $typing = ActivityCode::toCanonicalConfig($this->registry, 'kiberone-typing', [
-            'durationSeconds' => 30,
+        $typing = ActivityCode::toCanonicalConfig($this->registry, 'platform-typing', [
+            'timeLimitSeconds' => 30,
             'language' => 'ru',
-            'mode' => 'phrases',
+            'mode' => 'sentences',
             'difficulty' => 2,
         ]);
         $this->assertSame(30, $typing['timeLimitSeconds']);
         $this->assertSame('sentences', $typing['mode']);
         $this->assertSame('ru', $typing['language']);
 
-        $logic = ActivityCode::toCanonicalConfig($this->registry, 'kiberone-logic', [
-            'roundCount' => 10,
+        $logic = ActivityCode::toCanonicalConfig($this->registry, 'platform-logic', [
+            'rounds' => 10,
             'difficulty' => 3,
             'language' => 'ru',
         ]);
@@ -51,8 +51,25 @@ final class ActivityPluginTest extends TestCase
         $this->assertSame(3, $logic['difficulty']);
         $this->assertSame('ru', $logic['language']);
 
+        foreach ([
+            ['durationSeconds' => 30],
+            ['mode' => 'phrases'],
+            ['roundCount' => 10],
+        ] as $legacy) {
+            try {
+                ActivityCode::toCanonicalConfig(
+                    $this->registry,
+                    array_key_exists('roundCount', $legacy) ? 'platform-logic' : 'platform-typing',
+                    $legacy,
+                );
+                $this->fail('Legacy config key must be rejected.');
+            } catch (EducationError $error) {
+                $this->assertSame(422, $error->status);
+            }
+        }
+
         $this->expectException(EducationError::class);
-        ActivityCode::toCanonicalConfig($this->registry, 'platform-math-sprint', ['durationSeconds' => 5]);
+        ActivityCode::toCanonicalConfig($this->registry, 'platform-math-sprint', ['timeLimitSeconds' => 5]);
     }
 
     public function testMathSprintPluginDeterminismAndEvaluation(): void

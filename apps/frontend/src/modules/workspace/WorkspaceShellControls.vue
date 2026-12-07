@@ -5,6 +5,7 @@ import type { Router } from 'vue-router';
 import { Bell, ChevronLeft, Clock, Command, Layers, Search, Trash2 } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import { useNotifications } from '@/modules/notifications/useNotifications';
 import { useOperationsCenter } from './useOperationsCenter';
 
@@ -95,17 +96,12 @@ function submitQuickSearch(): void {
       role="search"
       @submit.prevent="submitQuickSearch"
     >
-      <Search
-        :size="15"
-        class="ws-shell-controls__search-icon"
-        aria-hidden="true"
-      />
-      <input
+      <AppSearchField
+        id="shell-search"
         v-model="quickQuery"
-        type="search"
-        class="ws-shell-controls__search-input"
+        :label="t('nav.search')"
         :placeholder="t('workspace.searchPlaceholder')"
-        :aria-label="t('nav.search')"
+        size="s"
         data-testid="shell-search-input"
       />
     </form>
@@ -226,41 +222,13 @@ function submitQuickSearch(): void {
 
 .ws-shell-controls__search {
   display: none;
-  align-items: center;
-  gap: var(--space-6);
-  padding: 0 var(--space-10);
-  min-height: 36px;
   width: 210px;
-  border-radius: var(--radius-control-m);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  transition: var(--theme-transition);
-}
-
-.ws-shell-controls__search:focus-within {
-  border-color: var(--focus-border);
-  background: var(--surface);
-}
-
-.ws-shell-controls__search-icon {
-  color: var(--text-2);
-  flex: 0 0 auto;
-}
-
-.ws-shell-controls__search-input {
-  width: 100%;
   min-width: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-1);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
 }
 
 @media (min-width: 1024px) {
   .ws-shell-controls__search {
-    display: inline-flex;
+    display: block;
   }
 }
 

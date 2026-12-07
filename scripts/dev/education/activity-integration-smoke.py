@@ -48,7 +48,7 @@ def main() -> None:
     detail = req('/api/education/homework', teacher, 'POST', {
         'title': 'EDUCATION_06 Logic integration', 'description': 'Isolated fixture', 'instructions': 'Complete five rounds.',
         'type': 'activity', 'groupId': None, 'studentIds': [child], 'dueAt': None, 'allowLate': False,
-        'activityCode': 'platform-logic', 'activityConfig': {'language': 'en', 'difficulty': 2, 'roundCount': 5, 'minAccuracy': 0},
+        'activityCode': 'platform-logic', 'activityConfig': {'language': 'en', 'difficulty': 2, 'rounds': 5, 'minAccuracy': 0},
         'maxAttempts': 3, 'attemptPolicy': 'best',
     }, (200, 201))
     assignment = detail['assignment']

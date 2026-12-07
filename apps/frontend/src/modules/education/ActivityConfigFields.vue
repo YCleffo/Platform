@@ -1,11 +1,12 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { useEducationI18n } from './i18n';
-import type { ActivityConfig, AssessmentItem } from './activityTypes';
-import { assessmentApi } from './assessment/assessmentApi';
+import type { ActivityConfig } from './activityTypes';
+import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
+import { useEducationWorkspace } from './workspace';
 
 const props = defineProps<{
   modelValue: ActivityConfig;
@@ -16,17 +17,21 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:modelValue': [value: ActivityConfig] }>();
 const { t } = useEducationI18n();
+const workspace = useEducationWorkspace();
 
 const logic = computed(() => props.activityCode === 'platform-logic');
 const assessment = computed(() => props.activityCode === 'platform-assessment');
-const publishedAssessments = ref<AssessmentItem[]>([]);
+const publishedAssessments = ref<ActivityItem[]>([]);
 
 watch(
   [() => props.activityCode, () => props.assignment],
   async ([code, isAssign]) => {
     if (code === 'platform-assessment' && isAssign && publishedAssessments.value.length === 0) {
       try {
-        const res = await assessmentApi.listAssessments({ status: 'PUBLISHED' });
+        const res = await activityApi.listActivities(workspace.organizationId, {
+          pluginCode: 'platform-assessment',
+          status: 'PUBLISHED',
+        });
         publishedAssessments.value = res.items;
         const first = res.items[0];
         if (!props.modelValue.assessmentId && first) {
@@ -209,11 +214,11 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
         <AppDropdown
           :disabled="disabled"
           id="activity-config-duration"
-          :model-value="String(modelValue.durationSeconds ?? 30)"
+          :model-value="String(modelValue.timeLimitSeconds ?? 30)"
           :label="t('education.duration')"
           :options="durationOptions"
           show-label
-          @update:model-value="setNumber('durationSeconds', $event)"
+          @update:model-value="setNumber('timeLimitSeconds', $event)"
         />
 
         <template v-if="assignment">
@@ -245,11 +250,11 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
         :disabled="disabled"
         v-else
         id="activity-config-rounds"
-        :model-value="String(modelValue.roundCount ?? 5)"
+        :model-value="String(modelValue.rounds ?? 5)"
         :label="t('education.rounds')"
         :options="roundOptions"
         show-label
-        @update:model-value="setNumber('roundCount', $event)"
+        @update:model-value="setNumber('rounds', $event)"
       />
 
       <AppInput

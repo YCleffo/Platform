@@ -139,10 +139,31 @@ public static class ManifestEngine
         if (normalized.Length == 0 || normalized.Length > ManifestEntry.MaxPathLength
             || normalized.StartsWith('/') || normalized.EndsWith('/')
             || normalized.Contains('\0') || normalized.Contains(':')
-            || normalized.Split('/').Any(segment => segment is "" or "." or ".."))
+            || normalized.Split('/').Any(IsUnsafeSegment))
         {
             throw new IOException("Unsafe Documents path.");
         }
+    }
+
+    // Windows trims trailing dots/spaces and maps DOS device names to devices.
+    // Such entries would alias another manifest path or escape normal file I/O.
+    private static bool IsUnsafeSegment(string segment)
+    {
+        if (segment is "" or "." or ".." || segment.EndsWith(' ') || segment.EndsWith('.'))
+            return true;
+        if (segment.Any(character => character < ' ' || character == '\u007f'
+            || character is '<' or '>' or '"' or '|' or '?' or '*')) return true;
+        var stem = segment.Split('.')[0];
+        return stem.Equals("CON", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("CONIN$", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("CONOUT$", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("CLOCK$", StringComparison.OrdinalIgnoreCase)
+            || stem.Length == 4 && (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
+                || stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase))
+                && stem[3] is >= '1' and <= '9';
     }
 
     /// <summary>Resolves a relative manifest path, rejecting traversal and reparse points.</summary>
@@ -155,6 +176,7 @@ public static class ManifestEngine
                 throw new IOException("Documents root contains a reparse point.");
         var candidate = Path.GetFullPath(Path.Combine(absoluteRoot,
             Normalize(relative).Replace('/', Path.DirectorySeparatorChar)));
+        if (candidate.Length > 32000) throw new IOException("Documents path exceeds the Windows limit.");
         var prefix = absoluteRoot.EndsWith(Path.DirectorySeparatorChar)
             ? absoluteRoot : absoluteRoot + Path.DirectorySeparatorChar;
         if (!candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -174,33 +196,6 @@ public static class ManifestEngine
         if (File.Exists(candidate) && (File.GetAttributes(candidate) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Documents target is a reparse point.");
         return candidate;
-    }
-
-    /// <summary>Writes a downloaded file atomically inside the isolated Documents root.</summary>
-    public static void PlaceAtomic(string root, string relative, byte[] content)
-    {
-        var target = ResolvePath(root, relative);
-        var directory = Path.GetDirectoryName(target)
-            ?? throw new IOException("Documents target has no parent directory.");
-        Directory.CreateDirectory(directory);
-        var temporary = target + ".platform-" + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                       64 * 1024, FileOptions.WriteThrough))
-            {
-                stream.Write(content);
-                stream.Flush(true);
-            }
-            File.Move(temporary, target, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-            {
-                File.Delete(temporary);
-            }
-        }
     }
 
     public static async Task CopyAtomicAsync(string root, string relative, string source, CancellationToken cancellation)

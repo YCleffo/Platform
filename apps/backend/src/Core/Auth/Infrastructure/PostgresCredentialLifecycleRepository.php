@@ -76,7 +76,6 @@ final readonly class PostgresCredentialLifecycleRepository implements Credential
                 return null;
             }
             $accountId = (string) $challenge['account_id'];
-            $this->savePassword($accountId, $passwordHash, $algorithm);
             $verified = $this->db->createCommand(
                 <<<'SQL'
                 UPDATE core.auth_identifiers
@@ -90,6 +89,7 @@ final readonly class PostgresCredentialLifecycleRepository implements Credential
             if ($verified !== 1 || !$this->consume((string) $challenge['id'])) {
                 return null;
             }
+            $this->savePassword($accountId, $passwordHash, $algorithm);
             $this->db->createCommand(
                 <<<'SQL'
                 UPDATE core.accounts
@@ -116,10 +116,10 @@ final readonly class PostgresCredentialLifecycleRepository implements Credential
                 return null;
             }
             $accountId = (string) $challenge['account_id'];
-            $this->savePassword($accountId, $passwordHash, $algorithm);
             if (!$this->consume((string) $challenge['id'])) {
                 return null;
             }
+            $this->savePassword($accountId, $passwordHash, $algorithm);
             $this->db->createCommand(
                 'UPDATE core.accounts SET security_stamp = uuidv4(), updated_at = now() WHERE id = CAST(:id AS uuid)',
                 [':id' => $accountId],

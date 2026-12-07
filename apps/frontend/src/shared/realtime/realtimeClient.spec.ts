@@ -141,8 +141,13 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     const activeSocket = FakeWebSocket.instances[1]!;
     activeSocket.triggerOpen();
     resolveOldTicket({
-      ticket: 'stale-ticket', wsPath: '/ws', expiresAt: '', latestSeq: 0, heartbeatMs: 20000,
-      accountId: 'old-account', sessionId: 'old-session',
+      ticket: 'stale-ticket',
+      wsPath: '/ws',
+      expiresAt: '',
+      latestSeq: 0,
+      heartbeatMs: 20000,
+      accountId: 'old-account',
+      sessionId: 'old-session',
     });
     await oldConnect;
 
@@ -172,7 +177,10 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
 
     const attackerChannel = new FakeBroadcastChannel(REALTIME_BROADCAST_CHANNEL);
     // 1. Missing scopeKey -> ignored
-    attackerChannel.postMessage({ kind: 'event', event: makeEvent({ eventId: 'evt-no-scope', seq: 11 }) });
+    attackerChannel.postMessage({
+      kind: 'event',
+      event: makeEvent({ eventId: 'evt-no-scope', seq: 11 }),
+    });
     // 2. Different sessionId -> ignored
     attackerChannel.postMessage({
       kind: 'event',
@@ -205,7 +213,9 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     // Verify outbound WS events include exact scopeKey in BroadcastChannel postMessage
     wsA.triggerMessage({ type: 'event', event: makeEvent({ eventId: 'evt-ws', seq: 16 }) });
     expect(sameSessionPeer?.posted).toHaveLength(1);
-    expect((sameSessionPeer?.posted[0] as { scopeKey?: string }).scopeKey).toBe('acc-1:sess-1:org-1');
+    expect((sameSessionPeer?.posted[0] as { scopeKey?: string }).scopeKey).toBe(
+      'acc-1:sess-1:org-1',
+    );
 
     clientA.disconnect();
   });
@@ -233,7 +243,9 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     const ws2 = FakeWebSocket.instances[1]!;
     ws2.triggerOpen();
     // Subscribe sent on ws2 MUST NOT carry org-1's sinceSeq=42
-    const subPayload = JSON.parse(ws2.sent.find((s) => s.includes('"subscribe"')) ?? '{}') as { sinceSeq?: number };
+    const subPayload = JSON.parse(ws2.sent.find((s) => s.includes('"subscribe"')) ?? '{}') as {
+      sinceSeq?: number;
+    };
     expect(subPayload.sinceSeq).toBeUndefined();
 
     // Switch account -> full reset including clearing channelSubscribers

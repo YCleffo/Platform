@@ -112,7 +112,12 @@ describe('TypingArenaPlugin', () => {
       pluginCode: 'platform-typing',
       activityTitle: 'Typing Arena',
       config: { language: 'en', submode: 'time' },
-      exercise: { promptText: 'hello world', submode: 'time', language: 'en', timeLimitSeconds: 15 },
+      exercise: {
+        promptText: 'hello world',
+        submode: 'time',
+        language: 'en',
+        timeLimitSeconds: 15,
+      },
       answers: { typedText: 'hello world' },
       telemetry: {},
       evaluation: {

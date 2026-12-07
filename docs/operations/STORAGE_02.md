@@ -15,6 +15,8 @@ docker compose ps
 
 Проверьте готовность API по `/health/storage` на настроенном порту Core. Веб-интерфейс использует адрес API из конфигурации Vite.
 
+Бинарные загрузки `/api/storage/files`, `/api/device-agent/storage/file` и `/api/media/upload/*` не буферизуются общим лимитом JSON: API читает их потоково и проверяет `S3_UPLOAD_MAX_BYTES` или лимит Media во время передачи. Обратный прокси должен иметь `MAX_UPLOAD_SIZE` не меньше фактического лимита, иначе большая загрузка будет отклонена на edge.
+
 SeaweedFS 4.53 закреплён digest. Каталог `runtime/s3` содержит закрытые credentials;
 генератор `scripts/dev/storage02/s3-config.py` не перезаписывает существующую пару
 конфигураций. У приложения права только на два bucket; initializer использует
@@ -81,6 +83,7 @@ docker exec platform-backend php yii storage:migrate-objects --module=storage --
 docker exec platform-backend php yii storage:migrate-objects --module=storage --source=/explicit/old/files --apply --report=/private/apply-NEW.json
 docker exec platform-backend php yii storage:cleanup
 docker exec platform-backend php yii education:cleanup-objects
+docker exec platform-backend php yii media:cleanup
 ```
 
 Для Education указать `--module=education` и её прежний каталог. Миграция по умолчанию
@@ -91,5 +94,9 @@ docker exec platform-backend php yii education:cleanup-objects
 backend-хранилищем.
 
 Cleanup повторно проверяет ссылки metadata и блокировку backup перед физическим
-удалением. Эти команды нужно поставить в расписание оператора; периодичность зависит от политики установки. Размещение копий, privacy retention,
+удалением. Media originals и variants считаются действующими ссылками и не удаляются
+как orphan-объекты; заменённые derivatives попадают в `storage.object_cleanup` и
+удаляются только после проверки ссылок. `media:cleanup` закрывает исчерпавшие попытки
+jobs и истёкшие upload sessions. Эти команды нужно поставить в расписание оператора;
+периодичность зависит от политики установки. Размещение копий, privacy retention,
 legal holds и аварийное восстановление требуют политики конкретной установки.

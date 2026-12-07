@@ -381,9 +381,22 @@ final readonly class PostgresDeviceStore implements DeviceStore
             )->execute();
             $this->db->createCommand(
                 'UPDATE device_management.device_credentials SET revoked_at=now()
-                WHERE device_id=CAST(:device AS uuid) AND revoked_at IS NULL',
+                 WHERE device_id=CAST(:device AS uuid) AND revoked_at IS NULL',
                 [':device' => $deviceId],
             )->execute();
+            $this->notifications?->notify(
+                organizationId: $scope->organizationId,
+                personId: $scope->personId,
+                category: 'devices',
+                kind: 'device_revoked',
+                title: 'Device access revoked',
+                resourceType: 'device',
+                resourceId: $deviceId,
+                resourcePath: '/devices',
+                eventKey: 'device:revoked:' . $deviceId,
+                priority: 'high',
+                accountId: $scope->accountId,
+            );
         });
     }
 
@@ -585,7 +598,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
                     $this->notifications?->notify(
                         organizationId: $org,
                         personId: $person,
-                        category: 'system',
+                        category: 'devices',
                         kind: 'classroom_session_needs_attention',
                         title: 'Classroom session needs attention',
                         resourceType: 'classroom.session',

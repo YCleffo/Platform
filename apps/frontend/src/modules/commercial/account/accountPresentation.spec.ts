@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { assignableRoles, canManageMembership } from './accountPresentation';
 import type { CommercialAccountPermissions } from '@/shared/types';
 
-const permissions = (overrides: Partial<CommercialAccountPermissions> = {}): CommercialAccountPermissions => ({
+const permissions = (
+  overrides: Partial<CommercialAccountPermissions> = {},
+): CommercialAccountPermissions => ({
   read_account: true,
   view_members: true,
   manage_members: false,
@@ -32,7 +34,11 @@ describe('membership permissions', () => {
   });
 
   it('billing and technical never receive management actions', () => {
-    for (const permissionsSet of [permissions(), permissions({ manage_billing: true }), permissions({ manage_technical: true })]) {
+    for (const permissionsSet of [
+      permissions(),
+      permissions({ manage_billing: true }),
+      permissions({ manage_technical: true }),
+    ]) {
       expect(canManageMembership('admin', permissionsSet)).toBe(false);
       expect(assignableRoles('admin', permissionsSet)).toEqual([]);
     }

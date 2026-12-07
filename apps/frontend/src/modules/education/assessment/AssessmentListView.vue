@@ -15,10 +15,8 @@ import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationError } from '../resources';
 import { educationApi, type Group, type Student } from '../api';
-import { activityApi } from '@/modules/activity/activityApi';
+import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
-import { assessmentApi } from './assessmentApi';
-import type { AssessmentItem, AssessmentAttempt } from '../activityTypes';
 
 const emit = defineEmits<{
   create: [];
@@ -28,7 +26,7 @@ const emit = defineEmits<{
 
 const router = useRouter();
 const workspace = useEducationWorkspace();
-const { t, locale } = useEducationI18n();
+const { t } = useEducationI18n();
 const issue = useEducationError();
 
 function handleCreate(): void {
@@ -45,7 +43,7 @@ function handleEdit(id: string): void {
   }
 }
 
-const items = ref<AssessmentItem[]>([]);
+const items = ref<ActivityItem[]>([]);
 const loading = ref(false);
 const error = ref('');
 const search = ref('');
@@ -63,22 +61,8 @@ onScopeDispose(() => {
   if (searchTimer) clearTimeout(searchTimer);
 });
 
-// Attempts drawer / modal state
-const selectedAssessment = ref<AssessmentItem | null>(null);
-const attempts = ref<Array<AssessmentAttempt & { studentName: string; versionNumber: number }>>([]);
-const loadingAttempts = ref(false);
-const attemptsError = ref('');
-const showAttemptsDrawer = ref(false);
-
-// Manual review state
-const reviewAttemptId = ref<string | null>(null);
-const reviewNotes = ref('');
-const reviewScore = ref<number | null>(null);
-const savingReview = ref(false);
-
-// Assign modal state
 const showAssignModal = ref(false);
-const assignAssessment = ref<AssessmentItem | null>(null);
+const assignAssessment = ref<ActivityItem | null>(null);
 const assignTargetType = ref<'group' | 'student'>('group');
 const assignTargetId = ref('');
 const assignOpensAt = ref('');
@@ -107,11 +91,7 @@ function setAssignTargetType(value: string | string[]): void {
 const assigning = ref(false);
 const assignMessage = ref('');
 
-async function resolveAssignOrg(): Promise<string> {
-  return workspace.organizationId || '';
-}
-
-async function openAssignModal(item: AssessmentItem): Promise<void> {
+async function openAssignModal(item: ActivityItem): Promise<void> {
   assignAssessment.value = item;
   assignTargetType.value = 'group';
   assignTargetId.value = '';
@@ -120,7 +100,7 @@ async function openAssignModal(item: AssessmentItem): Promise<void> {
   assignAllowLate.value = false;
   assignMessage.value = '';
   showAssignModal.value = true;
-  const org = await resolveAssignOrg();
+  const org = workspace.organizationId;
   if (org) {
     try {
       const [gRes, sRes] = await Promise.all([
@@ -131,13 +111,13 @@ async function openAssignModal(item: AssessmentItem): Promise<void> {
       assignStudents.value = sRes.items;
       if (gRes.items[0]) assignTargetId.value = gRes.items[0].id;
     } catch {
-      // ignore
+      // The submit action surfaces authorization and network failures.
     }
   }
 }
 
 async function submitAssign(): Promise<void> {
-  const org = await resolveAssignOrg();
+  const org = workspace.organizationId;
   if (!org || !assignAssessment.value || !assignTargetId.value) return;
   assigning.value = true;
   assignMessage.value = '';
@@ -164,9 +144,16 @@ async function loadAssessments(): Promise<void> {
   const version = ++loadGeneration;
   loading.value = true;
   error.value = '';
+  const org = workspace.organizationId;
+  if (!org) {
+    items.value = [];
+    loading.value = false;
+    return;
+  }
   try {
-    const res = await assessmentApi.listAssessments({
-      search: search.value.trim() || undefined,
+    const res = await activityApi.listActivities(org, {
+      pluginCode: 'platform-assessment',
+      q: search.value.trim() || undefined,
       status: statusFilter.value || undefined,
     });
     if (version === loadGeneration) items.value = res.items;
@@ -180,53 +167,17 @@ async function loadAssessments(): Promise<void> {
   }
 }
 
-async function viewAttempts(assessment: AssessmentItem): Promise<void> {
+function viewAttempts(assessment: ActivityItem): void {
   if (router) {
     void router.push({ name: 'education-assessment-results', params: { id: assessment.id } });
-    return;
-  }
-  selectedAssessment.value = assessment;
-  showAttemptsDrawer.value = true;
-  loadingAttempts.value = true;
-  attemptsError.value = '';
-  try {
-    attempts.value = await assessmentApi.listAssessmentAttempts(assessment.id);
-  } catch (caught) {
-    attempts.value = [];
-    attemptsError.value = issue(caught);
-  } finally {
-    loadingAttempts.value = false;
   }
 }
 
-function openReview(attempt: AssessmentAttempt & { studentName: string }): void {
-  reviewAttemptId.value = attempt.id;
-  reviewNotes.value = attempt.manualReviewNotes || '';
-  reviewScore.value = attempt.score ?? null;
-}
-
-async function saveReview(): Promise<void> {
-  if (!reviewAttemptId.value) return;
-  savingReview.value = true;
+async function quickPublish(item: ActivityItem): Promise<void> {
+  const org = workspace.organizationId;
+  if (!org) return;
   try {
-    await assessmentApi.reviewAttempt(reviewAttemptId.value, {
-      manualReviewNotes: reviewNotes.value,
-      score: reviewScore.value ?? undefined,
-    });
-    if (selectedAssessment.value) {
-      attempts.value = await assessmentApi.listAssessmentAttempts(selectedAssessment.value.id);
-    }
-    reviewAttemptId.value = null;
-  } catch {
-    // ignore
-  } finally {
-    savingReview.value = false;
-  }
-}
-
-async function quickPublish(item: AssessmentItem): Promise<void> {
-  try {
-    await assessmentApi.publishAssessment(item.id);
+    await activityApi.updateActivity(org, item.id, { publish: true });
     await loadAssessments();
   } catch (caught) {
     error.value = issue(caught);
@@ -375,10 +326,10 @@ onMounted(() => {
           </AppBadge>
 
           <span
-            v-if="item.latestVersionNumber"
+            v-if="item.versionNumber"
             class="edu-assessment-card__ver"
           >
-            v{{ item.latestVersionNumber }}
+            v{{ item.versionNumber }}
           </span>
         </header>
 
@@ -398,7 +349,7 @@ onMounted(() => {
           </div>
           <div class="edu-assessment-stat">
             <span class="edu-assessment-stat__val">
-              {{ item.avgScore !== null ? `${item.avgScore}%` : '—' }}
+              {{ item.avgScore != null ? `${item.avgScore}%` : '—' }}
             </span>
             <span class="edu-assessment-stat__label">{{ t('education.averageAccuracy') }}</span>
           </div>
@@ -441,144 +392,6 @@ onMounted(() => {
         </footer>
       </AppCard>
     </div>
-
-    <!-- Attempts Drawer -->
-    <AppDialog
-      v-model="showAttemptsDrawer"
-      :title="selectedAssessment?.title ?? t('education.reviewAttempts')"
-      :description="t('education.reviewAttempts')"
-      size="l"
-    >
-      <div class="edu-attempts-drawer">
-        <div
-          v-if="loadingAttempts"
-          class="edu-attempts-state"
-        >
-          {{ t('education.transfer_verifying') }}…
-        </div>
-        <p
-          v-else-if="attemptsError"
-          class="edu-error"
-          role="alert"
-        >
-          {{ attemptsError }}
-        </p>
-        <div
-          v-else-if="attempts.length === 0"
-          class="edu-attempts-state"
-        >
-          {{ t('education.noResultsYet') }}
-        </div>
-        <div
-          v-else
-          class="edu-table-wrap"
-          tabindex="0"
-          :aria-label="t('education.reviewAttempts')"
-        >
-          <table class="edu-table">
-            <caption class="edu-sr-only">{{ t('education.reviewAttempts') }}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{{ t('education.studentOne') }}</th>
-                <th scope="col">{{ t('education.assessmentAttemptVersion') }}</th>
-                <th scope="col">{{ t('education.assessmentAttemptStatus') }}</th>
-                <th
-                  scope="col"
-                  class="edu-table__num"
-                >
-                  {{ t('education.parentScore') }}
-                </th>
-                <th
-                  scope="col"
-                  class="edu-table__num"
-                >
-                  %
-                </th>
-                <th scope="col">{{ t('education.date') }}</th>
-                <th scope="col">{{ t('education.assessmentAttemptActions') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="att in attempts"
-                :key="att.id"
-              >
-                <td>{{ att.studentName }}</td>
-                <td>v{{ att.versionNumber }}</td>
-                <td>
-                  <AppBadge
-                    :variant="att.passed ? 'success' : 'danger'"
-                    size="s"
-                  >
-                    {{ t(`education.assessmentAttempt_${att.state}`) }}
-                  </AppBadge>
-                </td>
-                <td class="edu-table__num">
-                  {{ att.score !== null ? `${att.score} / ${att.maxScore}` : '—' }}
-                </td>
-                <td class="edu-table__num">
-                  {{ att.percentage !== null ? `${att.percentage}%` : '—' }}
-                </td>
-                <td>{{ new Date(att.startedAt).toLocaleDateString(locale) }}</td>
-                <td>
-                  <AppButton
-                    type="button"
-                    @click="openReview(att)"
-                    size="s"
-                  >
-                    {{ t('education.manualReview') }}
-                  </AppButton>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Manual Review Form -->
-        <div
-          v-if="reviewAttemptId"
-          class="edu-review-form"
-        >
-          <h3 class="edu-review-form__title">{{ t('education.manualReview') }}</h3>
-          <div class="edu-grid-2">
-            <AppInput
-              id="assessment-review-score"
-              :model-value="reviewScore ?? ''"
-              @update:model-value="reviewScore = $event === '' ? null : Number($event)"
-              :label="t('education.overrideScore')"
-              type="number"
-            />
-            <AppInput
-              id="assessment-review-notes"
-              v-model="reviewNotes"
-              :label="t('education.manualReviewNotes')"
-              type="text"
-              :placeholder="t('education.explanation')"
-            />
-          </div>
-          <div class="edu-review-form__actions">
-            <AppButton
-              type="button"
-              @click="reviewAttemptId = null"
-              variant="secondary"
-              size="s"
-            >
-              {{ t('education.cancel') }}
-            </AppButton>
-            <AppButton
-              type="button"
-              :loading="savingReview"
-              :disabled="savingReview"
-              @click="saveReview"
-              variant="primary"
-              size="s"
-            >
-              {{ t('education.save') }}
-            </AppButton>
-          </div>
-        </div>
-      </div>
-    </AppDialog>
 
     <!-- Assign Modal -->
     <AppDialog
@@ -737,38 +550,13 @@ onMounted(() => {
   margin-top: auto;
 }
 
-.edu-attempts-drawer,
 .edu-assign-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-20);
 }
 
-.edu-review-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-16);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface-2);
-}
-
-.edu-review-form__title {
-  margin: 0;
-  font-size: var(--type-body-medium-emphasis-size);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  line-height: var(--type-body-medium-emphasis-line);
-}
-
-.edu-review-form__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-8);
-}
-
-.edu-assessment-list-view__empty,
-.edu-attempts-state {
+.edu-assessment-list-view__empty {
   padding: var(--space-48) var(--space-16);
   color: var(--text-2);
   text-align: center;

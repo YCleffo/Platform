@@ -305,7 +305,7 @@ def main() -> None:
     detail = request("/api/education/homework", teacher, "POST", {
         "title": "API smoke · assigned Typing", "type": "typing", "groupId": group,
         "dueAt": due, "maxAttempts": 3, "attemptPolicy": "best",
-        "activityConfig": {"durationSeconds": 15, "language": "ru"},
+        "activityConfig": {"timeLimitSeconds": 15, "language": "ru"},
     }, 201)
     assignment_data = object_value(detail["assignment"], "assignment")
     typing_id = string_field(assignment_data, "id")
@@ -313,9 +313,9 @@ def main() -> None:
     started = request(f"/api/education/student/homework/{typing_id}/activity/start", student, "POST", {})
     exercise = object_value(started["exercise"], "exercise")
     attempt_id = string_field(object_value(started["attempt"], "attempt"), "id")
-    assert exercise["durationSeconds"] == 15 and exercise["language"] == "ru"
+    assert exercise["timeLimitSeconds"] == 15 and exercise["language"] == "ru"
     request(f"/api/education/student/attempts/{attempt_id}/finish", student, "PUT", {
-        "typed": string_field(exercise, "text")[:35], "durationSeconds": 15,
+        "typed": string_field(exercise, "text")[:35], "elapsedSeconds": 15,
     })
     answer = request(f"/api/education/student/homework/{typing_id}/activity/attach", student, "POST", {"attemptId": attempt_id})
     activity_result = object_value(object_value(answer["submission"], "submission")["activityResult"], "activityResult")

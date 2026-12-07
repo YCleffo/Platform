@@ -33,8 +33,13 @@ let contextLocale: SupportedLocale | undefined;
 
 // A browser choice is persisted. Server defaults last only for the current Core session.
 function effectiveLocale(): SupportedLocale {
-  return explicitLocale ?? accountLocale ?? contextLocale
-    ?? supportedLocale(globalThis.navigator?.language) ?? fallbackLocale;
+  return (
+    explicitLocale ??
+    accountLocale ??
+    contextLocale ??
+    supportedLocale(globalThis.navigator?.language) ??
+    fallbackLocale
+  );
 }
 
 export const i18n = createI18n({
@@ -69,7 +74,11 @@ export function initLocale(): void {
 
 export function setLocale(locale: SupportedLocale): void {
   explicitLocale = locale;
-  try { localStorage.setItem(storageKey, locale); } catch { /* Keep the choice in memory. */ }
+  try {
+    localStorage.setItem(storageKey, locale);
+  } catch {
+    /* Keep the choice in memory. */
+  }
   updateLocale();
 }
 

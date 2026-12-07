@@ -17,22 +17,31 @@ export async function cachedAdminGet<T>(path: string, force = false): Promise<T>
   if (!force && cache.has(path)) {
     const value = cache.get(path) as T;
     await Promise.resolve();
-    if (epoch !== coreAdminSession.epoch() || version !== generation) throw new SupersededOperationError();
+    if (epoch !== coreAdminSession.epoch() || version !== generation)
+      throw new SupersededOperationError();
     return value;
   }
   const current = inFlight.get(path);
   if (current !== undefined) {
     return current as Promise<T>;
   }
-  const request = coreAdminHttp.get<T>(path)
+  const request = coreAdminHttp
+    .get<T>(path)
     .then((data) => {
-      if (epoch !== coreAdminSession.epoch() || version !== generation) throw new SupersededOperationError();
+      if (epoch !== coreAdminSession.epoch() || version !== generation)
+        throw new SupersededOperationError();
       cache.set(path, data);
       return data;
     })
     .catch((error) => {
-      if (epoch === coreAdminSession.epoch() && version === generation && inFlight.get(path) === request
-        && error instanceof ApiError && [401, 403, 404].includes(error.status)) cache.delete(path);
+      if (
+        epoch === coreAdminSession.epoch() &&
+        version === generation &&
+        inFlight.get(path) === request &&
+        error instanceof ApiError &&
+        [401, 403, 404].includes(error.status)
+      )
+        cache.delete(path);
       throw error;
     })
     .finally(() => {

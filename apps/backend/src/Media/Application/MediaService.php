@@ -24,6 +24,7 @@ final readonly class MediaService
         private ?RealtimeService $realtime = null,
         private ?S3Objects $s3Objects = null,
         private ?S3Config $s3Config = null,
+        private ?MediaProcessingQueue $processing = null,
     ) {}
 
     public static function generateTicket(
@@ -138,10 +139,12 @@ final readonly class MediaService
     ): array {
         $asset = $this->db->createCommand(
             'SELECT a.id::text, a.owner_person_id::text AS "ownerPersonId", a.organization_id::text AS "organizationId",
-                    a.original_name AS "originalName",
+                    a.kind, a.original_name AS "originalName",
                     a.status, a.verified_mime AS "verifiedMime", a.original_mime AS "originalMime",
                     a.size_bytes AS "sizeBytes", a.storage_key::text AS "storageKey",
-                    a.duration_seconds AS "durationSeconds", a.deleted_at::text AS "deletedAt"
+                    a.duration_seconds AS "durationSeconds", a.deleted_at::text AS "deletedAt",
+                    a.media_state AS "mediaState", a.media_error AS "mediaError",
+                    a.processed_at::text AS "processedAt"
              FROM media.assets a
              WHERE a.id = CAST(:id AS uuid)',
             [':id' => $assetId],
@@ -162,9 +165,9 @@ final readonly class MediaService
     }
 
     /**
-     * Reserves an upload slot, verifies quotas and MIME allowlists, and returns presigned staging credentials.
+     * Reserves an upload slot, verifies size limits and MIME allowlists, and returns the canonical upload URL.
      *
-     * @return array{id: string, assetId: string, storageKey: string, stagingKey: string, uploadUrl: string, playbackUrl: string, expiresAt: string}
+     * @return array{id: string, assetId: string, uploadUrl: string, playbackUrl: string, expiresAt: string}
      */
     public function reserveUpload(
         MediaScope $scope,
@@ -247,8 +250,6 @@ final readonly class MediaService
             return [
                 'id' => $assetId,
                 'assetId' => $assetId,
-                'storageKey' => $storageKey,
-                'stagingKey' => $stagingKey,
                 'uploadUrl' => '/api/media/upload/' . $assetId,
                 'playbackUrl' => sprintf('/api/media/stream/%s?ticket=%s', $assetId, $ticket),
                 'expiresAt' => $expiresAt,
@@ -465,6 +466,8 @@ final readonly class MediaService
                 [':id' => $assetId],
             )->execute();
 
+            $this->processing?->enqueue($assetId);
+
             $this->realtime?->publish(
                 organizationId: $scope->organizationId,
                 channel: 'user:' . $scope->personId,
@@ -658,9 +661,11 @@ final readonly class MediaService
         $row = $this->db->createCommand(
             'SELECT a.id::text, a.kind, a.original_name AS "originalName",
                 a.original_mime AS "originalMime", a.verified_mime AS "verifiedMime",
-                a.size_bytes AS "sizeBytes", a.sha256, a.storage_key::text AS "storageKey",
+                a.size_bytes AS "sizeBytes", a.sha256,
                 a.duration_seconds AS "durationSeconds", a.width, a.height, a.codec,
-                a.status, a.metadata, a.created_at::text AS "createdAt", a.updated_at::text AS "updatedAt"
+                a.status, a.media_state AS "mediaState", a.media_error AS "mediaError",
+                a.media_profile_version AS "mediaProfileVersion", a.processed_at::text AS "processedAt",
+                a.metadata, a.created_at::text AS "createdAt", a.updated_at::text AS "updatedAt"
             FROM media.assets a
             WHERE a.id = CAST(:id AS uuid)
             AND a.organization_id = CAST(:org AS uuid)
@@ -679,27 +684,46 @@ final readonly class MediaService
         $row['durationSeconds'] = $row['durationSeconds'] !== null ? (float) $row['durationSeconds'] : null;
         $row['width'] = $row['width'] !== null ? (int) $row['width'] : null;
         $row['height'] = $row['height'] !== null ? (int) $row['height'] : null;
+        $row['mediaProfileVersion'] = (int) $row['mediaProfileVersion'];
         if (is_string($row['metadata'])) {
             $row['metadata'] = json_decode($row['metadata'], true) ?? [];
         }
 
-        // Fetch variants
         $variants = $this->db->createCommand(
-            'SELECT variant_key AS "variantKey", storage_key::text AS "storageKey",
-                mime_type AS "mimeType", size_bytes AS "sizeBytes", width, height, metadata
-            FROM media.variants WHERE asset_id = CAST(:id AS uuid)',
+            'SELECT variant_key AS "variantKey", mime_type AS "mimeType", size_bytes AS "sizeBytes",
+                width, height, duration_seconds AS "durationSeconds", metadata, profile,
+                profile_version AS "profileVersion", sha256, state
+            FROM media.variants WHERE asset_id = CAST(:id AS uuid) AND state = \'READY\'
+            ORDER BY variant_key',
             [':id' => $assetId],
         )->queryAll();
 
-        $row['variants'] = array_map(static function (array $v): array {
+        $variantUrls = [];
+        $row['variants'] = array_map(function (array $v) use ($assetId, $scope, &$variantUrls): array {
             $v['sizeBytes'] = (int) $v['sizeBytes'];
             $v['width'] = $v['width'] !== null ? (int) $v['width'] : null;
             $v['height'] = $v['height'] !== null ? (int) $v['height'] : null;
+            $v['durationSeconds'] = $v['durationSeconds'] !== null ? (float) $v['durationSeconds'] : null;
+            $v['profileVersion'] = (int) $v['profileVersion'];
             if (is_string($v['metadata'])) {
                 $v['metadata'] = json_decode($v['metadata'], true) ?? [];
             }
+            $key = (string) $v['variantKey'];
+            $url = '/api/media/stream/' . $assetId . '?ticket=' . self::generateTicket(
+                $assetId,
+                $scope->organizationId,
+                $scope->personId,
+                self::TICKET_TTL,
+                $key,
+            );
+            $variantUrls[$key] = $url;
+            $v['url'] = $url;
             return $v;
         }, $variants);
+        $row['thumbnailUrl'] = $variantUrls['thumbnail'] ?? null;
+        $row['previewUrl'] = $variantUrls['preview'] ?? null;
+        $row['playbackVariantUrl'] = $variantUrls['playback'] ?? null;
+        $row['waveformUrl'] = $variantUrls['waveform'] ?? null;
 
         return $row;
     }
@@ -707,16 +731,21 @@ final readonly class MediaService
     /**
      * Returns secure playback credentials / URL.
      *
-     * @return array{url: string, mime: string, durationSeconds: ?float, expiresAt: string}
+     * @return array<string, mixed>
      */
     public function playbackUrl(
         MediaScope $scope,
         string $assetId,
         ?string $variant = null,
         ?MediaAccessAuthorizer $authorizer = null,
+        bool $original = false,
     ): array {
-        $asset = $this->playableAsset($scope, $assetId, $variant, $authorizer);
-        $ticket = self::generateTicket($assetId, $scope->organizationId, $scope->personId, self::TICKET_TTL, $variant);
+        if ($original) {
+            $variant = null;
+        }
+        $asset = $this->playableAsset($scope, $assetId, $variant, $authorizer, $original);
+        $ticketVariant = $original ? 'original' : $variant;
+        $ticket = self::generateTicket($assetId, $scope->organizationId, $scope->personId, self::TICKET_TTL, $ticketVariant);
         $expiresAt = (new DateTimeImmutable('+' . self::TICKET_TTL . ' seconds'))->format(DATE_ATOM);
 
         return [
@@ -724,6 +753,8 @@ final readonly class MediaService
             'mime' => (string) ($asset['verifiedMime'] ?? $asset['originalMime']),
             'durationSeconds' => $asset['durationSeconds'] !== null ? (float) $asset['durationSeconds'] : null,
             'expiresAt' => $expiresAt,
+            'mediaState' => $asset['mediaState'] ?? 'NONE',
+            'variant' => $ticketVariant,
         ];
     }
 
@@ -733,18 +764,35 @@ final readonly class MediaService
         string $assetId,
         ?string $variant,
         ?MediaAccessAuthorizer $authorizer,
+        bool $original = false,
     ): array {
+        if ($variant === 'original') {
+            $variant = null;
+            $original = true;
+        }
         $asset = $this->assertReadAccess($scope->organizationId, $scope->personId, $assetId, $authorizer);
         if ($asset['status'] !== MediaStatus::Ready->value) {
             throw new MediaError(404, 'media_not_ready');
+        }
+        if (!$original && $variant === null && in_array((string) ($asset['kind'] ?? ''), ['audio', 'voice', 'video', 'video_note'], true)) {
+            $prepared = $this->db->createCommand(
+                "SELECT 1 FROM media.variants
+                 WHERE asset_id = CAST(:id AS uuid) AND variant_key = 'playback' AND state = 'READY'",
+                [':id' => $assetId],
+            )->queryScalar();
+            if (in_array($prepared, [true, 't', '1', 1], true)) {
+                $variant = 'playback';
+            }
         }
         if ($variant === null) {
             return $asset;
         }
 
         $row = $this->db->createCommand(
-            'SELECT storage_key::text AS "storageKey", mime_type AS "verifiedMime", size_bytes AS "sizeBytes"
-            FROM media.variants WHERE asset_id = CAST(:id AS uuid) AND variant_key = :variant',
+            "SELECT storage_key::text AS \"storageKey\", mime_type AS \"verifiedMime\",
+                size_bytes AS \"sizeBytes\", duration_seconds AS \"durationSeconds\"
+            FROM media.variants
+            WHERE asset_id = CAST(:id AS uuid) AND variant_key = :variant AND state = 'READY'",
             [':id' => $assetId, ':variant' => $variant],
         )->queryOne();
         if (!is_array($row)) {
@@ -774,7 +822,8 @@ final readonly class MediaService
             "SELECT a.id::text, a.kind, a.original_name AS \"originalName\",
                 a.original_mime AS \"originalMime\", a.verified_mime AS \"verifiedMime\",
                 a.size_bytes AS \"sizeBytes\", a.sha256, a.duration_seconds AS \"durationSeconds\",
-                a.width, a.height, a.codec, a.status, a.metadata,
+                a.width, a.height, a.codec, a.status, a.media_state AS \"mediaState\",
+                a.media_error AS \"mediaError\", a.processed_at::text AS \"processedAt\", a.metadata,
                 a.created_at::text AS \"createdAt\", a.updated_at::text AS \"updatedAt\"
             FROM media.assets a
             WHERE a.organization_id = CAST(:org AS uuid)
@@ -802,11 +851,78 @@ final readonly class MediaService
             return $r;
         }, $rows);
 
+        $ids = array_values(array_filter(array_map(
+            static fn(array $item): string => (string) ($item['id'] ?? ''),
+            $items,
+        ), static fn(string $id): bool => $id !== ''));
+        $variantUrls = [];
+        if ($ids !== []) {
+            $variantRows = $this->db->createCommand(
+                "SELECT asset_id::text AS \"assetId\", variant_key AS \"variantKey\"
+                 FROM media.variants
+                 WHERE asset_id = ANY(CAST(:ids AS uuid[])) AND state = 'READY'
+                   AND variant_key IN ('thumbnail', 'preview', 'playback', 'waveform')",
+                [':ids' => '{' . implode(',', $ids) . '}'],
+            )->queryAll();
+            foreach ($variantRows as $variant) {
+                $assetId = (string) $variant['assetId'];
+                $variantKey = (string) $variant['variantKey'];
+                $variantUrls[$assetId][$variantKey] = '/api/media/stream/' . $assetId . '?ticket=' . self::generateTicket(
+                    $assetId,
+                    $scope->organizationId,
+                    $scope->personId,
+                    self::TICKET_TTL,
+                    $variantKey,
+                );
+            }
+        }
+        foreach ($items as &$item) {
+            $id = (string) $item['id'];
+            $item['thumbnailUrl'] = $variantUrls[$id]['thumbnail'] ?? null;
+            $item['previewUrl'] = $variantUrls[$id]['preview'] ?? null;
+            $item['playbackVariantUrl'] = $variantUrls[$id]['playback'] ?? null;
+            $item['waveformUrl'] = $variantUrls[$id]['waveform'] ?? null;
+        }
+        unset($item);
+
         return [
             'items' => $items,
             'limit' => 50,
             'offset' => $offset,
         ];
+    }
+
+    /**
+     * Queues a fresh canonical processing pass for an owned, verified asset.
+     *
+     * @return array<string, mixed>
+     */
+    public function reprocess(MediaScope $scope, string $assetId): array
+    {
+        if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $assetId) !== 1) {
+            throw new MediaError(422, 'invalid_uuid');
+        }
+        $asset = $this->asset($scope, $assetId);
+        if ($asset === null) {
+            throw new MediaError(404, 'not_found');
+        }
+        $owner = $this->db->createCommand(
+            "SELECT 1 FROM media.assets
+             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
+               AND owner_person_id = CAST(:person AS uuid) AND deleted_at IS NULL",
+            [':id' => $assetId, ':org' => $scope->organizationId, ':person' => $scope->personId],
+        )->queryScalar();
+        if ($owner === false) {
+            throw new MediaError(403, 'access_denied');
+        }
+        if (($asset['kind'] ?? '') === 'document') {
+            throw new MediaError(422, 'not_media');
+        }
+        if (($asset['status'] ?? '') !== MediaStatus::Ready->value) {
+            throw new MediaError(409, 'media_not_ready');
+        }
+        $this->processing?->enqueue($assetId, true);
+        return $this->asset($scope, $assetId) ?? throw new MediaError(404, 'not_found');
     }
 
     /**
@@ -986,6 +1102,8 @@ final readonly class MediaService
                 ':meta' => json_encode($metadata, JSON_THROW_ON_ERROR),
             ],
         )->execute();
+
+        $this->processing?->enqueue($newId);
 
         return $this->asset($scope, $newId) ?? throw new MediaError(404, 'not_found');
     }

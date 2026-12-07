@@ -1,7 +1,8 @@
 import type { AssessmentQuestion } from '@/modules/education/activityTypes';
 
 export function assessmentMedia(value: unknown): AssessmentQuestion['media'] {
-  if (typeof value !== 'object' || value === null || !('kind' in value) || !('url' in value)) return;
+  if (typeof value !== 'object' || value === null || !('kind' in value) || !('url' in value))
+    return;
   if ((value.kind !== 'audio' && value.kind !== 'video') || typeof value.url !== 'string') return;
   try {
     const url = new URL(value.url.trim());

@@ -186,7 +186,7 @@ try {
   await login();
   await page.locator('.admin-dashboard__card[href="/admin/privacy?tab=holds"]').click();
   await page.waitForURL((url) => url.pathname === '/admin/privacy' && url.searchParams.get('tab') === 'holds');
-  await page.locator('.admin-tabs__nav [aria-current="page"]').filter({ hasText: 'Legal holds' }).waitFor();
+  await page.locator('.app-tabs__tab[aria-selected="true"]').filter({ hasText: 'Legal holds' }).waitFor();
   await page.goBack();
   await page.waitForURL((url) => url.pathname === '/admin');
   await page.locator('.admin-dashboard__card').filter({ hasText: 'Feature flags' }).click();

@@ -1,0 +1,151 @@
+import { ref } from 'vue';
+import {
+  notificationsApi,
+  type NotificationDeliverySettings,
+  type NotificationPreference,
+} from '@/shared/api/notificationsApi';
+import { useToast } from '@/shared/composables/useToast';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { useNotifications } from './useNotifications';
+
+interface PreferencesOptions {
+  organizationId: () => string;
+}
+
+export type PreferenceChannel = Exclude<keyof NotificationPreference, 'category'>;
+
+export function useNotificationPreferences(options: PreferencesOptions) {
+  const notifications = useNotifications();
+  const toast = useToast();
+
+  const preferences = ref<NotificationPreference[]>([]);
+  const deliveryDraft = ref<NotificationDeliverySettings | null>(null);
+  const showPreferences = ref(false);
+  const savingPreferences = ref(false);
+  const loadingPreferences = ref(false);
+  const preferencesError = ref('');
+
+  let scopeRevision = 0;
+  let scopeController = new AbortController();
+
+  async function loadPreferences(): Promise<void> {
+    const scope = scopeRevision;
+    const org = options.organizationId();
+    loadingPreferences.value = true;
+    preferencesError.value = '';
+    try {
+      const [res, delivery] = await Promise.all([
+        notificationsApi.getPreferences(org),
+        notificationsApi.deliverySettings(org, scopeController.signal),
+      ]);
+      if (scope === scopeRevision) {
+        preferences.value = res.items;
+        deliveryDraft.value = delivery;
+      }
+    } catch (caught) {
+      if (scope === scopeRevision) {
+        preferencesError.value = resolveErrorMessage(caught);
+        toast.error(preferencesError.value);
+      }
+    } finally {
+      if (scope === scopeRevision) {
+        loadingPreferences.value = false;
+      }
+    }
+  }
+
+  async function togglePrefs(): Promise<void> {
+    showPreferences.value = !showPreferences.value;
+    if (showPreferences.value && (preferences.value.length === 0 || preferencesError.value)) {
+      await loadPreferences();
+    }
+  }
+
+  async function savePref(
+    pref: NotificationPreference,
+    channel: PreferenceChannel,
+    value: boolean,
+  ): Promise<void> {
+    if (savingPreferences.value) return;
+    pref[channel] = value;
+    const scope = scopeRevision;
+    const org = options.organizationId();
+    savingPreferences.value = true;
+    try {
+      const res = await notificationsApi.updatePreference(org, {
+        category: pref.category,
+        [channel]: pref[channel],
+      });
+      if (scope === scopeRevision) preferences.value = res.items;
+    } catch (caught) {
+      if (scope === scopeRevision) {
+        preferences.value = [];
+        showPreferences.value = false;
+        toast.error(resolveErrorMessage(caught));
+      }
+    } finally {
+      if (scope === scopeRevision) savingPreferences.value = false;
+    }
+  }
+
+  function updateDelivery(patch: Partial<NotificationDeliverySettings>): void {
+    if (!deliveryDraft.value) return;
+    deliveryDraft.value = { ...deliveryDraft.value, ...patch };
+  }
+
+  async function saveDelivery(): Promise<void> {
+    if (!deliveryDraft.value || savingPreferences.value) return;
+    const scope = scopeRevision;
+    const org = options.organizationId();
+    const draft = deliveryDraft.value;
+    savingPreferences.value = true;
+    try {
+      const saved = await notificationsApi.saveDeliverySettings(org, {
+        ...draft,
+        quietStart: draft.quietStart || null,
+        quietEnd: draft.quietEnd || null,
+      });
+      if (scope === scopeRevision) {
+        deliveryDraft.value = saved;
+        notifications.acceptDeliverySettings(org, saved);
+      }
+    } catch (error) {
+      if (scope === scopeRevision) toast.error(resolveErrorMessage(error));
+    } finally {
+      if (scope === scopeRevision) savingPreferences.value = false;
+    }
+  }
+
+  function reset(): void {
+    scopeRevision += 1;
+    scopeController.abort();
+    scopeController = new AbortController();
+    preferences.value = [];
+    deliveryDraft.value = null;
+    showPreferences.value = false;
+    savingPreferences.value = false;
+    loadingPreferences.value = false;
+    preferencesError.value = '';
+  }
+
+  function dispose(): void {
+    scopeRevision += 1;
+    scopeController.abort();
+  }
+
+  return {
+    preferences,
+    deliveryDraft,
+    showPreferences,
+    savingPreferences,
+    loadingPreferences,
+    preferencesError,
+    loadPreferences,
+    togglePrefs,
+    savePref,
+    updateDelivery,
+    saveDelivery,
+    reset,
+    dispose,
+  };
+}

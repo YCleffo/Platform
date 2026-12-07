@@ -8,6 +8,7 @@ withDefaults(
     src?: string;
     trackKey?: string;
     resolveSource?: ResolveMediaSource;
+    resolveWaveform?: (signal: AbortSignal) => Promise<number[]>;
     title?: string;
     asset?: MediaAsset | null;
     waveformBars?: number[];
@@ -41,6 +42,7 @@ const emit = defineEmits<{
     :src="src"
     :track-key="trackKey"
     :resolve-source="resolveSource"
+    :resolve-waveform="resolveWaveform"
     :title="title"
     :asset="asset"
     :waveform-bars="waveformBars"

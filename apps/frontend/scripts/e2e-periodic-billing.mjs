@@ -102,11 +102,11 @@ async function billing(account) {
   // Reenter the view after a scheduler transition without losing in-memory authentication.
   if (new URL(page.url()).pathname === path) {
     const members = `/accounts/${account}/members`;
-    await page.locator(`.account-layout__tabs a[href="${members}"]`).click();
-    await page.locator(`.account-layout__tab--active[href="${members}"]`).waitFor();
+    await page.locator(`.account-layout > .app-tabs .app-tabs__tab[href="${members}"]`).click();
+    await page.locator(`.app-tabs__tab[aria-selected="true"][href="${members}"]`).waitFor();
   }
   await navigateClientSide(page, path);
-  await page.locator(`.account-layout__tab--active[href="${path}"]`).waitFor();
+  await page.locator(`.app-tabs__tab[aria-selected="true"][href="${path}"]`).waitFor();
   await page.locator('#billing-legal-name').waitFor();
   await page.waitForFunction(
     () => !document.querySelector('.app-skeleton, .billing[aria-busy=true]'),

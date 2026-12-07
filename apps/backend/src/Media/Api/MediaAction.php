@@ -10,6 +10,7 @@ use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Client\Domain\ClientContext;
 use App\Media\Application\MediaAccessAuthorizer;
 use App\Media\Application\MediaError;
+use App\Media\Application\MediaProcessingQueue;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Domain\MediaKind;
@@ -34,6 +35,7 @@ final readonly class MediaAction
         ?ConnectionInterface $db = null,
         ?MediaAccessAuthorizer $authorizer = null,
         ?AuthenticationService $authentication = null,
+        ?MediaProcessingQueue $processing = null,
     ): ResponseInterface {
         try {
             $operation = (string) $route->getArgument('operation');
@@ -224,6 +226,8 @@ final readonly class MediaAction
                     [':id' => $id],
                 )->execute();
 
+                $processing?->enqueue($id);
+
                 return $responses->success([
                     'id' => $id,
                     'status' => 'READY',
@@ -345,6 +349,10 @@ final readonly class MediaAction
                     $id ?? throw new MediaError(404, 'not_found'),
                     isset($body['folderPath']) && is_string($body['folderPath']) ? $body['folderPath'] : null,
                 ),
+                'reprocess' => $service->reprocess(
+                    $scope,
+                    $id ?? throw new MediaError(404, 'not_found'),
+                ),
                 'get' => (static function () use ($service, $scope, $id, $organizationId, $personId, $authorizer): array {
                     $targetId = $id ?? throw new MediaError(404, 'not_found');
                     $service->assertReadAccess($organizationId, $personId, $targetId, $authorizer);
@@ -355,6 +363,7 @@ final readonly class MediaAction
                     $id ?? throw new MediaError(404, 'not_found'),
                     isset($query['variant']) && is_string($query['variant']) ? $query['variant'] : null,
                     $authorizer,
+                    filter_var($query['original'] ?? false, FILTER_VALIDATE_BOOL),
                 ),
                 'list' => $service->listAssets(
                     $scope,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAccountStore } from '@/core/account/accountStore';
@@ -9,6 +9,8 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
+import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AccountStatus from './AccountStatus.vue';
 import AccountSwitcher from './AccountSwitcher.vue';
 
@@ -16,8 +18,7 @@ const store = useAccountStore();
 const adminAuth = useAdminAuthStore();
 const route = useRoute();
 const router = useRouter();
-const { t, locale } = useI18n();
-const tabs = ref<HTMLElement | null>(null);
+const { t } = useI18n();
 
 const accountId = computed(() => String(route.params.accountId ?? ''));
 const detail = computed(() => store.accountDetail);
@@ -38,31 +39,61 @@ const canManageInvitations = computed(() => detail.value?.permissions.manage_mem
 const canManageBilling = computed(() => detail.value?.permissions.manage_billing === true);
 const canReadAccount = computed(() => detail.value?.permissions.read_account === true);
 const canViewAudit = computed(() => detail.value?.permissions.manage_members === true);
-
-function revealActiveTab(): void {
-  const strip = tabs.value;
-  const active = strip?.querySelector('[aria-current="page"]');
-  if (!strip || !active || strip.scrollWidth <= strip.clientWidth) return;
-
-  const viewport = strip.getBoundingClientRect();
-  const item = active.getBoundingClientRect();
-  if (item.left < viewport.left) strip.scrollLeft += item.left - viewport.left;
-  else if (item.right > viewport.right) strip.scrollLeft += item.right - viewport.right;
-}
-
-watch([() => route.name, locale], revealActiveTab, { flush: 'post' });
-watch(
-  tabs,
-  (strip, _, onCleanup) => {
-    if (!strip) return;
-    revealActiveTab();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(revealActiveTab);
-    observer.observe(strip);
-    onCleanup(() => observer.disconnect());
-  },
-  { flush: 'post' },
-);
+const activeTab = computed(() => String(route.name ?? 'account-overview'));
+const tabItems = computed<AppTabItem[]>(() => {
+  if (!detail.value) return [];
+  const accountIdParam = detail.value.id;
+  const items: AppTabItem[] = [
+    {
+      value: 'account-overview',
+      label: t('account.overview'),
+      to: { name: 'account-overview', params: { accountId: accountIdParam } },
+    },
+  ];
+  if (canViewMembers.value) {
+    items.push({
+      value: 'account-members',
+      label: t('account.members'),
+      to: { name: 'account-members', params: { accountId: accountIdParam } },
+    });
+  }
+  if (canManageInvitations.value) {
+    items.push({
+      value: 'account-invitations',
+      label: t('invitations.title'),
+      to: { name: 'account-invitations', params: { accountId: accountIdParam } },
+    });
+  }
+  if (canManageBilling.value) {
+    items.push({
+      value: 'account-billing',
+      label: t('billing.title'),
+      to: { name: 'account-billing', params: { accountId: accountIdParam } },
+    });
+  }
+  if (canReadAccount.value) {
+    items.push(
+      {
+        value: 'account-usage',
+        label: t('usage.title'),
+        to: { name: 'account-usage', params: { accountId: accountIdParam } },
+      },
+      {
+        value: 'account-analytics',
+        label: t('analytics.title'),
+        to: { name: 'account-analytics', params: { accountId: accountIdParam } },
+      },
+    );
+  }
+  if (canViewAudit.value) {
+    items.push({
+      value: 'account-audit',
+      label: t('audit.title'),
+      to: { name: 'account-audit', params: { accountId: accountIdParam } },
+    });
+  }
+  return items;
+});
 
 watch(
   accountId,
@@ -155,67 +186,11 @@ function switchAccount(id: string): void {
         />
       </header>
 
-      <nav
-        ref="tabs"
-        class="account-layout__tabs"
-        :aria-label="$t('account.sections')"
-      >
-        <RouterLink
-          active-class=""
-          exact-active-class="account-layout__tab--active"
-          :to="{ name: 'account-overview', params: { accountId: detail.id } }"
-        >
-          {{ $t('account.overview') }}
-        </RouterLink>
-        <RouterLink
-          v-if="canViewMembers"
-          active-class=""
-          exact-active-class="account-layout__tab--active"
-          :to="{ name: 'account-members', params: { accountId: detail.id } }"
-        >
-          {{ $t('account.members') }}
-        </RouterLink>
-        <RouterLink
-          v-if="canManageInvitations"
-          active-class=""
-          exact-active-class="account-layout__tab--active"
-          :to="{ name: 'account-invitations', params: { accountId: detail.id } }"
-        >
-          {{ $t('invitations.title') }}
-        </RouterLink>
-        <RouterLink
-          v-if="canManageBilling"
-          active-class=""
-          exact-active-class="account-layout__tab--active"
-          :to="{ name: 'account-billing', params: { accountId: detail.id } }"
-        >
-          {{ $t('billing.title') }}
-        </RouterLink>
-        <RouterLink
-          v-if="canReadAccount"
-          active-class=""
-          exact-active-class="account-layout__tab--active"
-          :to="{ name: 'account-usage', params: { accountId: detail.id } }"
-        >
-          {{ $t('usage.title') }}
-        </RouterLink>
-        <RouterLink
-          v-if="canReadAccount"
-          active-class=""
-          exact-active-class="account-layout__tab--active"
-          :to="{ name: 'account-analytics', params: { accountId: detail.id } }"
-        >
-          {{ $t('analytics.title') }}
-        </RouterLink>
-        <RouterLink
-          v-if="canViewAudit"
-          active-class=""
-          exact-active-class="account-layout__tab--active"
-          :to="{ name: 'account-audit', params: { accountId: detail.id } }"
-        >
-          {{ $t('audit.title') }}
-        </RouterLink>
-      </nav>
+      <AppTabs
+        :model-value="activeTab"
+        :items="tabItems"
+        :label="$t('account.sections')"
+      />
 
       <RouterView />
     </template>
@@ -291,49 +266,6 @@ function switchAccount(id: string): void {
   flex-wrap: wrap;
   gap: var(--space-8);
   margin-top: var(--space-4);
-}
-
-.account-layout__tabs {
-  display: flex;
-  gap: var(--space-4);
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-}
-
-.account-layout__tabs a {
-  position: relative;
-  padding: var(--space-12) var(--space-12);
-  border-bottom: 2px solid transparent;
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  color: var(--text-2);
-  white-space: nowrap;
-  transition: var(--theme-transition);
-}
-
-.account-layout__tabs a:hover {
-  color: var(--text-1);
-  text-decoration: none;
-  transition: var(--theme-transition);
-}
-
-.account-layout__tabs a.account-layout__tab--active {
-  color: var(--accent-strong);
-  transition: var(--theme-transition);
-}
-
-/* The indicator belongs only to the current route; the old one cannot linger
-   during the shared color transition after navigation. */
-.account-layout__tabs a.account-layout__tab--active::after {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  bottom: -2px;
-  height: 2px;
-  background: var(--accent);
-  transition: var(--theme-transition);
 }
 
 @media (min-width: 768px) {

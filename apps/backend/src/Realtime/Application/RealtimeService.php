@@ -409,7 +409,8 @@ final readonly class RealtimeService
               AND channel = :channel
               AND seq > :sinceSeq
               AND (target_person_ids IS NULL OR target_person_ids @> CAST(:personJson AS jsonb))
-              AND (event_type <> 'notification.created' OR payload->>'targetAccountId' IS NULL
+              AND ((event_type NOT LIKE 'notification.%' AND event_type NOT LIKE 'notifications.%')
+                   OR payload->>'targetAccountId' IS NULL
                    OR payload->>'targetAccountId' = :viewerAccount)
               AND (event_type NOT IN ('chat.message.created', 'chat.message.updated') OR EXISTS (
                   SELECT 1 FROM chat.visible_messages m
@@ -453,15 +454,17 @@ final readonly class RealtimeService
     {
         $type = $event['eventType'] ?? null;
         $payload = $event['payload'] ?? null;
-        if ($type === 'notification.created' && is_array($payload)) {
-            unset($payload['targetAccountId']);
-            $event['payload'] = $payload;
-            $event['actorAccountId'] = null;
-        }
-        if (is_string($type) && str_starts_with($type, 'chat.')) {
-            $event['actorAccountId'] = null;
-            if (in_array($type, ['chat.room.created', 'chat.room.updated'], true) && is_array($event['payload'] ?? null)) {
-                $event['payload'] = ['roomId' => $event['payload']['roomId'] ?? null];
+        if (is_string($type)) {
+            if ((str_starts_with($type, 'notification.') || str_starts_with($type, 'notifications.')) && is_array($payload)) {
+                unset($payload['targetAccountId']);
+                $event['payload'] = $payload;
+                $event['actorAccountId'] = null;
+            }
+            if (str_starts_with($type, 'chat.')) {
+                $event['actorAccountId'] = null;
+                if (in_array($type, ['chat.room.created', 'chat.room.updated'], true) && is_array($event['payload'] ?? null)) {
+                    $event['payload'] = ['roomId' => $event['payload']['roomId'] ?? null];
+                }
             }
         }
         return $event;
@@ -531,8 +534,12 @@ final readonly class RealtimeService
             'jti' => bin2hex(random_bytes(8)),
         ], JSON_THROW_ON_ERROR);
 
+        $signingKey = $this->signingKey();
+        if ($signingKey === null) {
+            throw new HttpError(503, 'realtime_configuration_missing');
+        }
         $encoded = rtrim(strtr(base64_encode($payload), '+/', '-_'), '=');
-        $sig = hash_hmac('sha256', $encoded, $this->signingKey());
+        $sig = hash_hmac('sha256', $encoded, $signingKey);
         $ticket = $encoded . '.' . $sig;
 
         return [
@@ -554,7 +561,11 @@ final readonly class RealtimeService
             return null;
         }
         [$encoded, $sig] = $parts;
-        $expectedSig = hash_hmac('sha256', $encoded, $this->signingKey());
+        $signingKey = $this->signingKey();
+        if ($signingKey === null) {
+            return null;
+        }
+        $expectedSig = hash_hmac('sha256', $encoded, $signingKey);
         if (!hash_equals($expectedSig, $sig)) {
             return null;
         }
@@ -573,11 +584,28 @@ final readonly class RealtimeService
         $personId = (string) ($data['personId'] ?? '');
         $sessionId = (string) ($data['sessionId'] ?? '');
         $orgId = (string) ($data['org'] ?? '');
-        if ($accountId === '' || $personId === '' || $orgId === '') {
+        $jti = (string) ($data['jti'] ?? '');
+        if ($accountId === '' || $personId === '' || $orgId === ''
+            || preg_match('/\A[a-f0-9]{16}\z/D', $jti) !== 1) {
             return null;
         }
 
         if (!$this->isConnectionStillAuthorized($accountId, $personId, $sessionId, $orgId)) {
+            return null;
+        }
+
+        try {
+            $consumed = $this->redis->set(
+                'platform:realtime:ticket:' . $jti,
+                '1',
+                'EX',
+                300,
+                'NX',
+            );
+        } catch (Throwable) {
+            return null;
+        }
+        if ($consumed === null || (string) $consumed !== 'OK') {
             return null;
         }
 
@@ -788,13 +816,18 @@ final readonly class RealtimeService
         }
     }
 
-    private function signingKey(): string
+    private function signingKey(): ?string
     {
         if ($this->ticketSecret !== '') {
             return $this->ticketSecret;
         }
-        $envKey = getenv('AUTH_TOTP_ENCRYPTION_KEY') ?: getenv('REALTIME_TICKET_SECRET');
-        return is_string($envKey) && $envKey !== '' ? $envKey : 'platform_realtime_ws_secret_v1';
+        foreach (['AUTH_TOTP_ENCRYPTION_KEY', 'REALTIME_TICKET_SECRET'] as $name) {
+            $value = getenv($name);
+            if (is_string($value) && $value !== '') {
+                return $value;
+            }
+        }
+        return null;
     }
 
     /** @param array<string, mixed> $row */

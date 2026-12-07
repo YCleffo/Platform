@@ -85,10 +85,15 @@ const hostReady = computed(() => host.value !== null);
 const videoSlots = shallowRef(new Map<string, HTMLElement>());
 const dock = shallowRef<HTMLElement | null>(null);
 const inlineVideoTarget = computed(() => {
-  if (!state.hostedGlobally || !state.activeTrack || !isVideoKind(state.activeTrack.kind)) return null;
+  if (!state.hostedGlobally || !state.activeTrack || !isVideoKind(state.activeTrack.kind))
+    return null;
   const key = mediaTrackKey(state.activeTrack);
   const preferred = instances.get(state.activeId ?? '');
-  if (preferred && videoSlots.value.has(preferred.id) && mediaTrackKey(preferred.getTrack()) === key) {
+  if (
+    preferred &&
+    videoSlots.value.has(preferred.id) &&
+    mediaTrackKey(preferred.getTrack()) === key
+  ) {
     return videoSlots.value.get(preferred.id) ?? null;
   }
   for (const [id, slot] of videoSlots.value) {
@@ -244,7 +249,9 @@ async function start(reload = false, recovering = false): Promise<void> {
   state.error = null;
   try {
     if (state.hostedGlobally && host.value && (reload || !source || expiresSoon(source))) {
-      const next = track.resolveSource ? await track.resolveSource(abort.signal) : { url: track.src };
+      const next = track.resolveSource
+        ? await track.resolveSource(abort.signal)
+        : { url: track.src };
       if (operation !== generation) {
         next.release?.();
         return;
@@ -271,8 +278,14 @@ async function start(reload = false, recovering = false): Promise<void> {
     syncPosition();
   } catch (error) {
     if (operation !== generation) return;
-    if (!recovering && source && state.hostedGlobally &&
-        error instanceof DOMException && error.name === 'NotSupportedError' && track.resolveSource) {
+    if (
+      !recovering &&
+      source &&
+      state.hostedGlobally &&
+      error instanceof DOMException &&
+      error.name === 'NotSupportedError' &&
+      track.resolveSource
+    ) {
       recover(error);
     } else {
       fail(error);
@@ -299,7 +312,10 @@ async function play(id = state.activeId): Promise<void> {
   if (track) await playTrack(track);
 }
 
-async function playTrack(track: MediaControllerTrack, options?: { startTime?: number; queue?: MediaQueueItem[]; queueIndex?: number }): Promise<void> {
+async function playTrack(
+  track: MediaControllerTrack,
+  options?: { startTime?: number; queue?: MediaQueueItem[]; queueIndex?: number },
+): Promise<void> {
   if (options?.queue) setQueue(options.queue, options.queueIndex ?? 0);
   const hosted = hostReady.value && Boolean(track.src || track.resolveSource);
   if (!hosted && !instances.has(track.id)) return;
@@ -407,7 +423,17 @@ function cyclePlaybackRate(rates: readonly number[] = ALLOWED_RATES): number {
 }
 
 type StatePatch = Partial<
-  Pick<MediaControllerState, 'playing' | 'loading' | 'buffering' | 'currentTime' | 'duration' | 'buffered' | 'error' | 'ended'>
+  Pick<
+    MediaControllerState,
+    | 'playing'
+    | 'loading'
+    | 'buffering'
+    | 'currentTime'
+    | 'duration'
+    | 'buffered'
+    | 'error'
+    | 'ended'
+  >
 >;
 
 function applyPatch(patch: StatePatch): void {
@@ -440,7 +466,8 @@ function applyPatch(patch: StatePatch): void {
 function reportState(id: string, patch: StatePatch): void {
   const instance = instances.get(id);
   if (!instance || instance.policy !== 'exclusive' || state.hostedGlobally) return;
-  if (patch.playing && !state.activeId) activate(instance.getTrack(), false, patch.currentTime ?? 0);
+  if (patch.playing && !state.activeId)
+    activate(instance.getTrack(), false, patch.currentTime ?? 0);
   if (state.activeId === id) applyPatch(patch);
 }
 
@@ -488,8 +515,10 @@ function setQueue(items: MediaQueueItem[], startIndex = 0): void {
 function adjacent(direction: -1 | 1): number {
   const current = order.value.indexOf(state.queueIndex);
   if (current < 0 || state.queue.length <= 1) return -1;
-  return order.value[current + direction] ??
-    (state.repeat === 'all' ? order.value[direction === 1 ? 0 : order.value.length - 1]! : -1);
+  return (
+    order.value[current + direction] ??
+    (state.repeat === 'all' ? order.value[direction === 1 ? 0 : order.value.length - 1]! : -1)
+  );
 }
 
 const canNext = computed(() => adjacent(1) >= 0);
@@ -557,7 +586,9 @@ function reset(): void {
 export const mediaController = {
   state: readonly(state),
   hostReady,
-  activeVideo: computed(() => state.hostedGlobally && isVideoKind(state.activeTrack?.kind) ? host.value?.video : undefined),
+  activeVideo: computed(() =>
+    state.hostedGlobally && isVideoKind(state.activeTrack?.kind) ? host.value?.video : undefined,
+  ),
   videoTarget,
   inlineVideoTarget,
   registerHost,

@@ -12,6 +12,7 @@ export function notificationTarget(
     path = roomsPath + '/' + encodeURIComponent(item.roomId);
     if (item.messageId) path += '?messageId=' + encodeURIComponent(item.messageId);
   }
-  if (!path || !/^\/(?!\/)[^\\\s]*$/.test(path) || router.resolve(path).name === 'not-found') return null;
+  if (!path || !/^\/(?!\/)[^\\\s]*$/.test(path) || router.resolve(path).name === 'not-found')
+    return null;
   return path;
 }

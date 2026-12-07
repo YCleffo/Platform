@@ -82,7 +82,7 @@ function answer(status: SubmissionState = 'IN_PROGRESS'): HomeworkAnswer {
       dueAt: '2099-11-14T12:00:00Z',
       allowLate: false,
       activityCode: null,
-      activityConfig: { durationSeconds: 30, language: 'en' },
+      activityConfig: { timeLimitSeconds: 30, language: 'en' },
       maxAttempts: 3,
       attemptPolicy: 'latest',
       status: 'PUBLISHED',

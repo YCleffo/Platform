@@ -169,7 +169,7 @@ async function reconcile(): Promise<void> {
             <span v-if="data.assignment.allowLate">· {{ t('education.homeworkLateAllowed') }}</span>
           </p>
           <p v-if="data.assignment.type === 'typing' || data.assignment.type === 'activity'">
-            Platform Typing · {{ data.assignment.activityConfig.durationSeconds }}
+            Platform Typing · {{ data.assignment.activityConfig.timeLimitSeconds }}
             {{ t('education.seconds') }} ·
             {{ data.assignment.activityConfig.language.toUpperCase() }} ·
             {{ t('education.homeworkMaxAttempts') }}: {{ data.assignment.maxAttempts }} ·

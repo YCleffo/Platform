@@ -5,7 +5,11 @@ import en from './messages/en';
 import ru from './messages/ru';
 import { educationCopy } from '@/modules/education/i18n';
 
-function collect(messages: Record<string, unknown>, prefix = '', out: Record<string, string> = {}): Record<string, string> {
+function collect(
+  messages: Record<string, unknown>,
+  prefix = '',
+  out: Record<string, string> = {},
+): Record<string, string> {
   for (const [key, value] of Object.entries(messages)) {
     const path = prefix === '' ? key : `${prefix}.${key}`;
     if (typeof value === 'string') {
@@ -35,7 +39,8 @@ describe('i18n messages', () => {
   it('uses valid UTF-8 and has no common signs of misdecoded Russian text', () => {
     const srcDir = resolve(__dirname, '../..');
     const decoder = new TextDecoder('utf-8', { fatal: true });
-    const corrupted = /\uFFFD|\u0432\u0402|[\u0420\u0421][\u2018-\u201E]|\u0420\u045F|(?:[\u00D0\u00D1][\u0080-\u00BF]){2,}/u;
+    const corrupted =
+      /\uFFFD|\u0432\u0402|[\u0420\u0421][\u2018-\u201E]|\u0420\u045F|(?:[\u00D0\u00D1][\u0080-\u00BF]){2,}/u;
     for (const file of getSourceFiles(srcDir)) {
       let source: string;
       try {
@@ -81,7 +86,14 @@ describe('i18n messages', () => {
   });
 
   it('provides Russian text for Education labels', () => {
-    const technicalLabels = new Set(['csv', 'json', 'wpm', 'cpm', 'platformTyping', 'platformLogic']);
+    const technicalLabels = new Set([
+      'csv',
+      'json',
+      'wpm',
+      'cpm',
+      'platformTyping',
+      'platformLogic',
+    ]);
     for (const [key, [value]] of Object.entries(educationCopy)) {
       if (!/[A-Za-z]{2}/.test(value)) continue;
       const placeholdersRemoved = value.replace(/\{[\w]+\}/g, '');
@@ -95,23 +107,46 @@ describe('i18n messages', () => {
     const ruMap = collect(ru);
     const codeKeys = [
       'operator.authorizationRequired',
-      'coreCredentials.insecure', 'coreCredentials.unsupported',
-      'coreCredentials.cancelled', 'coreCredentials.duplicate',
-      'coreCredentials.origin', 'coreCredentials.unavailable',
-      'coreCredentials.popupBlocked', 'coreCredentials.popupUnsupported',
-      'coreCredentials.linkTimeout', 'coreCredentials.linkCancelled',
-      'coreSecurity.recentRequired', 'coreCredentials.lastMethod',
-      'coreCredentials.identityConflict', 'coreCredentials.invalid',
-      'errors.notFound', 'coreCredentials.providerUnavailable',
-      'coreProfile.invalidPreferences', 'coreAuth.externalInvalid',
-      'coreAuth.externalCancelled', 'coreAuth.externalStorage',
-      'auth.invalidCredentials', 'auth.mfaInvalid', 'coreAuth.linkInvalid',
-      'errors.rate_limited', 'coreAuth.temporarilyUnavailable',
-      'coreAuth.restartLogin', 'errors.invalidResponse', 'admin.forbidden',
-      'errors.sessionExpired', 'auth.mfaExpired', 'security.mfaRequired',
-      'auth.resetInvalid', 'auth.verifyLinkInvalid', 'errors.email_unavailable',
-      'errors.validation_failed', 'errors.request_too_large', 'errors.operationRejected',
-      'errors.generic', 'errors.network', 'common.unexpectedError',
+      'coreCredentials.insecure',
+      'coreCredentials.unsupported',
+      'coreCredentials.cancelled',
+      'coreCredentials.duplicate',
+      'coreCredentials.origin',
+      'coreCredentials.unavailable',
+      'coreCredentials.popupBlocked',
+      'coreCredentials.popupUnsupported',
+      'coreCredentials.linkTimeout',
+      'coreCredentials.linkCancelled',
+      'coreSecurity.recentRequired',
+      'coreCredentials.lastMethod',
+      'coreCredentials.identityConflict',
+      'coreCredentials.invalid',
+      'errors.notFound',
+      'coreCredentials.providerUnavailable',
+      'coreProfile.invalidPreferences',
+      'coreAuth.externalInvalid',
+      'coreAuth.externalCancelled',
+      'coreAuth.externalStorage',
+      'auth.invalidCredentials',
+      'auth.mfaInvalid',
+      'coreAuth.linkInvalid',
+      'errors.rate_limited',
+      'coreAuth.temporarilyUnavailable',
+      'coreAuth.restartLogin',
+      'errors.invalidResponse',
+      'admin.forbidden',
+      'errors.sessionExpired',
+      'auth.mfaExpired',
+      'security.mfaRequired',
+      'auth.resetInvalid',
+      'auth.verifyLinkInvalid',
+      'errors.email_unavailable',
+      'errors.validation_failed',
+      'errors.request_too_large',
+      'errors.operationRejected',
+      'errors.generic',
+      'errors.network',
+      'common.unexpectedError',
     ];
     for (const key of codeKeys) {
       expect(enMap[key], `en:${key}`).toBeDefined();
@@ -161,7 +196,13 @@ describe('i18n messages', () => {
       }
     }
 
-    expect(missingInEn, `Missing translations in EN:\n${JSON.stringify(missingInEn, null, 2)}`).toEqual([]);
-    expect(missingInRu, `Missing translations in RU:\n${JSON.stringify(missingInRu, null, 2)}`).toEqual([]);
+    expect(
+      missingInEn,
+      `Missing translations in EN:\n${JSON.stringify(missingInEn, null, 2)}`,
+    ).toEqual([]);
+    expect(
+      missingInRu,
+      `Missing translations in RU:\n${JSON.stringify(missingInRu, null, 2)}`,
+    ).toEqual([]);
   });
 });

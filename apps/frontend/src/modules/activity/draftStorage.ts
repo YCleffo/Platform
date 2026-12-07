@@ -1,3 +1,5 @@
+import { onSessionReset } from '@/shared/session/resetHooks';
+
 const DB_NAME = 'platform_activity_drafts_v1';
 const STORE_NAME = 'drafts';
 const SESSION_PREFIX = 'uact_draft:';
@@ -18,15 +20,28 @@ function makeKey(organizationId: string, personId: string, attemptId: string): s
 }
 
 function draftRecord(value: unknown, key: string): DraftRecord | null {
-  if (typeof value !== 'object' || value === null
-    || !('key' in value) || value.key !== key
-    || !('organizationId' in value) || typeof value.organizationId !== 'string'
-    || !('personId' in value) || typeof value.personId !== 'string'
-    || !('attemptId' in value) || typeof value.attemptId !== 'string'
-    || makeKey(value.organizationId, value.personId, value.attemptId) !== key
-    || !('revision' in value) || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision)
-    || !('updatedAt' in value) || typeof value.updatedAt !== 'string'
-    || !('answers' in value) || typeof value.answers !== 'object' || value.answers === null) return null;
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('key' in value) ||
+    value.key !== key ||
+    !('organizationId' in value) ||
+    typeof value.organizationId !== 'string' ||
+    !('personId' in value) ||
+    typeof value.personId !== 'string' ||
+    !('attemptId' in value) ||
+    typeof value.attemptId !== 'string' ||
+    makeKey(value.organizationId, value.personId, value.attemptId) !== key ||
+    !('revision' in value) ||
+    typeof value.revision !== 'number' ||
+    !Number.isSafeInteger(value.revision) ||
+    !('updatedAt' in value) ||
+    typeof value.updatedAt !== 'string' ||
+    !('answers' in value) ||
+    typeof value.answers !== 'object' ||
+    value.answers === null
+  )
+    return null;
   return {
     key,
     organizationId: value.organizationId,
@@ -128,7 +143,7 @@ export async function loadLocalDraft(
   }
   if (!db) {
     try {
-      const raw = sessionStorage.getItem(SESSION_PREFIX + key) ?? sessionStorage.getItem(key);
+      const raw = sessionStorage.getItem(SESSION_PREFIX + key);
       return raw ? draftRecord(JSON.parse(raw), key) : null;
     } catch {
       return null;
@@ -139,7 +154,8 @@ export async function loadLocalDraft(
       const tx = db.transaction(STORE_NAME, 'readonly');
       tx.onabort = () => resolve(null);
       const req = tx.objectStore(STORE_NAME).get(key);
-      req.onsuccess = () => resolve(generation === draftGeneration ? draftRecord(req.result, key) : null);
+      req.onsuccess = () =>
+        resolve(generation === draftGeneration ? draftRecord(req.result, key) : null);
       req.onerror = () => resolve(null);
     });
   } catch {
@@ -163,7 +179,6 @@ export async function removeLocalDraft(
   }
   try {
     sessionStorage.removeItem(SESSION_PREFIX + key);
-    sessionStorage.removeItem(key);
   } catch {
     // Session storage may be disabled.
   }
@@ -188,15 +203,6 @@ export async function clearAllActivityDrafts(): Promise<void> {
       const key = sessionStorage.key(index);
       if (key && (key.startsWith(SESSION_PREFIX) || key.startsWith('uact_active:'))) {
         sessionStorage.removeItem(key);
-      } else if (key && /^(?:[a-f0-9-]{36}:){2}[a-f0-9-]{36}$/i.test(key)) {
-        // Older builds used the organization/person/attempt tuple without a prefix.
-        const raw = sessionStorage.getItem(key);
-        if (!raw) continue;
-        try {
-          if (draftRecord(JSON.parse(raw), key)) sessionStorage.removeItem(key);
-        } catch {
-          // An unrelated value with the same key shape is not an activity draft.
-        }
       }
     }
   } catch {
@@ -216,3 +222,7 @@ export async function clearAllActivityDrafts(): Promise<void> {
     db.close();
   }
 }
+
+onSessionReset(() => {
+  void clearAllActivityDrafts();
+});

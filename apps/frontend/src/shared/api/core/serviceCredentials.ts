@@ -20,7 +20,8 @@ export interface IssuedServiceCredential extends ServiceCredentialSummary {
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
-const nullableText = (v: unknown): v is string | null => v === null || (typeof v === 'string' && v !== '');
+const nullableText = (v: unknown): v is string | null =>
+  v === null || (typeof v === 'string' && v !== '');
 
 export function isServiceCredentialSummary(v: unknown): v is ServiceCredentialSummary {
   return (
@@ -42,7 +43,9 @@ export function isServiceCredentialSummary(v: unknown): v is ServiceCredentialSu
 }
 
 export function isIssuedServiceCredential(v: unknown): v is IssuedServiceCredential {
-  return isServiceCredentialSummary(v) && text((v as unknown as { secretToken?: unknown }).secretToken);
+  return (
+    isServiceCredentialSummary(v) && text((v as unknown as { secretToken?: unknown }).secretToken)
+  );
 }
 
 function checked<T>(value: unknown, valid: (v: unknown) => boolean, path: string): T {

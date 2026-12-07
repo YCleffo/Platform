@@ -172,7 +172,9 @@ describe('AppDialog', () => {
       expect(overlay?.hasAttribute('inert')).toBe(false);
       expect(overlay?.getAttribute('aria-hidden')).toBeNull();
       expect(document.body.style.overflow).toBe('hidden');
-      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
+      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(
+        true,
+      );
     } finally {
       wrapper.unmount();
     }
@@ -194,7 +196,10 @@ describe('AppDialog', () => {
     const innerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
     const clientWidth = Object.getOwnPropertyDescriptor(document.documentElement, 'clientWidth');
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
-    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1185 });
+    Object.defineProperty(document.documentElement, 'clientWidth', {
+      configurable: true,
+      value: 1185,
+    });
     document.body.style.paddingRight = '5px';
     const wrapper = mount(AppDialog, {
       props: { modelValue: true, title: 'Scrollbar' },

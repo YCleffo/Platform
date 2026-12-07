@@ -554,10 +554,36 @@ async function inspect(label) {
           family: c.fontFamily,
         });
     }
+    const overflow =
+      document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+    const offenders = [];
+    if (overflow) {
+      for (const element of document.querySelectorAll('body *')) {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        if (
+          style.position === 'fixed' ||
+          style.visibility === 'hidden' ||
+          style.display === 'none' ||
+          rect.width < 2
+        )
+          continue;
+        if (rect.right > document.documentElement.clientWidth + 1 || rect.left < -1) {
+          offenders.push({
+            tag: element.tagName.toLowerCase(),
+            class: String(element.className).slice(0, 120),
+            left: Math.round(rect.left),
+            right: Math.round(rect.right),
+          });
+          if (offenders.length >= 8) break;
+        }
+      }
+    }
     return {
       invalid,
       checked,
-      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      overflow,
+      offenders,
       fontLoaded: document.fonts.check('14px Inter'),
     };
   });
@@ -872,7 +898,11 @@ try {
         .map((route) => [route.name, route.path.replace(/\/$/, '') || '/']);
     }),
   );
-  const tested = [...coreRoutes, ...commercialRoutes, ...educationRoutes]
+  const educationEnabled = await page.evaluate(() => {
+    const router = document.querySelector('#app').__vue_app__.config.globalProperties.$router;
+    return router.getRoutes().some((route) => String(route.name).startsWith('education-'));
+  });
+  const tested = [...coreRoutes, ...commercialRoutes, ...(educationEnabled ? educationRoutes : [])]
     .map(([path]) => path)
     .concat(
       publicRoutes.map((path) => path.split('?')[0]),
@@ -914,7 +944,7 @@ try {
     if (path === '/admin')
       await stableScreenshot(page, 'screenshots/typography-dashboard-desktop.png');
   }
-  for (const [path, selector] of educationRoutes) {
+  for (const [path, selector] of (educationEnabled ? educationRoutes : [])) {
     await navigateClientSide(page, path);
     await page.locator(selector).first().waitFor();
     await page.waitForFunction(
@@ -927,17 +957,19 @@ try {
   await page.setViewportSize({ width: 393, height: 900 });
   await setTouchEmulation(true);
   await navigateClientSide(page, '/chat');
-  await page.locator('.uchat__tab').first().waitFor();
-  await assertTouchTargets(['.uchat__tab'], '/chat');
+  await page.locator('.app-tabs__tab').first().waitFor();
+  await assertTouchTargets(['.app-tabs__tab'], '/chat');
   await navigateClientSide(page, `/chat/${roomId}`);
   await page.locator('.uchat__composer textarea').waitFor();
   await assertTouchTargets(['.uchat__composer textarea'], `/chat/${roomId}`);
-  await navigateClientSide(page, '/today');
-  await page.locator('.edu-next').waitFor();
-  await assertTouchTargets(
-    ['.edu-next__actions .edu-button', '.edu-attention__item', '.app-bottom-nav__link'],
-    '/today',
-  );
+  if (educationEnabled) {
+    await navigateClientSide(page, '/today');
+    await page.locator('.edu-next').waitFor();
+    await assertTouchTargets(
+      ['.edu-next__actions .edu-button', '.edu-attention__item', '.app-bottom-nav__link'],
+      '/today',
+    );
+  }
   await setTouchEmulation(false);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await navigateClientSide(page, '/admin/settings');

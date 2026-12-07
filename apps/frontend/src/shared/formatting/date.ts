@@ -6,7 +6,9 @@ export function formatDateTime(value: string | null | undefined, locale?: string
     return '—';
   }
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+      date,
+    );
   } catch {
     return date.toISOString();
   }

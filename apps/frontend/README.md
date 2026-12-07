@@ -23,6 +23,7 @@ npm run typecheck
 npm run lint
 npm run format:check
 npm test
+node --test scripts/*.test.mjs
 npm run build
 ```
 

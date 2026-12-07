@@ -83,21 +83,41 @@ describe('router account guard', () => {
 
   it('keeps Education absent by default and uses Core authentication when enabled', async () => {
     const disabled = createAppRouter(createMemoryHistory(), false);
-    await disabled.push('/today'); expect(disabled.currentRoute.value.name).toBe('not-found');
+    await disabled.push('/today');
+    expect(disabled.currentRoute.value.name).toBe('not-found');
     const enabled = createAppRouter(createMemoryHistory(), true);
-    await enabled.push('/today'); expect(enabled.currentRoute.value.name).toBe('education-login');
+    await enabled.push('/today');
+    expect(enabled.currentRoute.value.name).toBe('education-login');
     expect(enabled.currentRoute.value.query.redirect).toBe('/today');
-    await enabled.push('/'); expect(enabled.currentRoute.value.name).toBe('catalog');
-    const educationNames = enabled.getRoutes().map(route => route.name?.toString()).filter(name => name?.startsWith('education-'));
-    expect(educationNames).toEqual(expect.arrayContaining(['education-today', 'education-student-home', 'education-parent-home', 'education-parent-activate', 'education-contexts']));
+    await enabled.push('/');
+    expect(enabled.currentRoute.value.name).toBe('catalog');
+    const educationNames = enabled
+      .getRoutes()
+      .map((route) => route.name?.toString())
+      .filter((name) => name?.startsWith('education-'));
+    expect(educationNames).toEqual(
+      expect.arrayContaining([
+        'education-today',
+        'education-student-home',
+        'education-parent-home',
+        'education-parent-activate',
+        'education-contexts',
+      ]),
+    );
     expect(new Set(educationNames).size).toBe(educationNames.length);
   });
 
   it('lets an authenticated Core account reach invitation activation before it has Education roles', async () => {
     const auth = useAdminAuthStore();
     auth.status = 'authenticated';
-    auth.identity = { account: { id: accountId, personId: accountId }, roles: [], permissions: [],
-      locale: 'en-US', timezone: 'UTC', sessionId: 'synthetic-parent-session' };
+    auth.identity = {
+      account: { id: accountId, personId: accountId },
+      roles: [],
+      permissions: [],
+      locale: 'en-US',
+      timezone: 'UTC',
+      sessionId: 'synthetic-parent-session',
+    };
     const router = createAppRouter(createMemoryHistory(), true);
     await router.push('/education/login?redirect=/parent/activate');
     expect(router.currentRoute.value.name).toBe('education-parent-activate');
@@ -121,7 +141,8 @@ describe('router account guard', () => {
     ] as const) {
       expect(activeNavigationRoute(router.resolve(path), 'studentNavigation')).toBe(section);
     }
-    expect(router.resolve('/parent/notifications?child=child&organization=org').meta.parentSection)
-      .toBe('notifications');
+    expect(
+      router.resolve('/parent/notifications?child=child&organization=org').meta.parentSection,
+    ).toBe('notifications');
   });
 });

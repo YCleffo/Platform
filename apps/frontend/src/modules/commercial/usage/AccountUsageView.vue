@@ -7,10 +7,11 @@ import { useAccountStore } from '@/core/account/accountStore';
 import { RequestAbortedError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
-import type { AccountUsage, EffectiveEntitlements, UsageCounter } from '@/shared/types';
+import type { AccountUsage, EffectiveEntitlements } from '@/shared/types';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 
@@ -27,13 +28,6 @@ const errorMessage = ref<string | null>(null);
 
 const counterEntries = computed(() => Object.entries(usage.value?.counters ?? {}));
 const featureEntries = computed(() => Object.entries(entitlements.value?.features ?? {}));
-
-function counterPercent(counter: UsageCounter): number {
-  if (counter.limit <= 0) {
-    return 0;
-  }
-  return Math.min(100, Math.max(0, (counter.used / counter.limit) * 100));
-}
 
 function featureValue(value: unknown): string {
   if (typeof value === 'boolean') {
@@ -133,20 +127,13 @@ watch(accountId, load);
               <span class="usage__counter-name">{{ code }}</span>
               <span class="usage__counter-value">{{ counter.used }} / {{ counter.limit }}</span>
             </div>
-            <div
+            <AppProgress
               class="usage__bar"
-              role="progressbar"
-              :aria-valuenow="counter.used"
-              :aria-valuemin="0"
-              :aria-valuemax="counter.limit"
-              :aria-label="code"
-            >
-              <span
-                class="usage__bar-fill"
-                :class="{ 'usage__bar-fill--warn': counter.exhausted }"
-                :style="{ width: `${counterPercent(counter)}%` }"
-              />
-            </div>
+              :label="code"
+              :value="counter.used"
+              :max="counter.limit"
+              :variant="counter.exhausted ? 'warning' : 'accent'"
+            />
             <p class="usage__counter-meta">
               {{ $t('usage.remaining', { count: counter.remaining }) }}
               <span v-if="counter.exhausted">· {{ $t('usage.exhausted') }}</span>
@@ -270,25 +257,7 @@ watch(accountId, load);
 }
 
 .usage__bar {
-  height: 8px;
   margin-top: var(--space-8);
-  border-radius: 999px;
-  background: var(--surface-hover);
-  overflow: hidden;
-}
-
-.usage__bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-  transition:
-    width var(--motion-enter-duration) var(--motion-ease),
-    var(--theme-transition);
-}
-
-.usage__bar-fill--warn {
-  background: var(--warning);
 }
 
 .usage__counter-meta {

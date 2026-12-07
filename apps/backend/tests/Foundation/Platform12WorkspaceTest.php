@@ -933,7 +933,7 @@ final class Platform12WorkspaceTest extends TestCase
         $identity = $user['identity'];
 
         $defaults = array_column($this->notifications->preferences($identity, $orgId), null, 'category');
-        self::assertTrue($defaults['homework']['email']);
+        self::assertFalse($defaults['homework']['email']);
         self::assertTrue($defaults['homework']['realtime']);
         $this->db->createCommand(
             "INSERT INTO notifications.preferences (account_id, category, realtime, email, sound)
@@ -1099,5 +1099,218 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(0, $opCount);
 
         $this->db->createCommand('DELETE FROM workspace.privacy_receipts WHERE item_id = CAST(:i AS uuid)', [':i' => $itemId])->execute();
+    }
+
+    public function testNotificationRecipientEligibilityDeduplicationAndProductEmail(): void
+    {
+        $org = $this->createOrg('notif');
+        $member = $this->createMember($org, 'Notification Member', 'education.student');
+        $outsider = $this->createMember($this->createOrg('notif-outside'), 'Notification Outsider', 'education.student');
+
+        self::assertNull($this->notifications->notify(
+            $org,
+            $outsider['personId'],
+            'homework',
+            'homework_published',
+            'Should not be stored',
+        ));
+        self::assertNull($this->notifications->notify(
+            $org,
+            $member['personId'],
+            'homework',
+            'homework_published',
+            'Wrong account',
+            accountId: $outsider['accountId'],
+        ));
+
+        $created = $this->notifications->notify(
+            $org,
+            $member['personId'],
+            'not-a-category',
+            'media_processing_failed',
+            'Media failure',
+            eventKey: 'test:media-failure:' . bin2hex(random_bytes(4)),
+        );
+        self::assertIsArray($created);
+        self::assertSame('media', $created['category']);
+
+        $duplicate = $this->notifications->notify(
+            $org,
+            $member['personId'],
+            'media',
+            'media_processing_failed',
+            'Media failure',
+            eventKey: 'test:media-failure-duplicate',
+        );
+        $sameEvent = $this->notifications->notify(
+            $org,
+            $member['personId'],
+            'media',
+            'media_processing_failed',
+            'Media failure',
+            eventKey: 'test:media-failure-duplicate',
+        );
+        self::assertIsArray($duplicate);
+        self::assertNull($sameEvent);
+
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status = 'left', left_at = now()
+             WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)",
+            [':org' => $org, ':person' => $member['personId']],
+        )->execute();
+        self::assertNull($this->notifications->notify(
+            $org,
+            $member['personId'],
+            'homework',
+            'homework_published',
+            'Membership ended',
+        ));
+
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status = 'active', left_at = NULL
+             WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)",
+            [':org' => $org, ':person' => $member['personId']],
+        )->execute();
+        $this->db->createCommand(
+            "INSERT INTO core.auth_identifiers
+                (account_id, identifier_type, value, normalized_value, is_primary, can_login, can_recover, verified_at)
+             VALUES (CAST(:account AS uuid), 'email', 'notification-test@example.test',
+                'notification-test@example.test', true, true, true, now())",
+            [':account' => $member['accountId']],
+        )->execute();
+        $this->db->createCommand(
+            "INSERT INTO notifications.preferences
+                (account_id, organization_id, category, in_app, realtime, web_push, email, sound)
+             VALUES (CAST(:account AS uuid), CAST(:org AS uuid), 'homework', true, true, false, true, false)",
+            [':account' => $member['accountId'], ':org' => $org],
+        )->execute();
+        $previousBase = getenv('NOTIFICATIONS_EMAIL_LINK_BASE');
+        putenv('NOTIFICATIONS_EMAIL_LINK_BASE=https://platform.test');
+        try {
+            $emailed = $this->notifications->notify(
+                $org,
+                $member['personId'],
+                'homework',
+                'homework_published',
+                'Algebra homework',
+                resourcePath: '/student/homework/123',
+                eventKey: 'test:notification-email',
+                accountId: $member['accountId'],
+            );
+            self::assertIsArray($emailed);
+            $queued = (int) $this->db->createCommand(
+                "SELECT count(*) FROM core.outbox_events
+                 WHERE aggregate_id = :id AND event_type = 'communication.email.requested'",
+                [':id' => $emailed['id']],
+            )->queryScalar();
+            self::assertSame(1, $queued);
+        } finally {
+            if ($previousBase === false) {
+                putenv('NOTIFICATIONS_EMAIL_LINK_BASE');
+            } else {
+                putenv('NOTIFICATIONS_EMAIL_LINK_BASE=' . $previousBase);
+            }
+        }
+    }
+
+    public function testNotificationOwnershipCannotBeBypassedByNotificationId(): void
+    {
+        $org = $this->createOrg('notification-ownership');
+        $owner = $this->createMember($org, 'Notification Owner', 'education.student');
+        $other = $this->createMember($org, 'Notification Other', 'education.student');
+        $foreignOrg = $this->createOrg('notification-foreign');
+        $foreigner = $this->createMember($foreignOrg, 'Notification Foreigner', 'education.student');
+
+        $notification = $this->notifications->notify(
+            $org,
+            $owner['personId'],
+            'homework',
+            'homework_published',
+            'Private assignment',
+            eventKey: 'test:ownership:' . bin2hex(random_bytes(4)),
+        );
+        self::assertIsArray($notification);
+
+        try {
+            $this->notifications->markRead($other['identity'], $org, $notification['id']);
+            self::fail('Another member must not mutate a notification by ID.');
+        } catch (\App\Shared\Application\HttpError $error) {
+            self::assertSame(404, $error->status);
+        }
+        self::assertCount(0, $this->notifications->listNotifications($other['identity'], $org)['items']);
+        $read = $this->notifications->markRead($owner['identity'], $org, $notification['id']);
+        self::assertSame(0, $read['unreadCount']);
+
+        try {
+            $this->notifications->listNotifications($foreigner['identity'], $org);
+            self::fail('Another organization must not read this inbox.');
+        } catch (\App\Shared\Application\HttpError $error) {
+            self::assertContains($error->status, [403, 404]);
+        }
+    }
+
+    public function testPushSubscriptionLifecycleIsAccountScoped(): void
+    {
+        $org = $this->createOrg('push');
+        $first = $this->createMember($org, 'Push First', 'education.student');
+        $second = $this->createMember($org, 'Push Second', 'education.student');
+        $otherOrg = $this->createOrg('push-other');
+        $outsider = $this->createMember($otherOrg, 'Push Outsider', 'education.student');
+
+        $vapid = \Minishlink\WebPush\VAPID::createVapidKeys();
+        $previous = [];
+        foreach ([
+            'WEB_PUSH_ENABLED' => '1',
+            'WEB_PUSH_VAPID_SUBJECT' => 'mailto:push-test@example.test',
+            'WEB_PUSH_VAPID_PUBLIC_KEY' => $vapid['publicKey'],
+            'WEB_PUSH_VAPID_PRIVATE_KEY' => $vapid['privateKey'],
+            'WEB_PUSH_ALLOWED_HOSTS' => 'push.example.test',
+        ] as $name => $value) {
+            $previous[$name] = getenv($name);
+            putenv($name . '=' . $value);
+        }
+        $endpoint = 'https://push.example.test/send/' . bin2hex(random_bytes(12));
+        $key = rtrim(strtr(base64_encode(random_bytes(65)), '+/', '-_'), '=');
+        $auth = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+        try {
+            $created = $this->notifications->registerPushSubscription($first['identity'], $org, [
+                'endpoint' => $endpoint,
+                'p256dh' => $key,
+                'authSecret' => $auth,
+                'deviceLabel' => 'Test browser',
+            ]);
+            self::assertTrue($created['registered']);
+            $listed = $this->notifications->pushSubscriptions($first['identity'], $org);
+            self::assertCount(1, $listed['items']);
+            self::assertArrayNotHasKey('endpoint', $listed['items'][0]);
+            self::assertArrayNotHasKey('p256dh', $listed['items'][0]);
+            $status = $this->notifications->pushStatus($first['identity'], $org);
+            self::assertTrue($status['configured']);
+            self::assertTrue($status['active']);
+
+            $reassigned = $this->notifications->registerPushSubscription($second['identity'], $org, [
+                'endpoint' => $endpoint,
+                'p256dh' => $key,
+                'authSecret' => $auth,
+                'deviceLabel' => 'Second account browser',
+            ]);
+            self::assertTrue($reassigned['registered']);
+            self::assertCount(0, $this->notifications->pushSubscriptions($first['identity'], $org)['items']);
+            self::assertCount(1, $this->notifications->pushSubscriptions($second['identity'], $org)['items']);
+
+            try {
+                $this->notifications->pushSubscriptions($outsider['identity'], $org);
+                self::fail('Listing another organization Push subscriptions must be rejected.');
+            } catch (\App\Shared\Application\HttpError $error) {
+                self::assertContains($error->status, [403, 404]);
+            }
+
+            $this->notifications->revokePushSubscription($second['identity'], $org, $reassigned['id']);
+            self::assertCount(0, $this->notifications->pushSubscriptions($second['identity'], $org)['items']);
+        } finally {
+            foreach ($previous as $name => $value) {
+                putenv($value === false ? $name : $name . '=' . $value);
+            }
+        }
     }
 }

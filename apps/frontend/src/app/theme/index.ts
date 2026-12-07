@@ -9,7 +9,9 @@ function storedTheme(): Theme {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
     return value === 'light' || value === 'dark' || value === 'system' ? value : 'system';
-  } catch { return 'system'; }
+  } catch {
+    return 'system';
+  }
 }
 
 const theme = ref<Theme>(storedTheme());
@@ -29,7 +31,13 @@ function applyTheme(): void {
 
 function changeTheme(next: Theme, persist = true): void {
   theme.value = next;
-  if (persist) { try { localStorage.setItem(STORAGE_KEY, next); } catch { /* Session-only preferences still work. */ } }
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      /* Session-only preferences still work. */
+    }
+  }
   const id = ++changeId;
   activeTransition?.skipTransition();
   activeTransition = undefined;
@@ -49,13 +57,23 @@ function changeTheme(next: Theme, persist = true): void {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (typeof document.startViewTransition === 'function' && !withoutMotion) {
     try {
-      activeTransition = document.startViewTransition(async () => { commit(); await nextTick(); });
-      void activeTransition.ready.catch(() => undefined);
-      void activeTransition.finished.catch(() => undefined).finally(() => {
-        if (id === changeId) { delete root.dataset.themeChanging; activeTransition = undefined; }
+      activeTransition = document.startViewTransition(async () => {
+        commit();
+        await nextTick();
       });
+      void activeTransition.ready.catch(() => undefined);
+      void activeTransition.finished
+        .catch(() => undefined)
+        .finally(() => {
+          if (id === changeId) {
+            delete root.dataset.themeChanging;
+            activeTransition = undefined;
+          }
+        });
       return;
-    } catch { /* Atomic fallback if capture is unavailable. */ }
+    } catch {
+      /* Atomic fallback if capture is unavailable. */
+    }
   }
   commit();
   // Commit all colors together before restoring hover transitions in older browsers.

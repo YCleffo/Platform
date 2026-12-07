@@ -31,7 +31,12 @@ const invitation = (id: string): AccountInvitation => ({
   inviter_email: 'owner@example.test',
 });
 
-const page = (items: AccountInvitation[], total: number, limit = 20, offset = 0): AccountInvitationList => ({
+const page = (
+  items: AccountInvitation[],
+  total: number,
+  limit = 20,
+  offset = 0,
+): AccountInvitationList => ({
   items,
   total,
   limit,

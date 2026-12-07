@@ -69,7 +69,9 @@ export function isOwnPrivacyRequest(v: unknown): v is OwnPrivacyRequest {
     uuid(v.id) &&
     uuid(v.subjectPersonId) &&
     (v.representationId === null || uuid(v.representationId)) &&
-    (v.intakeChannel === undefined || v.intakeChannel === null || ['paper', 'email', 'signed_electronic_document'].includes(String(v.intakeChannel))) &&
+    (v.intakeChannel === undefined ||
+      v.intakeChannel === null ||
+      ['paper', 'email', 'signed_electronic_document'].includes(String(v.intakeChannel))) &&
     [v.requestType, v.status, v.submittedAt].every(text) &&
     [v.completedAt, v.resolutionCode].every(nullable) &&
     Array.isArray(v.deadlines) &&
@@ -92,13 +94,20 @@ function checked<T>(v: unknown, valid: (v: unknown) => boolean, path: string): T
   return v as T;
 }
 // A stalled connection must release the form. Issuance is never replayed on timeout.
-export async function bounded<T>(action: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal, timeoutMs = 15_000): Promise<T> {
+export async function bounded<T>(
+  action: (signal: AbortSignal) => Promise<T>,
+  parent?: AbortSignal,
+  timeoutMs = 15_000,
+): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   parent?.addEventListener('abort', abort, { once: true });
   if (parent?.aborted) abort();
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; abort(); }, timeoutMs);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    abort();
+  }, timeoutMs);
   try {
     return await action(controller.signal);
   } catch (error) {
@@ -137,31 +146,57 @@ export function responsePath(row: OwnPrivacyRequest, ownPersonId: string): strin
 export function parsePrivacyResponse(raw: string, row: OwnPrivacyRequest): PrivacyResponse {
   const path = '/privacy/requests/response';
   let document: unknown;
-  try { document = JSON.parse(raw); } catch { throw new ApiResponseError(path); }
+  try {
+    document = JSON.parse(raw);
+  } catch {
+    throw new ApiResponseError(path);
+  }
   const data = responseKind(row) === 'data';
   const expected = data ? '1' : 'privacy.processing_information.v1';
-  checked(document, v => object(v) && v.schemaVersion === expected && v.subjectPersonId === row.subjectPersonId
-    && Array.isArray(v[data ? 'sections' : 'actualPersonalData'])
-    && (data ? text(v.generatedAt) : Array.isArray(v.purposes)), path);
+  checked(
+    document,
+    (v) =>
+      object(v) &&
+      v.schemaVersion === expected &&
+      v.subjectPersonId === row.subjectPersonId &&
+      Array.isArray(v[data ? 'sections' : 'actualPersonalData']) &&
+      (data ? text(v.generatedAt) : Array.isArray(v.purposes)),
+    path,
+  );
   return { raw, document: document as PrivacyDocument };
 }
+export interface PrivacyRequestPage {
+  items: OwnPrivacyRequest[];
+  pagination: { limit: number; offset: number; total: number };
+}
 export const corePrivacy = {
-  async list(offset = 0, limit = 26): Promise<OwnPrivacyRequest[]> {
+  async list(offset = 0, limit = 25): Promise<PrivacyRequestPage> {
     const path = `/auth/me/privacy/requests?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`;
     return checked(
-      await bounded(signal => coreAdminHttp.get(path, signal)),
-      (v) => Array.isArray(v) && v.every(isOwnPrivacyRequest),
+      await bounded((signal) => coreAdminHttp.get(path, signal)),
+      (v) =>
+        object(v) &&
+        Array.isArray(v.items) &&
+        v.items.every(isOwnPrivacyRequest) &&
+        object(v.pagination) &&
+        [v.pagination.limit, v.pagination.offset, v.pagination.total].every(
+          (n) => Number.isInteger(n) && Number(n) >= 0,
+        ),
       path,
     );
   },
   async get(id: string): Promise<OwnPrivacyRequest> {
     const path = `/auth/me/privacy/requests/${encodeURIComponent(id)}`;
-    return checked(await bounded(signal => coreAdminHttp.get(path, signal)), isOwnPrivacyRequest, path);
+    return checked(
+      await bounded((signal) => coreAdminHttp.get(path, signal)),
+      isOwnPrivacyRequest,
+      path,
+    );
   },
   async representations(): Promise<PrivacyRepresentation[]> {
     const path = '/auth/me/privacy/representations';
     return checked<{ items: PrivacyRepresentation[] }>(
-      await bounded(signal => coreAdminHttp.get(path, signal)),
+      await bounded((signal) => coreAdminHttp.get(path, signal)),
       (v) => object(v) && Array.isArray(v.items) && v.items.every(representation),
       path,
     ).items;
@@ -171,13 +206,15 @@ export const corePrivacy = {
       ? `/auth/me/privacy/representations/${encodeURIComponent(authority.id)}/requests`
       : '/auth/me/privacy/requests';
     return checked<{ id: string }>(
-      await bounded(signal => coreAdminHttp.post(
-        path,
-        authority
-          ? { requestType: type, subjectPersonId: authority.subjectPersonId }
-          : { requestType: type },
-        signal,
-      )),
+      await bounded((signal) =>
+        coreAdminHttp.post(
+          path,
+          authority
+            ? { requestType: type, subjectPersonId: authority.subjectPersonId }
+            : { requestType: type },
+          signal,
+        ),
+      ),
       (v) => object(v) && uuid(v.id),
       path,
     ).id;
@@ -188,7 +225,7 @@ export const corePrivacy = {
     signal: AbortSignal,
   ): Promise<PrivacyResponse> {
     const path = responsePath(row, ownPersonId);
-    const raw = await bounded(active => coreAdminHttp.document(path, active), signal, 60_000);
+    const raw = await bounded((active) => coreAdminHttp.document(path, active), signal, 60_000);
     return parsePrivacyResponse(raw, row);
   },
 };

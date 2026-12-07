@@ -669,6 +669,13 @@
             }
           },
           {
+            "name": "afterSeq",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
             "name": "aroundMessageId",
             "in": "query",
             "schema": {
@@ -715,6 +722,9 @@
                         "hasMore": {
                           "type": "boolean"
                         },
+                        "hasNewer": {
+                          "type": "boolean"
+                        },
                         "offset": {
                           "type": "integer"
                         }
@@ -722,6 +732,7 @@
                       "required": [
                         "items",
                         "hasMore",
+                        "hasNewer",
                         "offset"
                       ],
                       "additionalProperties": true

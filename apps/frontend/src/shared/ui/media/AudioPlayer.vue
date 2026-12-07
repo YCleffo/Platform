@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMediaTime } from '@/shared/media/mediaElement';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
@@ -14,6 +14,7 @@ const props = withDefaults(
     src?: string;
     trackKey?: string;
     resolveSource?: ResolveMediaSource;
+    resolveWaveform?: (signal: AbortSignal) => Promise<number[]>;
     asset?: MediaAsset | null;
     waveformBars?: number[];
     autoplay?: boolean;
@@ -26,6 +27,7 @@ const props = withDefaults(
   }>(),
   {
     src: undefined,
+    resolveWaveform: undefined,
     asset: null,
     waveformBars: undefined,
     autoplay: false,
@@ -52,7 +54,34 @@ const { t } = useI18n();
 const audioRef = ref<HTMLAudioElement | null>(null);
 const downloadBusy = ref(false);
 const downloadError = ref(false);
+const waveformData = ref<number[] | null>(null);
 let downloadRequest: AbortController | null = null;
+let waveformRequest: AbortController | null = null;
+
+const displayBars = computed(() => {
+  if (props.waveformBars && props.waveformBars.length > 0) return props.waveformBars;
+  return waveformData.value && waveformData.value.length > 0 ? waveformData.value : undefined;
+});
+
+function loadWaveform(): void {
+  waveformRequest?.abort();
+  if (props.waveformBars?.length || !props.resolveWaveform) {
+    waveformData.value = null;
+    return;
+  }
+  const request = new AbortController();
+  waveformRequest = request;
+  void props
+    .resolveWaveform(request.signal)
+    .then((peaks) => {
+      if (!request.signal.aborted && peaks.length > 0) waveformData.value = peaks;
+    })
+    .catch(() => undefined);
+}
+
+watch([() => props.resolveWaveform, () => props.waveformBars, () => props.trackKey], loadWaveform, {
+  immediate: true,
+});
 
 async function download(): Promise<void> {
   const resolveSource = props.resolveSource;
@@ -80,7 +109,10 @@ async function download(): Promise<void> {
   }
 }
 
-onBeforeUnmount(() => downloadRequest?.abort());
+onBeforeUnmount(() => {
+  downloadRequest?.abort();
+  waveformRequest?.abort();
+});
 
 const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
 const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
@@ -190,7 +222,7 @@ onMounted(() => {
     <div class="app-audio-player__content">
       <AudioWaveform
         :progress="progressRatio"
-        :bars="waveformBars"
+        :bars="displayBars"
         :label="t('media.waveform')"
         :interactive="duration > 0"
         @seek="seekToRatio"

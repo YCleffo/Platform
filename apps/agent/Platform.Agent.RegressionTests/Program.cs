@@ -26,6 +26,7 @@ public static class Program
             ("ordinary user cannot enroll or confirm", EnrollmentAuthorization),
             ("admin enrollment invokes actual API and persists credential", AdminEnrollment),
             ("enrollment cannot replace recovery or existing enrollment", EnrollmentPreservesRecovery),
+            ("revoked enrollment blocks heartbeat and permits documented re-enrollment", RevokedEnrollmentRecovery),
             ("another SID cannot end current session", SessionEndAuthorization),
             ("administrator cannot end a different session", SessionMismatch),
             ("managed SID requests end through actual agent endpoint", ManagedSessionEnd),
@@ -40,6 +41,7 @@ public static class Program
             ("state progress uses the backend camelCase wire contract", StateProgressWireContract),
             ("server manifest reads the documented sizeBytes field", ServerManifestWireContract),
             ("HTTP timeouts retry while caller cancellation stops", TimeoutIsNotShutdown),
+            ("repository contains only the canonical Platform agent", CanonicalRepository),
         };
         var failures = 0;
         foreach (var (name, body) in cases)
@@ -112,6 +114,23 @@ public static class Program
         Error("enrollment_blocked", await fixture.Handler.HandleAsync(Request("enroll", "code"), Admin, default));
         Equal("existing-token", fixture.State.Credential);
         Equal(0, fixture.Http.Calls.Count);
+    }
+
+    private static async Task RevokedEnrollmentRecovery()
+    {
+        using var fixture = new Fixture();
+        fixture.State.EnrollmentState = "revoked";
+        fixture.State.Credential = "revoked-device-token";
+        Error("enrollment_revoked", await fixture.Handler.HandleAsync(Request("confirm_enrollment"), Admin, default));
+        Equal(0, fixture.Http.Calls.Count);
+        var status = await fixture.Handler.HandleAsync(Request("status"), Admin, default);
+        True(status.State!.CanEnroll, "An administrator must be able to replace a revoked credential.");
+        fixture.Http.Response = """{"data":{"deviceId":"device-2","credentialId":"credential-2","credential":"replacement-token"}}""";
+        var reply = await fixture.Handler.HandleAsync(Request("enroll", "replacement-code"), Admin, default);
+        True(reply.Ok, reply.Error);
+        Equal("api/device-agent/enroll", fixture.Http.Calls.Single().Path);
+        Equal("replacement-token", StateJournal.Load(fixture.Root).Credential);
+        Equal("confirmed", fixture.State.EnrollmentState);
     }
 
     private static async Task SessionEndAuthorization()
@@ -255,6 +274,12 @@ public static class Program
             catch (UnauthorizedAccessException) { }
         }
         True(!Directory.Exists(Path.Combine(fixture.Root, "accounts")), "Denied logon request must not create native state.");
+    }
+
+    private static Task CanonicalRepository()
+    {
+        RepositoryHygiene.Verify();
+        return Task.CompletedTask;
     }
 
     private static AgentIpcRequest Request(string command, string? code = null, string? session = null) => new(1, Guid.NewGuid().ToString(), command, code, session);

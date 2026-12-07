@@ -33,6 +33,9 @@ export interface ActivityItem {
   updatedAt: string;
   myAttemptsCount?: number;
   myBestPercentage?: number | null;
+  questionsCount?: number;
+  attemptsCount?: number;
+  avgScore?: number | null;
 }
 
 export interface ActivityAttempt {
@@ -259,7 +262,11 @@ export const activityApi = {
     });
   },
 
-  async bootstrapPlugin(organizationId: string, pluginCode: string, signal?: AbortSignal): Promise<ActivityItem> {
+  async bootstrapPlugin(
+    organizationId: string,
+    pluginCode: string,
+    signal?: AbortSignal,
+  ): Promise<ActivityItem> {
     return coreAdminHttp.request(`/activity/plugins/${encodeURIComponent(pluginCode)}/bootstrap`, {
       method: 'POST',
       headers: orgHeaders(organizationId),
@@ -283,7 +290,12 @@ export const activityApi = {
       telemetry?: Record<string, unknown>;
       revision: number;
     },
-  ): Promise<{ saved: boolean; revision: number; serverNow?: string; remainingSeconds?: number | null }> {
+  ): Promise<{
+    saved: boolean;
+    revision: number;
+    serverNow?: string;
+    remainingSeconds?: number | null;
+  }> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/draft`, {
       method: 'PUT',
       headers: orgHeaders(organizationId),
@@ -374,7 +386,13 @@ export const activityApi = {
 
   async listQuestionBank(
     organizationId: string,
-    params?: { archived?: boolean; category?: string; difficulty?: number; type?: string; q?: string },
+    params?: {
+      archived?: boolean;
+      category?: string;
+      difficulty?: number;
+      type?: string;
+      q?: string;
+    },
   ): Promise<{ items: UniversalQuestionBankItem[] }> {
     const q = new URLSearchParams();
     if (params?.archived) q.set('archived', '1');

@@ -6,6 +6,7 @@ namespace App\Api\Shared;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Yiisoft\Http\Status;
@@ -14,29 +15,74 @@ final readonly class RequestSizeLimitMiddleware implements MiddlewareInterface
 {
     public const int DEFAULT_MAX_BYTES = 5 * 1024 * 1024; // 5MB
 
+    /**
+     * These endpoints stream a bounded binary body and enforce their own
+     * authoritative size limit while reading. Buffering them as JSON here
+     * would break large uploads and duplicate the endpoint policy.
+     *
+     * @var list<string>
+     */
+    private const STREAMING_PATHS = [
+        '/api/storage/files',
+        '/api/device-agent/storage/file',
+    ];
+
     public function __construct(
         private ResponseFactory $responseFactory,
+        private StreamFactoryInterface $streamFactory,
         private int $maxBytes = self::DEFAULT_MAX_BYTES,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $contentLength = $request->getHeaderLine('Content-Length');
-        if ($contentLength !== '' && (int) $contentLength > $this->maxBytes) {
-            return $this->responseFactory->error(
-                ApiMessage::HTTP_PAYLOAD_TOO_LARGE,
-                Status::PAYLOAD_TOO_LARGE,
-            );
+        if ($this->isStreamingUpload($request)) {
+            return $handler->handle($request);
         }
 
-        $bodySize = $request->getBody()->getSize();
-        if ($bodySize !== null && $bodySize > $this->maxBytes) {
-            return $this->responseFactory->error(
-                ApiMessage::HTTP_PAYLOAD_TOO_LARGE,
-                Status::PAYLOAD_TOO_LARGE,
-            );
+        $contentLength = $request->getHeaderLine('Content-Length');
+        if ($contentLength !== '' && (int) $contentLength > $this->maxBytes) {
+            return $this->tooLarge();
+        }
+
+        $body = $request->getBody();
+        $bodySize = $body->getSize();
+        if ($bodySize === null) {
+            $buffer = '';
+            while (!$body->eof() && strlen($buffer) <= $this->maxBytes) {
+                $chunk = $body->read(min(65536, $this->maxBytes + 1 - strlen($buffer)));
+                if ($chunk === '') {
+                    break;
+                }
+                $buffer .= $chunk;
+            }
+            if (strlen($buffer) > $this->maxBytes) {
+                return $this->tooLarge();
+            }
+            $request = $request->withBody($this->streamFactory->createStream($buffer));
+            $bodySize = strlen($buffer);
+        }
+
+        if ($bodySize > $this->maxBytes) {
+            return $this->tooLarge();
         }
 
         return $handler->handle($request);
+    }
+
+    private function isStreamingUpload(ServerRequestInterface $request): bool
+    {
+        $path = $request->getUri()->getPath();
+        if ($request->getMethod() === 'PUT' && in_array($path, self::STREAMING_PATHS, true)) {
+            return true;
+        }
+        return $request->getMethod() === 'POST' && str_starts_with($path, '/api/media/upload/');
+    }
+
+    private function tooLarge(): ResponseInterface
+    {
+        return $this->responseFactory->error(
+            ApiMessage::HTTP_PAYLOAD_TOO_LARGE,
+            Status::PAYLOAD_TOO_LARGE,
+        );
     }
 }

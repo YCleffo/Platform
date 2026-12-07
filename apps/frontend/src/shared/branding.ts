@@ -17,10 +17,13 @@ export function isPlatformBranding(value: unknown): value is PlatformBranding {
   if (item.favicon === null) return true;
   if (typeof item.favicon !== 'object' || item.favicon === null) return false;
   const icon = item.favicon as Record<string, unknown>;
-  return typeof icon.url === 'string'
-    && /^\/api\/branding\/favicon\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(icon.url)
-    && ['image/png', 'image/vnd.microsoft.icon'].includes(String(icon.mime))
-    && typeof icon.sha256 === 'string' && /^[a-f0-9]{64}$/.test(icon.sha256);
+  return (
+    typeof icon.url === 'string' &&
+    /^\/api\/branding\/favicon\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(icon.url) &&
+    ['image/png', 'image/vnd.microsoft.icon'].includes(String(icon.mime)) &&
+    typeof icon.sha256 === 'string' &&
+    /^[a-f0-9]{64}$/.test(icon.sha256)
+  );
 }
 
 export function applyPlatformBranding(value: unknown): PlatformBranding {
@@ -30,7 +33,8 @@ export function applyPlatformBranding(value: unknown): PlatformBranding {
   i18n.global.mergeLocaleMessage('en', { app: { name: value.name } });
   i18n.global.mergeLocaleMessage('ru', { app: { name: value.name } });
   document.title = value.name;
-  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]') ?? document.createElement('link');
+  const link =
+    document.querySelector<HTMLLinkElement>('link[rel="icon"]') ?? document.createElement('link');
   link.rel = 'icon';
   link.href = value.favicon?.url ?? '/favicon.svg';
   link.type = value.favicon?.mime ?? 'image/svg+xml';
@@ -39,7 +43,11 @@ export function applyPlatformBranding(value: unknown): PlatformBranding {
 }
 
 export async function loadPlatformBranding(signal?: AbortSignal): Promise<PlatformBranding> {
-  const response = await fetch('/api/branding', { signal, cache: 'no-store', credentials: 'same-origin' });
+  const response = await fetch('/api/branding', {
+    signal,
+    cache: 'no-store',
+    credentials: 'same-origin',
+  });
   if (!response.ok) throw new Error('Branding is unavailable');
   const envelope: unknown = await response.json();
   if (typeof envelope !== 'object' || envelope === null || !('data' in envelope)) {

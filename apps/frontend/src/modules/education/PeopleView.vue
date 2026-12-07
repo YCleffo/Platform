@@ -2,7 +2,7 @@
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { educationApi } from './api';
@@ -159,20 +159,11 @@ function shortDate(value: string): string {
     </nav>
     <div class="edu-filter-bar">
       <div class="edu-filter-bar__fields">
-        <AppInput
+        <AppSearchField
           id="education-people-search"
           v-model="search"
-          type="search"
           :label="t('education.search')"
           class="edu-filter-grow"
-        />
-        <AppButton
-          v-if="search"
-          type="button"
-          variant="soft"
-          icon="close"
-          :label="t('education.clearSearch')"
-          @click="clearSearch"
         />
       </div>
       <p

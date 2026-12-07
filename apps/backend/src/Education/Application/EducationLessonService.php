@@ -1,0 +1,374 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Education\Application;
+
+use App\Core\Rbac\Application\PermissionService;
+use App\Core\Time\Application\ClockInterface;
+use DateTimeImmutable;
+
+/**
+ * Lessons, schedule, timeline, attendance, reports, results, journal and events.
+ */
+final readonly class EducationLessonService
+{
+    public function __construct(
+        private EducationStore $store,
+        private EducationAccess $access,
+        private ClockInterface $clock,
+        private PermissionService $permissions,
+        private ?CurriculumStore $curriculum = null,
+        private ?HomeworkService $homework = null,
+    ) {}
+
+    /** @return array<string,mixed> */
+    public function groups(Scope $scope, int $offset): array
+    {
+        return EducationPage::resourcePage($this->access, $scope, $this->store->groups($scope, $offset), $offset, 'group');
+    }
+
+    /**
+     * @param array<array-key,mixed> $query
+     * @return array<string,mixed>
+     */
+    public function schedule(Scope $scope, array $query): array
+    {
+        $from = Input::date($query['from'] ?? null);
+        $to = Input::date($query['to'] ?? null);
+        [$start, $end] = Input::range($from, $to, $scope->timezone);
+        $lessons = $this->store->lessons($scope, $start, $end);
+        $events = $this->store->events($scope, $start, $end);
+        if (count($lessons) > 500 || count($events) > 500) {
+            throw new EducationError(422, 'range_too_large');
+        }
+        $lessons = array_values(array_filter($lessons, fn(array $row): bool => $this->access->resourceAllowed($scope->personId, 'lesson', (string) $row['id'])
+            && $this->access->resourceAllowed($scope->personId, 'group', (string) $row['groupId'])));
+        $events = array_values(array_filter($events, fn(array $row): bool => $this->access->resourceAllowed($scope->personId, 'event', (string) $row['id'])));
+        return ['from' => $from, 'to' => $to, 'timezone' => $scope->timezone, 'lessons' => $lessons, 'events' => $events];
+    }
+
+    /** @return array<string,mixed> */
+    public function timeline(Scope $scope, string $date): array
+    {
+        $schedule = $this->schedule($scope, ['from' => $date, 'to' => $date]);
+        /** @var list<array<string,mixed>> $lessons */
+        $lessons = $schedule['lessons'];
+        /** @var list<array<string,mixed>> $events */
+        $events = $schedule['events'];
+        $items = [...array_map(static fn(array $lesson): array => [...$lesson, 'kind' => 'lesson'], $lessons), ...$events];
+        usort($items, static fn(array $a, array $b): int => (new DateTimeImmutable((string) $a['startsAt'])) <=> (new DateTimeImmutable((string) $b['startsAt']))
+            ?: strcmp((string) $a['id'], (string) $b['id']));
+        return ['date' => $date, 'timezone' => $scope->timezone, 'items' => $items];
+    }
+
+    /** @return array<string,mixed> */
+    public function lesson(Scope $scope, string $id): array
+    {
+        $this->access->assertResource($scope, 'lesson', $id);
+        $lesson = $this->store->lesson($scope, $id) ?? throw new EducationError(404, 'not_found');
+        $this->access->assertResource($scope, 'group', (string) $lesson['groupId']);
+        return $lesson;
+    }
+
+    /** @return array<string,mixed> */
+    public function group(Scope $scope, string $id): array
+    {
+        $this->access->assertResource($scope, 'group', $id);
+        return $this->store->group($scope, $id) ?? throw new EducationError(404, 'not_found');
+    }
+
+    /** @return array<string,mixed> */
+    public function groupStudents(Scope $scope, string $id, int $offset): array
+    {
+        $this->group($scope, $id);
+        return EducationPage::peoplePage($this->access, $scope, $this->store->groupStudents($scope, $id, $offset), $offset);
+    }
+
+    /** @param array<string,mixed> $group */
+    public function assertGroupMutable(array $group): void
+    {
+        if (($group['archivedAt'] ?? null) !== null) {
+            throw new EducationError(409, 'group_archived');
+        }
+    }
+
+    /** @return array<string,mixed>|null */
+    public function nextLesson(Scope $scope, DateTimeImmutable $now, bool $current): ?array
+    {
+        $lesson = $this->store->nextLesson($scope, $now->format(DATE_ATOM), $current);
+        return $lesson === null ? null : $this->lesson($scope, (string) $lesson['id']);
+    }
+
+    /** @return array<string,mixed> */
+    public function participants(Scope $scope, string $id): array
+    {
+        $this->lesson($scope, $id);
+        $items = $this->store->participants($scope, $id);
+        if (count($items) > 500) {
+            throw new EducationError(422, 'group_too_large');
+        }
+        return ['items' => EducationPage::namedPeople($this->access, $scope, $items)];
+    }
+
+    /** @return array<string,mixed> */
+    public function lessonResults(Scope $scope, string $id): array
+    {
+        $this->lesson($scope, $id);
+        $items = $this->store->lessonResults($scope, $id);
+        if (count($items) > 500) {
+            throw new EducationError(422, 'group_too_large');
+        }
+        return ['report' => $this->store->lessonReport($scope, $id), 'items' => EducationPage::namedPeople($this->access, $scope, $items)];
+    }
+
+    /**
+     * @param array<array-key,mixed> $query
+     * @return array<string,mixed>
+     */
+    public function journal(Scope $scope, string $id, array $query): array
+    {
+        $this->group($scope, $id);
+        $offset = Input::page($query['offset'] ?? null);
+        $studentId = isset($query['studentId']) && $query['studentId'] !== '' ? Input::uuid($query['studentId']) : null;
+        if ($studentId !== null && $this->store->student($scope, $studentId) === null) {
+            throw new EducationError(404, 'not_found');
+        }
+        $from = $query['from'] ?? null;
+        $to = $query['to'] ?? null;
+        if (($from === null) !== ($to === null)) {
+            throw new EducationError(422, 'invalid_range');
+        }
+        [$start, $end] = $from === null
+            ? ['1970-01-01T00:00:00+00:00', '3000-01-01T00:00:00+00:00']
+            : Input::range((string) $from, (string) $to, $scope->timezone);
+        $items = $this->store->journal($scope, $id, $start, $end, $studentId, $offset);
+        $page = EducationPage::page($items, $offset);
+        $items = array_values(array_filter(array_slice($items, 0, 50), fn(array $row): bool =>
+        $this->access->resourceAllowed($scope->personId, 'lesson', (string) $row['id'])));
+        $page['items'] = $items;
+        if ($items === []) {
+            return $page;
+        }
+        $lessonIds = array_map(static fn(array $row): string => (string) $row['id'], $items);
+        $reports = [];
+        foreach ($this->store->journalReports($scope, $lessonIds) as $report) {
+            $reports[(string) $report['lessonId']] = $report;
+        }
+        $results = [];
+        foreach ($this->store->journalResults($scope, $lessonIds, $studentId) as $row) {
+            $results[(string) $row['lessonId']][] = $row;
+        }
+        $homeworkResults = [];
+        if ($this->homework !== null && $this->permissions->hasPermission($scope->actor(), 'education.homework.manage')) {
+            foreach ($this->homework->journalReviews($scope, $lessonIds, $studentId) as $entry) {
+                $personId = (string) $entry['personId'];
+                if (!$this->access->resourceAllowed($scope->personId, 'homework', (string) $entry['assignmentId'])
+                    || !$this->access->member($personId, $scope->organizationId)
+                    || !$this->access->resourceAllowed($personId, 'student', (string) $entry['studentId'])
+                    || !$this->access->resourceAllowed($personId, 'homework', (string) $entry['assignmentId'])) {
+                    continue;
+                }
+                $name = $this->access->personName($personId);
+                if ($name === null) {
+                    continue;
+                }
+                $lessonId = (string) $entry['lessonId'];
+                unset($entry['lessonId'], $entry['personId']);
+                $homeworkResults[$lessonId][] = [...$entry, 'name' => $name];
+            }
+        }
+        $page['items'] = array_map(function (array $row) use ($scope, $reports, $results, $homeworkResults): array {
+            $id = (string) $row['id'];
+            $entries = [];
+            foreach ($results[$id] ?? [] as $entry) {
+                $personId = (string) $entry['personId'];
+                if (
+                    !$this->access->member($personId, $scope->organizationId)
+                    || !$this->access->resourceAllowed($personId, 'student', (string) $entry['studentId'])
+                ) {
+                    continue;
+                }
+                $name = $this->access->personName($personId);
+                if ($name === null) {
+                    continue;
+                }
+                $entries[] = [
+                    'studentId' => (string) $entry['studentId'],
+                    'name' => $name,
+                    'status' => (string) $entry['status'],
+                    'comment' => $entry['comment'] ?? null,
+                ];
+            }
+            return [...$row, 'report' => $reports[$id] ?? null, 'results' => $entries, 'homeworkResults' => $homeworkResults[$id] ?? []];
+        }, $items);
+        return $page;
+    }
+
+    /** @return array<string,mixed> */
+    public function materials(Scope $scope, string $id, int $offset): array
+    {
+        $this->lesson($scope, $id);
+        return EducationPage::resourcePage($this->access, $scope, $this->store->files($scope, $id, $offset), $offset, 'file');
+    }
+
+    /** @return array<string,mixed> */
+    public function attention(Scope $scope, DateTimeImmutable $now): array
+    {
+        $date = $now->modify('-1 day')->format('Y-m-d');
+        [$from, $to] = Input::range($date, $date, $scope->timezone);
+        $items = $this->store->attention($scope, $from, $to);
+        if (count($items) > 500) {
+            throw new EducationError(422, 'range_too_large');
+        }
+        return ['date' => $date, 'items' => array_values(array_filter($items, fn(array $row): bool =>
+        $this->access->resourceAllowed($scope->personId, 'lesson', (string) $row['id'])))];
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function createLesson(Scope $scope, array $input): array
+    {
+        Input::only($input, ['groupId', 'title', 'startsAt', 'endsAt', 'location', 'curriculumLessonId']);
+        $values = self::eventValues($input);
+        $values['groupId'] = Input::uuid($input['groupId'] ?? null);
+        $this->assertGroupMutable($this->group($scope, $values['groupId']));
+        $lesson = $this->store->createLesson($scope, $values);
+        if (isset($input['curriculumLessonId'])) {
+            ($this->curriculum ?? throw new EducationError(503, 'curriculum_unavailable'))
+                ->bindLesson($scope, (string) $lesson['id'], Input::uuid($input['curriculumLessonId']));
+            return $this->store->lesson($scope, (string) $lesson['id']) ?? throw new EducationError(409, 'write_not_confirmed');
+        }
+        return $lesson;
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function updateLesson(Scope $scope, string $id, array $input): array
+    {
+        Input::only($input, ['groupId', 'title', 'startsAt', 'endsAt', 'location', 'curriculumLessonId']);
+        $this->lesson($scope, $id);
+        $values = self::eventValues($input);
+        $values['groupId'] = Input::uuid($input['groupId'] ?? null);
+        $before = $this->lesson($scope, $id);
+        $lesson = $this->store->updateLesson($scope, $id, $values);
+        if (array_key_exists('curriculumLessonId', $input) || ($before['groupId'] !== $values['groupId'] && isset($before['curriculumLessonId']))) {
+            ($this->curriculum ?? throw new EducationError(503, 'curriculum_unavailable'))
+                ->bindLesson($scope, $id, isset($input['curriculumLessonId']) ? Input::uuid($input['curriculumLessonId']) : null);
+            return $this->store->lesson($scope, $id) ?? throw new EducationError(409, 'write_not_confirmed');
+        }
+        return $lesson;
+    }
+
+    /** @return array<string,mixed> */
+    public function completeLesson(Scope $scope, string $id): array
+    {
+        $this->lesson($scope, $id);
+        return $this->store->completeLesson($scope, $id, $this->clock->now()->format(DATE_ATOM));
+    }
+
+    /** @return array<string,mixed> */
+    public function cancelLesson(Scope $scope, string $id): array
+    {
+        $this->lesson($scope, $id);
+        return $this->store->cancelLesson($scope, $id);
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function saveLessonReport(Scope $scope, string $id, array $input): array
+    {
+        Input::only($input, ['topic', 'summary', 'teacherComment']);
+        $this->lesson($scope, $id);
+        return $this->store->saveLessonReport($scope, [
+            'lessonId' => $id,
+            'topic' => Input::text($input['topic'] ?? null, 240),
+            'summary' => Input::text($input['summary'] ?? null, 4000),
+            'teacherComment' => EducationPage::optionalText($input['teacherComment'] ?? null, 4000),
+        ]);
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function saveLessonResult(Scope $scope, string $id, string $studentId, array $input): array
+    {
+        Input::only($input, ['status', 'comment']);
+        $this->lesson($scope, $id);
+        $status = Input::text($input['status'] ?? null, 20);
+        if (!in_array($status, ['pending', 'mastered', 'developing', 'needs_support'], true)) {
+            throw new EducationError(422, 'invalid_input');
+        }
+        return $this->store->saveLessonResult($scope, $id, $studentId, $status, EducationPage::optionalText($input['comment'] ?? null, 1000));
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function createEvent(Scope $scope, array $input): array
+    {
+        Input::only($input, ['title', 'kind', 'startsAt', 'endsAt', 'location']);
+        $values = self::eventValues($input);
+        $kind = Input::text($input['kind'] ?? null, 20);
+        if (!in_array($kind, ['meeting', 'birthday', 'other'], true)) {
+            throw new EducationError(422, 'invalid_input');
+        }
+        return $this->store->createEvent($scope, [...$values, 'kind' => $kind]);
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,string>
+     */
+    private static function eventValues(array $input): array
+    {
+        $start = Input::instant($input['startsAt'] ?? null);
+        $end = Input::instant($input['endsAt'] ?? null);
+        $seconds = (new DateTimeImmutable($end))->getTimestamp() - (new DateTimeImmutable($start))->getTimestamp();
+        if ($seconds <= 0 || $seconds > 86400) {
+            throw new EducationError(422, 'invalid_time');
+        }
+        return [
+            'title' => Input::text($input['title'] ?? null, 160),
+            'startsAt' => $start,
+            'endsAt' => $end,
+            'location' => Input::text($input['location'] ?? '', 240, false),
+        ];
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function attendance(Scope $scope, string $id, string $studentId, array $input): array
+    {
+        Input::only($input, ['status']);
+        $status = Input::text($input['status'] ?? null, 12);
+        $lesson = $this->lesson($scope, $id);
+        $visible = $this->participants($scope, $id);
+        /** @var list<array<string,mixed>> $participants */
+        $participants = $visible['items'];
+        if (!in_array($studentId, array_column($participants, 'id'), true)) {
+            throw new EducationError(404, 'not_found');
+        }
+        if (!in_array($status, ['present', 'absent', 'pending'], true)) {
+            throw new EducationError(422, 'invalid_input');
+        }
+        if ($lesson['status'] === 'cancelled') {
+            throw new EducationError(409, 'lesson_cancelled');
+        }
+        if (new DateTimeImmutable((string) $lesson['startsAt']) > $this->clock->now()) {
+            throw new EducationError(409, 'lesson_not_started');
+        }
+        $this->store->markAttendance($scope, $id, $studentId, $status);
+        return ['updated' => true];
+    }
+}

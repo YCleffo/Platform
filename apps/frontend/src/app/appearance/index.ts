@@ -47,9 +47,27 @@ export const DEFAULT_APPEARANCE: Readonly<Appearance> = Object.freeze({
 });
 
 export const APPEARANCE_PRESETS = {
-  default: { density: 'comfortable', fontScale: 1, spacingScale: 1, buttonPaddingX: 16, buttonPaddingY: 10 },
-  compact: { density: 'compact', fontScale: 1, spacingScale: 1, buttonPaddingX: 16, buttonPaddingY: 10 },
-  reading: { density: 'comfortable', fontScale: 1.2, spacingScale: 1.1, buttonPaddingX: 20, buttonPaddingY: 12 },
+  default: {
+    density: 'comfortable',
+    fontScale: 1,
+    spacingScale: 1,
+    buttonPaddingX: 16,
+    buttonPaddingY: 10,
+  },
+  compact: {
+    density: 'compact',
+    fontScale: 1,
+    spacingScale: 1,
+    buttonPaddingX: 16,
+    buttonPaddingY: 10,
+  },
+  reading: {
+    density: 'comfortable',
+    fontScale: 1.2,
+    spacingScale: 1.1,
+    buttonPaddingX: 20,
+    buttonPaddingY: 12,
+  },
 } satisfies Record<string, Partial<Appearance>>;
 export type AppearancePreset = keyof typeof APPEARANCE_PRESETS;
 
@@ -64,7 +82,9 @@ const NUMERIC_STEPS = {
 } as const;
 
 function bounded(value: unknown, fallback: number, min: number, max: number): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(min, Math.min(max, value))
+    : fallback;
 }
 
 /**
@@ -99,7 +119,10 @@ export function normalizeAppearance(value: unknown): Appearance {
     radiusScale: stepped(v.radiusScale, d.radiusScale, NUMERIC_STEPS.radiusScale),
     buttonPaddingX: stepped(v.buttonPaddingX, d.buttonPaddingX, NUMERIC_STEPS.buttonPaddingX),
     buttonPaddingY: stepped(v.buttonPaddingY, d.buttonPaddingY, NUMERIC_STEPS.buttonPaddingY),
-    shadows: v.shadows === 'none' || v.shadows === 'subtle' || v.shadows === 'strong' ? v.shadows : d.shadows,
+    shadows:
+      v.shadows === 'none' || v.shadows === 'subtle' || v.shadows === 'strong'
+        ? v.shadows
+        : d.shadows,
     animations: typeof v.animations === 'boolean' ? v.animations : d.animations,
     animationSpeed: stepped(v.animationSpeed, d.animationSpeed, NUMERIC_STEPS.animationSpeed),
     themeDuration: stepped(v.themeDuration, d.themeDuration, NUMERIC_STEPS.themeDuration),
@@ -113,25 +136,42 @@ export function normalizeAppearance(value: unknown): Appearance {
 const storageAvailable = ref(true);
 function readStored(): Appearance {
   let raw: string | null;
-  try { raw = localStorage.getItem(APPEARANCE_KEY); storageAvailable.value = true; }
-  catch { storageAvailable.value = false; return { ...DEFAULT_APPEARANCE }; }
-  try { return normalizeAppearance(JSON.parse(raw ?? 'null')); }
-  catch { return { ...DEFAULT_APPEARANCE }; }
+  try {
+    raw = localStorage.getItem(APPEARANCE_KEY);
+    storageAvailable.value = true;
+  } catch {
+    storageAvailable.value = false;
+    return { ...DEFAULT_APPEARANCE };
+  }
+  try {
+    return normalizeAppearance(JSON.parse(raw ?? 'null'));
+  } catch {
+    return { ...DEFAULT_APPEARANCE };
+  }
 }
 
 const state = reactive<Appearance>(readStored());
 const systemReduced = ref(false);
 let accountInterfacePolicy: { animations: boolean; transparency: boolean } | null = null;
 /** Session-only policy; never writes account data into browser appearance preferences. */
-export function setAccountInterfacePolicy(policy: { animations: boolean; transparency: boolean } | null): void {
-  accountInterfacePolicy = policy; apply();
+export function setAccountInterfacePolicy(
+  policy: { animations: boolean; transparency: boolean } | null,
+): void {
+  accountInterfacePolicy = policy;
+  apply();
 }
 let stop: (() => void) | undefined;
 const history = ref<Appearance[]>([]);
 let editSnapshot: Appearance | undefined;
-function equal(a: Appearance, b: Appearance): boolean { return JSON.stringify(a) === JSON.stringify(b); }
-function remember(value: Appearance): void { history.value = [...history.value.slice(-19), { ...value }]; }
-function beginEdit(): void { if (!editSnapshot) editSnapshot = { ...state }; }
+function equal(a: Appearance, b: Appearance): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+function remember(value: Appearance): void {
+  history.value = [...history.value.slice(-19), { ...value }];
+}
+function beginEdit(): void {
+  if (!editSnapshot) editSnapshot = { ...state };
+}
 function endEdit(): void {
   if (editSnapshot && !equal(editSnapshot, state)) remember(editSnapshot);
   editSnapshot = undefined;
@@ -141,7 +181,8 @@ function apply(): void {
   const root = document.documentElement;
   root.dataset.density = state.density;
   root.dataset.shadows = state.shadows;
-  const reduced = !state.animations || systemReduced.value || accountInterfacePolicy?.animations === false;
+  const reduced =
+    !state.animations || systemReduced.value || accountInterfacePolicy?.animations === false;
   root.dataset.motion = reduced ? 'reduced' : 'full';
   if (accountInterfacePolicy?.transparency === false) root.dataset.transparency = 'opaque';
   else delete root.dataset.transparency;
@@ -178,7 +219,9 @@ function persist(): void {
   try {
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(state));
     storageAvailable.value = true;
-  } catch { storageAvailable.value = false; }
+  } catch {
+    storageAvailable.value = false;
+  }
 }
 function updateAppearance(patch: Partial<Appearance>): void {
   const next = normalizeAppearance({ ...state, ...patch });
@@ -190,30 +233,48 @@ function updateAppearance(patch: Partial<Appearance>): void {
 function undoAppearance(): void {
   endEdit();
   const previous = history.value.pop();
-  if (previous) { Object.assign(state, previous); persist(); }
+  if (previous) {
+    Object.assign(state, previous);
+    persist();
+  }
 }
 const canUndo = computed(() => history.value.length > 0);
 const isDefault = computed(() => equal(state, { ...DEFAULT_APPEARANCE }));
-const activePreset = computed(() =>
-  (Object.keys(APPEARANCE_PRESETS) as AppearancePreset[]).find((key) =>
-    Object.entries(APPEARANCE_PRESETS[key]).every(([name, value]) => state[name as keyof Appearance] === value),
-  ) ?? null,
+const activePreset = computed(
+  () =>
+    (Object.keys(APPEARANCE_PRESETS) as AppearancePreset[]).find((key) =>
+      Object.entries(APPEARANCE_PRESETS[key]).every(
+        ([name, value]) => state[name as keyof Appearance] === value,
+      ),
+    ) ?? null,
 );
 
 export function initAppearance(): () => void {
   stop?.();
-  history.value = []; editSnapshot = undefined;
+  history.value = [];
+  editSnapshot = undefined;
   Object.assign(state, readStored());
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
   systemReduced.value = media.matches;
-  const onMotion = (event: MediaQueryListEvent) => { systemReduced.value = event.matches; apply(); };
+  const onMotion = (event: MediaQueryListEvent) => {
+    systemReduced.value = event.matches;
+    apply();
+  };
   const onStorage = (event: StorageEvent) => {
-    if (event.key === APPEARANCE_KEY || event.key === null) { history.value = []; editSnapshot = undefined; Object.assign(state, readStored()); apply(); }
+    if (event.key === APPEARANCE_KEY || event.key === null) {
+      history.value = [];
+      editSnapshot = undefined;
+      Object.assign(state, readStored());
+      apply();
+    }
   };
   media.addEventListener('change', onMotion);
   window.addEventListener('storage', onStorage);
   apply();
-  stop = () => { media.removeEventListener('change', onMotion); window.removeEventListener('storage', onStorage); };
+  stop = () => {
+    media.removeEventListener('change', onMotion);
+    window.removeEventListener('storage', onStorage);
+  };
   return stop;
 }
 
@@ -229,7 +290,10 @@ export function useAppearance() {
     canUndo,
     isDefault,
     activePreset,
-    applyPreset: (preset: AppearancePreset) => { endEdit(); updateAppearance(APPEARANCE_PRESETS[preset]); },
+    applyPreset: (preset: AppearancePreset) => {
+      endEdit();
+      updateAppearance(APPEARANCE_PRESETS[preset]);
+    },
     resetAppearance: () => updateAppearance({ ...DEFAULT_APPEARANCE }),
   };
 }

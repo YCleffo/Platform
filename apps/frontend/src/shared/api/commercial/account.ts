@@ -22,10 +22,17 @@ export interface CommercialAccountApi {
   me(signal?: AbortSignal): Promise<CurrentUser>;
   listAccounts(limit?: number, offset?: number): Promise<CommercialAccountList>;
   getAccount(accountId: string): Promise<CommercialAccountDetail>;
-  listMemberships(accountId: string, limit?: number, offset?: number): Promise<CommercialMembershipList>;
-  createAccount(payload: CreateAccountPayload, idempotencyKey: string): Promise<CreateAccountResult>;
+  listMemberships(
+    accountId: string,
+    limit?: number,
+    offset?: number,
+  ): Promise<CommercialMembershipList>;
+  createAccount(
+    payload: CreateAccountPayload,
+    idempotencyKey: string,
+  ): Promise<CreateAccountResult>;
   reviewCatalog(accountId: string): Promise<CatalogReviewed>;
-  addMembership(accountId: string, userId: string, role: AccountRole): Promise<{id:string}>;
+  addMembership(accountId: string, userId: string, role: AccountRole): Promise<{ id: string }>;
   changeMembershipRole(accountId: string, membershipId: string, role: AccountRole): Promise<void>;
   removeMembership(accountId: string, membershipId: string): Promise<void>;
 }
@@ -39,7 +46,9 @@ export function createCommercialAccountApi(http: HttpClient): CommercialAccountA
         validate: isCommercialAccountList,
       }),
     getAccount: (accountId) =>
-      http.get<CommercialAccountDetail>(`/accounts/${accountId}`, { validate: isCommercialAccountDetail }),
+      http.get<CommercialAccountDetail>(`/accounts/${accountId}`, {
+        validate: isCommercialAccountDetail,
+      }),
     listMemberships: (accountId, limit = 50, offset = 0) =>
       http.get<CommercialMembershipList>(`/accounts/${accountId}/memberships`, {
         query: { limit, offset },
@@ -58,7 +67,17 @@ export function createCommercialAccountApi(http: HttpClient): CommercialAccountA
       ),
     changeMembershipRole: (accountId, membershipId, role) =>
       http.patch<void>(`/accounts/${accountId}/memberships/${membershipId}`, { role }),
-    addMembership: (accountId, userId, role) => http.post<{id:string}>(`/accounts/${accountId}/memberships`, {user_id:userId,role}, {validate:(value):value is {id:string}=>typeof value==='object'&&value!==null&&typeof (value as {id?:unknown}).id==='string'}),
+    addMembership: (accountId, userId, role) =>
+      http.post<{ id: string }>(
+        `/accounts/${accountId}/memberships`,
+        { user_id: userId, role },
+        {
+          validate: (value): value is { id: string } =>
+            typeof value === 'object' &&
+            value !== null &&
+            typeof (value as { id?: unknown }).id === 'string',
+        },
+      ),
     removeMembership: (accountId, membershipId) =>
       http.delete<void>(`/accounts/${accountId}/memberships/${membershipId}`),
   };

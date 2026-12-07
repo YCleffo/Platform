@@ -16,11 +16,20 @@ vi.mock('./adminCache', () => ({
 }));
 vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: {} }));
 vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => ({ can: () => true }) }));
-vi.mock('@/shared/api/core/configuration', async original => ({ ...await original<typeof import('@/shared/api/core/configuration')>(), coreConfiguration: { settings: vi.fn(async () => []), flags: vi.fn(async () => []), modules: vi.fn(async () => []) } }));
+vi.mock('@/shared/api/core/configuration', async (original) => ({
+  ...(await original<typeof import('@/shared/api/core/configuration')>()),
+  coreConfiguration: {
+    settings: vi.fn(async () => []),
+    flags: vi.fn(async () => []),
+    modules: vi.fn(async () => []),
+  },
+}));
 
 const wrappers: VueWrapper[] = [];
 const translations = () => createI18n({ legacy: false, locale: 'en', messages: { en, ru } });
-afterEach(() => { for (const wrapper of wrappers.splice(0)) wrapper.unmount(); });
+afterEach(() => {
+  for (const wrapper of wrappers.splice(0)) wrapper.unmount();
+});
 
 describe('admin locale changes without remounting', () => {
   it('updates RBAC tabs and toolbar actions in both directions', async () => {
@@ -28,12 +37,12 @@ describe('admin locale changes without remounting', () => {
     const wrapper = mount(AdminRbacView, { global: { plugins: [i18n] } });
     wrappers.push(wrapper);
     const assign = wrapper.get('.admin-resource__head').findAll('button')[1]!.element;
-    expect(wrapper.get('nav').text()).toContain(en.admin.permissions);
+    expect(wrapper.get('[role="tablist"]').text()).toContain(en.admin.permissions);
     expect(wrapper.get('.admin-resource__head').text()).toContain(en.admin.assignRole);
 
     i18n.global.locale.value = 'ru';
     await nextTick();
-    expect(wrapper.get('nav').text()).toContain(ru.admin.permissions);
+    expect(wrapper.get('[role="tablist"]').text()).toContain(ru.admin.permissions);
     expect(wrapper.get('.admin-resource__head').text()).toContain(ru.admin.assignRole);
     expect(wrapper.get('.admin-resource__head').text()).not.toContain(en.admin.assignRole);
     expect(wrapper.get('.admin-resource__head').findAll('button')[1]!.element).toBe(assign);
@@ -67,9 +76,11 @@ describe('admin locale changes without remounting', () => {
       routes: [{ path: '/privacy', component: AdminPrivacyView }],
     });
     await router.push('/privacy');
-    const wrapper = mount(AdminPrivacyView, { global: { plugins: [i18n, router], stubs: { PrivacyOperatorRequests: true } } });
+    const wrapper = mount(AdminPrivacyView, {
+      global: { plugins: [i18n, router], stubs: { PrivacyOperatorRequests: true } },
+    });
     wrappers.push(wrapper);
-    await wrapper.get('nav').findAll('button')[2]!.trigger('click');
+    await wrapper.get('[role="tablist"]').findAll('button')[2]!.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.query.tab).toBe('advanced');
     expect(wrapper.text()).toContain(en.admin.getErasureCase);
@@ -77,14 +88,20 @@ describe('admin locale changes without remounting', () => {
     await nextTick();
     expect(wrapper.text()).toContain(ru.admin.getErasureCase);
     expect(wrapper.text()).not.toContain(en.admin.getErasureCase);
-    expect(wrapper.get('nav').text()).toContain(ru.admin.advancedPrivacy);
+    expect(wrapper.get('[role="tablist"]').text()).toContain(ru.admin.advancedPrivacy);
   });
 
   it('updates action labels on a resource selected from route metadata', async () => {
     const i18n = translations();
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/accounts', component: AdminResourcePageView, meta: { adminResource: 'accounts' } }],
+      routes: [
+        {
+          path: '/accounts',
+          component: AdminResourcePageView,
+          meta: { adminResource: 'accounts' },
+        },
+      ],
     });
     await router.push('/accounts');
     const wrapper = mount(AdminResourcePageView, { global: { plugins: [i18n, router] } });

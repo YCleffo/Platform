@@ -6,6 +6,7 @@ import AdminResourceView from './AdminResourceView.vue';
 import RbacMatrixView from './rbac/RbacMatrixView.vue';
 import AccountRoleAssignmentDialog from './rbac/AccountRoleAssignmentDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
 const { t } = useI18n();
 const configs = useAdminResourceConfigs();
@@ -14,30 +15,26 @@ const permissionsConfig = computed(() => configs.value.permissions!);
 const tab = ref<'roles' | 'permissions' | 'matrix'>('roles');
 const showAssignDialog = ref(false);
 
-const tabs = computed(() => [
-  { key: 'roles' as const, label: rolesConfig.value.title },
-  { key: 'permissions' as const, label: permissionsConfig.value.title },
-  { key: 'matrix' as const, label: t('admin.rbacMatrixTab') },
+const tabs = computed<AppTabItem[]>(() => [
+  { value: 'roles', label: rolesConfig.value.title },
+  { value: 'permissions', label: permissionsConfig.value.title },
+  { value: 'matrix', label: t('admin.rbacMatrixTab') },
 ]);
+
+function selectTab(value: string): void {
+  tab.value = value as 'roles' | 'permissions' | 'matrix';
+}
 </script>
 
 <template>
   <section class="admin-tabs">
     <div class="admin-tabs__header">
-      <nav
-        class="admin-tabs__nav"
-        :aria-label="$t('admin.rbac')"
-      >
-        <button
-          v-for="item in tabs"
-          :key="item.key"
-          type="button"
-          :class="{ 'admin-tabs__tab--active': tab === item.key }"
-          @click="tab = item.key"
-        >
-          {{ item.label }}
-        </button>
-      </nav>
+      <AppTabs
+        :model-value="tab"
+        :items="tabs"
+        :label="t('admin.rbac')"
+        @update:model-value="selectTab"
+      />
       <AppButton
         variant="secondary"
         size="m"
@@ -75,33 +72,5 @@ const tabs = computed(() => [
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-12);
-}
-.admin-tabs__nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-}
-.admin-tabs__nav button {
-  min-height: 36px;
-  padding: 0 var(--space-12);
-  border-radius: var(--radius-control-s);
-  border: none;
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-  font-weight: var(--type-body-medium-emphasis-weight);
-  transition: var(--theme-transition);
-}
-.admin-tabs__nav button:hover {
-  color: var(--text-1);
-}
-.admin-tabs__nav button.admin-tabs__tab--active {
-  background: var(--selected-surface);
-  color: var(--text-1);
-  font-weight: var(--type-button-s-weight);
 }
 </style>

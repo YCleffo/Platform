@@ -1,0 +1,7 @@
+{{ title }}
+
+{{ body }}
+
+Open Platform: {{ actionUrl }}
+
+You are receiving this email because email notifications are enabled for this category. You can change this in notification settings.

@@ -27,12 +27,9 @@ export async function linkExternalIdentity(
   try {
     const start = await coreCredentials.startLink(provider);
     if (signal.aborted) throw new RequestAbortedError();
-    const url = await prepareRecoveryRedirect(
-      provider,
-      start,
-      'identity-link',
-      { storage: popup.sessionStorage },
-    );
+    const url = await prepareRecoveryRedirect(provider, start, 'identity-link', {
+      storage: popup.sessionStorage,
+    });
     const state = new URL(url).searchParams.get('state')!;
     channel = new BroadcastChannel(await channelName(state));
     const code = await new Promise<string>((resolve, reject) => {

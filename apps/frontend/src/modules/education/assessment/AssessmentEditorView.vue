@@ -2,21 +2,22 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AssessmentConstructor from '@/modules/activity/AssessmentConstructor.vue';
-import type { AssessmentItem, AssessmentVersion } from '../activityTypes';
 import type { ActivityItem } from '@/modules/activity/activityApi';
+import { useEducationWorkspace } from '../workspace';
 
 const props = defineProps<{
   assessmentId?: string;
 }>();
 
 const emit = defineEmits<{
-  saved: [item: AssessmentItem | ActivityItem];
-  published: [item: (AssessmentItem & AssessmentVersion) | ActivityItem];
+  saved: [item: ActivityItem];
+  published: [item: ActivityItem];
   cancel: [];
 }>();
 
 const route = useRoute();
 const router = useRouter();
+const workspace = useEducationWorkspace();
 
 const resolvedId = computed<string | undefined>(() => {
   if (props.assessmentId) return props.assessmentId;
@@ -24,14 +25,14 @@ const resolvedId = computed<string | undefined>(() => {
   return typeof param === 'string' && param !== '' ? param : undefined;
 });
 
-function handleSaved(item: AssessmentItem | ActivityItem): void {
+function handleSaved(item: ActivityItem): void {
   emit('saved', item);
   if (!resolvedId.value && item?.id && router) {
     void router.replace({ name: 'education-assessment-edit', params: { id: item.id } });
   }
 }
 
-function handlePublished(item: (AssessmentItem & AssessmentVersion) | ActivityItem): void {
+function handlePublished(item: ActivityItem): void {
   emit('published', item);
   if (!resolvedId.value && item?.id && router) {
     void router.replace({ name: 'education-assessment-edit', params: { id: item.id } });
@@ -54,8 +55,8 @@ function handleCancel(): void {
 
 <template>
   <AssessmentConstructor
-    mode="education"
     :assessment-id="resolvedId"
+    :organization-id="workspace.organizationId"
     @saved="handleSaved"
     @published="handlePublished"
     @duplicated="handleDuplicated"

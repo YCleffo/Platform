@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, onUnmounted, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { mediaController } from '@/shared/media/mediaController';
@@ -21,7 +21,6 @@ const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
 const notifications = useNotifications();
 const route = useRoute();
-const router = useRouter();
 const family = useParentWorkspace();
 const parentMode = computed(() => route.path.startsWith('/parent/'));
 const studentMode = computed(() => route.path.startsWith('/student/'));
@@ -59,19 +58,7 @@ watch(
   { immediate: true },
 );
 
-function onPushClick(event: MessageEvent): void {
-  if (event.data?.type !== 'platform-notification-click') return;
-  const rawToken: unknown = event.data.token;
-  const token =
-    typeof rawToken === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(rawToken)
-      ? rawToken
-      : undefined;
-  void router.push({ name: 'universal-notifications', query: { delivery: token } });
-}
-
-onMounted(() => navigator.serviceWorker?.addEventListener('message', onPushClick));
 onUnmounted(() => {
-  navigator.serviceWorker?.removeEventListener('message', onPushClick);
   notifications.setScope(null, undefined);
 });
 

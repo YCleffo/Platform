@@ -53,6 +53,11 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(NotificationsAction::class)
         ->name('notifications/push_status'),
+    Route::get('/api/notifications/push-subscriptions')
+        ->defaults(['operation' => 'push_subscriptions'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(NotificationsAction::class)
+        ->name('notifications/push_subscriptions'),
     Route::post('/api/notifications/{id}/read')
         ->defaults(['operation' => 'mark_read'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

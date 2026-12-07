@@ -18,12 +18,12 @@ final class HomeworkActivitiesTest extends HomeworkFixture
     public function testFirstPolicyCanUseTheFirstAttemptThatMeetsTheAssignedTarget(): void
     {
         $assignment = $this->typing(['dueAt' => null,'attemptPolicy' => 'first',
-            'activityConfig' => ['durationSeconds' => 15,'language' => 'en','minAccuracy' => 95]]);
+            'activityConfig' => ['timeLimitSeconds' => 15,'language' => 'en','minAccuracy' => 95]]);
         $start = $this->activities->start($this->learner['scope'], $assignment['id']);
         $failed = $this->education->write(
             'student_finish_attempt',
             $this->learner['scope'],
-            ['typed' => str_repeat('!', 20),'durationSeconds' => 15],
+            ['typed' => str_repeat('!', 20),'elapsedSeconds' => 15],
             $start['attempt']['id'],
         );
         self::assertFalse($failed['passed']);
@@ -35,10 +35,10 @@ final class HomeworkActivitiesTest extends HomeworkFixture
 
     public function testRussianTypingCountsCharactersAndRejectsChangingAFinishedAnswer(): void
     {
-        $assignment = $this->typing(['activityConfig' => ['durationSeconds' => 15, 'language' => 'ru']]);
+        $assignment = $this->typing(['activityConfig' => ['timeLimitSeconds' => 15, 'language' => 'ru']]);
         $started = $this->activities->start($this->learner['scope'], $assignment['id']);
         $typed = mb_substr($started['exercise']['text'], 0, 20, 'UTF-8');
-        $input = ['typed' => $typed, 'durationSeconds' => 15];
+        $input = ['typed' => $typed, 'elapsedSeconds' => 15];
         $result = $this->education->write('student_finish_attempt', $this->learner['scope'], $input, $started['attempt']['id']);
         self::assertSame(20, $result['keystrokes']);
         self::assertEquals(16.0, $result['wpm']);
@@ -47,7 +47,7 @@ final class HomeworkActivitiesTest extends HomeworkFixture
         $this->rejection(409, fn() => $this->education->write(
             'student_finish_attempt',
             $this->learner['scope'],
-            ['typed' => str_repeat('а', 20), 'durationSeconds' => 15],
+            ['typed' => str_repeat('а', 20), 'elapsedSeconds' => 15],
             $started['attempt']['id'],
         ));
     }
@@ -85,7 +85,7 @@ final class HomeworkActivitiesTest extends HomeworkFixture
     {
         $assignment = $this->typing();
         $started = $this->activities->start($this->learner['scope'], $assignment['id']);
-        self::assertSame(15, $started['exercise']['durationSeconds']);
+        self::assertSame(15, $started['exercise']['timeLimitSeconds']);
         self::assertSame('en', $started['exercise']['language']);
         $bound = $this->db->createCommand('SELECT a.assignment_id::text,a.runtime_config,r.activity_assignment_id::text FROM activity.attempts a JOIN education.homework_recipients r ON r.activity_assignment_id=a.assignment_id WHERE a.id=CAST(:id AS uuid)', [':id' => $started['attempt']['id']])->queryOne();
         self::assertIsArray($bound);
@@ -96,16 +96,16 @@ final class HomeworkActivitiesTest extends HomeworkFixture
         $this->rejection(422, fn() => $this->education->write(
             'student_start_attempt',
             $this->learner['scope'],
-            ['assignmentId' => $bound['assignment_id'], 'durationSeconds' => 60, 'language' => 'ru'],
+            ['assignmentId' => $bound['assignment_id'], 'elapsedSeconds' => 60, 'language' => 'ru'],
             'platform-typing',
         ));
-        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => $started['exercise']['text'], 'durationSeconds' => 15], $started['attempt']['id']);
+        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => $started['exercise']['text'], 'elapsedSeconds' => 15], $started['attempt']['id']);
         self::assertSame($started['attempt']['id'], $this->detail($assignment['id'])['submission']['selectedActivityAttemptId']);
 
         $peerAttempt = $this->finish($assignment['id'], $this->peer['scope'], 20);
         $this->rejection(404, fn() => $this->activities->attach($this->learner['scope'], $assignment['id'], $peerAttempt));
-        $ordinary = $this->education->write('student_start_attempt', $this->learner['scope'], ['durationSeconds' => 15, 'language' => 'en'], 'platform-typing');
-        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => $ordinary['exercise']['text'], 'durationSeconds' => 15], $ordinary['attempt']['id']);
+        $ordinary = $this->education->write('student_start_attempt', $this->learner['scope'], ['timeLimitSeconds' => 15, 'language' => 'en'], 'platform-typing');
+        $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => $ordinary['exercise']['text'], 'elapsedSeconds' => 15], $ordinary['attempt']['id']);
         $this->rejection(404, fn() => $this->activities->attach($this->learner['scope'], $assignment['id'], $ordinary['attempt']['id']));
         $this->rejection(422, fn() => $this->homework->write(
             'save_draft',
@@ -158,14 +158,14 @@ final class HomeworkActivitiesTest extends HomeworkFixture
 
     private function typing(array $overrides = []): array
     {
-        return $this->publish(array_replace(['type' => 'typing', 'activityConfig' => ['durationSeconds' => 15, 'language' => 'en'], 'maxAttempts' => 3], $overrides));
+        return $this->publish(array_replace(['type' => 'typing', 'activityConfig' => ['timeLimitSeconds' => 15, 'language' => 'en'], 'maxAttempts' => 3], $overrides));
     }
 
     private function finish(string $assignment, Scope $scope, ?int $characters = null): string
     {
         $started = $this->activities->start($scope, $assignment);
         $typed = $characters === null ? $started['exercise']['text'] : substr($started['exercise']['text'], 0, $characters);
-        $this->education->write('student_finish_attempt', $scope, ['typed' => $typed, 'durationSeconds' => 15], $started['attempt']['id']);
+        $this->education->write('student_finish_attempt', $scope, ['typed' => $typed, 'elapsedSeconds' => 15], $started['attempt']['id']);
         return $started['attempt']['id'];
     }
 }

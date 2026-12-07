@@ -8,11 +8,13 @@ import { SupersededOperationError } from '@/shared/api/errors';
 export function useMembershipActions(accountId: Ref<string>, onChanged: () => Promise<void>) {
   const sensitive = useSensitiveAction();
 
-  async function addMember(userId:string,role:AccountRole):Promise<boolean> {
-    const target=accountId.value;const epoch=getSessionEpoch();
-    return sensitive.run(async()=>{
-      await commercialAccount.addMembership(target,userId,role);
-      if(accountId.value!==target||getSessionEpoch()!==epoch)throw new SupersededOperationError();
+  async function addMember(userId: string, role: AccountRole): Promise<boolean> {
+    const target = accountId.value;
+    const epoch = getSessionEpoch();
+    return sensitive.run(async () => {
+      await commercialAccount.addMembership(target, userId, role);
+      if (accountId.value !== target || getSessionEpoch() !== epoch)
+        throw new SupersededOperationError();
       await onChanged();
     });
   }

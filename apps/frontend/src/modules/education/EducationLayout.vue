@@ -247,6 +247,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="edu-link"
+          data-testid="logout"
           @click="auth.logout()"
         >
           {{ t('education.signOut') }}
@@ -309,6 +310,7 @@ onBeforeUnmount(() => {
           >
             <AppButton
               type="button"
+              data-testid="logout"
               @click="auth.logout()"
               variant="soft"
             >

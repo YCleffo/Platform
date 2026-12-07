@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed } from 'vue';
 import {
@@ -8,6 +8,7 @@ import {
   type DeviceDetail,
   type DeviceEnrollment,
 } from './api';
+import { deviceActionLabelKeys } from './deviceActionLabels';
 import { useEducationI18n } from '../i18n';
 const props = defineProps<{ device: DeviceDetail; busy: boolean; enrollment?: DeviceEnrollment }>();
 const emit = defineEmits<{ action: [action: DeviceAction] }>();
@@ -18,15 +19,6 @@ const lastConfirmed = computed(() =>
   props.device.commands.find((command) => command.acknowledgedAt),
 );
 const date = (value: string | null) => (value ? new Date(value).toLocaleString(locale.value) : '—');
-const labels: Record<DeviceAction, string> = {
-  assign: 'assignStudent',
-  enroll: 'generateEnrollment',
-  revoke: 'revokeDevice',
-  edit: 'editDevice',
-  end_session: 'endSession',
-  cancel_assignment: 'cancelAssignment',
-  retry_recovery: 'retryRecovery',
-};
 </script>
 
 <template>
@@ -123,7 +115,7 @@ const labels: Record<DeviceAction, string> = {
           variant="soft"
           size="s"
         >
-          {{ t(`education.${labels[action]}`) }}
+          {{ t(`education.${deviceActionLabelKeys[action]}`) }}
         </AppButton>
       </template>
     </div>

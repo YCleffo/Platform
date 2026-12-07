@@ -3,7 +3,17 @@ import { mount } from '@vue/test-utils';
 import AppRange from './AppRange.vue';
 import { i18n } from '@/shared/i18n';
 
-const props = { id: 'size', label: 'Font size', min: .9, max: 1.4, step: .05, defaultValue: 1, modelValue: .95, multiplier: 100, suffix: '%' };
+const props = {
+  id: 'size',
+  label: 'Font size',
+  min: 0.9,
+  max: 1.4,
+  step: 0.05,
+  defaultValue: 1,
+  modelValue: 0.95,
+  multiplier: 100,
+  suffix: '%',
+};
 describe('AppRange', () => {
   it('allows precise decimal steps, exposes readable values and respects boundaries', async () => {
     const wrapper = mount(AppRange, { props, global: { plugins: [i18n] } });
@@ -11,9 +21,13 @@ describe('AppRange', () => {
     await wrapper.find('[aria-label="Increase Font size"]').trigger('click');
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([1]);
     await wrapper.setProps({ modelValue: 1.4 });
-    expect(wrapper.find<HTMLButtonElement>('[aria-label="Increase Font size"]').element.disabled).toBe(true);
-    await wrapper.setProps({ modelValue: .9 });
-    expect(wrapper.find<HTMLButtonElement>('[aria-label="Decrease Font size"]').element.disabled).toBe(true);
+    expect(
+      wrapper.find<HTMLButtonElement>('[aria-label="Increase Font size"]').element.disabled,
+    ).toBe(true);
+    await wrapper.setProps({ modelValue: 0.9 });
+    expect(
+      wrapper.find<HTMLButtonElement>('[aria-label="Decrease Font size"]').element.disabled,
+    ).toBe(true);
     wrapper.unmount();
   });
   it('emits an edit boundary for a drag and resets only its own value', async () => {
@@ -27,9 +41,14 @@ describe('AppRange', () => {
     wrapper.unmount();
   });
   it('disables every way of changing a system-restricted setting', () => {
-    const wrapper = mount(AppRange, { props: { ...props, disabled: true }, global: { plugins: [i18n] } });
+    const wrapper = mount(AppRange, {
+      props: { ...props, disabled: true },
+      global: { plugins: [i18n] },
+    });
     expect(wrapper.find<HTMLInputElement>('input').element.disabled).toBe(true);
-    expect(wrapper.findAll('button').every(button => (button.element as HTMLButtonElement).disabled)).toBe(true);
+    expect(
+      wrapper.findAll('button').every((button) => (button.element as HTMLButtonElement).disabled),
+    ).toBe(true);
     wrapper.unmount();
   });
   it('does not start an edit on Tab and clears the pressed state after cancellation or disabling', async () => {

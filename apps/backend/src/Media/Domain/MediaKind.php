@@ -36,7 +36,7 @@ enum MediaKind: string
             self::Voice => ['audio/ogg', 'audio/webm', 'audio/mp4', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/mpeg'],
             self::VideoNote => ['video/mp4', 'video/webm', 'video/quicktime'],
             self::Audio => ['audio/mpeg', 'audio/ogg', 'audio/webm', 'audio/wav', 'audio/x-wav', 'audio/flac', 'audio/aac', 'audio/mp4'],
-            self::Image => ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'],
+            self::Image => ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
             self::Video => ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-matroska'],
             self::Document => [
                 'application/pdf',

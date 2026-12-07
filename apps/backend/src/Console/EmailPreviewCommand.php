@@ -36,6 +36,7 @@ final class EmailPreviewCommand extends Command
         'auth.security_change' => [],
         'auth.totp.disabled' => [],
         'auth.totp.enabled' => [],
+        'notifications.alert' => ['title', 'body', 'actionUrl'],
     ];
 
     public function __construct(
@@ -110,6 +111,8 @@ final class EmailPreviewCommand extends Command
         $suffix = $locale === 'ru-RU' ? 'ru' : 'en';
         return [
             'displayName' => $locale === 'ru-RU' ? 'Юрий' : 'Yuran',
+            'title' => $locale === 'ru-RU' ? 'Новое домашнее задание' : 'New homework',
+            'body' => $locale === 'ru-RU' ? 'Проверьте задание в Platform.' : 'Review the assignment in Platform.',
             'actionUrl' => 'https://app.platform.test/action?lang=' . $suffix,
             'signInUrl' => 'https://app.platform.test/login?lang=' . $suffix,
         ];

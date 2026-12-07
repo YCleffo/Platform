@@ -23,7 +23,9 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   const state = mediaController.state;
   const getTrack = () => ({ id: instanceId, ...options.getTrack() });
   const hosted = computed(() => exclusive && mediaController.hostReady.value);
-  const isHostedMatch = computed(() => state.hostedGlobally && hosted.value && mediaController.isTrackMatchingActive(getTrack()));
+  const isHostedMatch = computed(
+    () => state.hostedGlobally && hosted.value && mediaController.isTrackMatchingActive(getTrack()),
+  );
   const localPlaying = ref(false);
   const localLoading = ref(false);
   const localBuffering = ref(false);
@@ -34,17 +36,23 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   const localVolume = ref(state.volume);
   const localMuted = ref(state.muted);
   const localRate = ref(state.playbackRate);
-  const isPlaying = computed(() => isHostedMatch.value ? state.playing : localPlaying.value);
-  const isLoading = computed(() => isHostedMatch.value ? state.loading : localLoading.value);
-  const isBuffering = computed(() => isHostedMatch.value ? state.buffering : localBuffering.value);
-  const currentTime = computed(() => isHostedMatch.value ? state.currentTime : localTime.value);
+  const isPlaying = computed(() => (isHostedMatch.value ? state.playing : localPlaying.value));
+  const isLoading = computed(() => (isHostedMatch.value ? state.loading : localLoading.value));
+  const isBuffering = computed(() =>
+    isHostedMatch.value ? state.buffering : localBuffering.value,
+  );
+  const currentTime = computed(() => (isHostedMatch.value ? state.currentTime : localTime.value));
   const duration = computed(() => (isHostedMatch.value && state.duration) || localDuration.value);
-  const bufferedRatio = computed(() => isHostedMatch.value ? state.buffered : localBuffered.value);
-  const errorMessage = computed(() => isHostedMatch.value ? state.error : localError.value);
-  const volume = computed(() => exclusive ? state.volume : localVolume.value);
-  const muted = computed(() => exclusive ? state.muted : localMuted.value);
-  const playbackRate = computed(() => exclusive ? state.playbackRate : localRate.value);
-  const progressRatio = computed(() => duration.value > 0 ? Math.min(1, currentTime.value / duration.value) : 0);
+  const bufferedRatio = computed(() =>
+    isHostedMatch.value ? state.buffered : localBuffered.value,
+  );
+  const errorMessage = computed(() => (isHostedMatch.value ? state.error : localError.value));
+  const volume = computed(() => (exclusive ? state.volume : localVolume.value));
+  const muted = computed(() => (exclusive ? state.muted : localMuted.value));
+  const playbackRate = computed(() => (exclusive ? state.playbackRate : localRate.value));
+  const progressRatio = computed(() =>
+    duration.value > 0 ? Math.min(1, currentTime.value / duration.value) : 0,
+  );
 
   function applyPreferences(): void {
     const element = options.elementRef.value;
@@ -89,33 +97,54 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   });
 
   if (options.videoSlot) {
-    watch(options.videoSlot, (element) => mediaController.setVideoSlot(instanceId, element), { flush: 'post' });
+    watch(options.videoSlot, (element) => mediaController.setVideoSlot(instanceId, element), {
+      flush: 'post',
+    });
   }
 
   watch([volume, muted, playbackRate, options.elementRef], applyPreferences, { flush: 'post' });
-  watch(() => mediaTrackKey(getTrack()), () => {
-    if (!state.hostedGlobally && state.activeId === instanceId) mediaController.stop();
-    localPlaying.value = localLoading.value = localBuffering.value = false;
-    localTime.value = localBuffered.value = 0;
-    localError.value = null;
-    localDuration.value = options.durationHint?.() ?? 0;
-  });
-  watch(() => options.durationHint?.(), (hint) => {
-    if (hint && localDuration.value <= 0) localDuration.value = hint;
-  });
-  watch(() => isHostedMatch.value && state.playing, (playing, wasPlaying) => {
-    if (playing) options.onPlay?.();
-    else if (wasPlaying) options.onPause?.();
-  });
-  watch(() => isHostedMatch.value && state.ended, (ended) => {
-    if (ended) options.onEnded?.();
-  }, { flush: 'sync' });
-  watch(() => isHostedMatch.value ? state.currentTime : null, (time) => {
-    if (time !== null) options.onTimeUpdate?.(time);
-  });
-  watch(() => isHostedMatch.value ? state.error : null, (error) => {
-    if (error) options.onError?.(error);
-  });
+  watch(
+    () => mediaTrackKey(getTrack()),
+    () => {
+      if (!state.hostedGlobally && state.activeId === instanceId) mediaController.stop();
+      localPlaying.value = localLoading.value = localBuffering.value = false;
+      localTime.value = localBuffered.value = 0;
+      localError.value = null;
+      localDuration.value = options.durationHint?.() ?? 0;
+    },
+  );
+  watch(
+    () => options.durationHint?.(),
+    (hint) => {
+      if (hint && localDuration.value <= 0) localDuration.value = hint;
+    },
+  );
+  watch(
+    () => isHostedMatch.value && state.playing,
+    (playing, wasPlaying) => {
+      if (playing) options.onPlay?.();
+      else if (wasPlaying) options.onPause?.();
+    },
+  );
+  watch(
+    () => isHostedMatch.value && state.ended,
+    (ended) => {
+      if (ended) options.onEnded?.();
+    },
+    { flush: 'sync' },
+  );
+  watch(
+    () => (isHostedMatch.value ? state.currentTime : null),
+    (time) => {
+      if (time !== null) options.onTimeUpdate?.(time);
+    },
+  );
+  watch(
+    () => (isHostedMatch.value ? state.error : null),
+    (error) => {
+      if (error) options.onError?.(error);
+    },
+  );
 
   function togglePlay(): void {
     if (isHostedMatch.value) {
@@ -172,7 +201,12 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
     const code = options.elementRef.value?.error?.code;
     const message = code ? `Media error (${code})` : 'Playback failed';
     localError.value = message;
-    mediaController.reportState(instanceId, { playing: false, loading: false, buffering: false, error: message });
+    mediaController.reportState(instanceId, {
+      playing: false,
+      loading: false,
+      buffering: false,
+      error: message,
+    });
     options.onError?.(message);
   }
 
@@ -210,30 +244,53 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
     playbackRate,
     errorMessage,
     togglePlay,
-    seekToRatio: (ratio: number) => { if (duration.value > 0) seek(ratio * duration.value); },
+    seekToRatio: (ratio: number) => {
+      if (duration.value > 0) seek(ratio * duration.value);
+    },
     seekBy: (delta: number) => seek(currentTime.value + delta),
     setVolume,
     toggleMute,
     cycleSpeed,
     retry,
     mediaEvents: {
-      loadstart: () => { localLoading.value = true; localError.value = null; },
-      canplay: () => { localLoading.value = localBuffering.value = false; },
-      waiting: () => { localBuffering.value = true; },
+      loadstart: () => {
+        localLoading.value = true;
+        localError.value = null;
+      },
+      canplay: () => {
+        localLoading.value = localBuffering.value = false;
+      },
+      waiting: () => {
+        localBuffering.value = true;
+      },
       playing: () => {
         localPlaying.value = true;
         localLoading.value = localBuffering.value = false;
-        mediaController.reportState(instanceId, { playing: true, loading: false, buffering: false });
+        mediaController.reportState(instanceId, {
+          playing: true,
+          loading: false,
+          buffering: false,
+        });
       },
-      play: () => { localPlaying.value = true; options.onPlay?.(); },
+      play: () => {
+        localPlaying.value = true;
+        options.onPlay?.();
+      },
       pause: () => {
         localPlaying.value = false;
         mediaController.reportState(instanceId, { playing: false });
         options.onPause?.();
       },
-      timeupdate: () => { readPosition(); options.onTimeUpdate?.(localTime.value); },
+      timeupdate: () => {
+        readPosition();
+        options.onTimeUpdate?.(localTime.value);
+      },
       progress: readPosition,
-      loadedmetadata: () => { applyPreferences(); readPosition(); localLoading.value = false; },
+      loadedmetadata: () => {
+        applyPreferences();
+        readPosition();
+        localLoading.value = false;
+      },
       ended: () => {
         localPlaying.value = false;
         mediaController.reportState(instanceId, { ended: true });

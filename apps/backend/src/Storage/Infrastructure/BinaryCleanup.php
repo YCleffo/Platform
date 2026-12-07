@@ -212,6 +212,8 @@ final readonly class BinaryCleanup
         return $this->db->createCommand(
             "SELECT 1 WHERE
             EXISTS(SELECT 1 FROM storage.versions WHERE storage_key=CAST(:key AS uuid)) OR
+            EXISTS(SELECT 1 FROM media.assets WHERE storage_key=CAST(:key AS uuid)) OR
+            EXISTS(SELECT 1 FROM media.variants WHERE storage_key=CAST(:key AS uuid)) OR
             EXISTS(SELECT 1 FROM storage.transfers WHERE final_storage_key=CAST(:key AS uuid)
                 AND direction='upload' AND status IN ('pending','uploading','verifying'))",
             [':key' => $key],

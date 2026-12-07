@@ -16,49 +16,79 @@ export const useCorePresence = defineStore('corePresence', () => {
   let nextAllowed = 0;
   function cancel(): void {
     generation += 1;
-    clearTimeout(timer); timer = undefined;
-    clearTimeout(requestTimeout); requestTimeout = undefined;
-    controller?.abort(); controller = undefined;
+    clearTimeout(timer);
+    timer = undefined;
+    clearTimeout(requestTimeout);
+    requestTimeout = undefined;
+    controller?.abort();
+    controller = undefined;
   }
   async function beat(): Promise<void> {
     if (!active) return;
     const version = generation;
     const current = () => version === generation && active;
-    const requestController = new AbortController(); controller = requestController;
+    const requestController = new AbortController();
+    controller = requestController;
     const signal = requestController.signal;
     nextAllowed = Date.now() + 30_000;
-    const timeout = setTimeout(() => requestController.abort(), 10_000); requestTimeout = timeout;
+    const timeout = setTimeout(() => requestController.abort(), 10_000);
+    requestTimeout = timeout;
     state.value = 'sending';
     try {
-      const result = await coreAdminHttp.post<{status: string}>('/auth/me/presence/heartbeat', {}, signal);
+      const result = await coreAdminHttp.post<{ status: string }>(
+        '/auth/me/presence/heartbeat',
+        {},
+        signal,
+      );
       if (!current()) return;
-      if (!['online', 'unknown'].includes(result?.status)) throw new ApiResponseError('/auth/me/presence/heartbeat');
+      if (!['online', 'unknown'].includes(result?.status))
+        throw new ApiResponseError('/auth/me/presence/heartbeat');
       state.value = result.status as 'online' | 'unknown';
       failures = result.status === 'online' ? 0 : Math.min(failures + 1, 2);
     } catch {
       if (!current()) return;
-      failures = Math.min(failures + 1, 2); state.value = 'unknown';
+      failures = Math.min(failures + 1, 2);
+      state.value = 'unknown';
     } finally {
       clearTimeout(timeout);
       if (current()) {
         controller = undefined;
         nextAllowed = Date.now() + 30_000 * 2 ** failures;
-        timer = setTimeout(() => { void beat(); }, nextAllowed - Date.now());
+        timer = setTimeout(() => {
+          void beat();
+        }, nextAllowed - Date.now());
       }
     }
   }
   function configure(allowed: boolean, available: boolean): void {
     const next = allowed && available;
     if (allowed === enabled && next === active) return;
-    cancel(); enabled = allowed; active = next;
-    if (!allowed) { state.value = 'disabled'; failures = 0; nextAllowed = 0; }
-    else if (!next) state.value = 'paused';
+    cancel();
+    enabled = allowed;
+    active = next;
+    if (!allowed) {
+      state.value = 'disabled';
+      failures = 0;
+      nextAllowed = 0;
+    } else if (!next) state.value = 'paused';
     else {
       state.value = 'paused';
-      timer = setTimeout(() => { void beat(); }, Math.max(0, nextAllowed - Date.now()));
+      timer = setTimeout(
+        () => {
+          void beat();
+        },
+        Math.max(0, nextAllowed - Date.now()),
+      );
     }
   }
-  function stop(): void { cancel(); enabled = false; active = false; state.value = 'disabled'; failures = 0; nextAllowed = 0; }
+  function stop(): void {
+    cancel();
+    enabled = false;
+    active = false;
+    state.value = 'disabled';
+    failures = 0;
+    nextAllowed = 0;
+  }
   watch(coreAdminSessionEpoch, stop, { flush: 'sync' });
   return { state, configure, stop };
 });

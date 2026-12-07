@@ -115,7 +115,11 @@ await context.route('**/api/**', async (route) => {
       return fail(503, 'http.unavailable');
     const offset = Number(url.searchParams.get('offset') ?? 0);
     const limit = Number(url.searchParams.get('limit') ?? 100);
-    data = rows.filter(visible).slice(offset, offset + limit);
+    const visibleRows = rows.filter(visible);
+    data = {
+      items: visibleRows.slice(offset, offset + limit),
+      pagination: { limit, offset, total: visibleRows.length },
+    };
   } else if (
     (path === '/api/auth/me/privacy/requests' ||
       /^\/api\/auth\/me\/privacy\/representations\/[^/]+\/requests$/.test(path)) &&

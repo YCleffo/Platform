@@ -11,15 +11,22 @@ describe('file viewer sources', () => {
     expect(fileCapability({ mime: 'text/plain', name: 'fake.pdf', kind: 'image' })).toBe('text');
     expect(fileCapability({ mime: 'application/zip', name: 'plan.xlsx' })).toBe('office');
     expect(fileCapability({ mime: 'application/octet-stream', name: 'page.pdf' })).toBe('pdf');
-    expect(fileCapability({ mime: 'application/x-dosexec', name: 'picture.png' })).toBe('unsupported');
+    expect(fileCapability({ mime: 'application/x-dosexec', name: 'picture.png' })).toBe(
+      'unsupported',
+    );
     expect(fileCapability({ mime: 'video/webm', name: 'voice.webm', kind: 'voice' })).toBe('voice');
   });
 
   it('refreshes one rejected ticket and sends a range without credentials', async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
       .mockResolvedValueOnce(new Response('test', { status: 206 }));
     vi.stubGlobal('fetch', fetch);
-    const resolveSource = vi.fn().mockResolvedValueOnce({ url: '/old' }).mockResolvedValueOnce({ url: '/new' });
+    const resolveSource = vi
+      .fn()
+      .mockResolvedValueOnce({ url: '/old' })
+      .mockResolvedValueOnce({ url: '/new' });
     const abort = new AbortController();
     const source = createFileSource({ id: 'pdf', name: 'a.pdf', resolveSource }, abort.signal);
     await expect(source.fetch('bytes=0-3')).resolves.toMatchObject({ status: 206 });
@@ -33,7 +40,10 @@ describe('file viewer sources', () => {
 
   it('rejects external URLs supplied as raw file links', async () => {
     const abort = new AbortController();
-    const source = createFileSource({ id: 'bad', name: 'a.pdf', src: '//third-party.test/viewer' }, abort.signal);
+    const source = createFileSource(
+      { id: 'bad', name: 'a.pdf', src: '//third-party.test/viewer' },
+      abort.signal,
+    );
     await expect(source.resolve()).rejects.toThrow('Invalid viewer URL');
     abort.abort();
   });
@@ -64,7 +74,9 @@ describe('file viewer sources', () => {
   it('cancels a stream that exceeds the byte limit without trusting length', async () => {
     const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({
-      start(controller) { controller.enqueue(new Uint8Array(8)); },
+      start(controller) {
+        controller.enqueue(new Uint8Array(8));
+      },
       cancel,
     });
     await expect(readPreviewBytes(new Response(body), 4)).rejects.toBeInstanceOf(PreviewLimitError);

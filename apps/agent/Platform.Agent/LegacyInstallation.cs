@@ -86,7 +86,13 @@ public static class LegacyInstallation
         CopyTree(previousRoot, backup, inventory);
         CopyTree(previousRoot, stage, inventory);
         if (!inventory.SequenceEqual(Inventory(previousRoot))) throw new IOException("Previous state changed while it was being copied.");
+        // Earlier journals stored the device credential in plain text. Rewrite both
+        // retained copies with DPAPI protection before publishing the new tree.
+        StateJournal.Load(backup).Save();
+        state.Save();
         var staged = StateJournal.Load(stage);
+        staged.SchemaVersion = StateJournal.CurrentSchemaVersion;
+        staged.Save(); // Remove the plaintext credential even if the rewrite below is interrupted.
         if (staged.DocumentsRoot is { } documents)
         {
             var absolute = Path.GetFullPath(documents);

@@ -55,9 +55,9 @@ async function check(path, template, token, method = 'get', input, name = 'educa
 }
 await check('/activities', '/activities', teacher);
 await check('/student/activities', '/student/activities', student);
-const typing = await check('/student/activities/platform-typing/attempts', '/student/activities/{code}/attempts', student, 'post', { language: 'ru', durationSeconds: 15, mode: 'accuracy', difficulty: 2 });
-await check(`/student/attempts/${typing.attempt.id}/finish`, '/student/attempts/{id}/finish', student, 'put', { typed: typing.exercise.text.slice(0, 25), durationSeconds: 15 });
-const logic = await check('/student/activities/platform-logic/attempts', '/student/activities/{code}/attempts', student, 'post', { language: 'en', difficulty: 3, roundCount: 5 });
+const typing = await check('/student/activities/platform-typing/attempts', '/student/activities/{code}/attempts', student, 'post', { language: 'ru', timeLimitSeconds: 15, mode: 'accuracy', difficulty: 2 });
+await check(`/student/attempts/${typing.attempt.id}/finish`, '/student/attempts/{id}/finish', student, 'put', { typed: typing.exercise.text.slice(0, 25), elapsedSeconds: 15 });
+const logic = await check('/student/activities/platform-logic/attempts', '/student/activities/{code}/attempts', student, 'post', { language: 'en', difficulty: 3, rounds: 5 });
 const answers = logic.exercise.rounds.map(r => ({ roundId: r.id, optionId: r.options[0].id }));
 await check(`/student/attempts/${logic.attempt.id}/state`, '/student/attempts/{id}/state', student, 'put', { version: 0, state: { answers: answers.slice(0, 1), currentRound: 1 } });
 await check(`/student/attempts/${logic.attempt.id}`, '/student/attempts/{id}', student);

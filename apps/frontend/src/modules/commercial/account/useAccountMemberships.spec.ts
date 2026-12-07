@@ -65,8 +65,8 @@ describe('useAccountMemberships', () => {
   });
 
   it('paginates memberships', async () => {
-    vi.mocked(commercialAccount.listMemberships).mockImplementation(async (_id, limit = 20, offset = 0) =>
-      page([], 45, limit, offset),
+    vi.mocked(commercialAccount.listMemberships).mockImplementation(
+      async (_id, limit = 20, offset = 0) => page([], 45, limit, offset),
     );
     const { scope, state } = runComposable();
 

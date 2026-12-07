@@ -78,7 +78,9 @@ final readonly class WebPushDelivery
                 "SELECT s.endpoint, s.p256dh, s.auth_secret AS auth, s.account_id::text AS account,
                         notifications.quiet_until(settings, now())::text AS \"quietUntil\",
                         COALESCE(preference.sound, true) AS sound, COALESCE(settings.vibrate, false) AS vibrate,
-                        n.priority, d.click_token::text AS token, n.parent_student_id::text AS student,
+                        n.priority, n.category, n.title, n.body, n.resource_path AS \"resourcePath\",
+                        n.group_key AS \"groupKey\",
+                        d.click_token::text AS token, n.parent_student_id::text AS student,
                         s.organization_id::text AS organization, s.person_id::text AS person
                  FROM notifications.push_subscriptions s
                  JOIN notifications.items n ON n.id = CAST(:notification AS uuid)
@@ -110,13 +112,14 @@ final readonly class WebPushDelivery
                          AND NOT EXISTS (SELECT 1 FROM chat.message_deletions hidden
                              WHERE hidden.message_id = message.id AND hidden.person_id = n.person_id)
                    ))
-                   AND COALESCE(preference.web_push, true)",
+                   AND (n.category = 'security' OR COALESCE(preference.web_push, true))",
                 $targets,
             )->queryOne();
             $sendable = is_array($subscription)
                 && $this->permissions->hasPermission((string) $subscription['account'], 'notifications.use')
                 && $this->canDeliverToAudience($subscription, $job['notificationId']);
-            if (!$job['exhausted'] && $sendable && is_string($subscription['quietUntil'])) {
+            if (!$job['exhausted'] && $sendable && is_string($subscription['quietUntil'])
+                && $subscription['category'] !== 'security' && $subscription['priority'] !== 'urgent') {
                 $this->db->createCommand(
                     'UPDATE notifications.push_deliveries SET available_at = CAST(:quietUntil AS timestamptz),
                         attempts = attempts - 1, lease_token = NULL, lease_until = NULL
@@ -128,7 +131,7 @@ final readonly class WebPushDelivery
                 continue;
             }
             $outcome = match (true) {
-                $job['exhausted'] => 'failed',
+                $job['exhausted'] => ['outcome' => 'failed', 'retryAfter' => null],
                 is_array($subscription) && $sendable =>
                     self::send(
                         (string) $subscription['endpoint'],
@@ -138,13 +141,21 @@ final readonly class WebPushDelivery
                         (string) $subscription['priority'],
                         (bool) $subscription['sound'],
                         (bool) $subscription['vibrate'],
+                        [
+                            'id' => $job['notificationId'],
+                            'category' => (string) $subscription['category'],
+                            'title' => (string) $subscription['title'],
+                            'body' => (string) $subscription['body'],
+                            'resourcePath' => (string) ($subscription['resourcePath'] ?? ''),
+                            'groupKey' => (string) ($subscription['groupKey'] ?? ''),
+                        ],
                     ),
-                default => 'skipped',
+                default => ['outcome' => 'skipped', 'retryAfter' => null],
             };
-            if ($outcome === 'retry' && $job['attempts'] >= 5) {
-                $outcome = 'failed';
+            if ($outcome['outcome'] === 'retry' && $job['attempts'] >= 5) {
+                $outcome = ['outcome' => 'failed', 'retryAfter' => null];
             }
-            $this->complete($targets, $job['leaseToken'], $job['attempts'], $outcome);
+            $this->complete($targets, $job['leaseToken'], $job['attempts'], $outcome['outcome'], $outcome['retryAfter']);
             $processed++;
         }
         return $processed;
@@ -179,9 +190,15 @@ final readonly class WebPushDelivery
     {
         $row = $this->db->createCommand(
             "WITH candidate AS (
-                SELECT notification_id, subscription_id, attempts FROM notifications.push_deliveries
-                WHERE closed_at IS NULL AND available_at <= now() AND (lease_until IS NULL OR lease_until <= now())
-                ORDER BY available_at, notification_id, subscription_id LIMIT 1 FOR UPDATE SKIP LOCKED
+                SELECT d.notification_id, d.subscription_id, d.attempts
+                FROM notifications.push_deliveries d
+                JOIN notifications.items n ON n.id = d.notification_id
+                WHERE d.closed_at IS NULL AND d.available_at <= now()
+                  AND (d.lease_until IS NULL OR d.lease_until <= now())
+                ORDER BY CASE n.priority
+                    WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+                    d.available_at, d.notification_id, d.subscription_id
+                LIMIT 1 FOR UPDATE OF d SKIP LOCKED
              )
              UPDATE notifications.push_deliveries d SET
                 attempts = LEAST(d.attempts + 1, 5), lease_token = uuidv7(), lease_until = now() + interval '60 seconds'
@@ -199,21 +216,42 @@ final readonly class WebPushDelivery
     }
 
     /** @param array{':notification': string, ':subscription': string} $targets */
-    private function complete(array $targets, string $lease, int $attempts, string $outcome): void
+    private function complete(array $targets, string $lease, int $attempts, string $outcome, ?int $retryAfter = null): void
     {
-        $this->db->transaction(function () use ($targets, $lease, $attempts, $outcome): void {
+        $this->db->transaction(function () use ($targets, $lease, $attempts, $outcome, $retryAfter): void {
+            $delay = $outcome === 'retry'
+                ? min(3600, max(1, $retryAfter ?? (30 * (2 ** min(6, $attempts)) + random_int(0, 10))))
+                : 0;
             $updated = $this->db->createCommand(
                 "UPDATE notifications.push_deliveries SET lease_token = NULL, lease_until = NULL,
                     available_at = now() + CAST(:delay AS int) * interval '1 second',
+                    last_attempt_at = now(), last_error = CAST(:error AS text),
                     closed_at = CASE WHEN CAST(:outcome AS text) IS NULL THEN NULL ELSE now() END, outcome = CAST(:outcome AS text)
                  WHERE notification_id = CAST(:notification AS uuid) AND subscription_id = CAST(:subscription AS uuid)
                    AND lease_token = CAST(:lease AS uuid)",
-                [...$targets, ':lease' => $lease, ':delay' => 30 * (2 ** $attempts),
+                [...$targets, ':lease' => $lease, ':delay' => $delay,
+                    ':error' => $outcome === 'sent' || $outcome === 'skipped' ? null : 'transport_' . $outcome,
                     ':outcome' => $outcome === 'retry' ? null : $outcome],
             )->execute();
-            if ($updated === 1 && $outcome === 'expired') {
+            if ($updated !== 1) {
+                return;
+            }
+            if ($outcome === 'sent') {
                 $this->db->createCommand(
-                    'UPDATE notifications.push_subscriptions SET revoked_at = now()
+                    'UPDATE notifications.push_subscriptions SET last_success_at = now(), updated_at = now()
+                     WHERE id = CAST(:subscription AS uuid)',
+                    [':subscription' => $targets[':subscription']],
+                )->execute();
+            } elseif ($outcome !== 'skipped') {
+                $this->db->createCommand(
+                    'UPDATE notifications.push_subscriptions SET last_failure_at = now(), last_failure_code = :code, updated_at = now()
+                     WHERE id = CAST(:subscription AS uuid)',
+                    [':subscription' => $targets[':subscription'], ':code' => mb_substr($outcome, 0, 80)],
+                )->execute();
+            }
+            if ($outcome === 'expired') {
+                $this->db->createCommand(
+                    'UPDATE notifications.push_subscriptions SET revoked_at = now(), updated_at = now()
                      WHERE endpoint = (SELECT endpoint FROM notifications.push_subscriptions WHERE id = CAST(:subscription AS uuid))
                        AND revoked_at IS NULL',
                     [':subscription' => $targets[':subscription']],
@@ -222,6 +260,9 @@ final readonly class WebPushDelivery
         });
     }
 
+    /** @param array{id:string,category:string,title:string,body:string,resourcePath:string,groupKey:string} $notice
+     *  @return array{outcome:string, retryAfter:?int}
+     */
     private static function send(
         string $endpoint,
         string $key,
@@ -230,10 +271,11 @@ final readonly class WebPushDelivery
         string $priority,
         bool $sound,
         bool $vibrate,
-    ): string {
+        array $notice,
+    ): array {
         $host = self::allowedHost($endpoint);
         if ($host === null) {
-            return 'skipped';
+            return ['outcome' => 'skipped', 'retryAfter' => null];
         }
         $records = dns_get_record($host, DNS_A | DNS_AAAA);
         $address = null;
@@ -247,7 +289,7 @@ final readonly class WebPushDelivery
             }
         }
         if ($address === null) {
-            return 'retry';
+            return ['outcome' => 'retry', 'retryAfter' => null];
         }
 
         try {
@@ -259,10 +301,12 @@ final readonly class WebPushDelivery
                 'curl' => [CURLOPT_RESOLVE => [$host . ':443:' . $address], CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_PROXY => ''],
             ]);
             $subscription = Subscription::create(['endpoint' => $endpoint, 'keys' => ['p256dh' => $key, 'auth' => $auth], 'contentEncoding' => 'aes128gcm']);
-            // An OS notification may be shown on a locked device or after sign-out. Keep its payload generic.
-            $payload = json_encode(['token' => $token, 'silent' => !$sound, 'vibrate' => $vibrate], JSON_THROW_ON_ERROR);
+            // Preview content follows server policy; generic mode never exposes user data on a locked screen.
+            $payload = self::payload($notice, $token, $sound, $vibrate);
             $report = $sender->sendOneNotification($subscription, $payload, [
-                'topic' => str_replace('-', '', $token),
+                'topic' => $notice['category'] === 'message' && $notice['groupKey'] !== ''
+                    ? substr(hash('sha256', $notice['groupKey']), 0, 32)
+                    : str_replace('-', '', $token),
                 'urgency' => match ($priority) {
                     'urgent', 'high' => 'high',
                     'low' => 'low',
@@ -270,17 +314,68 @@ final readonly class WebPushDelivery
                 },
             ]);
             if ($report->isSuccess()) {
-                return 'sent';
+                return ['outcome' => 'sent', 'retryAfter' => null];
             }
             if ($report->isSubscriptionExpired()) {
-                return 'expired';
+                return ['outcome' => 'expired', 'retryAfter' => null];
             }
-            $status = $report->getResponse()?->getStatusCode();
-            return $status === null || $status === 429 || $status >= 500 ? 'retry' : 'failed';
+            $response = $report->getResponse();
+            $status = $response?->getStatusCode();
+            $retryAfter = null;
+            $header = $response?->getHeaderLine('Retry-After') ?? '';
+            if ($header !== '') {
+                if (ctype_digit($header)) {
+                    $retryAfter = min(3600, max(1, (int) $header));
+                } else {
+                    $timestamp = strtotime($header);
+                    if ($timestamp !== false) {
+                        $retryAfter = min(3600, max(1, $timestamp - time()));
+                    }
+                }
+            }
+            return [
+                'outcome' => $status === null || $status === 429 || $status >= 500 ? 'retry' : 'failed',
+                'retryAfter' => $retryAfter,
+            ];
         } catch (\Throwable) {
             // Provider exceptions may contain endpoint credentials or subscription keys.
-            return 'retry';
+            return ['outcome' => 'retry', 'retryAfter' => null];
         }
+    }
+
+    /** @param array{id:string,category:string,title:string,body:string,resourcePath:string,groupKey:string} $notice */
+    private static function payload(array $notice, string $token, bool $sound, bool $vibrate): string
+    {
+        $data = ['v' => 1, 'id' => $notice['id'], 'token' => $token, 'silent' => !$sound, 'vibrate' => $vibrate];
+        if ($notice['category'] === 'message' && $notice['groupKey'] !== '') {
+            $data['tag'] = 'msg-' . substr(hash('sha256', $notice['groupKey']), 0, 32);
+        }
+        $mode = self::previewMode();
+        if ($mode !== 'generic') {
+            $data['title'] = mb_substr($notice['title'], 0, 120);
+        }
+        if ($mode === 'full') {
+            $data['body'] = mb_substr($notice['body'], 0, 240);
+            $data['category'] = mb_substr($notice['category'], 0, 40);
+            $path = $notice['resourcePath'];
+            if ($path !== '' && str_starts_with($path, '/') && !str_starts_with($path, '//')) {
+                $data['url'] = mb_substr($path, 0, 400);
+            }
+        }
+        $json = json_encode($data, JSON_THROW_ON_ERROR);
+        if (strlen($json) > 3000) {
+            $json = json_encode([
+                'v' => 1, 'id' => $notice['id'], 'token' => $token,
+                'silent' => !$sound, 'vibrate' => $vibrate,
+            ], JSON_THROW_ON_ERROR);
+        }
+        return $json;
+    }
+
+    public static function previewMode(): string
+    {
+        $mode = strtolower(trim(getenv('WEB_PUSH_PREVIEW') ?: 'generic'));
+        return in_array($mode, ['generic', 'title', 'full'], true) ? $mode : 'generic';
     }
 
     /** @return array{subject: string, publicKey: string, privateKey: string} */

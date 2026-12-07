@@ -64,12 +64,12 @@ describe('AppTemporalPicker', () => {
     });
     try {
       await openPicker(wrapper);
-      expect(
-        document.querySelector<HTMLButtonElement>('[data-day="2026-11-03"]')?.disabled,
-      ).toBe(true);
-      expect(
-        document.querySelector<HTMLButtonElement>('[data-day="2026-11-04"]')?.disabled,
-      ).toBe(false);
+      expect(document.querySelector<HTMLButtonElement>('[data-day="2026-11-03"]')?.disabled).toBe(
+        true,
+      );
+      expect(document.querySelector<HTMLButtonElement>('[data-day="2026-11-04"]')?.disabled).toBe(
+        false,
+      );
       const selected = document.querySelector<HTMLButtonElement>('[data-day="2026-11-05"]');
       selected!.focus();
       selected!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));

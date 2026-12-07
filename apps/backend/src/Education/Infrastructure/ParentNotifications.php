@@ -63,7 +63,7 @@ final readonly class ParentNotifications
         );
     }
 
-    public function homework(Scope $actor, string $event, array $assignment, ?array $submission = null): void
+    public function homework(Scope $actor, string $event, array $assignment, ?array $submission = null, ?array $studentIds = null): void
     {
         if (!in_array($event, ['published', 'recipient_added', 'deadline_changed', 'reviewed', 'returned'], true)) {
             return;
@@ -71,10 +71,13 @@ final readonly class ParentNotifications
         $params = [':assignment' => $assignment['id'], ':org' => $actor->organizationId];
         $where = '';
         if ($submission !== null) {
-            $where = ' AND r.id=CAST(:recipient AS uuid)';
+            $where .= ' AND r.id=CAST(:recipient AS uuid)';
             $params[':recipient'] = $submission['recipientId'];
+        } elseif ($event === 'recipient_added' && is_array($studentIds) && $studentIds !== []) {
+            $where .= ' AND r.student_id = ANY(CAST(:students AS uuid[]))';
+            $params[':students'] = '{' . implode(',', array_values(array_filter($studentIds, 'is_string'))) . '}';
         }
-        $rows = $this->db->createCommand('SELECT r.student_id::text FROM education.homework_recipients r
+        $rows = $this->db->createCommand('SELECT DISTINCT r.student_id::text FROM education.homework_recipients r
             WHERE r.assignment_id=CAST(:assignment AS uuid) AND r.organization_id=CAST(:org AS uuid)' . $where, $params)->queryAll();
         foreach ($rows as $row) {
             $student = (string) $row['student_id'];
@@ -97,27 +100,48 @@ final readonly class ParentNotifications
     }
 
     /** @param list<string> $previousStudents Includes students removed by a group change. */
-    public function schedule(Scope $actor, array $lesson, array $previousStudents = []): void
+    public function schedule(Scope $actor, array $lesson, array $previousStudents = [], bool $created = false): void
     {
-        $students = $this->db->createCommand(
-            'SELECT student_id::text FROM education.attendance
-            WHERE lesson_id=CAST(:lesson AS uuid) AND organization_id=CAST(:org AS uuid)',
+        $rows = $this->db->createCommand(
+            'SELECT a.student_id::text AS id, s.person_id::text AS "personId"
+            FROM education.attendance a
+            JOIN education.students s ON s.id = a.student_id AND s.organization_id = a.organization_id
+            WHERE a.lesson_id=CAST(:lesson AS uuid) AND a.organization_id=CAST(:org AS uuid)',
             [':lesson' => $lesson['id'], ':org' => $actor->organizationId],
-        )->queryColumn();
+        )->queryAll();
         $revision = substr(hash('sha256', json_encode(array_intersect_key(
             $lesson,
             array_flip(['title', 'groupId', 'startsAt', 'endsAt', 'location', 'status']),
         ), JSON_THROW_ON_ERROR)), 0, 32);
-        foreach (array_unique([...$students, ...$previousStudents]) as $student) {
+        $event = $created ? 'schedule_created' : 'schedule_changed';
+        foreach ($rows as $row) {
+            $personId = (string) $row['personId'];
+            if ($personId === $actor->personId) {
+                continue;
+            }
+            $this->notifications->notify(
+                organizationId: $actor->organizationId,
+                personId: $personId,
+                category: 'schedule',
+                kind: $event,
+                title: (string) $lesson['title'],
+                resourceType: 'lesson',
+                resourceId: (string) $lesson['id'],
+                resourcePath: '/student/schedule',
+                eventKey: 'student:' . $event . ':' . (string) $lesson['id'] . ':' . $revision,
+                groupKey: 'schedule:' . (string) $lesson['id'],
+            );
+        }
+        foreach (array_unique([...array_column($rows, 'id'), ...$previousStudents]) as $student) {
             foreach ($this->audience($actor, (string) $student) as $guardian) {
                 $this->notify(
                     $actor,
                     (string) $student,
                     $guardian,
-                    'schedule_changed',
+                    $event,
                     (string) $lesson['id'],
-                    'schedule_changed',
-                    'parent:schedule:' . $lesson['id'] . ':' . $student . ':' . $revision,
+                    $event,
+                    'parent:' . $event . ':' . (string) $lesson['id'] . ':' . $student . ':' . $revision,
                     'diary',
                 );
             }
