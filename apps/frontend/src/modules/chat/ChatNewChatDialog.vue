@@ -56,7 +56,10 @@ const selectedContactIds = computed(() =>
 );
 const visibleContacts = computed(() => {
   const present = new Set(contacts.value.map((contact) => contact.personId));
-  return [...contacts.value, ...selectedContacts.value.filter((item) => !present.has(item.personId))];
+  return [
+    ...contacts.value,
+    ...selectedContacts.value.filter((item) => !present.has(item.personId)),
+  ];
 });
 
 const roomTypes = ['direct', 'group', 'organization', 'support'] as const;
@@ -206,8 +209,7 @@ async function submit(): Promise<void> {
   const controller = new AbortController();
   createController = controller;
   try {
-    const onlyContact =
-      selectedContacts.value.length === 1 ? selectedContacts.value[0] : undefined;
+    const onlyContact = selectedContacts.value.length === 1 ? selectedContacts.value[0] : undefined;
     const targetContext =
       context.value ??
       (onlyContact?.role === 'parent' && onlyContact.contextType && onlyContact.contextId

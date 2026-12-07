@@ -9218,7 +9218,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 423,
+          "line": 428,
           "action": "removeMember",
           "owner": "chatApi"
         }
@@ -9226,7 +9226,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 227,
+          "line": 280,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -9293,13 +9293,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 262,
+          "line": 264,
           "action": "deleteMessage",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 262,
+          "line": 264,
           "action": "deleteMessage",
           "owner": "chatApi"
         }
@@ -9307,7 +9307,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 487,
+          "line": 515,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12125,13 +12125,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 383,
+          "line": 388,
           "action": "listContacts",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 383,
+          "line": 388,
           "action": "listContacts",
           "owner": "chatApi"
         }
@@ -12139,7 +12139,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/ChatNewChatDialog.vue",
-          "line": 113,
+          "line": 143,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12153,7 +12153,7 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 204,
+          "line": 239,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12220,13 +12220,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 122,
+          "line": 116,
           "action": "listOrganizations",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 122,
+          "line": 116,
           "action": "listOrganizations",
           "owner": "chatApi"
         }
@@ -12349,13 +12349,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 144,
+          "line": 139,
           "action": "listRooms",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 144,
+          "line": 139,
           "action": "listRooms",
           "owner": "chatApi"
         }
@@ -12363,7 +12363,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatRoomList.ts",
-          "line": 37,
+          "line": 58,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12430,13 +12430,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 160,
+          "line": 157,
           "action": "getRoom",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 160,
+          "line": 157,
           "action": "getRoom",
           "owner": "chatApi"
         }
@@ -12444,7 +12444,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 87,
+          "line": 89,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12511,13 +12511,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 211,
+          "line": 212,
           "action": "listMessages",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 211,
+          "line": 212,
           "action": "listMessages",
           "owner": "chatApi"
         }
@@ -12525,7 +12525,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 171,
+          "line": 189,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12606,7 +12606,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 362,
+          "line": 366,
           "action": "searchMessages",
           "owner": "chatApi"
         }
@@ -12614,7 +12614,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatRoomList.ts",
-          "line": 90,
+          "line": 190,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20574,7 +20574,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 181,
+          "line": 180,
           "action": "createRoom",
           "owner": "chatApi"
         }
@@ -20582,7 +20582,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/ChatNewChatDialog.vue",
-          "line": 186,
+          "line": 218,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20649,7 +20649,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 436,
+          "line": 441,
           "action": "leaveRoom",
           "owner": "chatApi"
         }
@@ -20657,7 +20657,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 308,
+          "line": 363,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20724,7 +20724,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 395,
+          "line": 400,
           "action": "addMember",
           "owner": "chatApi"
         }
@@ -20732,7 +20732,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 216,
+          "line": 269,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20799,7 +20799,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 233,
+          "line": 235,
           "action": "sendMessage",
           "owner": "chatApi"
         }
@@ -20807,7 +20807,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatOutbound.ts",
-          "line": 100,
+          "line": 103,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20821,7 +20821,7 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 525,
+          "line": 557,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20888,7 +20888,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 316,
+          "line": 318,
           "action": "pinMessage",
           "owner": "chatApi"
         }
@@ -20896,7 +20896,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 510,
+          "line": 540,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20963,7 +20963,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 280,
+          "line": 282,
           "action": "toggleReaction",
           "owner": "chatApi"
         }
@@ -20971,7 +20971,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 472,
+          "line": 500,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -21038,7 +21038,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 292,
+          "line": 294,
           "action": "markRead",
           "owner": "chatApi"
         }
@@ -26082,7 +26082,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 304,
+          "line": 306,
           "action": "acknowledgeDelivery",
           "owner": "chatApi"
         }
@@ -26157,7 +26157,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 329,
+          "line": 331,
           "action": "saveDraft",
           "owner": "chatApi"
         }
@@ -26232,7 +26232,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 408,
+          "line": 413,
           "action": "updateMember",
           "owner": "chatApi"
         }
@@ -26240,7 +26240,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 242,
+          "line": 295,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -26307,7 +26307,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 246,
+          "line": 248,
           "action": "editMessage",
           "owner": "chatApi"
         }
@@ -26315,7 +26315,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatOutbound.ts",
-          "line": 35,
+          "line": 36,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -26382,7 +26382,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 341,
+          "line": 343,
           "action": "updatePreferences",
           "owner": "chatApi"
         }
@@ -26390,7 +26390,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 319,
+          "line": 376,
           "routes": [
             "education-create-message",
             "education-messages",

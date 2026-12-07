@@ -236,12 +236,10 @@ async function loadMembersContacts(): Promise<void> {
   contactsController = controller;
   const generation = contactsGeneration;
   try {
-    const result = await chatApi.listContacts(
-      organization,
-      undefined,
-      context.value,
-      { limit: 100, signal: controller.signal },
-    );
+    const result = await chatApi.listContacts(organization, undefined, context.value, {
+      limit: 100,
+      signal: controller.signal,
+    });
     if (
       controller.signal.aborted ||
       generation !== contactsGeneration ||
