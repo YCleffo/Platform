@@ -26,6 +26,7 @@
 
 ## Ограничения
 
+- Core и Control Plane обновляются согласованно: Core забирает финансовые уведомления через `GET /api/m2m/billing/events`; при откате только Core endpoint остаётся совместимым, а необработанный курсор не теряет события.
 - Production signing certificate в репозитории отсутствует; неподписанные Agent artifacts должны быть явно идентифицированы. Реальная подпись считается BLOCKED до предоставления сертификата.
 - Реальная LogonUI-приёмка Credential Provider выполняется только в разрешённой Windows VM; сборка DLL и Unit tests её не заменяют.
 - Платёжный sandbox и внешний платёжный провайдер требуют отдельных credentials владельца. Без них provider acceptance считается BLOCKED.
