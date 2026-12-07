@@ -266,8 +266,11 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
     if (response.ok()) transferPath = new URL(route.request().url()).pathname.replace('/api/storage', '');
     await route.abort('failed');
   }, { times: 1 });
-  page.once('dialog', (dialog) => dialog.accept());
   await chooseFile(name, replacement);
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Загрузить файл', exact: true })
+    .click();
   assert.equal((await (await reconciled).json()).data.status, 'confirmed');
   assert.ok(transferPath, 'A real successful complete is required before dropping its response');
   const intact = await versions(name);
