@@ -17,6 +17,7 @@ const props = withDefaults(
     resolveWaveform?: (signal: AbortSignal) => Promise<number[]>;
     asset?: MediaAsset | null;
     waveformBars?: number[];
+    waveformOnMount?: boolean;
     autoplay?: boolean;
     showDownload?: boolean;
     showVolume?: boolean;
@@ -30,6 +31,7 @@ const props = withDefaults(
     resolveWaveform: undefined,
     asset: null,
     waveformBars: undefined,
+    waveformOnMount: false,
     autoplay: false,
     showDownload: false,
     showVolume: true,
@@ -55,6 +57,8 @@ const audioRef = ref<HTMLAudioElement | null>(null);
 const downloadBusy = ref(false);
 const downloadError = ref(false);
 const waveformData = ref<number[] | null>(null);
+const waveformKey = ref('');
+const waveformLoadingKey = ref('');
 let downloadRequest: AbortController | null = null;
 let waveformRequest: AbortController | null = null;
 
@@ -64,24 +68,42 @@ const displayBars = computed(() => {
 });
 
 function loadWaveform(): void {
-  waveformRequest?.abort();
-  if (props.waveformBars?.length || !props.resolveWaveform) {
-    waveformData.value = null;
+  const key = props.trackKey ?? props.asset?.id ?? '';
+  if (
+    props.waveformBars?.length ||
+    !props.resolveWaveform ||
+    waveformKey.value === key ||
+    waveformLoadingKey.value === key
+  )
     return;
-  }
+  waveformLoadingKey.value = key;
+  waveformRequest?.abort();
   const request = new AbortController();
   waveformRequest = request;
   void props
     .resolveWaveform(request.signal)
     .then((peaks) => {
-      if (!request.signal.aborted && peaks.length > 0) waveformData.value = peaks;
+      if (request.signal.aborted || peaks.length === 0) return;
+      waveformData.value = peaks;
+      waveformKey.value = key;
     })
-    .catch(() => undefined);
+    .catch(() => undefined)
+    .finally(() => {
+      if (waveformLoadingKey.value === key) waveformLoadingKey.value = '';
+    });
 }
 
-watch([() => props.resolveWaveform, () => props.waveformBars, () => props.trackKey], loadWaveform, {
-  immediate: true,
-});
+watch(
+  [() => props.resolveWaveform, () => props.waveformBars, () => props.trackKey],
+  () => {
+    waveformRequest?.abort();
+    waveformData.value = null;
+    waveformKey.value = '';
+    waveformLoadingKey.value = '';
+    if (props.waveformOnMount) loadWaveform();
+  },
+  { immediate: true },
+);
 
 async function download(): Promise<void> {
   const resolveSource = props.resolveSource;

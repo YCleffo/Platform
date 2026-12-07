@@ -21,7 +21,7 @@ final class SchedulerConfigTest extends TestCase
             }
         }
         try {
-            new ScheduledJob('test', 1, true, 1001, static fn() => 0);
+            new ScheduledJob('test', 1, true, 20001, static fn() => 0);
             self::fail();
         } catch (\InvalidArgumentException) {
             self::assertTrue(true);

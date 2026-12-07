@@ -158,6 +158,7 @@ async function download() {
         :track-key="file.trackKey"
         :resolve-source="file.resolveSource"
         :resolve-waveform="file.resolveWaveform"
+        waveform-on-mount
         :title="file.name"
         @start="file.onStart?.()"
       />

@@ -622,7 +622,7 @@ final class Platform12ChatRealtimeTest extends TestCase
         $invalidation = $invalidations[0];
         $this->assertSame('user:' . $student['personId'], $invalidation['channel']);
         $this->assertSame([$student['personId']], json_decode($invalidation['target_person_ids'], true, flags: JSON_THROW_ON_ERROR));
-        $this->assertEquals(['action' => 'room_read', 'unreadCount' => 0], json_decode($invalidation['payload'], true, flags: JSON_THROW_ON_ERROR));
+        $this->assertEquals(['action' => 'room_read', 'unreadCount' => 0, 'targetAccountId' => $student['accountId']], json_decode($invalidation['payload'], true, flags: JSON_THROW_ON_ERROR));
         $this->assertIsString($invalidation['dispatched_at']);
 
         // Verify batch mget presence

@@ -228,7 +228,6 @@ onBeforeUnmount(() => {
   closeViewer();
   abortList();
   disposeUploads();
-  mediaController.reset();
   mediaRealtimeUnsub?.();
   mediaRealtimeUnsub = null;
   if (mediaRealtimeTimer !== null) clearTimeout(mediaRealtimeTimer);

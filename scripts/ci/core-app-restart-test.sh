@@ -58,7 +58,7 @@ docker compose --profile test exec -T \
   -e CORE_PRIVACY_ERASURE_ENABLED=false \
   -e CORE_PRIVACY_CLEANUP_ENABLED=false \
   -e CORE_ENTITLEMENT_SYNC_ENABLED=false \
-  backend-test timeout 5 php yii scheduler:run >/dev/null
+  backend-test timeout 15 php yii scheduler:run >/dev/null
 worker_exit=$?
 set -e
 test "${worker_exit}" -eq 124

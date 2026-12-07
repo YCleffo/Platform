@@ -34,11 +34,11 @@
     },
     "Core": {
       "FULL": 25,
-      "PARTIAL": 207,
+      "PARTIAL": 209,
       "MISSING": 6,
       "INTERNAL": 8,
       "DEPRECATED": 0,
-      "withoutContract": 68
+      "withoutContract": 66
     },
     "DeviceManagement": {
       "FULL": 9,
@@ -57,8 +57,8 @@
       "withoutContract": 0
     },
     "Storage": {
-      "FULL": 5,
-      "PARTIAL": 10,
+      "FULL": 2,
+      "PARTIAL": 13,
       "MISSING": 2,
       "INTERNAL": 14,
       "DEPRECATED": 0,
@@ -118,14 +118,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/invitations.ts",
-          "line": 40,
+          "line": 44,
           "action": "revoke"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/invitations/useInvitationActions.ts",
-          "line": 25,
+          "line": 28,
           "routes": [
             "account-invitations"
           ]
@@ -195,14 +195,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 63,
+          "line": 82,
           "action": "removeMembership"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/account/useMembershipActions.ts",
-          "line": 29,
+          "line": 31,
           "routes": [
             "account-members"
           ]
@@ -270,14 +270,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 131,
+          "line": 187,
           "action": "disablePaymentMethod"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 609,
+          "line": 207,
           "routes": [
             "account-billing"
           ]
@@ -334,14 +334,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 87,
+          "line": 99,
           "action": "revokeSession"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 87,
+          "line": 105,
           "routes": [
             "catalog",
             "invitation",
@@ -411,14 +411,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 37,
+          "line": 44,
           "action": "listAccounts"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/account/accountStore.ts",
-          "line": 65,
+          "line": 67,
           "routes": [
             "account-billing",
             "account-invitations",
@@ -435,7 +435,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/account/useAccountPicker.ts",
-          "line": 30,
+          "line": 32,
           "routes": [
             "accounts/:accountId"
           ]
@@ -502,14 +502,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 42,
+          "line": 49,
           "action": "getAccount"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/account/accountStore.ts",
-          "line": 97,
+          "line": 99,
           "routes": [
             "account-billing",
             "account-invitations",
@@ -593,7 +593,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/analytics.ts",
-          "line": 11,
+          "line": 12,
           "action": "get"
         }
       ],
@@ -607,7 +607,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingApi.ts",
-          "line": 15,
+          "line": 26,
           "routes": [
             "account-billing"
           ]
@@ -753,14 +753,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 73,
+          "line": 115,
           "action": "state"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 253,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingHistory.ts",
+          "line": 40,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingOverview.ts",
+          "line": 66,
           "routes": [
             "account-billing"
           ]
@@ -821,7 +828,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 79,
+          "line": 124,
           "action": "entitlements"
         },
         {
@@ -832,15 +839,22 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 251,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 208,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingOverview.ts",
+          "line": 64,
           "routes": [
             "account-billing"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/usage/AccountUsageView.vue",
-          "line": 57,
+          "line": 51,
           "routes": [
             "account-usage"
           ]
@@ -901,14 +915,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/invitations.ts",
-          "line": 30,
+          "line": 34,
           "action": "list"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/invitations/useAccountInvitations.ts",
-          "line": 41,
+          "line": 43,
           "routes": [
             "account-invitations"
           ]
@@ -969,14 +983,28 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 107,
+          "line": 157,
           "action": "invoice"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 261,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 245,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
+          "line": 84,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingOverview.ts",
+          "line": 74,
           "routes": [
             "account-billing"
           ]
@@ -1037,14 +1065,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 44,
+          "line": 53,
           "action": "listMemberships"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/account/useAccountMemberships.ts",
-          "line": 32,
+          "line": 34,
           "routes": [
             "account-members"
           ]
@@ -1111,14 +1139,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 123,
+          "line": 177,
           "action": "paymentMethods"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 254,
+          "line": 196,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingOverview.ts",
+          "line": 67,
           "routes": [
             "account-billing"
           ]
@@ -1179,14 +1214,28 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 115,
+          "line": 167,
           "action": "payment"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 262,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 283,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
+          "line": 96,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingOverview.ts",
+          "line": 75,
           "routes": [
             "account-billing"
           ]
@@ -1247,14 +1296,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 137,
+          "line": 196,
           "action": "receipt"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 729,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
+          "line": 167,
           "routes": [
             "account-billing"
           ]
@@ -1315,14 +1364,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 139,
+          "line": 201,
           "action": "refunds"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 688,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
+          "line": 121,
           "routes": [
             "account-billing"
           ]
@@ -1383,14 +1432,28 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 155,
+          "line": 222,
           "action": "planChange"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 263,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 320,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
+          "line": 109,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingOverview.ts",
+          "line": 76,
           "routes": [
             "account-billing"
           ]
@@ -1451,14 +1514,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 147,
+          "line": 212,
           "action": "refund"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 692,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
+          "line": 125,
           "routes": [
             "account-billing"
           ]
@@ -1524,14 +1587,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 87,
+          "line": 134,
           "action": "subscription"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 260,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 207,
+          "routes": [
+            "account-billing"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingOverview.ts",
+          "line": 73,
           "routes": [
             "account-billing"
           ]
@@ -1592,14 +1662,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/usage.ts",
-          "line": 15,
+          "line": 17,
           "action": "usage"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/usage/AccountUsageView.vue",
-          "line": 58,
+          "line": 52,
           "routes": [
             "account-usage"
           ]
@@ -1652,7 +1722,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 105,
+          "line": 121,
           "action": "mfaStatus"
         }
       ],
@@ -1669,7 +1739,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/security/useMfaStatus.ts",
-          "line": 22,
+          "line": 24,
           "routes": [
             "security"
           ]
@@ -1720,14 +1790,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 120,
+          "line": 137,
           "action": "sessions"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/security/useSessions.ts",
-          "line": 23,
+          "line": 25,
           "routes": [
             "security"
           ]
@@ -1786,15 +1856,15 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 252,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingOverview.ts",
+          "line": 65,
           "routes": [
             "account-billing"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/catalog/usePlanCatalog.ts",
-          "line": 17,
+          "line": 19,
           "routes": [
             "catalog",
             "plan-detail",
@@ -1905,14 +1975,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 35,
+          "line": 42,
           "action": "me"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 36,
+          "line": 54,
           "routes": [
             "catalog",
             "invitation",
@@ -1983,21 +2053,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 117,
+          "line": 118,
           "action": "load"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 117,
+          "line": 118,
           "routes": [
             "operator-catalog"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/AdminLayout.vue",
-          "line": 50,
+          "line": 35,
           "routes": [
             "/admin"
           ]
@@ -2047,7 +2117,7 @@
         },
         {
           "file": "apps/frontend/src/shared/media/useControlledMediaElement.ts",
-          "line": 195,
+          "line": 229,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -2113,21 +2183,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 158,
+          "line": 168,
           "action": "load"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 158,
+          "line": 168,
           "routes": [
             "operator-console"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/AdminLayout.vue",
-          "line": 50,
+          "line": 35,
           "routes": [
             "/admin"
           ]
@@ -2177,7 +2247,7 @@
         },
         {
           "file": "apps/frontend/src/shared/media/useControlledMediaElement.ts",
-          "line": 195,
+          "line": 229,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -2311,14 +2381,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 156,
+          "line": 166,
           "action": "Load incidents tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 156,
+          "line": 166,
           "routes": [
             "operator-console"
           ]
@@ -2383,14 +2453,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 156,
+          "line": 166,
           "action": "Load requests tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 156,
+          "line": 166,
           "routes": [
             "operator-console"
           ]
@@ -2449,7 +2519,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/privacy.ts",
-          "line": 11,
+          "line": 12,
           "action": "exportMyData"
         }
       ],
@@ -2780,14 +2850,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 60,
+          "line": 69,
           "action": "changeMembershipRole"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/account/useMembershipActions.ts",
-          "line": 22,
+          "line": 24,
           "routes": [
             "account-members"
           ]
@@ -2846,14 +2916,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 168,
+          "line": 169,
           "action": "save"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 168,
+          "line": 169,
           "routes": [
             "operator-catalog"
           ]
@@ -2904,14 +2974,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 49,
+          "line": 58,
           "action": "createAccount"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/account/accountStore.ts",
-          "line": 148,
+          "line": 153,
           "routes": [
             "account-billing",
             "account-invitations",
@@ -2995,7 +3065,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/invitations.ts",
-          "line": 35,
+          "line": 39,
           "action": "create"
         }
       ],
@@ -3009,7 +3079,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/invitations/useInvitationActions.ts",
-          "line": 11,
+          "line": 14,
           "routes": [
             "account-invitations"
           ]
@@ -3077,14 +3147,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/invitations.ts",
-          "line": 42,
+          "line": 46,
           "action": "resend"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/invitations/useInvitationActions.ts",
-          "line": 18,
+          "line": 21,
           "routes": [
             "account-invitations"
           ]
@@ -3160,14 +3230,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 109,
+          "line": 161,
           "action": "createPayment"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 423,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 190,
           "routes": [
             "account-billing"
           ]
@@ -3237,14 +3307,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 61,
+          "line": 71,
           "action": "addMembership"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/account/useMembershipActions.ts",
-          "line": 14,
+          "line": 15,
           "routes": [
             "account-members"
           ]
@@ -3307,14 +3377,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/account.ts",
-          "line": 54,
+          "line": 63,
           "action": "reviewCatalog"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 354,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingProfile.ts",
+          "line": 112,
           "routes": [
             "account-billing"
           ]
@@ -3388,14 +3458,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 125,
+          "line": 181,
           "action": "setDefaultPaymentMethod"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 597,
+          "line": 195,
           "routes": [
             "account-billing"
           ]
@@ -3463,14 +3533,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 117,
+          "line": 171,
           "action": "checkout"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 433,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 200,
           "routes": [
             "account-billing"
           ]
@@ -3552,14 +3622,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 141,
+          "line": 206,
           "action": "createRefund"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 720,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
+          "line": 153,
           "routes": [
             "account-billing"
           ]
@@ -3627,14 +3697,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 157,
+          "line": 227,
           "action": "cancelPlanChange"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 562,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 329,
           "routes": [
             "account-billing"
           ]
@@ -3702,14 +3772,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 81,
+          "line": 128,
           "action": "createSubscription"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 406,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 173,
           "routes": [
             "account-billing"
           ]
@@ -3783,14 +3853,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 95,
+          "line": 145,
           "action": "disableAutoRenewal"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 575,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 342,
           "routes": [
             "account-billing"
           ]
@@ -3858,14 +3928,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 89,
+          "line": 139,
           "action": "cancelSubscription"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 587,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 354,
           "routes": [
             "account-billing"
           ]
@@ -3941,14 +4011,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 101,
+          "line": 151,
           "action": "issueInvoice"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 415,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 182,
           "routes": [
             "account-billing"
           ]
@@ -4016,14 +4086,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 149,
+          "line": 216,
           "action": "requestPlanChange"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 546,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
+          "line": 313,
           "routes": [
             "account-billing"
           ]
@@ -4072,14 +4142,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 90,
+          "line": 102,
           "action": "login"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 99,
+          "line": 117,
           "routes": [
             "catalog",
             "invitation",
@@ -4160,14 +4230,14 @@
         },
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 102,
+          "line": 118,
           "action": "logout"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 186,
+          "line": 204,
           "routes": [
             "catalog",
             "invitation",
@@ -4239,14 +4309,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 85,
+          "line": 97,
           "action": "disableMfa"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 83,
+          "line": 101,
           "routes": [
             "catalog",
             "invitation",
@@ -4315,14 +4385,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 92,
+          "line": 108,
           "action": "verifyMfaLogin"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 130,
+          "line": 148,
           "routes": [
             "catalog",
             "invitation",
@@ -4397,14 +4467,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 84,
+          "line": 92,
           "action": "regenerateRecoveryCodes"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 79,
+          "line": 97,
           "routes": [
             "catalog",
             "invitation",
@@ -4474,7 +4544,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 109,
+          "line": 125,
           "action": "confirmTotpSetup"
         }
       ],
@@ -4539,7 +4609,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 107,
+          "line": 123,
           "action": "beginTotpSetup"
         }
       ],
@@ -4610,14 +4680,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 78,
+          "line": 86,
           "action": "changePassword"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 75,
+          "line": 93,
           "routes": [
             "catalog",
             "invitation",
@@ -4685,14 +4755,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 72,
+          "line": 80,
           "action": "confirmPasswordReset"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 71,
+          "line": 89,
           "routes": [
             "catalog",
             "invitation",
@@ -4758,14 +4828,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 66,
+          "line": 74,
           "action": "requestPasswordReset"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 67,
+          "line": 85,
           "routes": [
             "catalog",
             "invitation",
@@ -4835,7 +4905,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 115,
+          "line": 131,
           "action": "reauthenticate"
         }
       ],
@@ -4954,7 +5024,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 55,
+          "line": 73,
           "routes": [
             "catalog",
             "invitation",
@@ -5030,14 +5100,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 88,
+          "line": 100,
           "action": "revokeOtherSessions"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 91,
+          "line": 109,
           "routes": [
             "catalog",
             "invitation",
@@ -5103,14 +5173,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 62,
+          "line": 66,
           "action": "resendVerification"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 59,
+          "line": 77,
           "routes": [
             "catalog",
             "invitation",
@@ -5185,14 +5255,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 64,
+          "line": 72,
           "action": "verifyEmail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 63,
+          "line": 81,
           "routes": [
             "catalog",
             "invitation",
@@ -5470,14 +5540,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/invitations.ts",
-          "line": 48,
+          "line": 60,
           "action": "accept"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/invitations/useInvitationAcceptance.ts",
-          "line": 59,
+          "line": 61,
           "routes": [
             "invitation"
           ]
@@ -5530,14 +5600,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/invitations.ts",
-          "line": 50,
+          "line": 65,
           "action": "decline"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/invitations/useInvitationAcceptance.ts",
-          "line": 78,
+          "line": 80,
           "routes": [
             "invitation"
           ]
@@ -5584,14 +5654,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/invitations.ts",
-          "line": 46,
+          "line": 54,
           "action": "preview"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/invitations/useInvitationAcceptance.ts",
-          "line": 37,
+          "line": 39,
           "routes": [
             "invitation"
           ]
@@ -5650,14 +5720,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 165,
+          "line": 166,
           "action": "save"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 165,
+          "line": 166,
           "routes": [
             "operator-catalog"
           ]
@@ -5716,14 +5786,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 191,
+          "line": 192,
           "action": "publish"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 191,
+          "line": 192,
           "routes": [
             "operator-catalog"
           ]
@@ -5782,14 +5852,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 210,
+          "line": 211,
           "action": "newVersion"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorCatalogView.vue",
-          "line": 210,
+          "line": 211,
           "routes": [
             "operator-catalog"
           ]
@@ -6341,14 +6411,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/billing.ts",
-          "line": 77,
+          "line": 120,
           "action": "saveBillingProfile"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 369,
+          "file": "apps/frontend/src/modules/commercial/billing/useBillingProfile.ts",
+          "line": 94,
           "routes": [
             "account-billing"
           ]
@@ -6403,7 +6473,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 58,
+          "line": 165,
           "action": "withdraw",
           "owner": "coreAccount"
         }
@@ -6557,7 +6627,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 52,
+          "line": 120,
           "action": "disable",
           "owner": "coreSecurity"
         }
@@ -6602,7 +6672,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 58,
+          "line": 131,
           "action": "revoke",
           "owner": "coreSecurity"
         }
@@ -6662,7 +6732,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 64,
+          "line": 89,
           "action": "removeIcon",
           "owner": "brandingApi"
         }
@@ -6714,7 +6784,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 399,
+          "line": 418,
           "action": "removeMember",
           "owner": "chatApi"
         }
@@ -6722,7 +6792,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1547,
+          "line": 227,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -6773,21 +6843,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 253,
+          "line": 261,
           "action": "deleteMessage",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 253,
+          "line": 261,
           "action": "deleteMessage",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1383,
+          "file": "apps/frontend/src/modules/chat/useChatSession.ts",
+          "line": 487,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -7175,20 +7245,56 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 217,
+          "line": 276,
           "action": "revokePushSubscription",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 212,
+          "file": "apps/frontend/src/modules/notifications/usePushSubscription.ts",
+          "line": 254,
           "routes": [
             "education-attention",
             "education-notifications",
             "education-parent-${section}",
             "education-student-notifications",
+            "universal-notifications"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/shared/session/pushSession.ts",
+          "line": 65,
+          "routes": [
+            "/admin",
+            "/education",
+            "/parent",
+            "/student",
+            "accounts/:accountId",
+            "admin-accounts",
+            "admin-audit",
+            "admin-dashboard",
+            "admin-login",
+            "admin-modules",
+            "admin-organizations",
+            "admin-persons",
+            "admin-privacy",
+            "admin-privacy-registry",
+            "admin-privacy-request",
+            "admin-profile-privacy",
+            "admin-profile-privacy-request",
+            "admin-rbac",
+            "admin-security-identities",
+            "admin-security-mfa",
+            "admin-security-passkeys",
+            "admin-settings",
+            "core-recovery-callback",
+            "education-contexts",
+            "education-login",
+            "education-more",
+            "education-parent-activate",
+            "operator-console",
+            "settings-developer",
             "universal-notifications"
           ]
         }
@@ -7231,7 +7337,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 666,
+          "line": 693,
           "action": "purgeTrashItem",
           "owner": "workspaceApi"
         }
@@ -7239,7 +7345,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 155,
+          "line": 160,
           "routes": [
             "trash"
           ]
@@ -7311,13 +7417,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 426,
+          "line": 441,
           "action": "analytics",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 426,
+          "line": 441,
           "action": "analytics",
           "owner": "activityApi"
         }
@@ -7332,7 +7438,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 642,
+          "line": 587,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -7377,13 +7483,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 455,
+          "line": 470,
           "action": "listAssignments",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 455,
+          "line": 470,
           "action": "listAssignments",
           "owner": "activityApi"
         }
@@ -7427,7 +7533,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 275,
+          "line": 279,
           "action": "getAttempt",
           "owner": "activityApi"
         }
@@ -7435,7 +7541,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 224,
+          "line": 193,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -7577,8 +7683,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 589,
+          "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
+          "line": 202,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -7633,13 +7739,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 322,
+          "line": 331,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 322,
+          "line": 331,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         }
@@ -7699,8 +7805,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 701,
+          "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
+          "line": 328,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -7800,13 +7906,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 389,
+          "line": 404,
           "action": "listQuestionBank",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 389,
+          "line": 404,
           "action": "listQuestionBank",
           "owner": "activityApi"
         }
@@ -7846,7 +7952,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 125,
+          "line": 181,
           "action": "completeExternalLogin",
           "owner": "coreAdminAuth"
         }
@@ -7854,7 +7960,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 160,
+          "line": 215,
           "routes": [
             "/admin",
             "/education",
@@ -7914,13 +8020,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 42,
+          "line": 104,
           "action": "preferences",
           "owner": "coreAccount"
         },
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 184,
+          "line": 302,
           "action": "me",
           "owner": "coreAdminAuth"
         }
@@ -7935,7 +8041,7 @@
         },
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 82,
+          "line": 103,
           "routes": [
             "/admin",
             "/education",
@@ -8014,7 +8120,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 48,
+          "line": 130,
           "action": "consents",
           "owner": "coreAccount"
         }
@@ -8241,7 +8347,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 175,
+          "line": 199,
           "action": "representations",
           "owner": "corePrivacy"
         }
@@ -8305,7 +8411,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 202,
+          "line": 228,
           "action": "response",
           "owner": "corePrivacy"
         }
@@ -8362,7 +8468,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 202,
+          "line": 228,
           "action": "response",
           "owner": "corePrivacy"
         }
@@ -8420,7 +8526,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 156,
+          "line": 176,
           "action": "list",
           "owner": "corePrivacy"
         }
@@ -8478,7 +8584,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 170,
+          "line": 191,
           "action": "get",
           "owner": "corePrivacy"
         }
@@ -8529,7 +8635,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 202,
+          "line": 228,
           "action": "response",
           "owner": "corePrivacy"
         }
@@ -8586,7 +8692,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 202,
+          "line": 228,
           "action": "response",
           "owner": "corePrivacy"
         }
@@ -8643,7 +8749,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 44,
+          "line": 115,
           "action": "settings",
           "owner": "coreAccount"
         }
@@ -8681,7 +8787,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 32,
+          "line": 74,
           "action": "status",
           "owner": "coreSecurity"
         }
@@ -8724,7 +8830,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 180,
+          "line": 292,
           "action": "completeExternalMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -8769,7 +8875,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 115,
+          "line": 146,
           "action": "providers",
           "owner": "coreAdminAuth"
         },
@@ -8827,7 +8933,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 56,
+          "line": 125,
           "action": "sessions",
           "owner": "coreSecurity"
         }
@@ -8878,7 +8984,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/branding.ts",
-          "line": 42,
+          "line": 46,
           "action": "loadPlatformBranding"
         }
       ],
@@ -8966,21 +9072,35 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 363,
+          "line": 379,
           "action": "listContacts",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 363,
+          "line": 379,
           "action": "listContacts",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
+          "file": "apps/frontend/src/modules/chat/ChatNewChatDialog.vue",
+          "line": 81,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-${section}",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        },
+        {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1431,
+          "line": 204,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -9031,13 +9151,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 115,
+          "line": 121,
           "action": "listOrganizations",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 115,
+          "line": 121,
           "action": "listOrganizations",
           "owner": "chatApi"
         }
@@ -9052,7 +9172,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 310,
+          "line": 256,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -9144,21 +9264,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 137,
+          "line": 143,
           "action": "listRooms",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 137,
+          "line": 143,
           "action": "listRooms",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 416,
+          "file": "apps/frontend/src/modules/chat/useChatRoomList.ts",
+          "line": 37,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -9209,21 +9329,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 151,
+          "line": 159,
           "action": "getRoom",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 151,
+          "line": 159,
           "action": "getRoom",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 472,
+          "file": "apps/frontend/src/modules/chat/useChatSession.ts",
+          "line": 87,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -9274,21 +9394,35 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 202,
+          "line": 210,
           "action": "listMessages",
           "owner": "chatApi"
         },
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 202,
+          "line": 210,
           "action": "listMessages",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 544,
+          "file": "apps/frontend/src/modules/chat/useChatSession.ts",
+          "line": 171,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-${section}",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/chat/useChatTimeline.ts",
+          "line": 134,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -9339,15 +9473,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 349,
+          "line": 361,
           "action": "searchMessages",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1742,
+          "file": "apps/frontend/src/modules/chat/useChatRoomList.ts",
+          "line": 90,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -9399,18 +9533,18 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 517,
+          "line": 521,
           "action": "accounts"
         },
         {
           "file": "apps/frontend/src/shared/api/core/platformAdmin.ts",
-          "line": 176,
+          "line": 174,
           "action": "listAccounts",
           "owner": "platformAdminApi"
         },
         {
           "file": "apps/frontend/src/shared/api/core/platformAdmin.ts",
-          "line": 176,
+          "line": 174,
           "action": "listAccounts",
           "owner": "platformAdminApi"
         }
@@ -9418,7 +9552,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 517,
+          "line": 521,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -9430,8 +9564,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/admin/superadmin/PlatformSuperadminView.vue",
-          "line": 76,
+          "file": "apps/frontend/src/modules/admin/superadmin/useSuperadminAccounts.ts",
+          "line": 19,
           "routes": [
             "admin-superadmin"
           ]
@@ -9488,7 +9622,7 @@
         },
         {
           "file": "apps/frontend/src/shared/api/core/serviceCredentials.ts",
-          "line": 56,
+          "line": 59,
           "action": "list",
           "owner": "coreServiceCredentialsApi"
         }
@@ -9508,8 +9642,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/settings/DeveloperSettingsView.vue",
-          "line": 101,
+          "file": "apps/frontend/src/modules/settings/useServiceCredentials.ts",
+          "line": 35,
           "routes": [
             "settings-developer"
           ]
@@ -9685,14 +9819,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 559,
+          "line": 563,
           "action": "audit"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 559,
+          "line": 563,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -10133,18 +10267,18 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 491,
+          "line": 495,
           "action": "organizations"
         },
         {
           "file": "apps/frontend/src/shared/api/core/platformAdmin.ts",
-          "line": 130,
+          "line": 131,
           "action": "listOrganizations",
           "owner": "platformAdminApi"
         },
         {
           "file": "apps/frontend/src/shared/api/core/platformAdmin.ts",
-          "line": 130,
+          "line": 131,
           "action": "listOrganizations",
           "owner": "platformAdminApi"
         }
@@ -10152,7 +10286,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 491,
+          "line": 495,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -10164,8 +10298,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/admin/superadmin/PlatformSuperadminView.vue",
-          "line": 64,
+          "file": "apps/frontend/src/modules/admin/superadmin/useSuperadminOrganizations.ts",
+          "line": 22,
           "routes": [
             "admin-superadmin"
           ]
@@ -10286,7 +10420,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 550,
+          "line": 554,
           "action": "permissions"
         },
         {
@@ -10299,7 +10433,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 550,
+          "line": 554,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -10356,12 +10490,12 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 501,
+          "line": 505,
           "action": "persons"
         },
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 39,
+          "line": 148,
           "action": "persons",
           "owner": "privacyOperator"
         }
@@ -10376,7 +10510,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 501,
+          "line": 505,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -10420,24 +10554,12 @@
       "contracts": [],
       "frontendApi": [
         {
-          "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 91,
-          "action": "accept"
-        },
-        {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 101,
           "action": "person.detail"
         }
       ],
       "ui": [
-        {
-          "file": "apps/frontend/src/modules/commercial/invitations/useInvitationAcceptance.ts",
-          "line": 59,
-          "routes": [
-            "invitation"
-          ]
-        },
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
           "line": 101,
@@ -10490,7 +10612,7 @@
         },
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 40,
+          "line": 168,
           "action": "contacts",
           "owner": "privacyOperator"
         }
@@ -10715,14 +10837,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 568,
+          "line": 572,
           "action": "legalHolds"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 568,
+          "line": 572,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -10833,7 +10955,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 36,
+          "line": 121,
           "action": "list",
           "owner": "privacyOperator"
         }
@@ -10841,7 +10963,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/privacy/PrivacyOperatorRequests.vue",
-          "line": 71,
+          "line": 72,
           "routes": [
             "admin-privacy"
           ]
@@ -10893,7 +11015,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 37,
+          "line": 135,
           "action": "get",
           "owner": "privacyOperator"
         }
@@ -10947,7 +11069,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 46,
+          "line": 228,
           "action": "blocks",
           "owner": "privacyOperator"
         }
@@ -11006,7 +11128,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 50,
+          "line": 282,
           "action": "response"
         }
       ],
@@ -11071,7 +11193,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 50,
+          "line": 282,
           "action": "response"
         }
       ],
@@ -11137,7 +11259,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 38,
+          "line": 140,
           "action": "options",
           "owner": "privacyOperator"
         }
@@ -11188,14 +11310,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 608,
+          "line": 612,
           "action": "distributionConsents"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 608,
+          "line": 612,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -11252,14 +11374,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 588,
+          "line": 592,
           "action": "erasureCases"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 588,
+          "line": 592,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -11316,14 +11438,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 598,
+          "line": 602,
           "action": "privacyIncidents"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 598,
+          "line": 602,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -11380,7 +11502,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 578,
+          "line": 582,
           "action": "representations"
         }
       ],
@@ -11401,7 +11523,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 578,
+          "line": 582,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -11458,7 +11580,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 539,
+          "line": 543,
           "action": "roles"
         },
         {
@@ -11471,7 +11593,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 539,
+          "line": 543,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -11745,19 +11867,31 @@
         "source": "apps/backend/src/Media/Api/MediaAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "media.yaml",
+          "path": "/api/media",
+          "operationId": "media_list",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 343,
+          "line": 396,
           "action": "listAssets",
           "owner": "mediaApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 281,
+          "file": "apps/frontend/src/modules/storage/useDriveFiles.ts",
+          "line": 33,
           "routes": [
             "drive"
           ]
@@ -11785,11 +11919,23 @@
         "source": "apps/backend/src/Media/Api/MediaAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "media.yaml",
+          "path": "/api/media/{id}",
+          "operationId": "media_asset",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 333,
+          "line": 369,
           "action": "getAsset",
           "owner": "mediaApi"
         }
@@ -11833,7 +11979,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 324,
+          "line": 357,
           "action": "getPlaybackUrl",
           "owner": "mediaApi"
         }
@@ -11841,7 +11987,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/shared/media/assetPlayback.ts",
-          "line": 9,
+          "line": 10,
           "routes": [
             "drive",
             "education-create-message",
@@ -11941,21 +12087,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 121,
+          "line": 165,
           "action": "list",
           "owner": "notificationsApi"
         },
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 121,
+          "line": 165,
           "action": "list",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 281,
+          "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
+          "line": 155,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -12003,15 +12149,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 87,
+          "line": 110,
           "action": "deliverySettings",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 478,
+          "file": "apps/frontend/src/modules/notifications/useNotificationPreferences.ts",
+          "line": 39,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -12022,7 +12168,7 @@
         },
         {
           "file": "apps/frontend/src/modules/notifications/useNotifications.ts",
-          "line": 41,
+          "line": 53,
           "routes": [
             "/admin",
             "/education",
@@ -12074,16 +12220,31 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 188,
+          "line": 242,
           "action": "getPreferences",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 477,
+          "file": "apps/frontend/src/modules/notifications/useNotificationPreferences.ts",
+          "line": 38,
           "routes": [
+            "education-attention",
+            "education-notifications",
+            "education-parent-${section}",
+            "education-student-notifications",
+            "universal-notifications"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/notifications/useNotifications.ts",
+          "line": 89,
+          "routes": [
+            "/admin",
+            "/education",
+            "/parent",
+            "/student",
             "education-attention",
             "education-notifications",
             "education-parent-${section}",
@@ -12130,7 +12291,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 95,
+          "line": 132,
           "action": "resolvePushClick",
           "owner": "notificationsApi"
         }
@@ -12199,6 +12360,62 @@
     },
     {
       "plane": "Core",
+      "endpoint": "GET /api/notifications/push-subscriptions",
+      "backend": {
+        "name": "notifications/push_subscriptions",
+        "action": "App\\Notifications\\Api\\NotificationsAction",
+        "operation": "push_subscriptions",
+        "source": "apps/backend/src/Notifications/Api/NotificationsAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Notifications/Api/NotificationsAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "notifications.yaml",
+          "path": "/api/notifications/push-subscriptions",
+          "operationId": "notificationsListPushSubscriptions",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/notificationsApi.ts",
+          "line": 284,
+          "action": "listPushSubscriptions",
+          "owner": "notificationsApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/notifications/usePushSubscription.ts",
+          "line": 149,
+          "routes": [
+            "education-attention",
+            "education-notifications",
+            "education-parent-${section}",
+            "education-student-notifications",
+            "universal-notifications"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
       "endpoint": "GET /api/notifications/summary",
       "backend": {
         "name": "notifications/summary",
@@ -12230,7 +12447,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 99,
+          "line": 143,
           "action": "summary",
           "owner": "notificationsApi"
         }
@@ -12238,7 +12455,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotifications.ts",
-          "line": 73,
+          "line": 127,
           "routes": [
             "/admin",
             "/education",
@@ -12389,7 +12606,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 309
+          "line": 319
         }
       ],
       "ui": [],
@@ -12431,7 +12648,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 459,
+          "line": 484,
           "action": "getDashboard",
           "owner": "workspaceApi"
         }
@@ -12523,7 +12740,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 520,
+          "line": 545,
           "action": "listOperations",
           "owner": "workspaceApi"
         }
@@ -12531,7 +12748,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 234,
+          "line": 238,
           "routes": [
             "/admin",
             "/education",
@@ -12594,7 +12811,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 689,
+          "line": 716,
           "action": "getPreferences",
           "owner": "workspaceApi"
         }
@@ -12638,7 +12855,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 479,
+          "line": 504,
           "action": "search",
           "owner": "workspaceApi"
         }
@@ -12646,7 +12863,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/GlobalSearchView.vue",
-          "line": 133,
+          "line": 135,
           "routes": [
             "search"
           ]
@@ -12696,7 +12913,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 602,
+          "line": 631,
           "action": "listTrash",
           "owner": "workspaceApi"
         }
@@ -12704,7 +12921,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 93,
+          "line": 98,
           "routes": [
             "trash"
           ]
@@ -12952,7 +13169,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 43,
+          "line": 108,
           "action": "patchPreferences",
           "owner": "coreAccount"
         }
@@ -13022,7 +13239,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 45,
+          "line": 122,
           "action": "patchSettings",
           "owner": "coreAccount"
         }
@@ -13030,7 +13247,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/accountSettingsStore.ts",
-          "line": 24,
+          "line": 48,
           "routes": [
             "/admin",
             "admin-profile"
@@ -13209,7 +13426,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 371,
+          "line": 380,
           "action": "publishAttemptResults",
           "owner": "activityApi"
         }
@@ -13262,7 +13479,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 359,
+          "line": 368,
           "action": "regradeAttempt",
           "owner": "activityApi"
         }
@@ -13315,7 +13532,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 347,
+          "line": 356,
           "action": "reviewAttempt",
           "owner": "activityApi"
         }
@@ -13368,7 +13585,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 307,
+          "line": 316,
           "action": "submitAttempt",
           "owner": "activityApi"
         }
@@ -13376,7 +13593,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 577,
+          "line": 522,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -13436,8 +13653,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 630,
+          "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
+          "line": 254,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -13484,7 +13701,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 443,
+          "line": 458,
           "action": "assignActivity",
           "owner": "activityApi"
         }
@@ -13544,7 +13761,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 339,
+          "line": 285,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -13603,8 +13820,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 678,
+          "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
+          "line": 302,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -13651,7 +13868,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 266,
+          "line": 270,
           "action": "bootstrapPlugin",
           "owner": "activityApi"
         }
@@ -13703,15 +13920,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 399,
+          "line": 414,
           "action": "createQuestionBankItem",
           "owner": "activityApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 448,
+          "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
+          "line": 381,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -13758,7 +13975,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 411,
+          "line": 426,
           "action": "archiveQuestionBankItem",
           "owner": "activityApi"
         }
@@ -13868,7 +14085,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 146,
+          "line": 217,
           "action": "activate",
           "owner": "coreAdminAuth"
         }
@@ -13911,7 +14128,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 121,
+          "line": 167,
           "action": "startExternalLogin",
           "owner": "coreAdminAuth"
         }
@@ -13948,7 +14165,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 128,
+          "line": 187,
           "action": "login",
           "owner": "coreAdminAuth"
         }
@@ -13956,7 +14173,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 109,
+          "line": 140,
           "routes": [
             "/admin",
             "/education",
@@ -14028,7 +14245,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 199,
+          "line": 329,
           "action": "logout",
           "owner": "coreAdminAuth"
         }
@@ -14036,7 +14253,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 188,
+          "line": 265,
           "routes": [
             "/admin",
             "/education",
@@ -14108,7 +14325,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 53,
+          "line": 147,
           "action": "grant",
           "owner": "coreAccount"
         }
@@ -14266,7 +14483,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/core/admin/presenceStore.ts",
-          "line": 33,
+          "line": 38,
           "action": "beat"
         }
       ],
@@ -14309,7 +14526,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 185,
+          "line": 210,
           "action": "submit",
           "owner": "corePrivacy"
         }
@@ -14367,7 +14584,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacy.ts",
-          "line": 185,
+          "line": 210,
           "action": "submit",
           "owner": "corePrivacy"
         }
@@ -14412,7 +14629,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 49,
+          "line": 114,
           "action": "regenerate",
           "owner": "coreSecurity"
         }
@@ -14449,7 +14666,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 166,
+          "line": 253,
           "action": "confirmMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -14492,7 +14709,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 174,
+          "line": 275,
           "action": "startExternalMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -14529,7 +14746,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 161,
+          "line": 241,
           "action": "requestMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -14566,7 +14783,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 45,
+          "line": 106,
           "action": "confirm",
           "owner": "coreSecurity"
         }
@@ -14611,7 +14828,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 37,
+          "line": 88,
           "action": "setup",
           "owner": "coreSecurity"
         }
@@ -14654,7 +14871,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 134,
+          "line": 198,
           "action": "verifyMfa",
           "owner": "coreAdminAuth"
         }
@@ -14662,7 +14879,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 166,
+          "line": 236,
           "routes": [
             "/admin",
             "/education",
@@ -14735,7 +14952,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 111,
+          "line": 138,
           "action": "completePasskeyAuthentication",
           "owner": "coreAdminAuth"
         }
@@ -14743,7 +14960,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 151,
+          "line": 190,
           "routes": [
             "/admin",
             "/education",
@@ -14809,7 +15026,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 108,
+          "line": 129,
           "action": "startPasskeyAuthentication",
           "owner": "coreAdminAuth"
         }
@@ -14817,7 +15034,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 147,
+          "line": 185,
           "routes": [
             "/admin",
             "/education",
@@ -14977,7 +15194,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 156,
+          "line": 233,
           "action": "confirmPasswordReset",
           "owner": "coreAdminAuth"
         }
@@ -15020,7 +15237,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 151,
+          "line": 225,
           "action": "requestPasswordReset",
           "owner": "coreAdminAuth"
         }
@@ -15055,7 +15272,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 140,
+          "line": 209,
           "action": "completeRequiredPasswordChange",
           "owner": "coreAdminAuth"
         }
@@ -15063,7 +15280,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 171,
+          "line": 245,
           "routes": [
             "/admin",
             "/education",
@@ -15127,7 +15344,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 195,
+          "line": 324,
           "action": "refresh",
           "owner": "coreAdminAuth"
         }
@@ -15158,7 +15375,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 61,
+          "line": 136,
           "action": "revokeOthers",
           "owner": "coreSecurity"
         }
@@ -15218,7 +15435,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 79,
+          "line": 107,
           "action": "uploadIcon",
           "owner": "brandingApi"
         }
@@ -15278,7 +15495,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 96,
+          "line": 127,
           "action": "uploadIcon",
           "owner": "brandingApi"
         }
@@ -15338,7 +15555,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 100,
+          "line": 131,
           "action": "uploadIcon",
           "owner": "brandingApi"
         }
@@ -15398,7 +15615,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 87,
+          "line": 117,
           "action": "uploadIcon",
           "owner": "brandingApi"
         }
@@ -15456,15 +15673,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 172,
+          "line": 180,
           "action": "createRoom",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1469,
+          "file": "apps/frontend/src/modules/chat/ChatNewChatDialog.vue",
+          "line": 109,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -15515,7 +15732,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 412,
+          "line": 431,
           "action": "leaveRoom",
           "owner": "chatApi"
         }
@@ -15523,7 +15740,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1601,
+          "line": 308,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -15574,7 +15791,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 374,
+          "line": 390,
           "action": "addMember",
           "owner": "chatApi"
         }
@@ -15582,7 +15799,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1535,
+          "line": 216,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -15633,15 +15850,29 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 224,
+          "line": 232,
           "action": "sendMessage",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1161,
+          "file": "apps/frontend/src/modules/chat/useChatOutbound.ts",
+          "line": 100,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-${section}",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/chat/useChatSession.ts",
+          "line": 525,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -15692,15 +15923,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 303,
+          "line": 315,
           "action": "pinMessage",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1401,
+          "file": "apps/frontend/src/modules/chat/useChatSession.ts",
+          "line": 510,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -15751,15 +15982,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 271,
+          "line": 279,
           "action": "toggleReaction",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1368,
+          "file": "apps/frontend/src/modules/chat/useChatSession.ts",
+          "line": 472,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -15810,15 +16041,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 283,
+          "line": 291,
           "action": "markRead",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 787,
+          "file": "apps/frontend/src/modules/chat/useChatTimeline.ts",
+          "line": 83,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -15928,7 +16159,7 @@
         },
         {
           "file": "apps/frontend/src/shared/api/core/serviceCredentials.ts",
-          "line": 73,
+          "line": 76,
           "action": "issue",
           "owner": "coreServiceCredentialsApi"
         }
@@ -15948,8 +16179,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/settings/DeveloperSettingsView.vue",
-          "line": 113,
+          "file": "apps/frontend/src/modules/settings/useServiceCredentials.ts",
+          "line": 49,
           "routes": [
             "settings-developer"
           ]
@@ -16011,7 +16242,7 @@
         },
         {
           "file": "apps/frontend/src/shared/api/core/serviceCredentials.ts",
-          "line": 91,
+          "line": 94,
           "action": "revoke",
           "owner": "coreServiceCredentialsApi"
         }
@@ -16031,8 +16262,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/settings/DeveloperSettingsView.vue",
-          "line": 170,
+          "file": "apps/frontend/src/modules/settings/useServiceCredentials.ts",
+          "line": 79,
           "routes": [
             "settings-developer"
           ]
@@ -16094,7 +16325,7 @@
         },
         {
           "file": "apps/frontend/src/shared/api/core/serviceCredentials.ts",
-          "line": 85,
+          "line": 88,
           "action": "rotate",
           "owner": "coreServiceCredentialsApi"
         }
@@ -16114,8 +16345,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/settings/DeveloperSettingsView.vue",
-          "line": 141,
+          "file": "apps/frontend/src/modules/settings/useServiceCredentials.ts",
+          "line": 64,
           "routes": [
             "settings-developer"
           ]
@@ -16675,7 +16906,7 @@
         },
         {
           "file": "apps/frontend/src/shared/api/core/platformAdmin.ts",
-          "line": 149,
+          "line": 147,
           "action": "createOrganization",
           "owner": "platformAdminApi"
         }
@@ -16695,8 +16926,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/admin/superadmin/PlatformSuperadminView.vue",
-          "line": 119,
+          "file": "apps/frontend/src/modules/admin/superadmin/useSuperadminOrganizations.ts",
+          "line": 44,
           "routes": [
             "admin-superadmin"
           ]
@@ -17034,7 +17265,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 48,
+          "line": 258,
           "action": "release",
           "owner": "privacyOperator"
         }
@@ -17074,14 +17305,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 452,
+          "line": 456,
           "action": "distribution.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 452,
+          "line": 456,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -17125,14 +17356,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 469,
+          "line": 473,
           "action": "distribution.withdraw"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 469,
+          "line": 473,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -17390,14 +17621,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 444,
+          "line": 448,
           "action": "incident.notification"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 444,
+          "line": 448,
           "routes": [
             "admin-accounts",
             "admin-audit",
@@ -17773,7 +18004,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 47,
+          "line": 247,
           "action": "block",
           "owner": "privacyOperator"
         }
@@ -17833,7 +18064,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 44,
+          "line": 210,
           "action": "confirm",
           "owner": "privacyOperator"
         }
@@ -17887,7 +18118,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 45,
+          "line": 220,
           "action": "correct",
           "owner": "privacyOperator"
         }
@@ -17947,7 +18178,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 43,
+          "line": 202,
           "action": "extend",
           "owner": "privacyOperator"
         }
@@ -18000,7 +18231,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 49,
+          "line": 271,
           "action": "terminate",
           "owner": "privacyOperator"
         }
@@ -18054,7 +18285,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 42,
+          "line": 194,
           "action": "transition",
           "owner": "privacyOperator"
         }
@@ -18108,7 +18339,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/privacyOperator.ts",
-          "line": 41,
+          "line": 186,
           "action": "intake",
           "owner": "privacyOperator"
         }
@@ -18116,7 +18347,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/privacy/PrivacyOperatorRequests.vue",
-          "line": 166,
+          "line": 167,
           "routes": [
             "admin-privacy"
           ]
@@ -18270,7 +18501,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 296,
+          "line": 328,
           "action": "cancelUpload",
           "owner": "mediaApi"
         }
@@ -18278,7 +18509,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 345,
+          "line": 355,
           "routes": [
             "/admin",
             "/education",
@@ -18335,15 +18566,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 311,
+          "line": 343,
           "action": "confirmUpload",
           "owner": "mediaApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 429,
+          "file": "apps/frontend/src/modules/storage/useDriveUploads.ts",
+          "line": 116,
           "routes": [
             "drive"
           ]
@@ -18375,15 +18606,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 379,
+          "line": 432,
           "action": "copyAsset",
           "owner": "mediaApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 580,
+          "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
+          "line": 112,
           "routes": [
             "drive"
           ]
@@ -18415,15 +18646,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 367,
+          "line": 420,
           "action": "moveAsset",
           "owner": "mediaApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 560,
+          "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
+          "line": 90,
           "routes": [
             "drive"
           ]
@@ -18455,15 +18686,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 355,
+          "line": 408,
           "action": "renameAsset",
           "owner": "mediaApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 532,
+          "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
+          "line": 60,
           "routes": [
             "drive"
           ]
@@ -18471,6 +18702,50 @@
       ],
       "coverage": "PARTIAL",
       "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/media/{id}/reprocess",
+      "backend": {
+        "name": "media/reprocess",
+        "action": "App\\Media\\Api\\MediaAction",
+        "operation": "reprocess",
+        "source": "apps/backend/src/Media/Api/MediaAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Media/Api/MediaAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "media.yaml",
+          "path": "/api/media/{id}/reprocess",
+          "operationId": "media_reprocess",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/mediaApi.ts",
+          "line": 446,
+          "action": "reprocessAsset",
+          "owner": "mediaApi"
+        }
+      ],
+      "ui": [],
+      "coverage": "PARTIAL",
+      "reason": "Identified a client call; routed user action has not been established.",
       "test": [],
       "priority": "P1"
     },
@@ -18495,15 +18770,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 256,
+          "line": 284,
           "action": "reserveUpload",
           "owner": "mediaApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 394,
+          "file": "apps/frontend/src/modules/storage/useDriveUploads.ts",
+          "line": 81,
           "routes": [
             "drive"
           ]
@@ -18535,15 +18810,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/mediaApi.ts",
-          "line": 281,
+          "line": 313,
           "action": "uploadBinary",
           "owner": "mediaApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 403,
+          "file": "apps/frontend/src/modules/storage/useDriveUploads.ts",
+          "line": 90,
           "routes": [
             "drive"
           ]
@@ -18587,27 +18862,27 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 139,
+          "line": 187,
           "action": "markRead",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 329,
+          "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
+          "line": 46,
+          "routes": [
+            "universal-notifications"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
+          "line": 204,
           "routes": [
             "education-attention",
             "education-notifications",
             "education-parent-${section}",
             "education-student-notifications",
-            "universal-notifications"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 37,
-          "routes": [
             "universal-notifications"
           ]
         }
@@ -18661,15 +18936,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 176,
+          "line": 229,
           "action": "bulkArchive",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 412,
+          "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
+          "line": 290,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -18728,15 +19003,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 160,
+          "line": 212,
           "action": "bulkRead",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 380,
+          "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
+          "line": 257,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -18784,15 +19059,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 209,
+          "line": 264,
           "action": "registerPushSubscription",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 187,
+          "file": "apps/frontend/src/modules/notifications/usePushSubscription.ts",
+          "line": 218,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -18840,15 +19115,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 148,
+          "line": 200,
           "action": "markAllRead",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 353,
+          "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
+          "line": 229,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -18933,7 +19208,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 463
+          "line": 495
         }
       ],
       "ui": [],
@@ -19017,7 +19292,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 499,
+          "line": 524,
           "action": "executeAction",
           "owner": "workspaceApi"
         }
@@ -19025,7 +19300,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 434,
+          "line": 447,
           "routes": [
             "/admin",
             "/education",
@@ -19131,7 +19406,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 566,
+          "line": 595,
           "action": "cancelOperation",
           "owner": "workspaceApi"
         }
@@ -19139,7 +19414,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 417,
+          "line": 430,
           "routes": [
             "/admin",
             "/education",
@@ -19208,7 +19483,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 585,
+          "line": 614,
           "action": "retryOperation",
           "owner": "workspaceApi"
         }
@@ -19216,7 +19491,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 424,
+          "line": 437,
           "routes": [
             "/admin",
             "/education",
@@ -19285,7 +19560,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 547,
+          "line": 576,
           "action": "undoOperation",
           "owner": "workspaceApi"
         }
@@ -19293,7 +19568,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 381,
+          "line": 394,
           "routes": [
             "/admin",
             "/education",
@@ -19362,15 +19637,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 631,
+          "line": 658,
           "action": "moveToTrash",
           "owner": "workspaceApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 601,
+          "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
+          "line": 136,
           "routes": [
             "drive"
           ]
@@ -19414,7 +19689,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 647,
+          "line": 674,
           "action": "restoreTrashItem",
           "owner": "workspaceApi"
         }
@@ -19422,7 +19697,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 110,
+          "line": 115,
           "routes": [
             "trash"
           ]
@@ -19472,7 +19747,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 681,
+          "line": 708,
           "action": "emptyTrash",
           "owner": "workspaceApi"
         }
@@ -19480,7 +19755,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 171,
+          "line": 176,
           "routes": [
             "trash"
           ]
@@ -19530,7 +19805,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 290,
+          "line": 299,
           "action": "saveDraft",
           "owner": "activityApi"
         }
@@ -19538,7 +19813,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 489,
+          "line": 434,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -19598,8 +19873,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/activity/AssessmentConstructor.vue",
-          "line": 629,
+          "file": "apps/frontend/src/modules/activity/composables/useAssessmentPersistence.ts",
+          "line": 253,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -19655,7 +19930,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 61,
+          "line": 86,
           "action": "rename",
           "owner": "brandingApi"
         }
@@ -19707,15 +19982,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 291,
+          "line": 303,
           "action": "acknowledgeDelivery",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 811,
+          "file": "apps/frontend/src/modules/chat/useChatTimeline.ts",
+          "line": 105,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -19766,15 +20041,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 316,
+          "line": 328,
           "action": "saveDraft",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 495,
+          "file": "apps/frontend/src/modules/chat/useChatComposer.ts",
+          "line": 69,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -19825,7 +20100,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 387,
+          "line": 403,
           "action": "updateMember",
           "owner": "chatApi"
         }
@@ -19833,7 +20108,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1561,
+          "line": 242,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -19884,15 +20159,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 237,
+          "line": 245,
           "action": "editMessage",
           "owner": "chatApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1101,
+          "file": "apps/frontend/src/modules/chat/useChatOutbound.ts",
+          "line": 35,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -19943,7 +20218,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 328,
+          "line": 340,
           "action": "updatePreferences",
           "owner": "chatApi"
         }
@@ -19951,7 +20226,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 1701,
+          "line": 319,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -20261,15 +20536,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 91,
+          "line": 121,
           "action": "saveDeliverySettings",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 534,
+          "file": "apps/frontend/src/modules/notifications/useNotificationPreferences.ts",
+          "line": 103,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -20317,15 +20592,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 198,
+          "line": 253,
           "action": "updatePreference",
           "owner": "notificationsApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/notifications/NotificationsCenterView.vue",
-          "line": 511,
+          "file": "apps/frontend/src/modules/notifications/useNotificationPreferences.ts",
+          "line": 75,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -20373,7 +20648,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 699,
+          "line": 726,
           "action": "updatePreferences",
           "owner": "workspaceApi"
         }
@@ -20517,8 +20792,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 78,
+          "file": "apps/frontend/src/modules/education/devices/useClassrooms.ts",
+          "line": 30,
           "routes": [
             "education-devices"
           ]
@@ -20579,8 +20854,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 58,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceList.ts",
+          "line": 17,
           "routes": [
             "education-devices"
           ]
@@ -20652,8 +20927,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 402,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceDetail.ts",
+          "line": 32,
           "routes": [
             "education-devices"
           ]
@@ -21201,8 +21476,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 123,
+          "file": "apps/frontend/src/modules/education/devices/useClassrooms.ts",
+          "line": 58,
           "routes": [
             "education-devices"
           ]
@@ -21263,8 +21538,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 165,
+          "file": "apps/frontend/src/modules/education/devices/useClassrooms.ts",
+          "line": 100,
           "routes": [
             "education-devices"
           ]
@@ -21330,8 +21605,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 99,
+          "file": "apps/frontend/src/modules/education/devices/useClassrooms.ts",
+          "line": 120,
           "routes": [
             "education-devices"
           ]
@@ -21393,7 +21668,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 202,
+          "line": 177,
           "routes": [
             "education-devices"
           ]
@@ -21465,8 +21740,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 498,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceActions.ts",
+          "line": 195,
           "routes": [
             "education-devices"
           ]
@@ -21538,8 +21813,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 504,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceActions.ts",
+          "line": 201,
           "routes": [
             "education-devices"
           ]
@@ -21605,8 +21880,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 501,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceActions.ts",
+          "line": 198,
           "routes": [
             "education-devices"
           ]
@@ -21667,8 +21942,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 354,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceActions.ts",
+          "line": 126,
           "routes": [
             "education-devices"
           ]
@@ -21740,8 +22015,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 506,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceActions.ts",
+          "line": 203,
           "routes": [
             "education-devices"
           ]
@@ -21813,8 +22088,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 507,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceActions.ts",
+          "line": 204,
           "routes": [
             "education-devices"
           ]
@@ -21875,8 +22150,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 142,
+          "file": "apps/frontend/src/modules/education/devices/useClassrooms.ts",
+          "line": 77,
           "routes": [
             "education-devices"
           ]
@@ -21943,7 +22218,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 249,
+          "line": 208,
           "routes": [
             "education-devices"
           ]
@@ -26541,8 +26816,8 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 293,
+          "file": "apps/frontend/src/modules/education/devices/useDeviceActions.ts",
+          "line": 65,
           "routes": [
             "education-devices"
           ]
@@ -31110,8 +31385,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 262,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 294,
           "routes": [
             "education-student-documents"
           ]
@@ -31332,15 +31607,15 @@
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 186,
+          "line": 180,
           "action": "listConflicts",
           "owner": "cloudDriveApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 86,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 90,
           "routes": [
             "education-student-documents"
           ]
@@ -31437,33 +31712,25 @@
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 136,
+          "line": 130,
           "action": "listFiles",
           "owner": "cloudDriveApi"
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 136,
+          "line": 130,
           "action": "listFiles",
           "owner": "cloudDriveApi"
         },
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 85,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 89,
           "action": "List documents through the paginated Storage API"
         }
       ],
-      "ui": [
-        {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 85,
-          "routes": [
-            "education-student-documents"
-          ]
-        }
-      ],
-      "coverage": "FULL",
-      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "ui": [],
+      "coverage": "PARTIAL",
+      "reason": "Identified a client call; routed user action has not been established.",
       "test": [
         {
           "type": "Contract",
@@ -31522,15 +31789,15 @@
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 170,
+          "line": 164,
           "action": "listVersions",
           "owner": "cloudDriveApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 200,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 208,
           "routes": [
             "education-student-documents"
           ]
@@ -31590,15 +31857,15 @@
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 126,
+          "line": 120,
           "action": "space",
           "owner": "cloudDriveApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 84,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 88,
           "routes": [
             "education-student-documents"
           ]
@@ -32093,15 +32360,15 @@
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 199,
+          "line": 193,
           "action": "resolveConflict",
           "owner": "cloudDriveApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 278,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 315,
           "routes": [
             "education-student-documents"
           ]
@@ -32161,15 +32428,15 @@
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 158,
+          "line": 152,
           "action": "renameFile",
           "owner": "cloudDriveApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 268,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 301,
           "routes": [
             "education-student-documents"
           ]
@@ -32229,15 +32496,15 @@
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 180,
+          "line": 174,
           "action": "restoreVersion",
           "owner": "cloudDriveApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 225,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 253,
           "routes": [
             "education-student-documents"
           ]
@@ -32292,27 +32559,19 @@
         },
         {
           "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 152,
+          "line": 146,
           "action": "requestUploadTicket",
           "owner": "cloudDriveApi"
         },
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 314,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 364,
           "action": "Acquire the scoped upload ticket for a student document"
         }
       ],
-      "ui": [
-        {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 314,
-          "routes": [
-            "education-student-documents"
-          ]
-        }
-      ],
-      "coverage": "FULL",
-      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "ui": [],
+      "coverage": "PARTIAL",
+      "reason": "Identified a client call; routed user action has not been established.",
       "test": [
         {
           "type": "Contract",
@@ -32383,15 +32642,15 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 352,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 402,
           "routes": [
             "education-student-documents"
           ]
         },
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 354,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 404,
           "routes": [
             "education-student-documents"
           ]
@@ -32513,22 +32772,14 @@
           "action": "uploadStorageFile"
         },
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 314,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 364,
           "action": "Confirm the signed transfer before refreshing the list"
         }
       ],
-      "ui": [
-        {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 314,
-          "routes": [
-            "education-student-documents"
-          ]
-        }
-      ],
-      "coverage": "FULL",
-      "reason": "Routed user action observed in an isolated browser acceptance run.",
+      "ui": [],
+      "coverage": "PARTIAL",
+      "reason": "Identified a client call; routed user action has not been established.",
       "test": [
         {
           "type": "Contract",
@@ -32651,8 +32902,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/student/StudentDocumentsView.vue",
-          "line": 352,
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 402,
           "routes": [
             "education-student-documents"
           ]
@@ -32665,8 +32916,15 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 91,
+          "file": "apps/frontend/src/modules/education/devices/useClassrooms.ts",
+          "line": 46,
+          "routes": [
+            "education-devices"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/devices/useDeviceList.ts",
+          "line": 36,
           "routes": [
             "education-devices"
           ]

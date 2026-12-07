@@ -703,18 +703,22 @@ final class Platform12WorkspaceTest extends TestCase
         $mediaSha = hash('sha256', $mediaBytes);
         $mediaScope = new MediaScope($orgId, $student['accountId'], $student['personId']);
         $reserved = $this->media->reserveUpload($mediaScope, 'image', 'trash-pic.webp', 'image/webp', strlen($mediaBytes), $mediaSha);
-        $this->createdStorageKeys[] = $reserved['storageKey'];
+        $storageKey = (string) $this->db->createCommand(
+            'SELECT storage_key::text FROM media.assets WHERE id=CAST(:id AS uuid)',
+            [':id' => $reserved['assetId']],
+        )->queryScalar();
+        $this->createdStorageKeys[] = $storageKey;
         $ms = fopen('php://temp', 'w+b');
         fwrite($ms, $mediaBytes);
         rewind($ms);
-        $this->storageAdapter->write($reserved['storageKey'], $ms);
+        $this->storageAdapter->write($storageKey, $ms);
         fclose($ms);
-        self::assertTrue($this->storageAdapter->exists($reserved['storageKey']));
+        self::assertTrue($this->storageAdapter->exists($storageKey));
 
         $trashedMedia = $this->trash->moveToTrash($student['identity'], $orgId, 'media.asset', $reserved['assetId']);
         $purged = $this->trash->deletePermanent($student['identity'], $orgId, (string) $trashedMedia['id']);
         self::assertTrue($purged['purged']);
-        self::assertFalse($this->storageAdapter->exists($reserved['storageKey']));
+        self::assertFalse($this->storageAdapter->exists($storageKey));
 
         // 6. Draft activity -> trash -> hidden from search -> purge
         $draft = $this->activity->createActivity($teacher['identity'], $orgId, [
@@ -846,7 +850,10 @@ final class Platform12WorkspaceTest extends TestCase
         $sha = hash('sha256', $bytes);
         $reserved = $this->media->reserveUpload($scope, 'voice', 'cancel-voice.ogg', 'audio/ogg', strlen($bytes), $sha);
         $assetId = $reserved['assetId'];
-        $storageKey = $reserved['storageKey'];
+        $storageKey = (string) $this->db->createCommand(
+            'SELECT storage_key::text FROM media.assets WHERE id=CAST(:id AS uuid)',
+            [':id' => $assetId],
+        )->queryScalar();
         $this->createdStorageKeys[] = $storageKey;
 
         // Write binary into live SeaweedFS S3 + register linked workspace operation
