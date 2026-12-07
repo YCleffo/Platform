@@ -45,14 +45,24 @@ export async function stableScreenshot(page, path) {
 }
 
 export async function launchBrowser(options = {}) {
+  const args = process.env.E2E_RUNTIME === 'isolated-ci' ? ['--ignore-certificate-errors'] : [];
   for (const channel of ['chrome', 'msedge']) {
     try {
-      return await chromium.launch({ channel, headless: true, ...options });
+      return await chromium.launch({
+        channel,
+        headless: true,
+        ...options,
+        args: [...args, ...(options.args ?? [])],
+      });
     } catch {
       // try next channel
     }
   }
-  return chromium.launch({ headless: true, ...options });
+  return chromium.launch({
+    headless: true,
+    ...options,
+    args: [...args, ...(options.args ?? [])],
+  });
 }
 
 export async function waitForMailToken(

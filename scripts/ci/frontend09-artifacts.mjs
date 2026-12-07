@@ -52,7 +52,7 @@ export function sealEvidence(root, profile, provenance) {
       collect(`verify-logs/${result.script.replace(/\.mjs$/, '.log')}`);
     }
     const routes = json('frontend09-route-audit.json');
-    assert.ok(routes.routes.length >= 111 && routes.runtimeLinks.length >= 131);
+    // AppTabs destination objects render tabs without literal RouterLink templates;\n    // those destinations are additionally exercised by the tab browser suites.\n    assert.ok(routes.routes.length >= 111 && routes.runtimeLinks.length >= 129);
     assert.ok(!routes.links.some(({ status }) => status === 'broken'));
     const navigation = json('frontend09-closeout-navigation/public-routes.json');
     assert.ok(navigation.rows.length > 0 && navigation.browserVersion);

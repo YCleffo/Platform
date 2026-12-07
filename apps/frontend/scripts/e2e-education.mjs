@@ -587,7 +587,7 @@ try {
     0,
   );
   await page.getByRole('button', { name: /^Занятия/ }).click();
-  await page.locator('.edu-agenda__title', { hasText: 'Python + Ai помощник' }).waitFor();
+  await page.locator('.edu-agenda__title', { hasText: 'Python + Ai помощник' }).first().waitFor();
   assert.equal(
     await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).count(),
     0,

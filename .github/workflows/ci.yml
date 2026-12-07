@@ -173,6 +173,7 @@ jobs:
       DB_USER: platform_app
       REDIS_HOST: redis-test
       REDIS_PORT: "6380"
+      REDIS_PASSWORD: platform-ci-redis
       TEST_ISOLATED_RUNTIME: "1"
     steps:
       - uses: actions/checkout@v5
@@ -934,7 +935,7 @@ jobs:
           VITE_HTTPS_CERT: /tmp/e2e-core-cert/cert.pem
         run: |
           mkdir -p /tmp/e2e-core-cert
-          openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes -keyout /tmp/e2e-core-cert/key.pem -out /tmp/e2e-core-cert/cert.pem -subj '/CN=e2e.platform.test'
+          openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes -keyout /tmp/e2e-core-cert/key.pem -out /tmp/e2e-core-cert/cert.pem -subj '/CN=e2e.platform.test' -addext 'subjectAltName=DNS:e2e.platform.test'
           node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4175 --strictPort > /tmp/vite-core-auth.log 2>&1 &
           echo $! > /tmp/vite-core-auth.pid
           for _attempt in $(seq 1 60); do
@@ -1119,7 +1120,7 @@ jobs:
           VITE_HTTPS_CERT: /tmp/e2e-core-cert/cert.pem
         run: |
           mkdir -p /tmp/e2e-core-cert
-          openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes -keyout /tmp/e2e-core-cert/key.pem -out /tmp/e2e-core-cert/cert.pem -subj '/CN=e2e.platform.test'
+          openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes -keyout /tmp/e2e-core-cert/key.pem -out /tmp/e2e-core-cert/cert.pem -subj '/CN=e2e.platform.test' -addext 'subjectAltName=DNS:e2e.platform.test'
           npm run build
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4175 --strictPort > /tmp/vite-education.log 2>&1 &
           echo $! > /tmp/vite-education.pid
@@ -1290,7 +1291,7 @@ jobs:
           VITE_HTTPS_CERT: /tmp/e2e-core-cert/cert.pem
         run: |
           mkdir -p /tmp/e2e-core-cert
-          openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes -keyout /tmp/e2e-core-cert/key.pem -out /tmp/e2e-core-cert/cert.pem -subj '/CN=e2e.platform.test'
+          openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes -keyout /tmp/e2e-core-cert/key.pem -out /tmp/e2e-core-cert/cert.pem -subj '/CN=e2e.platform.test' -addext 'subjectAltName=DNS:e2e.platform.test'
           npm run build
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4175 --strictPort > /tmp/vite-education.log 2>&1 &
           echo $! > /tmp/vite-education.pid
