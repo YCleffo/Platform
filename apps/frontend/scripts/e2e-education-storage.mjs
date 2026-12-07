@@ -261,6 +261,9 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   const reconciled = page.waitForResponse((response) => transferPath && response.ok()
     && response.request().method() === 'GET'
     && new URL(response.url()).pathname === `/api/storage${transferPath.replace('/complete', '')}`, { timeout: 140000 });
+  // A later assertion or browser teardown may reject this pending wait first.
+  // Mark it as handled so the original failure is the one the runner reports.
+  reconciled.catch(() => {});
   await page.route(completeRoute, async (route) => {
     const response = await route.fetch();
     if (response.ok()) transferPath = new URL(route.request().url()).pathname.replace('/api/storage', '');
@@ -269,7 +272,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   await chooseFile(name, replacement);
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: '��������� ����', exact: true })
+    .getByRole('button', { name: 'Загрузить файл', exact: true })
     .click();
   assert.equal((await (await reconciled).json()).data.status, 'confirmed');
   assert.ok(transferPath, 'A real successful complete is required before dropping its response');
@@ -293,15 +296,21 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   };
   await page.route(completeRoute, delayedComplete, { times: 1 });
   try {
-    page.once('dialog', (dialog) => dialog.accept());
     await chooseFile(name, stale);
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Загрузить файл', exact: true })
+      .click();
     await Promise.race([confirmConflict.promise, retry(name).waitFor().then(() => assert.fail('Stale upload failed before reaching completion'))]);
     await row(name, peer.page).getByRole('button', { name: 'История версий' }).click();
     const version = peer.page.getByRole('dialog', { name: 'История версий' })
       .locator('li').filter({ has: peer.page.getByText(`Версия ${first.version}`, { exact: true }) });
-    peer.page.once('dialog', (dialog) => dialog.accept());
     const restored = peer.page.waitForResponse((response) => new URL(response.url()).pathname === '/api/storage/files/restore');
     await version.getByRole('button', { name: 'Восстановить версию' }).click();
+    await peer.page
+      .getByRole('dialog', { name: 'Восстановить версию' })
+      .getByRole('button', { name: 'Восстановить версию', exact: true })
+      .click();
     assert.ok((await restored).ok());
     const conflict = page.waitForResponse((response) => response.status() === 409 && new URL(response.url()).pathname.endsWith('/complete'));
     releaseConflict.resolve();

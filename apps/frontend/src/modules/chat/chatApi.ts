@@ -93,6 +93,7 @@ export interface ChatContact {
   role: string;
   contextType?: string | null;
   contextId?: string | null;
+  contextName?: string | null;
 }
 
 export interface ChatContext {
@@ -368,6 +369,7 @@ export const chatApi = {
     organizationId: string,
     q?: string,
     context?: { type: string; id: string },
+    options: { limit?: number; offset?: number; signal?: AbortSignal } = {},
   ): Promise<{ items: ChatContact[] }> {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -375,10 +377,13 @@ export const chatApi = {
       params.set('contextType', context.type);
       params.set('contextId', context.id);
     }
+    if (options.limit !== undefined) params.set('limit', String(options.limit));
+    if (options.offset !== undefined && options.offset > 0) params.set('offset', String(options.offset));
     const qs = params.toString();
     return coreAdminHttp.request(`/chat/contacts${qs ? '?' + qs : ''}`, {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal: options.signal,
     });
   },
 

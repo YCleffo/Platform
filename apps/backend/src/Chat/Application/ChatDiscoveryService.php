@@ -65,12 +65,16 @@ final readonly class ChatDiscoveryService
         $contextType = $context['contextType'] ?? null;
         $rawContextId = $context['contextId'] ?? null;
         $contextId = is_string($rawContextId) ? RealtimeService::assertUuid($rawContextId, 'contextId') : null;
+        $limit = isset($context['limit']) && is_numeric($context['limit']) ? (int) $context['limit'] : 100;
+        $offset = isset($context['offset']) && is_numeric($context['offset']) ? (int) $context['offset'] : 0;
         return ['items' => $this->contextPolicy->listAvailableContacts(
             $identity,
             $orgId,
             $query,
             is_string($contextType) ? $contextType : null,
             $contextId,
+            max(1, min(100, $limit)),
+            max(0, $offset),
         )];
     }
 }

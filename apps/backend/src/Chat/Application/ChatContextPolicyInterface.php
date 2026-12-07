@@ -28,5 +28,7 @@ interface ChatContextPolicyInterface
         ?string $query = null,
         ?string $contextType = null,
         ?string $contextId = null,
+        int $limit = 100,
+        int $offset = 0,
     ): array;
 }

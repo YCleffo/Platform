@@ -54,11 +54,15 @@ final readonly class DefaultChatContextPolicy implements ChatContextPolicyInterf
         ?string $query = null,
         ?string $contextType = null,
         ?string $contextId = null,
+        int $limit = 100,
+        int $offset = 0,
     ): array {
         $actorPerson = $identity->personId;
         if ($actorPerson === null || !$this->organizations->activeMember($actorPerson, $organizationId)) {
             return [];
         }
+        $limit = max(1, min(100, $limit));
+        $offset = max(0, $offset);
 
         $searchSql = '';
         $params = [':org' => $organizationId, ':self' => $actorPerson];
@@ -88,7 +92,7 @@ final readonly class DefaultChatContextPolicy implements ChatContextPolicyInterf
                AND p.id <> CAST(:self AS uuid)
                {$searchSql}
              ORDER BY name ASC
-             LIMIT 100",
+             LIMIT {$limit} OFFSET {$offset}",
             $params,
         )->queryAll();
 

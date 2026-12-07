@@ -251,6 +251,15 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->assertNotContains($parent2['personId'], $t1Contacts);
         $this->assertNotContains($arbitraryMember['personId'], $t1Contacts);
 
+        $firstPage = $this->educationPolicy->listAvailableContacts($teacher1['identity'], $orgId, null, null, null, 2, 0);
+        $secondPage = $this->educationPolicy->listAvailableContacts($teacher1['identity'], $orgId, null, null, null, 2, 2);
+        $this->assertCount(2, $firstPage);
+        $this->assertCount(count($t1Contacts) - 2, $secondPage);
+        $this->assertSame(
+            $t1Contacts,
+            array_merge(array_column($firstPage, 'personId'), array_column($secondPage, 'personId')),
+        );
+
         // 2. Student1 sees ONLY Teacher1 — NOT Student2, NOT Teacher2, NOT Parent1, NOT ArbitraryMember
         $s1Contacts = array_column($this->educationPolicy->listAvailableContacts($student1['identity'], $orgId), 'personId');
         $this->assertSame([$teacher1['personId']], $s1Contacts);

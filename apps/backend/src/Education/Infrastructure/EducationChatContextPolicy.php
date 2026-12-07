@@ -92,6 +92,8 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         ?string $query = null,
         ?string $contextType = null,
         ?string $contextId = null,
+        int $limit = 100,
+        int $offset = 0,
     ): array {
         $actorPerson = $identity->personId;
         if ($actorPerson === null || !$this->organizations->activeMember($actorPerson, $organizationId)) {
@@ -99,19 +101,19 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         }
 
         if (!$this->isEducationModuleEnabled()) {
-            return $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId);
+            return $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId, $limit, $offset);
         }
 
         $roles = $this->actorRoles($identity->accountId, $actorPerson, $organizationId);
         if ($roles['admin'] && !$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
-            return $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId);
+            return $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId, $limit, $offset);
         }
         if (!$roles['teacher'] && !$roles['student'] && !$roles['parent']) {
             return $roles['educationRole'] ? []
-                : $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId);
+                : $this->fallback->listAvailableContacts($identity, $organizationId, $query, $contextType, $contextId, $limit, $offset);
         }
 
-        return $this->queryAllowedContacts($organizationId, $actorPerson, $roles, $query, 100, $contextType, $contextId);
+        return $this->queryAllowedContacts($organizationId, $actorPerson, $roles, $query, $limit, $contextType, $contextId, $offset);
     }
 
     private function isEducationModuleEnabled(): bool
@@ -182,6 +184,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
         ?int $limit,
         ?string $contextType = null,
         ?string $contextId = null,
+        int $offset = 0,
     ): array {
         $unions = [];
 
@@ -333,7 +336,8 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
             $searchSql = ' AND (p.display_name ILIKE :q OR p.given_name ILIKE :q OR p.family_name ILIKE :q OR c.context_name ILIKE :q)';
             $params[':q'] = '%' . trim($query) . '%';
         }
-        $limitSql = $limit !== null ? ' LIMIT ' . max(1, $limit) : '';
+        $limitSql = $limit !== null ? ' LIMIT ' . max(1, min(100, $limit)) : '';
+        $offsetSql = $limitSql !== '' && $offset > 0 ? ' OFFSET ' . $offset : '';
 
         $sql = "WITH raw_contacts AS (" . implode(' UNION ALL ', $unions) . "),
                 deduped AS (
@@ -364,7 +368,7 @@ final readonly class EducationChatContextPolicy implements ChatContextPolicyInte
                 JOIN core.persons p ON p.id = CAST(d.person_id AS uuid)
                 LEFT JOIN LATERAL (SELECT d.context_name) c ON true
                 WHERE 1=1 {$searchSql}
-                ORDER BY name ASC{$limitSql}";
+                 ORDER BY name ASC{$limitSql}{$offsetSql}";
 
         $rows = $this->db->createCommand($sql, $params)->queryAll();
 
