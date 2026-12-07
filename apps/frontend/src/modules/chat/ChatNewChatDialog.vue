@@ -135,6 +135,13 @@ watch(open, (value, previous) => {
   contactQuery.value = '';
   void loadContacts();
 });
+
+watch(
+  () => props.organizationId,
+  (organizationId) => {
+    if (open.value && organizationId) void loadContacts();
+  },
+);
 </script>
 
 <template>

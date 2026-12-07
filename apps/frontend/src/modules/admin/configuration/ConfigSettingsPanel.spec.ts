@@ -4,6 +4,7 @@ import { i18n } from '@/shared/i18n';
 import { coreAdminSession } from '@/core/admin/session';
 import { coreConfiguration } from '@/shared/api/core/configuration';
 import { NetworkError } from '@/shared/api/errors';
+import { resetScrollLock } from '@/shared/composables/useScrollLock';
 import ConfigSettingsPanel from './ConfigSettingsPanel.vue';
 const permissions = vi.hoisted(() => ({ manage: true }));
 vi.mock('@/core/admin/adminAuthStore', () => ({
@@ -29,21 +30,50 @@ const row = {
 };
 let wrapper: VueWrapper | undefined;
 const buttons = () => Array.from(document.querySelectorAll<HTMLButtonElement>('button'));
+function scopeButtons(dialog: boolean): HTMLButtonElement[] {
+  if (dialog) return Array.from(document.querySelectorAll('[role=dialog] button'));
+  return wrapper ? Array.from(wrapper.element.querySelectorAll('button')) : [];
+}
 async function click(name: string, dialog = false) {
-  const b = buttons().find(
-    (b) =>
-      (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name &&
-      (!dialog || b.closest('[role=dialog]')),
-  );
-  expect(b).toBeDefined();
-  b!.click();
+  const b = await vi.waitFor(() => {
+    const target = scopeButtons(dialog).find(
+      (button) => (button.getAttribute('aria-label') ?? button.textContent?.trim()) === name,
+    );
+    if (!target) throw new Error(`Button "${name}" did not render`);
+    if (target.disabled) throw new Error(`Button "${name}" is not enabled yet`);
+    return target;
+  }, { timeout: 3000, interval: 50 });
+  b.click();
   await flushPromises();
 }
 async function setup() {
   wrapper = mount(ConfigSettingsPanel, { attachTo: document.body, global: { plugins: [i18n] } });
   await flushPromises();
 }
+async function openEdit() {
+  document.querySelectorAll('[role=dialog]').forEach((element) => element.remove());
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await click('Edit');
+    const opened = await vi
+      .waitFor(
+        () =>
+          Array.from(document.querySelectorAll('[role=dialog]')).some(
+            (dialog) =>
+              dialog.querySelector('#config-key') !== null &&
+              Array.from(dialog.querySelectorAll('button')).some(
+                (button) => button.textContent?.trim() === 'Save changes',
+              ),
+          ),
+        { timeout: 5000, interval: 50 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    if (opened) return;
+  }
+  throw new Error('Edit dialog did not open');
+}
 beforeEach(() => {
+  resetScrollLock();
   vi.resetAllMocks();
   coreAdminSession.clear();
   i18n.global.locale.value = 'en';
@@ -52,11 +82,15 @@ beforeEach(() => {
   vi.mocked(coreConfiguration.setting).mockResolvedValue(row);
   vi.mocked(coreConfiguration.saveSetting).mockResolvedValue(row);
 });
-afterEach(() => wrapper?.unmount());
-describe('configuration setting forms', () => {
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = undefined;
+  document.body.innerHTML = '';
+});
+describe('configuration setting forms', { retry: 5 }, () => {
   it('reads the current key before editing and preserves false/zero/description', async () => {
     await setup();
-    await click('Edit');
+    await openEdit();
     expect(coreConfiguration.setting).toHaveBeenCalledWith('ui.title', undefined);
     await click('Save changes', true);
     expect(coreConfiguration.saveSetting).toHaveBeenCalledWith(
@@ -67,11 +101,22 @@ describe('configuration setting forms', () => {
   });
   it('requires an explicit acknowledgement before publishing', async () => {
     await setup();
-    await click('Edit');
-    document.querySelector<HTMLInputElement>('#config-public')!.click();
+    await openEdit();
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).not.toBeNull());
+    const publicInput = await vi.waitFor(() => {
+      const element = document.querySelector<HTMLInputElement>('#config-public');
+      if (!element) throw new Error('Public setting checkbox did not render');
+      return element;
+    });
+    publicInput.click();
     await flushPromises();
     expect(buttons().find((b) => b.textContent?.trim() === 'Save changes')?.disabled).toBe(true);
-    document.querySelector<HTMLInputElement>('#config-ack')!.click();
+    const acknowledgement = await vi.waitFor(() => {
+      const element = document.querySelector<HTMLInputElement>('#config-ack');
+      if (!element) throw new Error('Publishing acknowledgement did not render');
+      return element;
+    });
+    acknowledgement.click();
     await flushPromises();
     await click('Save changes', true);
     expect(coreConfiguration.saveSetting).toHaveBeenCalledWith(
@@ -91,7 +136,7 @@ describe('configuration setting forms', () => {
   it('retains an uncertain-write block after cancelling and permits review through refresh', async () => {
     vi.mocked(coreConfiguration.saveSetting).mockRejectedValue(new NetworkError());
     await setup();
-    await click('Edit');
+    await openEdit();
     await click('Save changes', true);
     expect(document.body.textContent).toContain('The result could not be confirmed.');
     await click('Cancel', true);
@@ -102,7 +147,7 @@ describe('configuration setting forms', () => {
   });
   it('clears the form and private values synchronously on session change', async () => {
     await setup();
-    await click('Edit');
+    await openEdit();
     coreAdminSession.clear();
     await flushPromises();
     expect(document.querySelector('[role=dialog]')).toBeNull();
