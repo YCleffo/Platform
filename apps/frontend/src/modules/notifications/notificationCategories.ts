@@ -9,6 +9,7 @@ export const NOTIFICATION_CATEGORIES = [
   ['storage', 'catStorage'],
   ['media', 'catMedia'],
   ['devices', 'catDevices'],
+  ['billing', 'catBilling'],
   ['security', 'catSecurity'],
   ['system', 'catSystem'],
   ['general', 'catGeneral'],

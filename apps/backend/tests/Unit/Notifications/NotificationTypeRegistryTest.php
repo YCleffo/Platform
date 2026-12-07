@@ -21,6 +21,7 @@ final class NotificationTypeRegistryTest extends Unit
         assertContains('storage', NotificationTypeRegistry::CATEGORIES);
         assertContains('media', NotificationTypeRegistry::CATEGORIES);
         assertContains('devices', NotificationTypeRegistry::CATEGORIES);
+        assertContains('billing', NotificationTypeRegistry::CATEGORIES);
         assertContains('security', NotificationTypeRegistry::CATEGORIES);
     }
 
@@ -57,6 +58,8 @@ final class NotificationTypeRegistryTest extends Unit
         assertSame('storage', NotificationTypeRegistry::categoryFor('storage_file_conflict'));
         assertSame('devices', NotificationTypeRegistry::categoryFor('classroom_session_needs_attention'));
         assertSame('devices', NotificationTypeRegistry::categoryFor('device_revoked'));
+        assertSame('billing', NotificationTypeRegistry::categoryFor('billing.payment.failed'));
+        assertSame('high', NotificationTypeRegistry::defaultPriority('billing.payment.failed'));
         assertSame('schedule', NotificationTypeRegistry::categoryFor('parent_schedule_created'));
     }
 }

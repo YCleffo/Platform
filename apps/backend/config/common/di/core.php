@@ -119,6 +119,9 @@ use App\PlatformRuntime\HttpDeploymentEntitlementPuller;
 use App\PlatformRuntime\RuntimeEntitlementSynchronizer;
 use App\PlatformRuntime\DeploymentStatusReporter;
 use App\PlatformRuntime\HttpDeploymentStatusReporter;
+use App\Notifications\Application\BillingNotificationFeedClient;
+use App\Notifications\Application\BillingNotificationSynchronizer;
+use App\Notifications\Infrastructure\HttpBillingNotificationFeedClient;
 
 /** @var array<string, mixed> $params */
 return [
@@ -145,6 +148,13 @@ return [
         ],
     ],
     RuntimeEntitlementSynchronizer::class => [
+        '__construct()' => [
+            'controlPlaneUrl' => $params['runtimeControlPlaneUrl'] ?? '',
+            'credentialReference' => $params['runtimeDeploymentCredentialReference'] ?? '',
+        ],
+    ],
+    BillingNotificationFeedClient::class => ['class' => HttpBillingNotificationFeedClient::class],
+    BillingNotificationSynchronizer::class => [
         '__construct()' => [
             'controlPlaneUrl' => $params['runtimeControlPlaneUrl'] ?? '',
             'credentialReference' => $params['runtimeDeploymentCredentialReference'] ?? '',

@@ -25,6 +25,7 @@ final readonly class NotificationTypeRegistry
         'storage',
         'media',
         'devices',
+        'billing',
         'general',
     ];
 
@@ -63,6 +64,20 @@ final readonly class NotificationTypeRegistry
         'media_processing_failed' => 'media',
         'classroom_session_needs_attention' => 'devices',
         'device_revoked' => 'devices',
+        'billing.invoice.created' => 'billing',
+        'billing.payment.pending' => 'billing',
+        'billing.payment.succeeded' => 'billing',
+        'billing.payment.failed' => 'billing',
+        'billing.payment.cancelled' => 'billing',
+        'billing.refund.initiated' => 'billing',
+        'billing.refund.completed' => 'billing',
+        'billing.refund.cancelled' => 'billing',
+        'billing.subscription.activated' => 'billing',
+        'billing.subscription.renewed' => 'billing',
+        'billing.subscription.grace_started' => 'billing',
+        'billing.subscription.expired' => 'billing',
+        'billing.subscription.cancelled' => 'billing',
+        'billing.workspace.recovered' => 'billing',
         'core_account_security_changed' => 'security',
         'auth.account.created' => 'security',
         'auth.email.verification' => 'security',
@@ -90,6 +105,9 @@ final readonly class NotificationTypeRegistry
         'storage_file_conflict',
         'classroom_session_needs_attention',
         'device_revoked',
+        'billing.payment.failed',
+        'billing.subscription.expired',
+        'billing.subscription.grace_started',
     ];
 
     public static function isCategory(string $category): bool

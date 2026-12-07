@@ -1,0 +1,31 @@
+# Релиз, обновление и откат Platform
+
+Документ описывает фактический порядок выпуска. Он не заменяет решение владельца о production-релизе.
+
+## Версии
+
+- Product version установки задаётся записью Commercial release и передаётся в Core как `APPLICATION_VERSION`; `PLATFORM_RELEASE_ID` и `PLATFORM_RELEASE_CHANNEL` фиксируют конкретный выпуск. Эти значения попадают в backup manifest и health/deployment metadata.
+- Product version не совпадает с версией схемы БД, версией OpenAPI, wire-версией Agent IPC и версией формата backup. Каждый из этих контрактов версионируется отдельно.
+- Agent package version (`Platform.Agent`, Service, UI) является версией компонента и не подменяет product version. Wire-версия IPC остаётся `1`.
+- Production tag и финальную версию назначает владелец после приёмки. До этого release artifacts собираются из commit SHA и не получают production tag.
+
+## Порядок выпуска
+
+1. Preflight: чистый рабочий каталог, совпадение локального HEAD и `origin/main`, зелёный обязательный GitHub Actions.
+2. Backup: PostgreSQL Core/Commercial и SeaweedFS по [BACKUP_RESTORE.md](BACKUP_RESTORE.md).
+3. Artifact verification: неизменяемые image digests, checksums, подписи там, где есть сертификат.
+4. Deployment: новый backend, workers, scheduler, frontend и Control Plane.
+5. Migration: только вперёд, существующие файлы миграций не редактируются.
+6. Healthcheck и smoke: `/api/health`, `/health`, вход, организация, Messenger, Storage, Billing.
+7. Acceptance: обязательные browser и API сценарии.
+8. Rollback или recovery при провале.
+
+## Rollback
+
+Откат Docker image не откатывает схему БД. Для необратимых миграций используется forward-fix или восстановление из проверенного backup в одноразовое окружение. Решение об откате принимается до записи новых данных в несовместимую схему. Старые frontend assets не удаляются до завершения окна отката; Service Worker обновляется через новую версию сборки и не должен отдавать устаревший shell после релиза.
+
+## Ограничения
+
+- Production signing certificate в репозитории отсутствует; неподписанные Agent artifacts должны быть явно идентифицированы. Реальная подпись считается BLOCKED до предоставления сертификата.
+- Реальная LogonUI-приёмка Credential Provider выполняется только в разрешённой Windows VM; сборка DLL и Unit tests её не заменяют.
+- Платёжный sandbox и внешний платёжный провайдер требуют отдельных credentials владельца. Без них provider acceptance считается BLOCKED.

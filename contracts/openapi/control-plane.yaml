@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Commercial Control Plane платформы Platform
-  version: 3.10.0
+  version: 3.11.0
   description: >-
     Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД клиента
     не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод — 405 с
@@ -1400,6 +1400,78 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/m2m/billing/events:
+    get:
+      security:
+        - serviceCredential: []
+      operationId: listDeploymentBillingEvents
+      parameters:
+        - name: after
+          in: query
+          schema:
+            type: string
+            pattern: "^(0|[1-9][0-9]{0,17})$"
+            default: "0"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        "200":
+          description: Canonical billing events for the deployment commercial account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, next_cursor]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [cursor, event_id, event_type, occurred_at, data]
+                      properties:
+                        cursor:
+                          type: string
+                          pattern: "^[0-9]+$"
+                        event_id:
+                          type: string
+                          format: uuid
+                        event_type:
+                          type: string
+                          enum:
+                            - invoice.created
+                            - payment.pending
+                            - payment.succeeded
+                            - payment.failed
+                            - payment.cancelled
+                            - refund.initiated
+                            - refund.completed
+                            - refund.cancelled
+                            - subscription.activated
+                            - subscription.renewed
+                            - subscription.grace_started
+                            - subscription.expired
+                            - subscription.cancelled
+                            - workspace.recovered
+                        occurred_at:
+                          type: string
+                          format: date-time
+                        data:
+                          type: object
+                          additionalProperties: true
+                  next_cursor:
+                    type: string
+                    pattern: "^[0-9]+$"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/m2m/usage:
     post:

@@ -64,6 +64,7 @@
 | [Критерии выпуска](operations/READINESS.md) |
 | [Подготовка локальной установки Docker](operations/PROVISIONING.md) |
 | [Безопасное обновление баз данных](operations/SAFE_DATABASE_UPGRADE.md) |
+| [Релиз, обновление и откат](operations/RELEASE.md) |
 
 ## Политики и инвентари персональных данных
 

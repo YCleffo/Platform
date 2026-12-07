@@ -12,6 +12,7 @@ use App\Core\Privacy\Application\PrivacyCleanupPolicy;
 use App\Core\Privacy\Application\PrivacyCleanupService;
 use App\Core\Privacy\Application\RetentionBatchEvaluator;
 use App\Media\Application\MediaCleanupService;
+use App\Notifications\Application\BillingNotificationSynchronizer;
 use App\Notifications\Application\NotificationMaintenanceService;
 use App\Notifications\Application\WebPushDelivery;
 use App\PlatformRuntime\RuntimeEntitlementSynchronizer;
@@ -49,6 +50,7 @@ final class SchedulerRunCommand extends Command
         private readonly ?WorkspaceTrashService $workspaceTrash = null,
         private readonly ?MediaCleanupService $mediaCleanup = null,
         private readonly ?NotificationMaintenanceService $notificationsMaintenance = null,
+        private readonly ?BillingNotificationSynchronizer $billingNotifications = null,
     ) {
         parent::__construct();
     }
@@ -155,6 +157,19 @@ final class SchedulerRunCommand extends Command
                         }
                         $this->entitlements->sync();
                         return 1;
+                    },
+                ),
+                new ScheduledJob(
+                    'billing_notifications_sync',
+                    Config::integer('CORE_BILLING_NOTIFICATIONS_INTERVAL_SECONDS', 300, 10, 86400),
+                    $enabled && $this->billingNotifications !== null
+                        && Config::enabled('CORE_BILLING_NOTIFICATIONS_ENABLED', true),
+                    100,
+                    function (int $limit): int {
+                        if ($this->billingNotifications === null || !$this->billingNotifications->configured()) {
+                            throw new JobSkipped('billing_notifications_unconfigured');
+                        }
+                        return $this->billingNotifications->sync($limit);
                     },
                 ),
                 new ScheduledJob(

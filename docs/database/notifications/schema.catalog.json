@@ -4,6 +4,145 @@
   "tables": [
     {
       "rls": false,
+      "name": "billing_feed_cursor",
+      "schema": "notifications",
+      "columns": [
+        {
+          "name": "installation_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_cursor",
+          "type": "bigint",
+          "comment": null,
+          "default": "0",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "int8",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "now()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "installation_id"
+          ],
+          "name": "billing_feed_cursor_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX billing_feed_cursor_pkey ON notifications.billing_feed_cursor USING btree (installation_id)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "n",
+          "name": "billing_feed_cursor_installation_id_not_null",
+          "columns": [
+            "installation_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL installation_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "billing_feed_cursor_last_cursor_check",
+          "columns": [
+            "last_cursor"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (last_cursor >= 0)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "billing_feed_cursor_last_cursor_not_null",
+          "columns": [
+            "last_cursor"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL last_cursor",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "billing_feed_cursor_pkey",
+          "columns": [
+            "installation_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (installation_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "billing_feed_cursor_updated_at_not_null",
+          "columns": [
+            "updated_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL updated_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "delivery_settings",
       "schema": "notifications",
       "columns": [
@@ -679,7 +818,7 @@
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "CHECK (category::text = ANY (ARRAY['message'::character varying, 'homework'::character varying, 'assessment'::character varying, 'activity'::character varying, 'schedule'::character varying, 'family'::character varying, 'security'::character varying, 'system'::character varying, 'storage'::character varying, 'media'::character varying, 'devices'::character varying, 'general'::character varying]::text[]))",
+          "definition": "CHECK (category::text = ANY (ARRAY['message'::character varying, 'homework'::character varying, 'assessment'::character varying, 'activity'::character varying, 'schedule'::character varying, 'family'::character varying, 'security'::character varying, 'system'::character varying, 'storage'::character varying, 'media'::character varying, 'devices'::character varying, 'billing'::character varying, 'general'::character varying]::text[]))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -2117,7 +2256,8 @@
     "003_delivery_policy.sql",
     "004_family_push_audience.sql",
     "005_revoke_ambiguous_push_endpoints.sql",
-    "006_notification_delivery_hardening.sql"
+    "006_notification_delivery_hardening.sql",
+    "007_billing_notifications.sql"
   ],
   "migration_sources": [
     {
@@ -2147,6 +2287,10 @@
     {
       "path": "apps/backend/migrations/notifications/006_notification_delivery_hardening.sql",
       "sha256": "74526f6f4f563c04edd0d102c995b6f39260e47a8988da0de10898047a69e976"
+    },
+    {
+      "path": "apps/backend/migrations/notifications/007_billing_notifications.sql",
+      "sha256": "0e066e41e34fa0f5ead2daaa0f1ab3ba09f6de6585c095dfeb9268c2939b0b3a"
     }
   ]
 }

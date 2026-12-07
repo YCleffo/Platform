@@ -19,7 +19,7 @@ DBML служит представлением для диаграммы, а н�
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
 | `chat` | 8 | 79 | 7 | 7 | 33 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
-| `notifications` | 6 | 69 | 2 | 6 | 20 | 1 |
+| `notifications` | 7 | 72 | 2 | 7 | 21 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
 
 Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
@@ -5171,6 +5171,20 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 Внешние ключи SQL из этой таблицы отсутствуют.
 
 Проверок CHECK: 2; индексов: 7; пользовательских триггеров: 0.
+
+## notifications.billing_feed_cursor
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `installation_id` | `uuid` | нет | — | — |
+| `last_cursor` | `bigint` | нет | 0 | — |
+| `updated_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (installation_id)`.
+
+Внешние ключи SQL из этой таблицы отсутствуют.
+
+Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
 
 ## notifications.delivery_settings
 

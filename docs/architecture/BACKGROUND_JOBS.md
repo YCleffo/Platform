@@ -9,6 +9,7 @@
 | `privacy_erasure_execute` | Core | Повтор доступных к исполнению дел уничтожения | 300 с | 10 дел по 25 элементов | Да, по умолчанию выключено | `scheduler:core:privacy_erasure_execute` | Повтор; состоянием дела управляет исполнитель |
 | `privacy_cleanup` | Core | Одна настроенная категория за цикл | 3600 с | 100 строк | Да, по умолчанию выключено | `scheduler:core:privacy_cleanup` | Без политики пропуск; иначе повтор |
 | `runtime_entitlement_sync` | Core | Получение подписанных прав | 300 с | 1 синхронизация | Нет | `scheduler:core:runtime_entitlement_sync` | Сохранить текущий документ и повторить |
+| `billing_notifications_sync` | Core | Получение финансовых событий Control Plane для общего инбокса | 300 с | 100 событий | Нет | `scheduler:core:billing_notifications_sync` | Курсор не двигается; ограниченный повтор на следующем интервале |
 | `process_plan_changes` | Control | Применение наступивших смен тарифа | 60 с | 100 изменений | Нет | `scheduler:control:process_plan_changes` | Повтор на следующем интервале |
 | `prepare_renewals` | Control | Подготовка счетов продления | 300 с | 100 подписок | Нет | `scheduler:control:prepare_renewals` | Повтор на следующем интервале |
 | `collect_renewals` | Control | Оплата продлений разрешённым сохранённым способом | 300 с | 100 счетов | Нет | `scheduler:control:collect_renewals` | Итог определяет достоверное подтверждение провайдера |
