@@ -6,6 +6,9 @@ import { activityApi } from '@/modules/activity/activityApi';
 import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { invalidateEducationCache } from '../cache';
 import { homeworkApi } from '../homework/api';
 import { useHomeworkMutation, useHomeworkResource } from '../homework/resources';
@@ -142,16 +145,23 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
 </script>
 
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h2>Platform Logic</h2>
-      <RouterLink
-        :to="homeworkId ? `/student/homework/${homeworkId}` : '/student/activities'"
-        class="edu-link"
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        title="Platform Logic"
+        :heading-level="2"
       >
-        {{ t('education.back') }}
-      </RouterLink>
-    </header>
+        <template #actions>
+          <RouterLink
+            :to="homeworkId ? `/student/homework/${homeworkId}` : '/student/activities'"
+            class="edu-link"
+          >
+            {{ t('education.back') }}
+          </RouterLink>
+        </template>
+      </AppPageHeader>
+    </template>
 
     <template v-if="homeworkId">
       <EducationState
@@ -217,8 +227,11 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
       </AppCard>
     </template>
 
-    <AppCard v-if="!attemptId && !homeworkId && learning.allowed.value && resumable.length">
-      <h3>{{ t('education.unfinishedAttempts') }}</h3>
+    <AppPageSection
+      v-if="!attemptId && !homeworkId && learning.allowed.value && resumable.length"
+      :title="t('education.unfinishedAttempts')"
+      :heading-level="3"
+    >
       <AppButton
         v-for="attempt in resumable"
         :key="attempt.id"
@@ -227,7 +240,7 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
       >
         {{ t('education.restoreAttempt') }} · {{ new Date(attempt.startedAt).toLocaleString() }}
       </AppButton>
-    </AppCard>
+    </AppPageSection>
 
     <EducationState
       :loading="bootstrap.loading.value"
@@ -257,7 +270,7 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
     >
       {{ t('education.homeworkLocked') }}
     </p>
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
@@ -266,6 +279,5 @@ async function onFinished(result: { attemptId: string }): Promise<void> {
   flex-wrap: wrap;
   gap: var(--space-12);
   align-items: flex-end;
-  margin-bottom: var(--space-12);
 }
 </style>

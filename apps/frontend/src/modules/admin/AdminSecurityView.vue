@@ -7,6 +7,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 const { t } = useI18n();
 const operationGuard = useAdminOperation();
@@ -50,10 +51,12 @@ async function submit(): Promise<void> {
 
 <template>
   <section class="admin-security">
-    <header>
-      <h2>{{ $t('security.passwordTitle') }}</h2>
-      <p>{{ $t('admin.securityHint') }}</p>
-    </header>
+    <AppPageHeader
+      :title="$t('security.passwordTitle')"
+      :description="$t('admin.securityHint')"
+      :heading-level="2"
+      size="m"
+    />
     <AppCard>
       <form
         class="admin-security__form"
@@ -110,21 +113,6 @@ async function submit(): Promise<void> {
   display: grid;
   gap: var(--space-16);
   max-width: 640px;
-}
-.admin-security h2 {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-}
-.admin-security header p {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
 }
 .admin-security__form {
   display: grid;

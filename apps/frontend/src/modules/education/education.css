@@ -38,22 +38,6 @@
 .education-login strong {
   font-weight: var(--type-body-medium-emphasis-weight);
 }
-.edu-greeting {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-height: 36px;
-}
-.edu-greeting > div:first-child {
-  flex: 1;
-  min-width: 0;
-}
-.edu-greeting h1 {
-  font-size: var(--type-h1-size);
-  font-weight: var(--type-h1-weight);
-  line-height: var(--type-h1-line);
-  overflow-wrap: anywhere;
-}
 .edu-date,
 .edu-caption {
   color: var(--text-2);
@@ -459,14 +443,6 @@
 .edu-error {
   color: var(--danger-text);
 }
-.edu-page-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-10);
-  margin-bottom: var(--space-16);
-}
 .edu-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -730,15 +706,6 @@
 .edu-section-title {
   flex-wrap: wrap;
 }
-.edu-segmented {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  border-radius: var(--radius-badge-pill);
-  padding: var(--space-4);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
 .edu-detail-grid {
   display: grid;
   gap: var(--space-20);
@@ -932,16 +899,11 @@
     max-width: none;
     order: 2;
   }
-  .edu-page-title .edu-form-actions,
-  .edu-page-title__actions {
-    width: 100%;
-  }
   .edu-list__item .edu-form-actions {
     width: 100%;
   }
   @media (pointer: coarse) {
-    .edu-parent-topbar button.edu-link,
-    .edu-page-title button.edu-link {
+    .edu-parent-topbar button.edu-link {
       min-height: 44px;
       padding-inline: var(--space-8);
     }
@@ -1340,48 +1302,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Shared page rhythm for the subject pages. Local styles only add geometry. */
-.edu-page-title {
-  align-items: flex-start;
-  gap: var(--space-12);
-  margin-bottom: var(--space-20);
-}
-
-.edu-page-title > :first-child {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.edu-page-title h1 {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.edu-page-description {
-  max-width: 70ch;
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  line-height: var(--type-body-small-line);
-}
-
-.edu-page-title__actions,
-.edu-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
 .edu-toolbar {
   margin: var(--space-16) 0;
-}
-
-.edu-tabs {
-  gap: var(--space-6);
 }
 
 .edu-filter-bar {
@@ -1647,15 +1569,6 @@
 }
 
 @media (max-width: 767px) {
-  .edu-page-title {
-    flex-direction: column;
-  }
-
-  .edu-page-title__actions,
-  .edu-page-title .edu-form-actions {
-    width: 100%;
-  }
-
   .edu-filter-bar__fields > :is(.app-input, .app-dropdown, .app-range-field) {
     flex-basis: 100%;
   }
@@ -1785,10 +1698,6 @@
     justify-items: start;
     text-align: left;
   }
-}
-
-.edu-page-title--back {
-  margin-bottom: var(--space-8);
 }
 
 .edu-grid-2 {

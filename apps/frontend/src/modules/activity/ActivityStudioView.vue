@@ -6,6 +6,8 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { activityApi, type ActivityItem, type ActivityPluginDescriptor } from './activityApi';
 import { actT } from './activityI18n';
 import AssessmentConstructor from './AssessmentConstructor.vue';
@@ -94,27 +96,33 @@ onMounted(() => void loadData());
 </script>
 
 <template>
-  <section class="uact-studio">
-    <header class="uact-studio__head">
-      <h1>{{ actT('studioTitle') }}</h1>
-      <div
-        v-if="selectedPlugin !== 'platform-assessment'"
-        class="uact-studio__actions"
-      >
-        <AppButton
-          variant="secondary"
-          @click="saveActivity(false)"
-        >
-          {{ actT('saveDraft') }}
-        </AppButton>
-        <AppButton
-          variant="primary"
-          @click="saveActivity(true)"
-        >
-          {{ actT('publish') }}
-        </AppButton>
-      </div>
-    </header>
+  <AppPage
+    class="uact-studio"
+    width="wide"
+  >
+    <template #header>
+      <AppPageHeader :title="actT('studioTitle')">
+        <template #actions>
+          <div
+            v-if="selectedPlugin !== 'platform-assessment'"
+            class="uact-studio__actions"
+          >
+            <AppButton
+              variant="secondary"
+              @click="saveActivity(false)"
+            >
+              {{ actT('saveDraft') }}
+            </AppButton>
+            <AppButton
+              variant="primary"
+              @click="saveActivity(true)"
+            >
+              {{ actT('publish') }}
+            </AppButton>
+          </div>
+        </template>
+      </AppPageHeader>
+    </template>
 
     <div class="uact-studio__plugin-bar">
       <AppDropdown
@@ -167,27 +175,10 @@ onMounted(() => void loadData());
         />
       </div>
     </template>
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.uact-studio {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: var(--space-24) 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.uact-studio__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-16);
-  flex-wrap: wrap;
-}
-
 .uact-studio__actions {
   display: flex;
   gap: var(--space-8);

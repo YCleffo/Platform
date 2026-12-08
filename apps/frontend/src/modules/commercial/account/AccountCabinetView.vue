@@ -6,9 +6,9 @@ import { Plus } from '@/shared/ui/icons';
 import { useAccountStore } from '@/core/account/accountStore';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AccountCreateDialog from './AccountCreateDialog.vue';
 import AccountList from './AccountList.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 
 const store = useAccountStore();
 const toast = useToast();
@@ -68,12 +68,25 @@ async function onCreated(accountId: string): Promise<void> {
 </script>
 
 <template>
-  <section class="cabinet">
-    <header class="cabinet__header">
-      <div>
-        <h1 class="cabinet__title">{{ $t('cabinet.title') }}</h1>
-        <p class="cabinet__subtitle">{{ $t('cabinet.subtitle') }}</p>
-      </div>
+  <AppCollectionPage
+    class="cabinet"
+    :title="$t('cabinet.title')"
+    :description="$t('cabinet.subtitle')"
+    width="standard"
+    :loading="store.loading"
+    :error="store.errorMessage"
+    :empty="store.accounts.length === 0 ? $t('cabinet.noAccounts') : null"
+    :offset="store.offset"
+    :limit="store.limit"
+    :total="store.total"
+    :range-label="rangeLabel"
+    :pagination-label="t('cabinet.title')"
+    @retry="store.loadPage(store.offset)"
+    @prev="store.prevPage()"
+    @next="store.nextPage()"
+    @update:offset="store.loadPage"
+  >
+    <template #header-actions>
       <AppButton
         data-testid="cabinet-create-account"
         @click="openCreate"
@@ -84,78 +97,45 @@ async function onCreated(accountId: string): Promise<void> {
         />
         {{ $t('cabinet.create') }}
       </AppButton>
-    </header>
+    </template>
 
-    <p
+    <template
       v-if="pendingPlanPrice !== ''"
-      class="cabinet__intent"
-      role="status"
+      #toolbar
     >
-      {{ $t('cabinet.planIntent') }}
-    </p>
+      <p
+        class="cabinet__intent"
+        role="status"
+      >
+        {{ $t('cabinet.planIntent') }}
+      </p>
+    </template>
 
-    <AccountList
-      :accounts="store.accounts"
-      :loading="store.loading"
-      :error-message="store.errorMessage"
-      @create="openCreate"
-      @retry="store.loadPage(store.offset)"
-    />
+    <template #empty-action>
+      <AppButton
+        data-testid="cabinet-create-account"
+        @click="openCreate"
+      >
+        <Plus
+          :size="18"
+          aria-hidden="true"
+        />
+        {{ $t('cabinet.create') }}
+      </AppButton>
+    </template>
 
-    <AppPagination
-      v-if="store.total > store.limit"
-      :offset="store.offset"
-      :limit="store.limit"
-      :total="store.total"
-      :range-label="rangeLabel"
-      :label="t('cabinet.title')"
-      @prev="store.prevPage()"
-      @next="store.nextPage()"
-      @update:offset="store.loadPage"
-    />
+    <AccountList :accounts="store.accounts" />
+  </AppCollectionPage>
 
-    <AccountCreateDialog
-      v-model="dialogOpen"
-      @created="onCreated"
-    />
-  </section>
+  <AccountCreateDialog
+    v-model="dialogOpen"
+    @created="onCreated"
+  />
 </template>
 
 <style scoped>
-.cabinet {
-  max-width: 1120px;
-  margin: 0 auto;
-}
-
-.cabinet__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  margin-bottom: var(--space-24);
-}
-
-.cabinet__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  letter-spacing: var(--type-h1-tracking);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.cabinet__subtitle {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-
 .cabinet__intent {
-  margin-bottom: var(--space-16);
+  margin: 0;
   padding: var(--space-12) var(--space-16);
   border-radius: var(--radius-control-m);
   background: var(--accent-soft);

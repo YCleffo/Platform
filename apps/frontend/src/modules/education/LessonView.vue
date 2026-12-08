@@ -2,7 +2,11 @@
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
@@ -66,6 +70,26 @@ const programLesson = computed(() =>
 const canMarkAttendance = computed(
   () => !!data.value?.lesson && data.value.lesson.status !== 'cancelled' && started.value,
 );
+const currentTab = computed(() =>
+  props.mode === 'current' || props.mode === 'detail' ? 'detail' : props.mode,
+);
+const lessonTabs = computed<AppTabItem[]>(() => {
+  const lessonId = data.value?.lesson?.id ?? String(route.params.id ?? '');
+  return [
+    { value: 'detail', label: t('education.openLesson'), to: `/lessons/${lessonId}` },
+    {
+      value: 'participants',
+      label: t('education.participants'),
+      to: `/lessons/${lessonId}/participants`,
+    },
+    { value: 'results', label: t('education.results'), to: `/lessons/${lessonId}/results` },
+    {
+      value: 'materials',
+      label: t('education.materials'),
+      to: `/lessons/${lessonId}/materials`,
+    },
+  ];
+});
 const confirmOpen = ref(false);
 const pendingAction = ref<'complete' | 'cancel' | null>(null);
 function statusLabel(value: Lesson['status'] | 'now'): string {
@@ -215,16 +239,50 @@ async function saveResult(studentId: string): Promise<void> {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h1>{{ data?.lesson?.title ?? t('education.openLesson') }}</h1>
-      <RouterLink
-        to="/calendar"
-        class="edu-link"
+  <AppPage width="wide">
+    <template #header>
+      <AppPageHeader
+        :title="data?.lesson?.title ?? t('education.openLesson')"
+        :back-to="'/calendar'"
       >
-        {{ t('education.calendar') }}
-      </RouterLink>
-    </header>
+        <template
+          v-if="data?.lesson"
+          #actions
+        >
+          <AppButton
+            :to="`/homework/new?lessonId=${data.lesson.id}&groupId=${data.lesson.groupId}`"
+            variant="soft"
+          >
+            {{ t('education.homeworkCreateFromLesson') }}
+          </AppButton>
+          <AppButton
+            v-if="data.lesson.status === 'scheduled'"
+            :to="`/lessons/${data.lesson.id}/edit`"
+            variant="soft"
+          >
+            {{ t('education.editLesson') }}
+          </AppButton>
+          <AppButton
+            v-if="data.lesson.status === 'scheduled'"
+            type="button"
+            :disabled="busy || uncertain"
+            variant="primary"
+            @click="ask('complete')"
+          >
+            {{ t('education.completeLesson') }}
+          </AppButton>
+          <AppButton
+            v-if="data.lesson.status === 'scheduled'"
+            type="button"
+            :disabled="busy || uncertain"
+            variant="soft"
+            @click="ask('cancel')"
+          >
+            {{ t('education.cancelLesson') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
@@ -242,7 +300,7 @@ async function saveResult(studentId: string): Promise<void> {
       </AppButton>
     </AppEmptyState>
     <template v-if="data?.lesson">
-      <AppCard as="article">
+      <AppPageSection>
         <p>
           <EducationStatusBadge
             data-lesson-status
@@ -283,75 +341,24 @@ async function saveResult(studentId: string): Promise<void> {
             )
           }}
         </p>
-      </AppCard>
-      <nav
+      </AppPageSection>
+      <AppTabs
         class="edu-toolbar"
-        :aria-label="t('education.openLesson')"
-      >
-        <AppButton
-          :to="`/lessons/${data.lesson.id}`"
-          variant="soft"
-        >
-          {{ t('education.openLesson') }}
-        </AppButton>
-        <AppButton
-          :to="`/lessons/${data.lesson.id}/participants`"
-          variant="soft"
-        >
-          {{ t('education.participants') }}
-        </AppButton>
-        <AppButton
-          :to="`/lessons/${data.lesson.id}/results`"
-          variant="soft"
-        >
-          {{ t('education.results') }}
-        </AppButton>
-        <AppButton
-          :to="`/lessons/${data.lesson.id}/materials`"
-          variant="soft"
-        >
-          {{ t('education.materials') }}
-        </AppButton>
-        <AppButton
-          :to="`/homework/new?lessonId=${data.lesson.id}&groupId=${data.lesson.groupId}`"
-          variant="soft"
-        >
-          {{ t('education.homeworkCreateFromLesson') }}
-        </AppButton>
-        <AppButton
-          v-if="data.lesson.status === 'scheduled'"
-          :to="`/lessons/${data.lesson.id}/edit`"
-          variant="soft"
-        >
-          {{ t('education.editLesson') }}
-        </AppButton>
-        <AppButton
-          v-if="data.lesson.status === 'scheduled'"
-          type="button"
-          :disabled="busy || uncertain"
-          @click="ask('complete')"
-          variant="primary"
-        >
-          {{ t('education.completeLesson') }}
-        </AppButton>
-        <AppButton
-          v-if="data.lesson.status === 'scheduled'"
-          type="button"
-          :disabled="busy || uncertain"
-          @click="ask('cancel')"
-          variant="soft"
-        >
-          {{ t('education.cancelLesson') }}
-        </AppButton>
-      </nav>
+        :model-value="currentTab"
+        :items="lessonTabs"
+        :label="t('education.openLesson')"
+        scrollable
+      />
       <p
         v-if="data.lesson.status !== 'scheduled'"
         class="edu-subtle"
       >
         {{ t('education.lessonLocked') }}
       </p>
-      <template v-if="data.participants">
-        <h2>{{ t('education.attendance') }}</h2>
+      <AppPageSection
+        v-if="data.participants"
+        :title="t('education.attendance')"
+      >
         <EducationState
           v-if="!data.participants.items.length"
           :empty="t('education.noParticipants')"
@@ -397,9 +404,11 @@ async function saveResult(studentId: string): Promise<void> {
             </span>
           </li>
         </ul>
-      </template>
-      <template v-if="data.results">
-        <h2>{{ t('education.results') }}</h2>
+      </AppPageSection>
+      <AppPageSection
+        v-if="data.results"
+        :title="t('education.results')"
+      >
         <p
           v-if="actionError"
           class="edu-error"
@@ -428,52 +437,55 @@ async function saveResult(studentId: string): Promise<void> {
           {{ t('education.resultsCancelled') }}
         </p>
         <template v-if="data.lesson.status === 'completed'">
-          <AppCard
-            class="edu-form"
-            @submit.prevent="saveReport"
-            as="form"
+          <AppPageSection
+            :title="t('education.lessonReport')"
+            :heading-level="3"
           >
-            <h3>{{ t('education.lessonReport') }}</h3>
-            <AppInput
-              id="education-report-topic"
-              v-model="reportDraft.topic"
-              :label="t('education.reportTopic')"
-              :maxlength="240"
-              required
-              :disabled="busy || uncertain"
-              @update:model-value="dirtyReport = true"
-            />
-            <AppInput
-              id="education-report-summary"
-              v-model="reportDraft.summary"
-              :label="t('education.reportSummary')"
-              multiline
-              :rows="4"
-              :maxlength="4000"
-              required
-              :disabled="busy || uncertain"
-              @update:model-value="dirtyReport = true"
-            />
-            <AppInput
-              id="education-report-comment"
-              v-model="reportDraft.teacherComment"
-              :label="t('education.teacherComment')"
-              multiline
-              :rows="4"
-              :maxlength="4000"
-              :disabled="busy || uncertain"
-              @update:model-value="dirtyReport = true"
-            />
-            <div class="edu-form-actions">
-              <AppButton
-                type="submit"
+            <form
+              class="edu-form"
+              @submit.prevent="saveReport"
+            >
+              <AppInput
+                id="education-report-topic"
+                v-model="reportDraft.topic"
+                :label="t('education.reportTopic')"
+                :maxlength="240"
+                required
                 :disabled="busy || uncertain"
-                variant="primary"
-              >
-                {{ t('education.saveReport') }}
-              </AppButton>
-            </div>
-          </AppCard>
+                @update:model-value="dirtyReport = true"
+              />
+              <AppInput
+                id="education-report-summary"
+                v-model="reportDraft.summary"
+                :label="t('education.reportSummary')"
+                multiline
+                :rows="4"
+                :maxlength="4000"
+                required
+                :disabled="busy || uncertain"
+                @update:model-value="dirtyReport = true"
+              />
+              <AppInput
+                id="education-report-comment"
+                v-model="reportDraft.teacherComment"
+                :label="t('education.teacherComment')"
+                multiline
+                :rows="4"
+                :maxlength="4000"
+                :disabled="busy || uncertain"
+                @update:model-value="dirtyReport = true"
+              />
+              <div class="edu-form-actions">
+                <AppButton
+                  type="submit"
+                  :disabled="busy || uncertain"
+                  variant="primary"
+                >
+                  {{ t('education.saveReport') }}
+                </AppButton>
+              </div>
+            </form>
+          </AppPageSection>
           <h3>{{ t('education.students') }}</h3>
           <EducationState
             v-if="!data.results.items.length"
@@ -575,8 +587,11 @@ async function saveResult(studentId: string): Promise<void> {
             </span>
           </li>
         </ul>
-      </template>
-      <template v-if="data.materials">
+      </AppPageSection>
+      <AppPageSection
+        v-if="data.materials"
+        :title="t('education.materials')"
+      >
         <AppButton
           v-if="data.lesson.status !== 'cancelled'"
           :to="`/materials/upload?lesson=${data.lesson.id}`"
@@ -593,18 +608,20 @@ async function saveResult(studentId: string): Promise<void> {
         <MaterialList
           :page="data.materials"
           :deletable="data.lesson.status !== 'completed'"
-          @more="(value) => (offset = value)"
+          hide-pagination
           @refresh="refresh"
         />
-        <AppButton
-          v-if="offset"
-          type="button"
-          @click="offset = Math.max(0, offset - 50)"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-      </template>
+        <AppPagination
+          mode="offset"
+          :offset="offset"
+          :limit="50"
+          :has-more="data.materials.nextOffset !== null"
+          :label="t('education.materials')"
+          @update:offset="offset = $event"
+          @prev="offset = Math.max(0, offset - 50)"
+          @next="offset = data.materials.nextOffset ?? offset"
+        />
+      </AppPageSection>
     </template>
     <AppConfirmDialog
       v-model="confirmOpen"
@@ -630,5 +647,5 @@ async function saveResult(studentId: string): Promise<void> {
         {{ uncertain ? t('education.uncertain') : issue(actionError) }}
       </p>
     </AppConfirmDialog>
-  </section>
+  </AppPage>
 </template>

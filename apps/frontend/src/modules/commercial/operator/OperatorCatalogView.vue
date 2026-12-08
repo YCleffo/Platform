@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { RouterLink } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppTable from '@/shared/ui/data/AppTable.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
+import type { AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
@@ -55,6 +58,15 @@ const form = reactive({
 });
 const canEdit = computed(() => creating.value || selected.value?.status === 'draft');
 const canPublish = computed(() => selected.value?.status === 'draft');
+
+const planColumns = computed<AppDataTableColumn<CatalogPlan>[]>(() => [
+  { key: 'code', label: t('operator.catalogEditor.code'), mono: true },
+  { key: 'name', label: t('operator.catalogEditor.name') },
+  { key: 'version', label: 'v', align: 'end' },
+  { key: 'status', label: t('operator.catalogEditor.statusHeading') },
+]);
+
+const planRowKey = (row: CatalogPlan): string => row.id;
 
 function resetForm(): void {
   form.code = '';
@@ -238,46 +250,53 @@ function removeFeature(index: number): void {
 function statusLabel(status: string): string {
   return t('operator.catalogEditor.status.' + status);
 }
+function statusVariant(status: string): 'neutral' | 'success' | 'danger' {
+  if (status === 'published') return 'success';
+  if (status === 'retired') return 'danger';
+  return 'neutral';
+}
 onMounted(load);
 </script>
 
 <template>
-  <section class="catalog-editor">
-    <header class="catalog-editor__header">
-      <div>
-        <h1 class="catalog-editor__title">{{ $t('operator.catalogEditor.title') }}</h1>
-        <p class="catalog-editor__subtitle">{{ $t('operator.catalogEditor.subtitle') }}</p>
-      </div>
-      <div class="catalog-editor__header-actions">
-        <RouterLink
-          class="catalog-editor__back"
-          :to="{ name: 'operator-console' }"
-        >
-          {{ $t('operator.catalogEditor.back') }}
-        </RouterLink>
-        <AppButton
+  <AppPage
+    class="catalog-editor"
+    width="wide"
+  >
+    <template #header>
+      <AppPageHeader
+        :title="$t('operator.catalogEditor.title')"
+        :description="$t('operator.catalogEditor.subtitle')"
+        :back-to="{ name: 'operator-console' }"
+        :back-label="$t('operator.catalogEditor.back')"
+      >
+        <template
           v-if="operatorIdentity?.catalog"
-          :disabled="busy"
-          @click="startCreate"
+          #actions
         >
-          {{ $t('operator.catalogEditor.newPlan') }}
-        </AppButton>
-      </div>
-    </header>
+          <AppButton
+            :disabled="busy"
+            @click="startCreate"
+          >
+            {{ $t('operator.catalogEditor.newPlan') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
 
-    <AppCard v-if="!operatorIdentity?.catalog">
+    <AppPageSection v-if="!operatorIdentity?.catalog">
       <AppEmptyState
         :title="$t('operator.catalogEditor.permissionTitle')"
         :description="$t('operator.catalogEditor.permissionText')"
       >
-        <RouterLink
-          class="catalog-editor__back"
+        <AppButton
+          variant="secondary"
           :to="{ name: 'operator-console' }"
         >
           {{ $t('operator.catalogEditor.signIn') }}
-        </RouterLink>
+        </AppButton>
       </AppEmptyState>
-    </AppCard>
+    </AppPageSection>
 
     <p
       v-else-if="error"
@@ -291,11 +310,7 @@ onMounted(load);
       v-else
       class="catalog-editor__layout"
     >
-      <AppCard
-        class="catalog-editor__list"
-        padding="default"
-      >
-        <h2 class="catalog-editor__heading">{{ $t('operator.catalogEditor.plans') }}</h2>
+      <AppPageSection :title="$t('operator.catalogEditor.plans')">
         <p
           v-if="loading"
           class="catalog-editor__muted"
@@ -308,73 +323,50 @@ onMounted(load);
         >
           {{ $t('operator.catalogEditor.empty') }}
         </p>
-        <AppTable
+        <AppDataTable
           v-else
-          class="catalog-editor__table"
+          :columns="planColumns"
+          :rows="plans"
+          :row-key="planRowKey"
           :label="$t('operator.catalogEditor.plans')"
         >
-          <caption class="catalog-editor__caption">
-            {{ $t('operator.catalogEditor.plans') }}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">{{ $t('operator.catalogEditor.code') }}</th>
-              <th scope="col">{{ $t('operator.catalogEditor.name') }}</th>
-              <th scope="col">v</th>
-              <th scope="col">{{ $t('operator.catalogEditor.statusHeading') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="plan in plans"
-              :key="plan.id"
-              :class="{ 'is-selected': selected?.id === plan.id }"
-            >
-              <td>
-                <code>{{ plan.code }}</code>
-              </td>
-              <td>{{ plan.name }}</td>
-              <td>{{ plan.version }}</td>
-              <td>
-                <span :class="['catalog-editor__status', 'is-' + plan.status]">
-                  {{ statusLabel(plan.status) }}
-                </span>
-              </td>
-              <td class="catalog-editor__row-actions">
-                <AppButton
-                  icon="pencil"
-                  :label="$t('operator.catalogEditor.edit')"
-                  v-if="plan.status === 'draft'"
-                  variant="secondary"
-                  size="s"
-                  @click="startEdit(plan)"
-                />
-                <AppButton
-                  icon="eye"
-                  :label="$t('operator.catalogEditor.view')"
-                  v-else
-                  variant="secondary"
-                  size="s"
-                  @click="startEdit(plan)"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </AppTable>
-      </AppCard>
+          <template #cell-code="{ row }">
+            <code>{{ row.code }}</code>
+          </template>
+          <template #cell-status="{ row }">
+            <AppBadge :variant="statusVariant(row.status)">
+              {{ statusLabel(row.status) }}
+            </AppBadge>
+          </template>
+          <template #actions="{ row }">
+            <AppButton
+              v-if="row.status === 'draft'"
+              icon="pencil"
+              :label="$t('operator.catalogEditor.edit')"
+              variant="secondary"
+              size="s"
+              @click="startEdit(row)"
+            />
+            <AppButton
+              v-else
+              icon="eye"
+              :label="$t('operator.catalogEditor.view')"
+              variant="secondary"
+              size="s"
+              @click="startEdit(row)"
+            />
+          </template>
+        </AppDataTable>
+      </AppPageSection>
 
-      <AppCard
+      <AppPageSection
         v-if="creating || selected"
-        class="catalog-editor__form"
-        padding="default"
+        :title="
+          creating
+            ? $t('operator.catalogEditor.createTitle')
+            : $t('operator.catalogEditor.editTitle')
+        "
       >
-        <h2 class="catalog-editor__heading">
-          {{
-            creating
-              ? $t('operator.catalogEditor.createTitle')
-              : $t('operator.catalogEditor.editTitle')
-          }}
-        </h2>
         <p
           v-if="selected"
           class="catalog-editor__muted"
@@ -518,106 +510,35 @@ onMounted(load);
             {{ $t('operator.catalogEditor.newVersion') }}
           </AppButton>
         </div>
-      </AppCard>
+      </AppPageSection>
     </div>
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.catalog-editor {
-  max-width: 1180px;
-  margin: 0 auto;
-}
-.catalog-editor__header {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-16);
-  align-items: flex-start;
-  margin-bottom: var(--space-20);
-}
-.catalog-editor__header-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  flex-wrap: wrap;
-}
-.catalog-editor__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  letter-spacing: var(--type-h1-tracking);
-  color: var(--text-1);
-}
-.catalog-editor__subtitle {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  color: var(--text-2);
-}
-.catalog-editor__back {
-  color: var(--accent-strong);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .catalog-editor__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-16);
   align-items: start;
 }
-.catalog-editor__heading {
-  margin-bottom: var(--space-12);
-  font-size: var(--type-h2-size);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  letter-spacing: var(--type-h2-tracking);
-  color: var(--text-1);
-}
+
 .catalog-editor__muted {
-  margin-bottom: var(--space-8);
+  margin: 0;
   color: var(--text-3);
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
 }
 
-.catalog-editor__caption {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
+.catalog-editor__error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--type-body-medium-size);
+  line-height: var(--type-body-medium-line);
+  font-weight: var(--type-body-medium-weight);
 }
 
-.catalog-editor__status {
-  display: inline-block;
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-badge-pill);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
-}
-.catalog-editor__status.is-published {
-  background: var(--success-soft);
-  color: var(--success-text);
-}
-.catalog-editor__status.is-retired {
-  background: var(--danger-soft);
-  color: var(--danger-text);
-}
-.catalog-editor__row-actions {
-  text-align: right;
-}
-.catalog-editor__form {
-  display: grid;
-  gap: var(--space-12);
-}
 .catalog-editor__fieldset {
   display: grid;
   gap: var(--space-8);
@@ -626,6 +547,7 @@ onMounted(load);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-s);
 }
+
 .catalog-editor__fieldset legend {
   padding: 0 var(--space-4);
   color: var(--text-1);
@@ -633,26 +555,27 @@ onMounted(load);
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
 }
+
 .catalog-editor__row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   gap: var(--space-8);
   align-items: end;
 }
-.catalog-editor__field {
-  display: grid;
-  gap: var(--space-4);
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
+
+.catalog-editor__form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
 }
+
 @media (max-width: 900px) {
+  .catalog-editor__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .catalog-editor__row {
     grid-template-columns: 1fr;
-  }
-  .catalog-editor__header {
-    flex-direction: column;
   }
 }
 </style>

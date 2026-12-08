@@ -6,6 +6,7 @@ import AdminResourceView from './AdminResourceView.vue';
 import RbacMatrixView from './rbac/RbacMatrixView.vue';
 import AccountRoleAssignmentDialog from './rbac/AccountRoleAssignmentDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
 const { t } = useI18n();
@@ -27,7 +28,10 @@ function selectTab(value: string): void {
 </script>
 
 <template>
-  <section class="admin-tabs">
+  <AppPage
+    class="admin-tabs"
+    width="full"
+  >
     <div class="admin-tabs__header">
       <AppTabs
         :model-value="tab"
@@ -58,7 +62,7 @@ function selectTab(value: string): void {
       :open="showAssignDialog"
       @close="showAssignDialog = false"
     />
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>

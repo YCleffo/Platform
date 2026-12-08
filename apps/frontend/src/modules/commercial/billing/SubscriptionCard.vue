@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatMoney } from '@/shared/formatting/money';
 import type { Subscription } from '@/shared/types';
@@ -40,15 +40,8 @@ function statusLabel(status: string): string {
 </script>
 
 <template>
-  <AppCard>
-    <div class="billing__card-head">
-      <div>
-        <h3>{{ $t('billing.currentPlan') }}</h3>
-        <p class="billing__muted">
-          {{ $t('billing.subscriptionId') }}:
-          <code>{{ subscription.id }}</code>
-        </p>
-      </div>
+  <AppPageSection :title="$t('billing.currentPlan')">
+    <template #actions>
       <div class="billing__badges">
         <AppBadge :variant="subscriptionStatusVariant(subscription.status)">
           {{ statusLabel(subscription.status) }}
@@ -57,7 +50,12 @@ function statusLabel(status: string): string {
           {{ statusLabel(subscription.billing_status) }}
         </AppBadge>
       </div>
-    </div>
+    </template>
+
+    <p class="billing__muted">
+      {{ $t('billing.subscriptionId') }}:
+      <code>{{ subscription.id }}</code>
+    </p>
     <dl class="billing__facts">
       <div>
         <dt>{{ $t('billing.period') }}</dt>
@@ -165,47 +163,34 @@ function statusLabel(status: string): string {
         {{ $t('billing.cancelSubscription') }}
       </AppButton>
     </div>
-  </AppCard>
+  </AppPageSection>
 </template>
 
 <style scoped>
-.billing code {
+.billing__facts code {
   overflow-wrap: anywhere;
 }
+
 .billing__muted {
-  margin-top: var(--space-4);
+  margin: 0;
+  color: var(--text-2);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
+  font-weight: var(--type-body-medium-weight);
 }
-.billing__card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-.billing__card-head h3,
-.billing h3 {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-}
+
 .billing__badges {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
 }
+
 .billing__facts {
   display: grid;
   gap: var(--space-8);
-  margin-top: var(--space-16);
 }
+
 .billing__facts div {
   display: flex;
   flex-wrap: wrap;
@@ -214,22 +199,26 @@ function statusLabel(status: string): string {
   padding-bottom: var(--space-8);
   border-bottom: 1px solid var(--border);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
+  font-weight: var(--type-body-medium-weight);
 }
+
 .billing__facts dt {
   color: var(--text-2);
 }
+
 .billing__facts dd {
+  margin: 0;
   color: var(--text-1);
   text-align: end;
 }
+
 .billing__items {
   display: grid;
   gap: var(--space-8);
-  margin-top: var(--space-12);
 }
+
 .billing__item {
   display: flex;
   flex-wrap: wrap;
@@ -240,24 +229,25 @@ function statusLabel(status: string): string {
   border-radius: var(--radius-control-m);
   background: var(--surface-2);
 }
+
 .billing__item div {
   display: grid;
   gap: var(--space-4);
 }
+
 .billing__renewal {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
-  margin-top: var(--space-16);
   padding-top: var(--space-12);
   border-top: 1px solid var(--border);
 }
+
 .billing__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin-top: var(--space-12);
 }
 </style>

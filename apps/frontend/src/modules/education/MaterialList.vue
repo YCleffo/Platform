@@ -10,9 +10,13 @@ import { useEducationDownload } from './downloads';
 import { useEducationMutation, useEducationError } from './resources';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
-withDefaults(defineProps<{ page: Page<Material>; deletable?: boolean }>(), {
-  deletable: true,
-});
+withDefaults(
+  defineProps<{ page: Page<Material>; deletable?: boolean; hidePagination?: boolean }>(),
+  {
+    deletable: true,
+    hidePagination: false,
+  },
+);
 const emit = defineEmits<{ more: [offset: number]; refresh: [] }>();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
@@ -125,7 +129,7 @@ function close(): void {
     </li>
   </ul>
   <AppButton
-    v-if="page.nextOffset !== null"
+    v-if="!hidePagination && page.nextOffset !== null"
     type="button"
     @click="$emit('more', page.nextOffset!)"
     variant="soft"

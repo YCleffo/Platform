@@ -11,13 +11,12 @@ import {
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const TRASH_CATEGORIES = [
@@ -202,77 +201,53 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
+  <AppCollectionPage
     class="ws-trash"
+    :title="$t('workspace.trashTitle')"
+    :description="$t('workspace.trashSubtitle')"
+    :loading="loading"
+    :error="error || null"
+    :empty="items.length === 0 ? $t('workspace.trashEmptyState') : null"
+    :show-pagination="false"
     data-testid="trash-page"
+    @retry="loadTrash"
   >
-    <header class="ws-trash__header">
-      <div>
-        <h1 class="ws-trash__title">{{ $t('workspace.trashTitle') }}</h1>
-        <p class="ws-trash__subtitle">{{ $t('workspace.trashSubtitle') }}</p>
-      </div>
-      <div class="ws-trash__actions">
-        <AppButton
-          size="s"
-          variant="ghost"
-          @click="loadTrash"
-        >
-          <RotateCw
-            :size="16"
-            aria-hidden="true"
-          />
-          {{ $t('common.retry') }}
-        </AppButton>
-        <AppButton
-          v-if="items.length > 0"
-          size="s"
-          variant="danger"
-          data-testid="trash-empty-btn"
-          @click="emptyOpen = true"
-        >
-          <Trash2
-            :size="16"
-            aria-hidden="true"
-          />
-          {{ $t('workspace.trashEmptyAction') }}
-        </AppButton>
-      </div>
-    </header>
-
-    <AppTabs
-      v-model="category"
-      :items="categoryTabs"
-      :label="t('workspace.trashTitle')"
-      size="s"
-    />
-
-    <AppSkeleton
-      v-if="loading"
-      variant="list"
-      :lines="4"
-    />
-
-    <AppErrorState
-      v-else-if="error"
-      :message="error"
-    >
-      <AppButton
-        variant="secondary"
+    <template #header-actions>
+      <AppIconButton
+        :label="$t('common.refresh')"
         @click="loadTrash"
       >
-        {{ $t('common.retry') }}
+        <RotateCw
+          :size="18"
+          aria-hidden="true"
+        />
+      </AppIconButton>
+      <AppButton
+        v-if="items.length > 0"
+        size="s"
+        variant="danger"
+        data-testid="trash-empty-btn"
+        @click="emptyOpen = true"
+      >
+        <Trash2
+          :size="16"
+          aria-hidden="true"
+        />
+        {{ $t('workspace.trashEmptyAction') }}
       </AppButton>
-    </AppErrorState>
+    </template>
 
-    <AppEmptyState
-      v-else-if="items.length === 0"
-      :title="$t('workspace.trashEmptyState')"
-    />
+    <template #toolbar>
+      <AppTabs
+        v-model="category"
+        :items="categoryTabs"
+        :label="t('workspace.trashTitle')"
+        size="s"
+        scrollable
+      />
+    </template>
 
-    <div
-      v-else
-      class="ws-trash__list"
-    >
+    <div class="ws-trash__list">
       <AppCard
         v-for="item in items"
         :key="item.id"
@@ -371,48 +346,10 @@ onBeforeUnmount(() => {
       danger
       @confirm="confirmEmptyTrash"
     />
-  </section>
+  </AppCollectionPage>
 </template>
 
 <style scoped>
-.ws-trash {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  max-width: 1080px;
-  margin: 0 auto;
-  width: 100%;
-}
-
-.ws-trash__header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-12);
-}
-
-.ws-trash__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  color: var(--text-1);
-}
-
-.ws-trash__subtitle {
-  margin-top: var(--space-4);
-  color: var(--text-2);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-
-.ws-trash__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
 .ws-trash__list {
   display: flex;
   flex-direction: column;

@@ -20,6 +20,7 @@ const resolvedVariant = computed(() => props.variant ?? educationStatusVariant(p
 
 <template>
   <AppBadge
+    class="edu-status"
     :variant="resolvedVariant"
     :size="size"
   >

@@ -7,6 +7,7 @@ import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -95,10 +96,12 @@ const contextItems = computed<MenuItem[]>(() => [
 
 <template>
   <div class="components-view">
-    <header>
-      <h2>{{ $t('menus.demoTitle') }}</h2>
-      <p>{{ $t('menus.demoDescription') }}</p>
-    </header>
+    <AppPageHeader
+      :title="$t('menus.demoTitle')"
+      :description="$t('menus.demoDescription')"
+      :heading-level="2"
+      size="m"
+    />
     <div class="components-view__grid">
       <AppCard class="components-view__temporal">
         <h3>{{ $t('picker.example') }}</h3>
@@ -428,12 +431,6 @@ const contextItems = computed<MenuItem[]>(() => [
   display: grid;
   gap: var(--space-24);
   min-width: 0;
-}
-.components-view h2 {
-  font-size: var(--type-h2-size);
-  font-weight: var(--type-h2-weight);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
 }
 .components-view h3 {
   font-size: var(--type-h3-size);

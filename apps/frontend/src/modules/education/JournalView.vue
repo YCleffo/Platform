@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import { formatCalendarDate, formatZonedTime } from '@/shared/formatting/calendar';
 import { educationApi } from './api';
@@ -161,6 +165,34 @@ function setQuarterPreset(preset: 'all' | 'q1' | 'q2' | 'q3' | 'q4' | 'sem1' | '
 
 const studentFilterMode = ref<'all' | 'needs_support' | 'low_attendance'>('all');
 
+const quarterTabs = computed<AppTabItem[]>(() => [
+  { value: 'all', label: t('education.filterAll') },
+  { value: 'q1', label: t('education.quarter1') },
+  { value: 'q2', label: t('education.quarter2') },
+  { value: 'q3', label: t('education.quarter3') },
+  { value: 'q4', label: t('education.quarter4') },
+  { value: 'sem1', label: t('education.semester1') },
+  { value: 'sem2', label: t('education.semester2') },
+]);
+const viewTabs = computed<AppTabItem[]>(() => [
+  { value: 'table', label: t('education.journalTable') },
+  { value: 'cards', label: t('education.journalCards') },
+]);
+const studentFilterTabs = computed<AppTabItem[]>(() => [
+  { value: 'all', label: t('education.filterAll') },
+  { value: 'needs_support', label: t('education.filterNeedsSupport') },
+  { value: 'low_attendance', label: t('education.filterLowAttendance') },
+]);
+function onQuarter(value: string): void {
+  setQuarterPreset(value as 'all' | 'q1' | 'q2' | 'q3' | 'q4' | 'sem1' | 'sem2');
+}
+function onViewMode(value: string): void {
+  viewMode.value = value === 'table' ? 'table' : 'cards';
+}
+function onStudentFilter(value: string): void {
+  studentFilterMode.value = value as 'all' | 'needs_support' | 'low_attendance';
+}
+
 watch(viewMode, (value) => {
   if (queryString('view') === value) return;
   void router.replace({
@@ -245,31 +277,27 @@ function exportGradebookCsv(): void {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <div>
-        <h1>{{ data?.group.name ?? t('education.journal') }} · {{ t('education.journal') }}</h1>
-        <p class="edu-page-description">{{ t('education.journalDescription') }}</p>
-        <RouterLink
-          :to="`/groups/${id}`"
-          class="edu-link"
-        >
-          {{ t('education.group') }}
-        </RouterLink>
-      </div>
-      <div
-        v-if="data"
-        class="edu-page-title__actions"
+  <AppPage width="wide">
+    <template #header>
+      <AppPageHeader
+        :title="`${data?.group.name ?? t('education.journal')} · ${t('education.journal')}`"
+        :description="t('education.journalDescription')"
+        :back-to="`/groups/${id}`"
       >
-        <AppButton
-          icon="download"
-          :label="t('education.exportCsv')"
-          size="s"
-          variant="secondary"
-          @click="exportGradebookCsv"
-        />
-      </div>
-    </header>
+        <template
+          v-if="data"
+          #actions
+        >
+          <AppButton
+            icon="download"
+            :label="t('education.exportCsv')"
+            size="s"
+            variant="secondary"
+            @click="exportGradebookCsv"
+          />
+        </template>
+      </AppPageHeader>
+    </template>
     <HomeworkSummary
       :group-id="id"
       :student-id="studentId || undefined"
@@ -280,168 +308,84 @@ function exportGradebookCsv(): void {
       :variant="viewMode === 'table' ? 'table' : 'list'"
       @retry="refresh"
     />
-    <AppCard
-      v-if="data"
-      class="edu-journal__filters"
-      @submit.prevent="refresh"
-      as="form"
-    >
-      <div
-        class="edu-journal__presets"
-        role="group"
-        :aria-label="t('education.journal')"
+    <AppPageSection v-if="data">
+      <form
+        class="edu-journal__filters"
+        @submit.prevent="refresh"
       >
-        <AppButton
-          type="button"
-          :variant="activeQuarter === 'all' && !from && !to ? 'primary' : 'soft'"
-          :aria-pressed="activeQuarter === 'all' && !from && !to"
-          @click="setQuarterPreset('all')"
-        >
-          {{ t('education.filterAll') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          :variant="activeQuarter === 'q1' ? 'primary' : 'soft'"
-          :aria-pressed="activeQuarter === 'q1'"
-          @click="setQuarterPreset('q1')"
-        >
-          {{ t('education.quarter1') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          :variant="activeQuarter === 'q2' ? 'primary' : 'soft'"
-          :aria-pressed="activeQuarter === 'q2'"
-          @click="setQuarterPreset('q2')"
-        >
-          {{ t('education.quarter2') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          :variant="activeQuarter === 'q3' ? 'primary' : 'soft'"
-          :aria-pressed="activeQuarter === 'q3'"
-          @click="setQuarterPreset('q3')"
-        >
-          {{ t('education.quarter3') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          :variant="activeQuarter === 'q4' ? 'primary' : 'soft'"
-          :aria-pressed="activeQuarter === 'q4'"
-          @click="setQuarterPreset('q4')"
-        >
-          {{ t('education.quarter4') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          :variant="activeQuarter === 'sem1' ? 'primary' : 'soft'"
-          :aria-pressed="activeQuarter === 'sem1'"
-          @click="setQuarterPreset('sem1')"
-        >
-          {{ t('education.semester1') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          :variant="activeQuarter === 'sem2' ? 'primary' : 'soft'"
-          :aria-pressed="activeQuarter === 'sem2'"
-          @click="setQuarterPreset('sem2')"
-        >
-          {{ t('education.semester2') }}
-        </AppButton>
-      </div>
+        <AppTabs
+          :model-value="activeQuarter"
+          :items="quarterTabs"
+          :label="t('education.journal')"
+          size="s"
+          scrollable
+          @update:model-value="onQuarter"
+        />
 
-      <div class="edu-filter-bar__fields">
-        <AppDateRangeField
-          id="education-journal"
-          v-model:from="from"
-          v-model:to="to"
-          :from-label="t('education.periodFrom')"
-          :to-label="t('education.periodTo')"
-          :invalid="periodInvalid"
-        />
-        <AppDropdown
-          id="education-journal-student"
-          v-model="studentId"
-          :label="t('education.students')"
-          show-label
-          :options="[
-            { value: '', label: t('education.allStudents') },
-            ...data.roster.items.map((student) => ({
-              value: student.id,
-              label: student.name ?? student.id,
-            })),
-          ]"
-        />
-        <AppButton
-          type="submit"
-          :disabled="periodInvalid"
-          variant="soft"
-        >
-          {{ t('education.refresh') }}
-        </AppButton>
-        <AppButton
-          v-if="from || to || studentId"
-          type="button"
-          variant="ghost"
-          icon="close"
-          :label="t('education.resetFilters')"
-          @click="resetFilters"
-        />
-      </div>
-    </AppCard>
+        <div class="edu-filter-bar__fields">
+          <AppDateRangeField
+            id="education-journal"
+            v-model:from="from"
+            v-model:to="to"
+            :from-label="t('education.periodFrom')"
+            :to-label="t('education.periodTo')"
+            :invalid="periodInvalid"
+          />
+          <AppDropdown
+            id="education-journal-student"
+            v-model="studentId"
+            :label="t('education.students')"
+            show-label
+            :options="[
+              { value: '', label: t('education.allStudents') },
+              ...data.roster.items.map((student) => ({
+                value: student.id,
+                label: student.name ?? student.id,
+              })),
+            ]"
+          />
+          <AppButton
+            type="submit"
+            :disabled="periodInvalid"
+            variant="soft"
+          >
+            {{ t('education.refresh') }}
+          </AppButton>
+          <AppButton
+            v-if="from || to || studentId"
+            type="button"
+            variant="ghost"
+            icon="close"
+            :label="t('education.resetFilters')"
+            @click="resetFilters"
+          />
+        </div>
+      </form>
+    </AppPageSection>
     <template v-if="data">
       <div
         v-if="data.journal.items.length"
         class="edu-journal__viewbar"
       >
-        <div
+        <AppTabs
           class="edu-journal__viewtools"
-          role="group"
-          :aria-label="t('education.journal')"
-        >
-          <AppButton
-            type="button"
-            :variant="viewMode === 'table' ? 'primary' : 'soft'"
-            :aria-pressed="viewMode === 'table'"
-            @click="viewMode = 'table'"
-          >
-            {{ t('education.journalTable') }}
-          </AppButton>
-          <AppButton
-            type="button"
-            :variant="viewMode === 'cards' ? 'primary' : 'soft'"
-            :aria-pressed="viewMode === 'cards'"
-            @click="viewMode = 'cards'"
-          >
-            {{ t('education.journalCards') }}
-          </AppButton>
-
-          <template v-if="viewMode === 'table'">
-            <AppButton
-              type="button"
-              :variant="studentFilterMode === 'all' ? 'primary' : 'soft'"
-              :aria-pressed="studentFilterMode === 'all'"
-              @click="studentFilterMode = 'all'"
-            >
-              {{ t('education.filterAll') }}
-            </AppButton>
-            <AppButton
-              type="button"
-              :variant="studentFilterMode === 'needs_support' ? 'primary' : 'soft'"
-              :aria-pressed="studentFilterMode === 'needs_support'"
-              @click="studentFilterMode = 'needs_support'"
-            >
-              {{ t('education.filterNeedsSupport') }}
-            </AppButton>
-            <AppButton
-              type="button"
-              :variant="studentFilterMode === 'low_attendance' ? 'primary' : 'soft'"
-              :aria-pressed="studentFilterMode === 'low_attendance'"
-              @click="studentFilterMode = 'low_attendance'"
-            >
-              {{ t('education.filterLowAttendance') }}
-            </AppButton>
-          </template>
-        </div>
+          :model-value="viewMode"
+          :items="viewTabs"
+          :label="t('education.journal')"
+          size="s"
+          scrollable
+          @update:model-value="onViewMode"
+        />
+        <AppTabs
+          v-if="viewMode === 'table'"
+          class="edu-journal__viewtools"
+          :model-value="studentFilterMode"
+          :items="studentFilterTabs"
+          :label="t('education.journal')"
+          size="s"
+          scrollable
+          @update:model-value="onStudentFilter"
+        />
       </div>
 
       <EducationState
@@ -740,24 +684,16 @@ function exportGradebookCsv(): void {
           </AppButton>
         </li>
       </ul>
-      <div class="edu-form-actions">
-        <AppButton
-          v-if="offset"
-          type="button"
-          @click="offset = Math.max(0, offset - 50)"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="data.journal.nextOffset !== null"
-          type="button"
-          @click="offset = data.journal.nextOffset ?? 0"
-          variant="soft"
-        >
-          {{ t('education.loadMore') }}
-        </AppButton>
-      </div>
+      <AppPagination
+        mode="offset"
+        :offset="offset"
+        :limit="50"
+        :has-more="data.journal.nextOffset !== null"
+        :label="t('common.pagination')"
+        @update:offset="offset = $event"
+        @prev="offset = Math.max(0, offset - 50)"
+        @next="offset = data.journal.nextOffset ?? offset"
+      />
     </template>
-  </section>
+  </AppPage>
 </template>

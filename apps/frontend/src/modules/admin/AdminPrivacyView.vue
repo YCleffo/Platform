@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAdminResourceConfigs } from './adminConfigs';
 import AdminResourceView from './AdminResourceView.vue';
 import WorkflowPanel from './workbench/WorkflowPanel.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import PrivacyOperatorRequests from './privacy/PrivacyOperatorRequests.vue';
 
@@ -27,7 +28,10 @@ function chooseTab(key: string): void {
 </script>
 
 <template>
-  <section class="admin-tabs">
+  <AppPage
+    class="admin-tabs"
+    width="full"
+  >
     <AppTabs
       :model-value="tab"
       :items="tabs"
@@ -40,7 +44,7 @@ function chooseTab(key: string): void {
       :config="holdsConfig"
     />
     <WorkflowPanel v-else />
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>

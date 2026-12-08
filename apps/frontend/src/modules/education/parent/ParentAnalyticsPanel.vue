@@ -409,7 +409,7 @@ function formatDate(val: string): string {
 .edu-parent-analytics__progress-bar {
   display: flex;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-circle);
   overflow: hidden;
   background: var(--surface-2);
 }

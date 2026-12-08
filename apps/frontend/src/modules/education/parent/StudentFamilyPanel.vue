@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -159,17 +160,13 @@ onScopeDispose(() => {
 });
 </script>
 <template>
-  <AppCard
+  <AppPageSection
     class="edu-family"
-    as="article"
+    :title="t('education.guardians')"
   >
-    <header class="edu-page-title">
-      <h2>{{ t('education.guardians') }}</h2>
-      <button
-        v-tooltip="true"
-        :aria-label="t('education.refresh')"
-        type="button"
-        class="edu-link"
+    <template #actions>
+      <AppIconButton
+        :label="t('education.refresh')"
         :disabled="loading || busy"
         @click="refresh"
       >
@@ -177,8 +174,8 @@ onScopeDispose(() => {
           name="restart"
           :size="18"
         />
-      </button>
-    </header>
+      </AppIconButton>
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
@@ -438,25 +435,15 @@ onScopeDispose(() => {
             </p>
           </li>
         </ol>
-        <div class="edu-form-actions">
-          <button
-            v-if="historyOffset"
-            type="button"
-            class="edu-link"
-            @click="historyOffset = Math.max(0, historyOffset - 50)"
-          >
-            {{ t('education.back') }}
-          </button>
-          <button
-            v-if="data.history.nextOffset !== null"
-            type="button"
-            class="edu-link"
-            @click="historyOffset = data.history.nextOffset ?? 0"
-          >
-            {{ t('education.loadMore') }}
-          </button>
-        </div>
+        <AppPagination
+          :label="t('education.familyHistory')"
+          :offset="historyOffset"
+          :limit="50"
+          :has-more="data.history.nextOffset !== null"
+          @prev="historyOffset = Math.max(0, historyOffset - 50)"
+          @next="historyOffset = data.history.nextOffset ?? 0"
+        />
       </details>
     </template>
-  </AppCard>
+  </AppPageSection>
 </template>

@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import { Archive, Check } from '@/shared/ui/icons';
 
 defineProps<{
@@ -32,116 +33,109 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="unotif__toolbar">
-    <div class="unotif__toggles">
-      <AppCheckbox
-        id="notif-grouped-toggle"
-        :label="t('workspace.notificationsGroupToggle')"
-        :model-value="groupedView"
-        data-testid="notif-grouped-toggle"
-        @update:model-value="emit('update:groupedView', $event)"
-      />
-      <AppCheckbox
-        id="notif-unread-toggle"
-        :label="t('workspace.notificationsUnreadOnly')"
-        :model-value="unreadOnly"
-        data-testid="notif-unread-toggle"
-        @update:model-value="emit('update:unreadOnly', $event)"
-      />
-      <AppCheckbox
-        id="notif-include-archived"
-        :label="t('workspace.notificationsIncludeArchived')"
-        :model-value="includeArchived"
-        @update:model-value="emit('update:includeArchived', $event)"
-      />
-      <AppCheckbox
-        v-if="itemsCount > 0"
-        id="notif-select-all"
-        :label="t('workspace.notificationsSelectAll')"
-        :model-value="allSelected"
-        data-testid="notif-select-all"
-        @update:model-value="emit('toggle-select-all')"
-      />
-    </div>
+  <AppToolbar class="unotif__toolbar">
+    <template #start>
+      <div class="unotif__toggles">
+        <AppCheckbox
+          id="notif-grouped-toggle"
+          :label="t('workspace.notificationsGroupToggle')"
+          :model-value="groupedView"
+          data-testid="notif-grouped-toggle"
+          @update:model-value="emit('update:groupedView', $event)"
+        />
+        <AppCheckbox
+          id="notif-unread-toggle"
+          :label="t('workspace.notificationsUnreadOnly')"
+          :model-value="unreadOnly"
+          data-testid="notif-unread-toggle"
+          @update:model-value="emit('update:unreadOnly', $event)"
+        />
+        <AppCheckbox
+          id="notif-include-archived"
+          :label="t('workspace.notificationsIncludeArchived')"
+          :model-value="includeArchived"
+          @update:model-value="emit('update:includeArchived', $event)"
+        />
+        <AppCheckbox
+          v-if="itemsCount > 0"
+          id="notif-select-all"
+          :label="t('workspace.notificationsSelectAll')"
+          :model-value="allSelected"
+          data-testid="notif-select-all"
+          @update:model-value="emit('toggle-select-all')"
+        />
+      </div>
+    </template>
 
-    <div class="unotif__bulk-actions">
-      <span
-        v-if="selectedCount > 0"
-        class="unotif__selected-count"
-      >
-        {{ t('workspace.notificationsSelectedCount', { count: selectedCount }) }}
-      </span>
-      <AppButton
-        v-if="selectedCount > 0"
-        size="s"
-        variant="secondary"
-        :loading="bulkBusy"
-        data-testid="notif-bulk-read"
-        @click="emit('bulk-read')"
-      >
-        <Check
-          :size="14"
-          aria-hidden="true"
-        />
-        {{ t('workspace.notificationsBulkRead') }}
-      </AppButton>
-      <AppButton
-        v-if="hasSelectedRead"
-        size="s"
-        variant="secondary"
-        :disabled="bulkBusy"
-        @click="emit('mark-unread')"
-      >
-        {{ t('workspace.notificationsMarkUnread') }}
-      </AppButton>
-      <AppButton
-        v-if="includeArchived && hasSelectedArchived"
-        size="s"
-        variant="secondary"
-        :disabled="bulkBusy"
-        @click="emit('restore')"
-      >
-        {{ t('workspace.notificationsRestore') }}
-      </AppButton>
-      <AppButton
-        v-if="selectedCount > 0"
-        size="s"
-        variant="secondary"
-        :loading="bulkBusy"
-        data-testid="notif-bulk-archive"
-        @click="emit('bulk-archive')"
-      >
-        <Archive
-          :size="14"
-          aria-hidden="true"
-        />
-        {{ t('workspace.notificationsBulkArchive') }}
-      </AppButton>
-      <AppButton
-        size="s"
-        variant="ghost"
-        :loading="bulkBusy"
-        data-testid="notif-archive-read"
-        @click="emit('archive-read')"
-      >
-        {{ t('workspace.notificationsArchiveRead') }}
-      </AppButton>
-    </div>
-  </div>
+    <template #actions>
+      <div class="unotif__bulk-actions">
+        <span
+          v-if="selectedCount > 0"
+          class="unotif__selected-count"
+        >
+          {{ t('workspace.notificationsSelectedCount', { count: selectedCount }) }}
+        </span>
+        <AppButton
+          v-if="selectedCount > 0"
+          size="s"
+          variant="secondary"
+          :loading="bulkBusy"
+          data-testid="notif-bulk-read"
+          @click="emit('bulk-read')"
+        >
+          <Check
+            :size="14"
+            aria-hidden="true"
+          />
+          {{ t('workspace.notificationsBulkRead') }}
+        </AppButton>
+        <AppButton
+          v-if="hasSelectedRead"
+          size="s"
+          variant="secondary"
+          :disabled="bulkBusy"
+          @click="emit('mark-unread')"
+        >
+          {{ t('workspace.notificationsMarkUnread') }}
+        </AppButton>
+        <AppButton
+          v-if="includeArchived && hasSelectedArchived"
+          size="s"
+          variant="secondary"
+          :disabled="bulkBusy"
+          @click="emit('restore')"
+        >
+          {{ t('workspace.notificationsRestore') }}
+        </AppButton>
+        <AppButton
+          v-if="selectedCount > 0"
+          size="s"
+          variant="secondary"
+          :loading="bulkBusy"
+          data-testid="notif-bulk-archive"
+          @click="emit('bulk-archive')"
+        >
+          <Archive
+            :size="14"
+            aria-hidden="true"
+          />
+          {{ t('workspace.notificationsBulkArchive') }}
+        </AppButton>
+        <AppButton
+          size="s"
+          variant="ghost"
+          :loading="bulkBusy"
+          data-testid="notif-archive-read"
+          @click="emit('archive-read')"
+        >
+          {{ t('workspace.notificationsArchiveRead') }}
+        </AppButton>
+      </div>
+    </template>
+  </AppToolbar>
 </template>
 
 <style scoped>
-.unotif__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-8) var(--space-10);
-  border-radius: var(--radius-control-m);
-  background: var(--surface-2);
-}
-
 .unotif__toggles,
 .unotif__bulk-actions {
   display: flex;

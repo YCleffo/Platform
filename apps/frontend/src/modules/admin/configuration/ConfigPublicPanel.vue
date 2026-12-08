@@ -7,6 +7,7 @@ import ConfigValueView from './ConfigValueView.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 const search = ref('');
 const collection = useConfigCollection(async () =>
   Object.entries(await coreConfiguration.publicSettings()).map(([key, value]) => ({ key, value })),
@@ -21,16 +22,22 @@ void collection.load();
 </script>
 <template>
   <section class="config-page">
-    <header class="config-head">
-      <h2>{{ $t('configuration.publicConfig') }}</h2>
-      <AppButton
-        icon="restart"
-        :label="$t('configuration.refresh')"
-        variant="secondary"
-        :loading="loading"
-        @click="collection.load"
-      />
-    </header>
+    <AppPageHeader
+      class="config-head"
+      :title="$t('configuration.publicConfig')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <AppButton
+          icon="restart"
+          :label="$t('configuration.refresh')"
+          variant="secondary"
+          :loading="loading"
+          @click="collection.load"
+        />
+      </template>
+    </AppPageHeader>
     <p class="config-note">{{ $t('configuration.publicHint') }}</p>
     <AppErrorState
       v-if="error"

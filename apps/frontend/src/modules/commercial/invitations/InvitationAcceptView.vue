@@ -12,9 +12,9 @@ import { useInvitationAcceptance } from './useInvitationAcceptance';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 
 const { t, locale } = useI18n();
 const router = useRouter();
@@ -70,6 +70,8 @@ const statusLabel = computed(() =>
   preview.value === null ? '' : t(`invitations.status_${preview.value.status}`),
 );
 
+const missingToken = computed(() => !loading.value && !declined.value && !hasToken.value);
+
 onMounted(() => {
   void load();
 });
@@ -121,47 +123,67 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
 </script>
 
 <template>
-  <section class="invitation-accept">
-    <AppSkeleton
-      v-if="loading"
-      variant="text"
-      :lines="3"
-    />
-
-    <div
-      v-else-if="declined"
-      class="invitation-accept__status"
+  <AppPage
+    class="invitation-accept"
+    width="narrow"
+    :loading="loading"
+    :error="!declined && error ? previewErrorText : null"
+    :empty="missingToken ? $t('invitations.missingToken') : null"
+    :empty-description="missingToken ? $t('invitations.missingTokenHint') : undefined"
+    @retry="load"
+  >
+    <template
+      v-if="declined || preview"
+      #header
     >
-      <span
-        class="invitation-accept__icon"
-        aria-hidden="true"
+      <AppPageHeader :title="declined ? $t('invitations.declined') : $t('invitations.acceptTitle')">
+        <template
+          v-if="declined"
+          #icon
+        >
+          <span class="invitation-accept__icon">
+            <CircleCheck
+              :size="28"
+              aria-hidden="true"
+            />
+          </span>
+        </template>
+      </AppPageHeader>
+    </template>
+
+    <template #empty-action>
+      <AppButton
+        variant="secondary"
+        :to="{ name: 'catalog' }"
       >
-        <CircleCheck :size="28" />
-      </span>
-      <h1 class="invitation-accept__title">{{ $t('invitations.declined') }}</h1>
-      <RouterLink :to="{ name: 'catalog' }">{{ $t('nav.catalog') }}</RouterLink>
-    </div>
+        {{ $t('nav.catalog') }}
+      </AppButton>
+    </template>
 
-    <AppEmptyState
-      v-else-if="!hasToken"
-      :title="$t('invitations.missingToken')"
-      :description="$t('invitations.missingTokenHint')"
-    >
-      <RouterLink :to="{ name: 'catalog' }">{{ $t('nav.catalog') }}</RouterLink>
-    </AppEmptyState>
+    <template #error>
+      <AppButton
+        variant="secondary"
+        :to="{ name: 'catalog' }"
+      >
+        {{ $t('nav.catalog') }}
+      </AppButton>
+    </template>
 
-    <AppErrorState
-      v-else-if="error"
-      :message="previewErrorText"
-    >
-      <RouterLink :to="{ name: 'catalog' }">{{ $t('nav.catalog') }}</RouterLink>
-    </AppErrorState>
+    <template v-if="declined">
+      <AppPageSection>
+        <AppButton
+          variant="secondary"
+          :to="{ name: 'catalog' }"
+        >
+          {{ $t('nav.catalog') }}
+        </AppButton>
+      </AppPageSection>
+    </template>
 
-    <div
+    <AppPageSection
       v-else-if="preview"
       class="invitation-accept__content"
     >
-      <h1 class="invitation-accept__title">{{ $t('invitations.acceptTitle') }}</h1>
       <p class="invitation-accept__intro">
         {{
           $t('invitations.acceptIntro', {
@@ -227,7 +249,7 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
         <p class="invitation-accept__intro">{{ $t(`invitations.state_${preview.status}`) }}</p>
         <RouterLink :to="{ name: 'catalog' }">{{ $t('nav.catalog') }}</RouterLink>
       </div>
-    </div>
+    </AppPageSection>
 
     <AppDialog
       v-model="declineOpen"
@@ -264,35 +286,17 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
         </div>
       </div>
     </AppDialog>
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.invitation-accept {
-  display: grid;
-  gap: var(--space-16);
-}
-
-.invitation-accept__content {
-  display: grid;
-  gap: var(--space-12);
-}
-
-.invitation-accept__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  letter-spacing: var(--type-h1-tracking);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
 .invitation-accept__intro {
+  margin: 0;
+  color: var(--text-2);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
-  color: var(--text-2);
+  font-weight: var(--type-body-medium-weight);
   transition: var(--theme-transition);
 }
 
@@ -309,11 +313,11 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
 }
 
 .invitation-accept__detail {
+  color: var(--text-2);
   font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
-  color: var(--text-2);
+  font-weight: var(--type-body-small-weight);
   transition: var(--theme-transition);
 }
 
@@ -326,26 +330,26 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
 
 .invitation-accept__link {
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
+  font-weight: var(--type-body-medium-weight);
 }
 
 .invitation-accept__error {
+  margin: 0;
+  color: var(--danger-text);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
-  color: var(--danger-text);
+  font-weight: var(--type-body-medium-weight);
   transition: var(--theme-transition);
 }
 
 .invitation-accept__status {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
-  text-align: center;
 }
 
 .invitation-accept__icon {

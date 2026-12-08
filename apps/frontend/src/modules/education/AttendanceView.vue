@@ -19,6 +19,9 @@ import { useEducationI18n } from './i18n';
 import { lessonStarted } from './status';
 import EducationState from './EducationState.vue';
 import EducationActionError from './EducationActionError.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 const route = useRoute();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
@@ -121,29 +124,25 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <div>
-        <h1>{{ data?.group.name }} · {{ t('education.attendance') }}</h1>
-        <p class="edu-page-description">{{ t('education.attendanceDescription') }}</p>
-        <RouterLink
-          :to="`/groups/${id}`"
-          class="edu-link"
-        >
-          {{ t('education.group') }}
-        </RouterLink>
-      </div>
-      <div class="edu-page-title__actions">
-        <AppButton
-          :to="`/groups/${id}/journal`"
-          variant="soft"
-        >
-          {{ t('education.openJournal') }}
-        </AppButton>
-      </div>
-    </header>
-    <div class="edu-filter-bar">
-      <div class="edu-filter-bar__fields">
+  <AppPage width="full">
+    <template #header>
+      <AppPageHeader
+        :title="`${data?.group.name ?? t('education.attendance')} · ${t('education.attendance')}`"
+        :description="t('education.attendanceDescription')"
+        :back-to="`/groups/${id}`"
+      >
+        <template #actions>
+          <AppButton
+            :to="`/groups/${id}/journal`"
+            variant="soft"
+          >
+            {{ t('education.openJournal') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
+    <AppToolbar>
+      <template #filters>
         <div class="edu-week-nav">
           <AppIconButton
             :label="t('education.previousWeek')"
@@ -179,9 +178,11 @@ async function reconcile(): Promise<void> {
         >
           {{ t('education.currentWeek') }}
         </AppButton>
-      </div>
-      <p class="edu-filter-summary">{{ weekRange }}</p>
-    </div>
+      </template>
+      <template #summary>
+        <p class="edu-filter-summary">{{ weekRange }}</p>
+      </template>
+    </AppToolbar>
     <EducationState
       :loading="loading && !data"
       :error="error"
@@ -278,7 +279,7 @@ async function reconcile(): Promise<void> {
       </div>
       <p class="edu-table-scroll-hint">{{ t('education.tableScrollHint') }}</p>
     </template>
-  </section>
+  </AppPage>
 </template>
 <style scoped>
 .edu-attendance-table :is(th, td) {

@@ -7,6 +7,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
 import { useEducationI18n } from './i18n';
 import { useEducationError } from './resources';
 import { educationApi } from './api';
@@ -99,138 +100,133 @@ onBeforeUnmount(() => {
       padding="large"
     >
       <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
-      <h1>
-        {{
+      <AppFormShell
+        :title="
           t(
             `education.${step === 'mfa_required' ? 'mfaTitle' : step === 'password_change_required' ? 'changePassword' : 'loginTitle'}`,
           )
-        }}
-      </h1>
-      <p>{{ t('education.loginHint') }}</p>
-      <form
-        class="edu-form"
-        @submit.prevent="submit"
-      >
-        <template v-if="step === 'login'">
-          <AppInput
-            id="education-email"
-            v-model="email"
-            type="email"
-            :label="t('education.email')"
-            autocomplete="username"
-            required
-            :disabled="busy"
-          />
-          <AppPasswordInput
-            id="education-password"
-            v-model="password"
-            :label="t('education.password')"
-            autocomplete="current-password"
-            required
-            :disabled="busy"
-          />
-        </template>
-        <AppInput
-          v-else-if="step === 'mfa_required'"
-          id="education-code"
-          v-model="code"
-          :label="t(recovery ? 'education.recoveryCode' : 'education.code')"
-          autocomplete="one-time-code"
-          required
-          :disabled="busy"
-        />
-        <template v-else>
-          <AppPasswordInput
-            id="education-current-password"
-            v-model="password"
-            :label="t('education.currentPassword')"
-            autocomplete="current-password"
-            required
-            :disabled="busy"
-          />
-          <AppPasswordInput
-            id="education-new-password"
-            v-model="freshPassword"
-            :label="t('education.newPassword')"
-            autocomplete="new-password"
-            required
-            :disabled="busy"
-          />
-          <AppPasswordInput
-            id="education-password-repeat"
-            v-model="repeated"
-            :label="t('education.repeatPassword')"
-            autocomplete="new-password"
-            required
-            :disabled="busy"
-          />
-        </template>
-        <p
-          v-if="error"
-          role="alert"
-          class="edu-error"
-        >
-          {{ error }}
-        </p>
-        <AppButton
-          type="submit"
-          :loading="busy"
-        >
-          {{
-            t(
-              busy
-                ? 'education.loading'
-                : step === 'login'
-                  ? 'education.signIn'
-                  : 'education.confirm',
-            )
-          }}
-        </AppButton>
-      </form>
-      <button
-        v-if="step === 'mfa_required'"
-        type="button"
-        class="edu-link"
-        @click="
-          recovery = !recovery;
-          code = '';
         "
+        :subtitle="t('education.loginHint')"
+        :error="error"
       >
-        {{ t(recovery ? 'education.useAuthenticator' : 'education.useRecovery') }}
-      </button>
-      <button
-        v-if="step !== 'login'"
-        type="button"
-        class="edu-link"
-        @click="restart"
-      >
-        {{ t('education.restart') }}
-      </button>
-      <RouterLink
-        v-else
-        to="/admin/forgot-password"
-        class="edu-link"
-      >
-        {{ t('education.forgotPassword') }}
-      </RouterLink>
-      <div class="edu-language">
-        <button
-          type="button"
-          lang="ru"
-          :aria-pressed="locale === 'ru'"
-          @click="setLocale('ru')"
+        <form
+          class="edu-form"
+          @submit.prevent="submit"
         >
-          Русский
+          <template v-if="step === 'login'">
+            <AppInput
+              id="education-email"
+              v-model="email"
+              type="email"
+              :label="t('education.email')"
+              autocomplete="username"
+              required
+              :disabled="busy"
+            />
+            <AppPasswordInput
+              id="education-password"
+              v-model="password"
+              :label="t('education.password')"
+              autocomplete="current-password"
+              required
+              :disabled="busy"
+            />
+          </template>
+          <AppInput
+            v-else-if="step === 'mfa_required'"
+            id="education-code"
+            v-model="code"
+            :label="t(recovery ? 'education.recoveryCode' : 'education.code')"
+            autocomplete="one-time-code"
+            required
+            :disabled="busy"
+          />
+          <template v-else>
+            <AppPasswordInput
+              id="education-current-password"
+              v-model="password"
+              :label="t('education.currentPassword')"
+              autocomplete="current-password"
+              required
+              :disabled="busy"
+            />
+            <AppPasswordInput
+              id="education-new-password"
+              v-model="freshPassword"
+              :label="t('education.newPassword')"
+              autocomplete="new-password"
+              required
+              :disabled="busy"
+            />
+            <AppPasswordInput
+              id="education-password-repeat"
+              v-model="repeated"
+              :label="t('education.repeatPassword')"
+              autocomplete="new-password"
+              required
+              :disabled="busy"
+            />
+          </template>
+          <AppButton
+            type="submit"
+            :loading="busy"
+          >
+            {{
+              t(
+                busy
+                  ? 'education.loading'
+                  : step === 'login'
+                    ? 'education.signIn'
+                    : 'education.confirm',
+              )
+            }}
+          </AppButton>
+        </form>
+        <button
+          v-if="step === 'mfa_required'"
+          type="button"
+          class="edu-link"
+          @click="
+            recovery = !recovery;
+            code = '';
+          "
+        >
+          {{ t(recovery ? 'education.useAuthenticator' : 'education.useRecovery') }}
         </button>
         <button
+          v-if="step !== 'login'"
           type="button"
-          lang="en"
-          :aria-pressed="locale === 'en'"
-          @click="setLocale('en')"
+          class="edu-link"
+          @click="restart"
         >
-          English
+          {{ t('education.restart') }}
         </button>
-      </div>
+        <RouterLink
+          v-else
+          to="/admin/forgot-password"
+          class="edu-link"
+        >
+          {{ t('education.forgotPassword') }}
+        </RouterLink>
+        <div class="edu-language">
+          <button
+            type="button"
+            lang="ru"
+            :aria-pressed="locale === 'ru'"
+            @click="setLocale('ru')"
+          >
+            Русский
+          </button>
+          <button
+            type="button"
+            lang="en"
+            :aria-pressed="locale === 'en'"
+            @click="setLocale('en')"
+          >
+            English
+          </button>
+        </div>
+      </AppFormShell>
     </AppCard>
   </main>
 </template>

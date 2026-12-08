@@ -20,15 +20,22 @@ import NotificationGroupList from './NotificationGroupList.vue';
 import { NOTIFICATION_CATEGORIES } from './notificationCategories';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 
-const props = defineProps<{
-  organizationId: string;
-  personId: string;
-  education?: boolean;
-  student?: boolean;
-  timezone?: string;
-  parentStudentId?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    organizationId: string;
+    personId: string;
+    education?: boolean;
+    student?: boolean;
+    timezone?: string;
+    parentStudentId?: string;
+    showHeader?: boolean;
+  }>(),
+  { showHeader: true },
+);
 const emit = defineEmits<{ accessDenied: [] }>();
 
 const router = useRouter();
@@ -242,6 +249,7 @@ onBeforeUnmount(() => {
     data-testid="notifications-center"
   >
     <NotificationsHeader
+      v-if="showHeader"
       :unread-count="unreadCount"
       @mark-all-read="markAllRead"
       @toggle-preferences="togglePrefs"
@@ -296,17 +304,15 @@ onBeforeUnmount(() => {
       @update-preference="savePref"
     />
 
-    <p
+    <AppSkeleton
       v-if="loading && items.length === 0"
-      role="status"
-    >
-      {{ t('common.loading') }}
-    </p>
-    <div
+      variant="list"
+      :rows="4"
+    />
+    <AppErrorState
       v-if="loadError"
-      role="alert"
+      :message="loadError"
     >
-      <p>{{ loadError }}</p>
       <AppButton
         size="s"
         variant="secondary"
@@ -314,13 +320,11 @@ onBeforeUnmount(() => {
       >
         {{ t('common.retry') }}
       </AppButton>
-    </div>
-    <p
+    </AppErrorState>
+    <AppEmptyState
       v-if="!loading && !loadError && items.length === 0"
-      class="unotif__empty"
-    >
-      {{ parentStudentId ? educationT('education.noNotifications') : chatT('notifEmpty') }}
-    </p>
+      :title="parentStudentId ? educationT('education.noNotifications') : chatT('notifEmpty')"
+    />
 
     <NotificationGroupList
       :groups="displayedGroups"
@@ -356,10 +360,5 @@ onBeforeUnmount(() => {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m);
-}
-
-.unotif__empty {
-  color: var(--text-2);
-  padding: var(--space-16) 0;
 }
 </style>

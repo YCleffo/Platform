@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
 import type { StorageFile } from './storage';
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   delete: [file: StorageFile];
   previous: [];
   next: [];
+  'update:offset': [value: number];
 }>();
 const { t } = useEducationI18n();
 </script>
@@ -74,22 +76,13 @@ const { t } = useEducationI18n();
       @delete="emit('delete', file)"
     />
   </ul>
-  <div class="edu-form-actions">
-    <AppButton
-      v-if="offset"
-      type="button"
-      @click="emit('previous')"
-      variant="soft"
-    >
-      {{ t('education.back') }}
-    </AppButton>
-    <AppButton
-      v-if="offset + 50 < matchingFileCount"
-      type="button"
-      @click="emit('next')"
-      variant="soft"
-    >
-      {{ t('education.loadMore') }}
-    </AppButton>
-  </div>
+  <AppPagination
+    :label="t('education.documents')"
+    :offset="offset"
+    :limit="50"
+    :total="matchingFileCount"
+    @prev="emit('previous')"
+    @next="emit('next')"
+    @update:offset="emit('update:offset', $event)"
+  />
 </template>

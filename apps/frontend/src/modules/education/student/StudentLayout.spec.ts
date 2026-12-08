@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils';
+﻿import { flushPromises, mount } from '@vue/test-utils';
 import { ref } from 'vue';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,7 +43,7 @@ describe('student layout context', () => {
     });
     const wrapper = mount(StudentLayout, {
       global: {
-        plugins: [createPinia()],
+        plugins: [createPinia(), i18n],
         stubs: { RouterLink: true, RouterView: true, EducationState: true, AppBottomNav: true },
       },
     });
@@ -77,7 +77,7 @@ describe('student layout context', () => {
     );
     const wrapper = mount(StudentLayout, {
       global: {
-        plugins: [createPinia()],
+        plugins: [createPinia(), i18n],
         stubs: { RouterLink: true, RouterView: true, EducationState: true, AppBottomNav: true },
       },
     });

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
@@ -45,15 +45,10 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
 </script>
 
 <template>
-  <AppCard>
-    <div class="billing__card-head">
-      <div>
-        <h3>{{ subscription ? $t('billing.changePlan') : $t('billing.startSubscription') }}</h3>
-        <p class="billing__muted">
-          {{ readyForSubscription ? $t('billing.planHint') : $t('billing.catalogPending') }}
-        </p>
-      </div>
-    </div>
+  <AppPageSection
+    :title="subscription ? $t('billing.changePlan') : $t('billing.startSubscription')"
+    :description="readyForSubscription ? $t('billing.planHint') : $t('billing.catalogPending')"
+  >
     <div class="billing__plan-grid">
       <AppDropdown
         id="billing-plan"
@@ -131,60 +126,45 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
       {{ $t('billing.lastInvoice') }}: {{ lastInvoice?.id ?? '—' }} ·
       {{ $t('billing.lastPayment') }}: {{ lastPayment?.id ?? '—' }}
     </p>
-  </AppCard>
+  </AppPageSection>
 </template>
 
 <style scoped>
 .billing__muted {
-  margin-top: var(--space-4);
+  margin: 0;
+  color: var(--text-2);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
+  font-weight: var(--type-body-medium-weight);
 }
-.billing__card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-.billing__card-head h3,
-.billing h3 {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-}
+
 .billing__plan-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 140px;
   gap: var(--space-12);
   align-items: start;
-  margin-top: var(--space-12);
 }
-@media (max-width: 640px) {
-  .billing__plan-grid {
-    grid-template-columns: 1fr;
-  }
-}
+
 .billing__quantity-input {
   width: 100%;
 }
+
 .billing__form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: var(--space-12);
-  margin-top: var(--space-12);
 }
 
 .billing__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin-top: var(--space-12);
+}
+
+@media (max-width: 640px) {
+  .billing__plan-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

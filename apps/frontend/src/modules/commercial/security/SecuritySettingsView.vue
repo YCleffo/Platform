@@ -14,7 +14,7 @@ import PasswordChangeDialog from './PasswordChangeDialog.vue';
 import ReauthenticateDialog from './ReauthenticateDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -198,174 +198,160 @@ function revokeOtherSessions(): void {
 </script>
 
 <template>
-  <section class="security-view">
-    <header class="security-view__header">
-      <h2 class="security-view__title">{{ $t('security.title') }}</h2>
-      <p class="security-view__subtitle">{{ $t('security.subtitle') }}</p>
-    </header>
-
-    <div class="security-view__grid">
-      <AppCard
-        padding="default"
-        class="security-view__card"
+  <div class="security-view">
+    <AppSettingsSection :title="$t('security.mfaTitle')">
+      <AppSkeleton
+        v-if="statusLoading"
+        variant="text"
+        :lines="2"
+      />
+      <AppErrorState
+        v-else-if="statusError"
+        :message="statusError"
       >
-        <h2 class="security-view__card-title">{{ $t('security.mfaTitle') }}</h2>
-        <AppSkeleton
-          v-if="statusLoading"
-          variant="text"
-          :lines="2"
-        />
-        <AppErrorState
-          v-else-if="statusError"
-          :message="statusError"
+        <AppButton
+          variant="secondary"
+          @click="loadStatus"
         >
+          {{ $t('common.retry') }}
+        </AppButton>
+      </AppErrorState>
+      <template v-else-if="status">
+        <AppBadge
+          :variant="status.enabled ? 'success' : 'warning'"
+          dot
+        >
+          {{ status.enabled ? $t('security.mfaEnabled') : $t('security.mfaDisabled') }}
+        </AppBadge>
+        <p class="security-view__muted">{{ $t('security.mfaDescription') }}</p>
+        <p
+          v-if="status.enabled"
+          class="security-view__muted"
+        >
+          {{ $t('security.recoveryRemaining', { count: status.recovery_codes_remaining }) }}
+        </p>
+        <div class="security-view__actions">
           <AppButton
-            variant="secondary"
-            @click="loadStatus"
+            v-if="!status.enabled"
+            @click="setupOpen = true"
           >
-            {{ $t('common.retry') }}
+            {{ $t('security.connectMfa') }}
           </AppButton>
-        </AppErrorState>
-        <template v-else-if="status">
-          <AppBadge
-            :variant="status.enabled ? 'success' : 'warning'"
-            dot
-          >
-            {{ status.enabled ? $t('security.mfaEnabled') : $t('security.mfaDisabled') }}
-          </AppBadge>
-          <p class="security-view__muted">{{ $t('security.mfaDescription') }}</p>
-          <p
-            v-if="status.enabled"
-            class="security-view__muted"
-          >
-            {{ $t('security.recoveryRemaining', { count: status.recovery_codes_remaining }) }}
-          </p>
-          <div class="security-view__actions">
+          <template v-else>
             <AppButton
-              v-if="!status.enabled"
-              @click="setupOpen = true"
+              variant="secondary"
+              :loading="actionBusy"
+              @click="regenerateCodes"
             >
-              {{ $t('security.connectMfa') }}
+              {{ $t('security.regenerateCodes') }}
             </AppButton>
-            <template v-else>
-              <AppButton
-                variant="secondary"
-                :loading="actionBusy"
-                @click="regenerateCodes"
-              >
-                {{ $t('security.regenerateCodes') }}
-              </AppButton>
-              <AppButton
-                variant="danger"
-                :loading="actionBusy"
-                @click="disableMfa"
-              >
-                {{ $t('security.disableMfa') }}
-              </AppButton>
-            </template>
-          </div>
-        </template>
-      </AppCard>
+            <AppButton
+              variant="danger"
+              :loading="actionBusy"
+              @click="disableMfa"
+            >
+              {{ $t('security.disableMfa') }}
+            </AppButton>
+          </template>
+        </div>
+      </template>
+    </AppSettingsSection>
 
-      <AppCard
-        padding="default"
-        class="security-view__card"
-      >
-        <h2 class="security-view__card-title">{{ $t('security.passwordTitle') }}</h2>
-        <p class="security-view__muted">{{ $t('security.passwordHint') }}</p>
-        <button
-          type="button"
-          class="security-view__link"
+    <AppSettingsSection
+      :title="$t('security.passwordTitle')"
+      :description="$t('security.passwordHint')"
+    >
+      <template #actions>
+        <AppButton
+          variant="secondary"
           @click="openPasswordChange"
         >
           {{ $t('security.changePassword') }}
-        </button>
-      </AppCard>
+        </AppButton>
+      </template>
+    </AppSettingsSection>
 
-      <AppCard
-        padding="default"
-        class="security-view__card security-view__session"
+    <AppSettingsSection
+      :title="$t('security.sessionsTitle')"
+      :description="$t('security.sessionsDescription')"
+    >
+      <template
+        v-if="otherSessions.length > 0"
+        #actions
       >
-        <div class="security-view__sessions-head">
-          <div>
-            <h2 class="security-view__card-title">{{ $t('security.sessionsTitle') }}</h2>
-            <p class="security-view__muted">{{ $t('security.sessionsDescription') }}</p>
+        <AppButton
+          size="s"
+          variant="danger"
+          :loading="actionBusy"
+          @click="revokeOtherSessions"
+        >
+          {{ $t('security.revokeOthers') }}
+        </AppButton>
+      </template>
+      <AppSkeleton
+        v-if="sessionsLoading"
+        variant="text"
+        :lines="3"
+      />
+      <AppErrorState
+        v-else-if="sessionsError"
+        :message="sessionsError"
+      >
+        <AppButton
+          variant="secondary"
+          @click="loadSessions"
+        >
+          {{ $t('common.retry') }}
+        </AppButton>
+      </AppErrorState>
+      <div
+        v-else-if="sessions.length > 0"
+        class="security-view__session-list"
+      >
+        <div
+          v-for="session in sessions"
+          :key="session.id"
+          class="security-view__session-row"
+        >
+          <div class="security-view__session-main">
+            <div class="security-view__session-title">
+              <strong>{{ deviceLabel(session) }}</strong>
+              <AppBadge
+                v-if="session.current"
+                variant="success"
+              >
+                {{ $t('security.currentSession') }}
+              </AppBadge>
+            </div>
+            <p class="security-view__muted">
+              {{ methodLabel(session.authentication_method) }} · {{ $t('security.issuedAt') }}
+              {{ formatDateTime(session.issued_at, locale) }}
+            </p>
+            <p class="security-view__muted">
+              {{ $t('security.lastUsedAt') }}:
+              {{ session.last_used_at ? formatDateTime(session.last_used_at, locale) : '—' }}
+              · {{ $t('security.expiresAt') }}:
+              {{ formatDateTime(session.expires_at, locale) }}
+            </p>
           </div>
           <AppButton
-            v-if="otherSessions.length > 0"
+            v-if="!session.current && session.revoked_at === null"
             size="s"
             variant="danger"
             :loading="actionBusy"
-            @click="revokeOtherSessions"
+            @click="revokeSession(session)"
           >
-            {{ $t('security.revokeOthers') }}
+            {{ $t('security.revokeSession') }}
           </AppButton>
         </div>
-        <AppSkeleton
-          v-if="sessionsLoading"
-          variant="text"
-          :lines="3"
-        />
-        <AppErrorState
-          v-else-if="sessionsError"
-          :message="sessionsError"
-        >
-          <AppButton
-            variant="secondary"
-            @click="loadSessions"
-          >
-            {{ $t('common.retry') }}
-          </AppButton>
-        </AppErrorState>
-        <div
-          v-else-if="sessions.length > 0"
-          class="security-view__session-list"
-        >
-          <div
-            v-for="session in sessions"
-            :key="session.id"
-            class="security-view__session-row"
-          >
-            <div class="security-view__session-main">
-              <div class="security-view__session-title">
-                <strong>{{ deviceLabel(session) }}</strong>
-                <AppBadge
-                  v-if="session.current"
-                  variant="success"
-                >
-                  {{ $t('security.currentSession') }}
-                </AppBadge>
-              </div>
-              <p class="security-view__muted">
-                {{ methodLabel(session.authentication_method) }} · {{ $t('security.issuedAt') }}
-                {{ formatDateTime(session.issued_at, locale) }}
-              </p>
-              <p class="security-view__muted">
-                {{ $t('security.lastUsedAt') }}:
-                {{ session.last_used_at ? formatDateTime(session.last_used_at, locale) : '—' }}
-                · {{ $t('security.expiresAt') }}:
-                {{ formatDateTime(session.expires_at, locale) }}
-              </p>
-            </div>
-            <AppButton
-              v-if="!session.current && session.revoked_at === null"
-              size="s"
-              variant="danger"
-              :loading="actionBusy"
-              @click="revokeSession(session)"
-            >
-              {{ $t('security.revokeSession') }}
-            </AppButton>
-          </div>
-        </div>
-        <p
-          v-else
-          class="security-view__muted"
-        >
-          {{ $t('security.noSession') }}
-        </p>
-      </AppCard>
-    </div>
+      </div>
+      <p
+        v-else
+        class="security-view__muted"
+      >
+        {{ $t('security.noSession') }}
+      </p>
+    </AppSettingsSection>
 
     <MfaSetupDialog
       v-model="setupOpen"
@@ -403,7 +389,7 @@ function revokeOtherSessions(): void {
       </ol>
       <AppButton @click="codesOpen = false">{{ $t('common.close') }}</AppButton>
     </AppDialog>
-  </section>
+  </div>
 </template>
 
 <style scoped>
@@ -411,26 +397,11 @@ function revokeOtherSessions(): void {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-16);
-  max-width: none;
-  margin: 0;
+  min-width: 0;
 }
 
-.security-view__header {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.security-view__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  letter-spacing: var(--type-h1-tracking);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.security-view__subtitle,
 .security-view__muted {
+  margin: 0;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
@@ -439,52 +410,10 @@ function revokeOtherSessions(): void {
   transition: var(--theme-transition);
 }
 
-.security-view__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
-}
-
-.security-view__card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-12);
-}
-
-.security-view__card-title {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
 .security-view__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-}
-
-.security-view__link {
-  padding: 0;
-  color: var(--accent-strong);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.security-view__sessions-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-12);
-  width: 100%;
 }
 
 .security-view__session-list {
@@ -502,6 +431,7 @@ function revokeOtherSessions(): void {
   padding: var(--space-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-m);
+  transition: var(--theme-transition);
 }
 
 .security-view__session-main {
@@ -533,16 +463,5 @@ function revokeOtherSessions(): void {
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
   color: var(--text-1);
-}
-
-@media (min-width: 768px) {
-  .security-view__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-20);
-  }
-
-  .security-view__session {
-    grid-column: 1 / -1;
-  }
 }
 </style>

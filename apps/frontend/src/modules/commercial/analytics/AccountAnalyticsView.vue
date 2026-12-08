@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -12,6 +12,7 @@ import type { AccountAnalytics, AccountAnalyticsAuditDay, UsageCounter } from '@
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
@@ -118,19 +119,21 @@ watch(
 
 <template>
   <section class="analytics">
-    <header class="analytics__header">
-      <div>
-        <h2 class="analytics__title">{{ $t('analytics.title') }}</h2>
-        <p class="analytics__subtitle">{{ $t('analytics.subtitle') }}</p>
-      </div>
-      <AppDropdown
-        id="analytics-days"
-        :model-value="String(days)"
-        :label="$t('analytics.period')"
-        :options="dayOptions"
-        @update:model-value="onDaysChange"
-      />
-    </header>
+    <AppPageSection
+      :title="$t('analytics.title')"
+      :description="$t('analytics.subtitle')"
+      title-class="analytics__title"
+    >
+      <template #actions>
+        <AppDropdown
+          id="analytics-days"
+          :model-value="String(days)"
+          :label="$t('analytics.period')"
+          :options="dayOptions"
+          @update:model-value="onDaysChange"
+        />
+      </template>
+    </AppPageSection>
 
     <AppSkeleton
       v-if="loading"
@@ -181,13 +184,12 @@ watch(
         </AppCard>
       </div>
 
-      <AppCard>
-        <div class="analytics__card-head">
-          <h3>{{ $t('analytics.activity') }}</h3>
+      <AppPageSection :title="$t('analytics.activity')">
+        <template #actions>
           <AppBadge variant="neutral">
             {{ $t('analytics.events', { count: data.audit.events }) }}
           </AppBadge>
-        </div>
+        </template>
         <p class="analytics__muted">{{ $t('analytics.activityHint', { days: data.days }) }}</p>
         <div
           class="analytics__bars"
@@ -208,11 +210,10 @@ watch(
           <span>{{ shortDate(data.audit.by_day[0]) }}</span>
           <span>{{ shortDate(data.audit.by_day[data.audit.by_day.length - 1]) }}</span>
         </div>
-      </AppCard>
+      </AppPageSection>
 
       <div class="analytics__grid">
-        <AppCard>
-          <h3>{{ $t('analytics.outcomes') }}</h3>
+        <AppPageSection :title="$t('analytics.outcomes')">
           <p
             v-if="outcomeEntries.length === 0"
             class="analytics__muted"
@@ -235,9 +236,8 @@ watch(
               />
             </span>
           </div>
-        </AppCard>
-        <AppCard>
-          <h3>{{ $t('analytics.topActions') }}</h3>
+        </AppPageSection>
+        <AppPageSection :title="$t('analytics.topActions')">
           <p
             v-if="data.audit.by_action.length === 0"
             class="analytics__muted"
@@ -258,16 +258,15 @@ watch(
               />
             </span>
           </div>
-        </AppCard>
+        </AppPageSection>
       </div>
 
-      <AppCard>
-        <div class="analytics__card-head">
-          <h3>{{ $t('analytics.billing') }}</h3>
+      <AppPageSection :title="$t('analytics.billing')">
+        <template #actions>
           <AppBadge :variant="data.billing.billing_status === 'past_due' ? 'danger' : 'success'">
             {{ data.billing.billing_status ?? '—' }}
           </AppBadge>
-        </div>
+        </template>
         <p class="analytics__muted">
           {{
             data.billing.current_period_start && data.billing.current_period_end
@@ -275,10 +274,12 @@ watch(
               : $t('analytics.noSubscription')
           }}
         </p>
-      </AppCard>
+      </AppPageSection>
 
-      <AppCard v-if="usageEntries.length > 0">
-        <h3>{{ $t('analytics.usage') }}</h3>
+      <AppPageSection
+        v-if="usageEntries.length > 0"
+        :title="$t('analytics.usage')"
+      >
         <div
           v-for="[code, counter] in usageEntries"
           :key="code"
@@ -296,7 +297,7 @@ watch(
             </span>
           </div>
         </div>
-      </AppCard>
+      </AppPageSection>
     </template>
   </section>
 </template>
@@ -305,24 +306,10 @@ watch(
 .analytics {
   display: grid;
   gap: var(--space-16);
+  min-width: 0;
 }
-.analytics__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-.analytics__title {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-}
-.analytics__subtitle,
 .analytics__muted {
-  margin-top: var(--space-4);
+  margin: 0;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
@@ -349,20 +336,6 @@ watch(
   letter-spacing: var(--type-h2-tracking);
   line-height: var(--type-h2-line);
   font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-}
-.analytics__card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-}
-.analytics h3 {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
   color: var(--text-1);
 }
 .analytics__bars {

@@ -192,19 +192,19 @@ try {
   await page.locator('.admin-dashboard__card').filter({ hasText: 'Feature flags' }).click();
   await page.waitForURL((url) => url.pathname === '/admin/settings');
   assert.equal(new URL(page.url()).searchParams.get('tab'), 'flags', 'dashboard shortcut opens the feature flags tab');
-  await page.getByRole('button', { name: 'Feature flags', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
-  await click('System settings');
-  await page.getByRole('button', { name: 'System settings', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.getByRole('tab', { name: 'Feature flags', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.getByRole('tab', { name: 'System settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'System settings', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
   await page.goBack();
-  await page.getByRole('button', { name: 'Feature flags', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.getByRole('tab', { name: 'Feature flags', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
   await page.goForward();
-  await page.getByRole('button', { name: 'System settings', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.getByRole('tab', { name: 'System settings', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
   states.push('Dashboard feature flags shortcut, active tab and browser history');
   await navigateClientSide(page, '/admin/settings');
   await setting('ui.title', 'Public title', true);
   await setting('ui.internal', 'Internal marker');
   await inspect('typed system setting save and explicit public acknowledgement');
-  await click('Public configuration');
+  await page.getByRole('tab', { name: 'Public configuration', exact: true }).click();
   await page.getByRole('heading', { name: 'ui.title', exact: true }).waitFor();
   assert.equal(await page.getByText('Internal marker', { exact: true }).count(), 0);
   await inspect('anonymous public preview contains only published values');
@@ -233,7 +233,7 @@ try {
   await inspect('module detail, confirmed lifecycle and typed module setting lookup/save');
   await stableScreenshot(page, 'screenshots/core-config-module.png');
   await navigateClientSide(page, '/admin/settings');
-  await click('Feature flags');
+  await page.getByRole('tab', { name: 'Feature flags', exact: true }).click();
   await click('Add feature flag');
   await page.locator('#config-flag-code').fill('ui.feature');
   await selectDropdown(page, 'config-flag-module', 'education');
@@ -259,7 +259,7 @@ try {
     await inspect('feature flags EN dark ' + width);
   }
   await stableScreenshot(page, 'screenshots/core-config-flags.png');
-  await click('System settings');
+  await page.getByRole('tab', { name: 'System settings', exact: true }).click();
   await page.getByRole('heading', { name: 'ui.title', exact: true }).waitFor();
   uncertain = true;
   await page
@@ -322,7 +322,7 @@ try {
   await page.getByRole('heading', { name: 'ui.title', exact: true }).waitFor();
   assert.equal(await button('Add setting').count(), 0);
   assert.equal(await button('Delete').count(), 0);
-  await click('Feature flags');
+  await page.getByRole('tab', { name: 'Feature flags', exact: true }).click();
   assert.equal(await button('Add feature flag').count(), 0);
   await inspect('read-only configuration has no mutation controls');
   assert.deepEqual(errors, []);

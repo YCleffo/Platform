@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -15,7 +15,7 @@ import {
   type ProfileSettings,
 } from './profileSettings';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
@@ -77,7 +77,7 @@ const timezoneValue = computed({
 });
 const localeOptions = computed(() => [
   { value: 'default', label: t('coreProfile.defaultValue') },
-  { value: 'ru-RU', label: 'Русский' },
+  { value: 'ru-RU', label: 'Р СѓСЃСЃРєРёР№' },
   { value: 'en-US', label: 'English' },
   ...(preferences.value?.locale && !['ru-RU', 'en-US'].includes(preferences.value.locale)
     ? [{ value: preferences.value.locale, label: preferences.value.locale }]
@@ -199,9 +199,11 @@ onMounted(() => {
 </script>
 <template>
   <section class="core-preferences">
-    <AppCard>
-      <h2>{{ $t('coreProfile.languageTime') }}</h2>
-      <p>{{ $t('coreProfile.languageHint') }}</p>
+    <AppSettingsSection
+      :title="$t('coreProfile.languageTime')"
+      :description="$t('coreProfile.languageHint')"
+      :heading-level="3"
+    >
       <AppSkeleton
         v-if="prefLoading"
         :lines="3"
@@ -281,7 +283,7 @@ onMounted(() => {
           {{ $t(prefSuccess) }}
         </p>
       </form>
-    </AppCard>
+    </AppSettingsSection>
     <AppSkeleton
       v-if="settingsLoading"
       variant="card"
@@ -304,9 +306,11 @@ onMounted(() => {
       @submit.prevent="saveSettings(false)"
     >
       <div class="core-preferences__grid">
-        <AppCard>
-          <h2>{{ $t('coreProfile.interface') }}</h2>
-          <p>{{ $t('coreProfile.interfaceHint') }}</p>
+        <AppSettingsSection
+          :title="$t('coreProfile.interface')"
+          :description="$t('coreProfile.interfaceHint')"
+          :heading-level="3"
+        >
           <AppSwitch
             id="core-profile-animations"
             v-model="form.interface.animations"
@@ -322,10 +326,12 @@ onMounted(() => {
           <RouterLink :to="{ name: 'settings' }">
             {{ $t('coreProfile.browserAppearance') }}
           </RouterLink>
-        </AppCard>
-        <AppCard>
-          <h2>{{ $t('coreProfile.notifications') }}</h2>
-          <p>{{ $t('coreProfile.notificationsHint') }}</p>
+        </AppSettingsSection>
+        <AppSettingsSection
+          :title="$t('coreProfile.notifications')"
+          :description="$t('coreProfile.notificationsHint')"
+          :heading-level="3"
+        >
           <AppSwitch
             v-for="key in ['browser', 'sound', 'email'] as const"
             :id="`core-profile-${key}`"
@@ -334,10 +340,12 @@ onMounted(() => {
             :label="$t(`coreProfile.channel_${key}`)"
             :disabled="settingsSaving"
           />
-        </AppCard>
-        <AppCard>
-          <h2>{{ $t('coreProfile.privacy') }}</h2>
-          <p>{{ $t('coreProfile.privacyHint') }}</p>
+        </AppSettingsSection>
+        <AppSettingsSection
+          :title="$t('coreProfile.privacy')"
+          :description="$t('coreProfile.privacyHint')"
+          :heading-level="3"
+        >
           <p role="status">{{ $t(`corePresence.${presence.state}`) }}</p>
           <AppSwitch
             id="core-profile-online"
@@ -345,9 +353,9 @@ onMounted(() => {
             :label="$t('coreProfile.showOnline')"
             :disabled="settingsSaving"
           />
-        </AppCard>
+        </AppSettingsSection>
       </div>
-      <AppCard class="core-preferences__save">
+      <AppSettingsSection class="core-preferences__save">
         <div class="core-preferences__actions">
           <AppButton
             type="submit"
@@ -383,7 +391,7 @@ onMounted(() => {
         >
           {{ $t(settingsSuccess) }}
         </p>
-      </AppCard>
+      </AppSettingsSection>
     </form>
     <AppConfirmDialog
       v-model="resetOpen"
@@ -412,13 +420,6 @@ onMounted(() => {
 .core-preferences .app-card {
   display: grid;
   gap: var(--space-12);
-}
-.core-preferences h2 {
-  color: var(--text-1);
-  font-size: var(--type-h2-size);
-  font-weight: var(--type-h2-weight);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
 }
 .core-preferences p {
   color: var(--text-2);

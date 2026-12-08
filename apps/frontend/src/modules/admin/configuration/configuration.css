@@ -3,7 +3,6 @@
   gap: var(--space-16);
   min-width: 0;
 }
-.config-head,
 .config-actions {
   display: flex;
   align-items: center;
@@ -11,7 +10,6 @@
   gap: var(--space-12);
   flex-wrap: wrap;
 }
-.config-head h2,
 .config-card h3 {
   margin: 0;
   overflow-wrap: anywhere;

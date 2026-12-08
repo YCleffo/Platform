@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { educationApi } from './api';
-import { useEducationResource } from './resources';
+import { useEducationResource, useEducationError } from './resources';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
 
 const route = useRoute();
 const router = useRouter();
 const { t, students, locale } = useEducationI18n();
+const issue = useEducationError();
 const groups = computed(() => route.query.tab === 'groups');
 
 function queryString(key: string): string {
@@ -64,6 +66,10 @@ const studentTab = computed(() => ({
   path: '/people',
   query: search.value.trim() ? { search: search.value.trim() } : {},
 }));
+const tabItems = computed<AppTabItem[]>(() => [
+  { value: 'students', label: t('education.students'), to: studentTab.value },
+  { value: 'groups', label: t('education.groups'), to: groupTab.value },
+]);
 
 watch(
   () => route.query.search,
@@ -117,173 +123,134 @@ function shortDate(value: string): string {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <div>
-        <h1>{{ t('education.people') }}</h1>
-        <p class="edu-page-description">{{ t('education.peopleDescription') }}</p>
-      </div>
-      <div class="edu-page-title__actions">
-        <AppButton
-          to="/devices"
-          variant="soft"
-        >
-          {{ t('education.computers') }}
-        </AppButton>
-        <AppButton
-          :to="groups ? '/groups/new' : '/students/new'"
-          variant="primary"
-        >
-          {{ t(groups ? 'education.createGroup' : 'education.addStudent') }}
-        </AppButton>
-      </div>
-    </header>
-    <nav
-      class="edu-toolbar edu-tabs"
-      :aria-label="t('education.people')"
-    >
+  <AppCollectionPage
+    class="edu-page-title"
+    :title="t('education.people')"
+    :description="t('education.peopleDescription')"
+    :loading="loading && !data"
+    :error="error ? issue(error) : null"
+    :empty="
+      data && !activeItems.length ? t(groups ? 'education.noGroups' : 'education.noPeople') : null
+    "
+    :search-active="noMatches"
+    :search-empty="t('education.noSearchResults')"
+    mode="offset"
+    :offset="offset"
+    :limit="50"
+    :has-more="nextOffset !== null && nextOffset !== undefined"
+    :show-pagination="Boolean(data)"
+    @update:offset="page"
+    @prev="page(Math.max(0, offset - 50))"
+    @next="page(nextOffset ?? offset + 50)"
+    @clear-search="clearSearch"
+    @retry="refresh"
+  >
+    <template #header-actions>
       <AppButton
-        :to="studentTab"
-        :variant="!groups ? 'primary' : 'soft'"
-        :aria-current="!groups ? 'page' : undefined"
+        to="/devices"
+        variant="soft"
       >
-        {{ t('education.students') }}
+        {{ t('education.computers') }}
       </AppButton>
       <AppButton
-        :to="groupTab"
-        :variant="groups ? 'primary' : 'soft'"
-        :aria-current="groups ? 'page' : undefined"
+        :to="groups ? '/groups/new' : '/students/new'"
+        variant="primary"
       >
-        {{ t('education.groups') }}
+        {{ t(groups ? 'education.createGroup' : 'education.addStudent') }}
       </AppButton>
-    </nav>
-    <div class="edu-filter-bar">
-      <div class="edu-filter-bar__fields">
-        <AppSearchField
-          id="education-people-search"
-          v-model="search"
-          :label="t('education.search')"
-          class="edu-filter-grow"
-        />
-      </div>
-      <p
-        v-if="data"
-        class="edu-filter-summary"
-        role="status"
-      >
-        {{ t('education.resultsCount', { count: filteredCount }) }}
-      </p>
-    </div>
-    <EducationState
-      :loading="loading && !data"
-      :error="error"
-      variant="list"
-      @retry="refresh"
-    />
-    <template v-if="data">
-      <EducationState
-        v-if="!activeItems.length"
-        :empty="t(groups ? 'education.noGroups' : 'education.noPeople')"
-      />
-      <AppEmptyState
-        v-else-if="noMatches"
-        :title="t('education.noSearchResults')"
-      >
-        <AppButton
-          type="button"
-          variant="soft"
-          @click="clearSearch"
-        >
-          {{ t('education.clearSearch') }}
-        </AppButton>
-      </AppEmptyState>
-      <ul
-        v-else-if="data.groups"
-        class="edu-list edu-people-grid"
-      >
-        <li
-          v-for="item in filteredGroups"
-          :key="item.id"
-          class="edu-list__item edu-people-card"
-        >
-          <div class="edu-list__main">
-            <strong>{{ item.name }}</strong>
-            <p class="edu-row-meta">
-              <span>{{ students(item.studentCount ?? 0) }}</span>
-              <EducationStatusBadge
-                v-if="item.archivedAt"
-                status="cancelled"
-              >
-                {{ t('education.archived') }}
-              </EducationStatusBadge>
-            </p>
-          </div>
-          <div class="edu-row-actions">
-            <AppButton
-              :to="`/groups/${item.id}`"
-              variant="soft"
-            >
-              {{ t('education.openGroup') }}
-            </AppButton>
-            <AppButton
-              v-if="!item.archivedAt"
-              :to="`/students/new?group=${item.id}`"
-              variant="soft"
-            >
-              {{ t('education.addStudent') }}
-            </AppButton>
-          </div>
-        </li>
-      </ul>
-      <ul
-        v-else
-        class="edu-list edu-people-grid"
-      >
-        <li
-          v-for="item in filteredStudents"
-          :key="item.id"
-          class="edu-list__item edu-people-card"
-        >
-          <div class="edu-list__main">
-            <strong>{{ item.name }}</strong>
-            <p
-              v-if="item.createdAt"
-              class="edu-row-meta"
-            >
-              <span>{{ shortDate(item.createdAt) }}</span>
-            </p>
-          </div>
-          <div class="edu-row-actions">
-            <AppButton
-              :to="`/students/${item.id}`"
-              variant="soft"
-            >
-              {{ t('education.openStudentCard') }}
-            </AppButton>
-          </div>
-        </li>
-      </ul>
     </template>
-    <div
-      v-if="data && (offset || (nextOffset !== null && nextOffset !== undefined))"
-      class="edu-form-actions"
+    <template #toolbar>
+      <AppTabs
+        class="edu-toolbar"
+        :model-value="groups ? 'groups' : 'students'"
+        :items="tabItems"
+        :label="t('education.people')"
+        scrollable
+      />
+      <AppToolbar>
+        <template #filters>
+          <AppSearchField
+            id="education-people-search"
+            v-model="search"
+            :label="t('education.search')"
+          />
+        </template>
+        <template #summary>
+          <p
+            v-if="data"
+            class="edu-filter-summary"
+            role="status"
+          >
+            {{ t('education.resultsCount', { count: filteredCount }) }}
+          </p>
+        </template>
+      </AppToolbar>
+    </template>
+    <ul
+      v-if="data?.groups"
+      class="edu-list edu-people-grid"
     >
-      <AppButton
-        v-if="offset"
-        type="button"
-        @click="page(Math.max(0, offset - 50))"
-        variant="soft"
+      <li
+        v-for="item in filteredGroups"
+        :key="item.id"
+        class="edu-list__item edu-people-card"
       >
-        {{ t('education.back') }}
-      </AppButton>
-      <AppButton
-        v-if="nextOffset !== null && nextOffset !== undefined"
-        type="button"
-        @click="page(nextOffset)"
-        variant="soft"
+        <div class="edu-list__main">
+          <strong>{{ item.name }}</strong>
+          <p class="edu-row-meta">
+            <span>{{ students(item.studentCount ?? 0) }}</span>
+            <EducationStatusBadge
+              v-if="item.archivedAt"
+              status="cancelled"
+            >
+              {{ t('education.archived') }}
+            </EducationStatusBadge>
+          </p>
+        </div>
+        <div class="edu-row-actions">
+          <AppButton
+            :to="`/groups/${item.id}`"
+            variant="soft"
+          >
+            {{ t('education.openGroup') }}
+          </AppButton>
+          <AppButton
+            v-if="!item.archivedAt"
+            :to="`/students/new?group=${item.id}`"
+            variant="soft"
+          >
+            {{ t('education.addStudent') }}
+          </AppButton>
+        </div>
+      </li>
+    </ul>
+    <ul
+      v-else
+      class="edu-list edu-people-grid"
+    >
+      <li
+        v-for="item in filteredStudents"
+        :key="item.id"
+        class="edu-list__item edu-people-card"
       >
-        {{ t('education.loadMore') }}
-      </AppButton>
-    </div>
-  </section>
+        <div class="edu-list__main">
+          <strong>{{ item.name }}</strong>
+          <p
+            v-if="item.createdAt"
+            class="edu-row-meta"
+          >
+            <span>{{ shortDate(item.createdAt) }}</span>
+          </p>
+        </div>
+        <div class="edu-row-actions">
+          <AppButton
+            :to="`/students/${item.id}`"
+            variant="soft"
+          >
+            {{ t('education.openStudentCard') }}
+          </AppButton>
+        </div>
+      </li>
+    </ul>
+  </AppCollectionPage>
 </template>

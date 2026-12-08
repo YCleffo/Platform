@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAdminResourceConfigs } from './adminConfigs';
 import AdminResourceView from './AdminResourceView.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 type RegistryKind = 'representation' | 'erasure' | 'incident' | 'distribution';
 
@@ -35,10 +36,13 @@ function selectTab(value: string): void {
 
 <template>
   <section class="privacy-registry">
-    <header class="privacy-registry__head">
-      <h2>{{ $t('admin.privacyRegistry') }}</h2>
-      <p>{{ $t('admin.privacyRegistrySubtitle') }}</p>
-    </header>
+    <AppPageHeader
+      class="privacy-registry__head"
+      :title="$t('admin.privacyRegistry')"
+      :description="$t('admin.privacyRegistrySubtitle')"
+      :heading-level="2"
+      size="m"
+    />
     <AppTabs
       :model-value="tab"
       :items="tabItems"
@@ -64,23 +68,6 @@ function selectTab(value: string): void {
   display: grid;
   gap: var(--space-16);
   min-width: 0;
-}
-.privacy-registry__head h2 {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-.privacy-registry__head p {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
 }
 
 .privacy-registry__hint {

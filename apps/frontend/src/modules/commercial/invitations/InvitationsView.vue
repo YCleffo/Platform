@@ -13,6 +13,7 @@ import InvitationCreateDialog from './InvitationCreateDialog.vue';
 import ReauthenticateDialog from '@/modules/commercial/security/ReauthenticateDialog.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -108,22 +109,23 @@ async function confirmRevoke(): Promise<void> {
 
 <template>
   <section class="invitations">
-    <header class="invitations__header">
-      <div>
-        <h2 class="invitations__title">{{ $t('invitations.title') }}</h2>
-        <p class="invitations__subtitle">{{ $t('invitations.subtitle') }}</p>
-      </div>
-      <AppButton
+    <AppPageSection
+      :title="$t('invitations.title')"
+      :description="$t('invitations.subtitle')"
+    >
+      <template
         v-if="canManage"
-        @click="createOpen = true"
+        #actions
       >
-        <Plus
-          :size="18"
-          aria-hidden="true"
-        />
-        {{ $t('invitations.invite') }}
-      </AppButton>
-    </header>
+        <AppButton @click="createOpen = true">
+          <Plus
+            :size="18"
+            aria-hidden="true"
+          />
+          {{ $t('invitations.invite') }}
+        </AppButton>
+      </template>
+    </AppPageSection>
 
     <div
       v-if="needsMfaEnrollment"
@@ -239,33 +241,6 @@ async function confirmRevoke(): Promise<void> {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-16);
-}
-
-.invitations__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.invitations__title {
-  font-size: var(--type-h2-size);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  letter-spacing: var(--type-h2-tracking);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.invitations__subtitle {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
 }
 
 .invitations__list {

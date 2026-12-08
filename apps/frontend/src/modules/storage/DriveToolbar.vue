@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import type { DropdownOption } from '@/shared/ui/menus/types';
 import type { DriveBreadcrumb, DriveKindFilter, DriveSortDir, DriveSortField } from './driveModel';
 
@@ -37,36 +38,38 @@ const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
 </script>
 
 <template>
-  <div class="cloud-drive__toolbar">
-    <nav
-      class="cloud-drive__breadcrumbs"
-      :aria-label="$t('drive.breadcrumbs')"
-    >
-      <button
-        type="button"
-        class="cloud-drive__crumb"
-        :class="{ 'cloud-drive__crumb--active': !currentFolder }"
-        @click="emit('openFolder', '')"
+  <AppToolbar class="cloud-drive__toolbar">
+    <template #start>
+      <nav
+        class="cloud-drive__breadcrumbs"
+        :aria-label="$t('drive.breadcrumbs')"
       >
-        {{ $t('drive.rootFolder') }}
-      </button>
-      <template
-        v-for="crumb in breadcrumbs"
-        :key="crumb.path"
-      >
-        <span class="cloud-drive__crumb-sep">/</span>
         <button
           type="button"
           class="cloud-drive__crumb"
-          :class="{ 'cloud-drive__crumb--active': currentFolder === crumb.path }"
-          @click="emit('openFolder', crumb.path)"
+          :class="{ 'cloud-drive__crumb--active': !currentFolder }"
+          @click="emit('openFolder', '')"
         >
-          {{ crumb.name }}
+          {{ $t('drive.rootFolder') }}
         </button>
-      </template>
-    </nav>
+        <template
+          v-for="crumb in breadcrumbs"
+          :key="crumb.path"
+        >
+          <span class="cloud-drive__crumb-sep">/</span>
+          <button
+            type="button"
+            class="cloud-drive__crumb"
+            :class="{ 'cloud-drive__crumb--active': currentFolder === crumb.path }"
+            @click="emit('openFolder', crumb.path)"
+          >
+            {{ crumb.name }}
+          </button>
+        </template>
+      </nav>
+    </template>
 
-    <div class="cloud-drive__controls">
+    <template #actions>
       <div class="cloud-drive__search">
         <AppSearchField
           id="drive-search-input"
@@ -99,19 +102,11 @@ const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
         size="s"
         @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
       />
-    </div>
-  </div>
+    </template>
+  </AppToolbar>
 </template>
 
 <style scoped>
-.cloud-drive__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-12);
-}
-
 .cloud-drive__breadcrumbs {
   display: flex;
   align-items: center;
@@ -136,14 +131,6 @@ const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
 
 .cloud-drive__crumb-sep {
   color: var(--text-2);
-}
-
-.cloud-drive__controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  width: 100%;
 }
 
 .cloud-drive__search {

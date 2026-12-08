@@ -7,6 +7,7 @@ import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { notificationsApi } from '@/shared/api/notificationsApi';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import NotificationsCenterView from './NotificationsCenterView.vue';
 import { notificationTarget } from './notificationTarget';
 
@@ -60,13 +61,19 @@ watch(
 </script>
 
 <template>
-  <section class="unotif-page">
-    <AppDropdown
-      v-if="canUse && operations.organizations.length > 1"
-      v-model="activeOrg"
-      :label="$t('workspace.organizationLabel')"
-      :options="operations.organizations.map((org) => ({ value: org.id, label: org.name }))"
-    />
+  <AppPage
+    class="unotif-page"
+    width="wide"
+  >
+    <template #toolbar>
+      <AppDropdown
+        v-if="canUse && operations.organizations.length > 1"
+        v-model="activeOrg"
+        :label="$t('workspace.organizationLabel')"
+        :options="operations.organizations.map((org) => ({ value: org.id, label: org.name }))"
+      />
+    </template>
+
     <NotificationsCenterView
       v-if="activeOrg && personId && canUse"
       :organization-id="activeOrg"
@@ -77,5 +84,5 @@ watch(
       :title="$t('nav.notifications')"
       :description="$t('workspace.notificationsNoScope')"
     />
-  </section>
+  </AppPage>
 </template>

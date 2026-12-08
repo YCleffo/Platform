@@ -158,7 +158,7 @@ onMounted(() => {
       >
         <RouterView
           v-if="auth.isAuthenticated"
-          :key="`${coreAdminSessionEpoch}:${route.path}`"
+          :key="coreAdminSessionEpoch"
         />
       </main>
     </div>

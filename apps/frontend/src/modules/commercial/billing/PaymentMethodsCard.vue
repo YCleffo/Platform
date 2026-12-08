@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import type { SavedPaymentMethod } from '@/shared/types';
 
@@ -18,10 +18,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <AppCard>
-    <div class="billing__card-head">
-      <h3>{{ $t('billing.paymentMethods') }}</h3>
-    </div>
+  <AppPageSection :title="$t('billing.paymentMethods')">
     <AppEmptyState
       v-if="methods.length === 0"
       :title="$t('billing.noPaymentMethods')"
@@ -76,39 +73,24 @@ const emit = defineEmits<{
         </div>
       </div>
     </div>
-  </AppCard>
+  </AppPageSection>
 </template>
 
 <style scoped>
 .billing__muted {
-  margin-top: var(--space-4);
+  margin: 0;
+  color: var(--text-2);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
+  font-weight: var(--type-body-medium-weight);
 }
-.billing__card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-.billing__card-head h3,
-.billing h3 {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-}
+
 .billing__methods {
   display: grid;
   gap: var(--space-8);
-  margin-top: var(--space-12);
 }
+
 .billing__method {
   display: flex;
   flex-wrap: wrap;
@@ -119,16 +101,16 @@ const emit = defineEmits<{
   border: 1px solid var(--border);
   border-radius: var(--radius-control-m);
 }
+
 .billing__method .billing__muted {
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  margin-top: 0;
 }
+
 .billing__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin-top: var(--space-12);
 }
 </style>

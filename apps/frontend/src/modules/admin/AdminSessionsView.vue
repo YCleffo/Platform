@@ -12,6 +12,7 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 const { t, locale } = useI18n();
 const reads = useAdminOperation();
@@ -84,29 +85,32 @@ onMounted(load);
 
 <template>
   <section class="core-sessions">
-    <header class="core-sessions__head">
-      <div>
-        <h2>{{ $t('coreSecurity.sessionsTitle') }}</h2>
-        <p>{{ $t('coreSecurity.sessionsHint') }}</p>
-      </div>
-      <div class="core-sessions__actions">
-        <AppButton
-          icon="restart"
-          :label="$t('coreSecurity.refreshSessions')"
-          variant="secondary"
-          :loading="loading"
-          :disabled="busy"
-          @click="load"
-        />
-        <AppButton
-          variant="secondary"
-          :disabled="loading || busy || others.length === 0"
-          @click="confirm('others')"
-        >
-          {{ $t('security.revokeOthers') }}
-        </AppButton>
-      </div>
-    </header>
+    <AppPageHeader
+      :title="$t('coreSecurity.sessionsTitle')"
+      :description="$t('coreSecurity.sessionsHint')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <div class="core-sessions__actions">
+          <AppButton
+            icon="restart"
+            :label="$t('coreSecurity.refreshSessions')"
+            variant="secondary"
+            :loading="loading"
+            :disabled="busy"
+            @click="load"
+          />
+          <AppButton
+            variant="secondary"
+            :disabled="loading || busy || others.length === 0"
+            @click="confirm('others')"
+          >
+            {{ $t('security.revokeOthers') }}
+          </AppButton>
+        </div>
+      </template>
+    </AppPageHeader>
     <p
       v-if="success"
       role="status"
@@ -227,13 +231,6 @@ onMounted(load);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-}
-.core-sessions h2 {
-  font-size: var(--type-h3-size);
-  font-weight: var(--type-h3-weight);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  color: var(--text-1);
 }
 .core-sessions p,
 .core-sessions dt {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { RouterLink } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -8,10 +7,14 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { formatMoney } from '@/shared/formatting/money';
 import { formatDateTime } from '@/shared/formatting/date';
 import OperationDialog from '@/modules/admin/workbench/OperationDialog.vue';
@@ -221,6 +224,10 @@ function page(delta: number): void {
   offset.value = Math.max(0, offset.value + delta * 25);
   void load();
 }
+function setOffset(next: number): void {
+  offset.value = Math.max(0, next);
+  void load();
+}
 watch(
   () => [operatorIdentity.value, tab.value],
   () => {
@@ -248,28 +255,34 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section class="operator-console">
-    <header class="operator-console__header">
-      <h1>{{ t('operator.title') }}</h1>
-      <div class="operator-console__header-actions">
-        <RouterLink
-          v-if="operatorIdentity?.catalog"
-          class="operator-console__catalog"
-          :to="{ name: 'operator-catalog' }"
-        >
-          {{ t('operator.catalog') }}
-        </RouterLink>
-        <AppButton
-          v-if="operatorIdentity"
-          variant="secondary"
-          @click="logout"
-        >
-          {{ t('operator.signOut') }}
-        </AppButton>
-      </div>
-    </header>
-    <AppCard v-if="!operatorIdentity">
-      <h2>{{ t('operator.signIn') }}</h2>
+  <AppPage
+    class="operator-console"
+    width="standard"
+  >
+    <template #header>
+      <AppPageHeader :title="t('operator.title')">
+        <template #actions>
+          <AppButton
+            v-if="operatorIdentity?.catalog"
+            variant="secondary"
+            :to="{ name: 'operator-catalog' }"
+          >
+            {{ t('operator.catalog') }}
+          </AppButton>
+          <AppButton
+            v-if="operatorIdentity"
+            variant="secondary"
+            @click="logout"
+          >
+            {{ t('operator.signOut') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
+    <AppPageSection
+      v-if="!operatorIdentity"
+      :title="t('operator.signIn')"
+    >
       <p>{{ t('operator.boundary') }}</p>
       <form
         class="operator-console__login"
@@ -325,54 +338,53 @@ onBeforeUnmount(() => {
           {{ t('common.cancel') }}
         </AppButton>
       </form>
-    </AppCard>
+    </AppPageSection>
     <template v-else>
       <p>{{ operatorIdentity.user.email }}</p>
       <OperatorSecurity />
-      <div class="operator-console__tabs">
-        <AppTabs
-          :model-value="tab"
-          :items="tabItems"
-          :label="t('operator.title')"
-          @update:model-value="selectTab"
-        />
-      </div>
-      <div class="operator-console__actions">
-        <AppButton
-          v-if="tab === 'requests'"
-          :disabled="listBusy || !!error"
-          @click="start(action('intake'))"
-        >
-          {{ t('operator.intake') }}
-        </AppButton>
-        <AppButton
-          v-if="tab === 'incidents'"
-          :disabled="listBusy || !!error"
-          @click="start(action('detect'))"
-        >
-          {{ t('operator.detect') }}
-        </AppButton>
-        <AppButton
-          icon="restart"
-          :label="t('configuration.refresh')"
-          variant="secondary"
-          :loading="listBusy"
-          @click="load"
-        />
-      </div>
+      <AppTabs
+        class="operator-console__tabs"
+        :model-value="tab"
+        :items="tabItems"
+        :label="t('operator.title')"
+        @update:model-value="selectTab"
+      />
+      <AppToolbar :label="t('operator.title')">
+        <template #actions>
+          <AppButton
+            v-if="tab === 'requests'"
+            :disabled="listBusy || !!error"
+            @click="start(action('intake'))"
+          >
+            {{ t('operator.intake') }}
+          </AppButton>
+          <AppButton
+            v-if="tab === 'incidents'"
+            :disabled="listBusy || !!error"
+            @click="start(action('detect'))"
+          >
+            {{ t('operator.detect') }}
+          </AppButton>
+          <AppButton
+            icon="restart"
+            :label="t('configuration.refresh')"
+            variant="secondary"
+            :loading="listBusy"
+            @click="load"
+          />
+        </template>
+      </AppToolbar>
       <p v-if="!rows.length && !listBusy && !error">{{ t('workbench.noRecords') }}</p>
-      <AppCard
+      <AppPageSection
         v-for="row in rows"
         :key="String(row.id)"
+        :title="
+          tab === 'compensations'
+            ? String(row.account_name || t('operator.compensations'))
+            : t(tab === 'requests' ? 'operator.requestTitle' : 'operator.incidentTitle')
+        "
       >
-        <header class="operator-console__record-head">
-          <h3>
-            {{
-              tab === 'compensations'
-                ? row.account_name || t('operator.compensations')
-                : t(tab === 'requests' ? 'operator.requestTitle' : 'operator.incidentTitle')
-            }}
-          </h3>
+        <template #actions>
           <AppBadge
             :variant="
               ['completed', 'closed', 'approved', 'refunded'].includes(String(row.status))
@@ -382,7 +394,7 @@ onBeforeUnmount(() => {
           >
             {{ state(row.status) }}
           </AppBadge>
-        </header>
+        </template>
         <dl class="operator-console__summary">
           <div
             v-for="entry in summary(row)"
@@ -455,32 +467,17 @@ onBeforeUnmount(() => {
             </template>
           </template>
         </div>
-      </AppCard>
-      <div class="operator-console__actions">
-        <AppButton
-          icon="chevron-left"
-          :label="t('admin.previous')"
-          variant="secondary"
-          :disabled="offset === 0 || listBusy"
-          @click="page(-1)"
-        />
-        <span>
-          {{
-            t('admin.range', {
-              from: total ? offset + 1 : 0,
-              to: Math.min(offset + 25, total),
-              total,
-            })
-          }}
-        </span>
-        <AppButton
-          icon="chevron-right"
-          :label="t('admin.next')"
-          variant="secondary"
-          :disabled="offset + 25 >= total || listBusy"
-          @click="page(1)"
-        />
-      </div>
+      </AppPageSection>
+      <AppPagination
+        :offset="offset"
+        :limit="25"
+        :total="total"
+        :label="t('operator.title')"
+        :loading="listBusy"
+        @prev="page(-1)"
+        @next="page(1)"
+        @update:offset="setOffset"
+      />
       <OperationDialog
         v-model="open"
         :operation="selected"
@@ -499,29 +496,13 @@ onBeforeUnmount(() => {
     >
       {{ error }}
     </p>
-  </section>
+  </AppPage>
 </template>
 <style scoped>
-.operator-console {
-  display: grid;
-  gap: var(--space-20);
-  min-width: 0;
-  max-width: 1120px;
-  width: 100%;
-  margin-inline: auto;
-}
-.operator-console__record-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-12);
-  flex-wrap: wrap;
-}
 .operator-console__summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: var(--space-16);
-  margin-top: var(--space-16);
 }
 .operator-console__summary dt {
   color: var(--text-2);
@@ -533,37 +514,13 @@ onBeforeUnmount(() => {
   margin-top: var(--space-4);
 }
 .operator-console__references {
-  margin-top: var(--space-16);
   color: var(--text-2);
 }
-.operator-console__references :deep(.wb-record) {
-  margin-top: var(--space-12);
-  color: var(--text-1);
-}
-.operator-console__header,
-.operator-console__tabs,
 .operator-console__actions {
   display: flex;
   gap: var(--space-8);
   flex-wrap: wrap;
   align-items: center;
-}
-.operator-console__header {
-  justify-content: space-between;
-}
-.operator-console__header-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  flex-wrap: wrap;
-}
-.operator-console__catalog {
-  color: var(--accent-strong);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .operator-console__login {
   display: grid;

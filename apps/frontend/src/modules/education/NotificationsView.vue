@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useHomeworkResource } from './homework/resources';
 import { studentSession } from './student/session';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
+import { useEducationError } from './resources';
 
 const props = defineProps<{ attention?: boolean; student?: boolean }>();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
+const issue = useEducationError();
 const organizationId = computed(() =>
   props.student ? studentSession.organizationId : workspace.organizationId,
 );
@@ -27,29 +29,26 @@ const { data, loading, error, refresh } = useHomeworkResource(
 </script>
 
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h1>{{ t(attention ? 'education.attention' : 'education.notifications') }}</h1>
+  <AppCollectionPage
+    :title="t(attention ? 'education.attention' : 'education.notifications')"
+    :loading="attention && loading"
+    :error="attention && error ? issue(error) : null"
+    :empty="attention && data && !data.items.length ? t('education.noNotifications') : null"
+    :show-pagination="false"
+    @retry="refresh"
+  >
+    <template #header-actions>
       <RouterLink
         :to="student ? '/student/home' : '/today'"
         class="edu-link"
       >
         {{ t('education.today') }}
       </RouterLink>
-    </header>
+    </template>
     <template v-if="attention">
-      <EducationState
-        :loading="loading"
-        :error="error"
-        :empty="data && !data.items.length ? t('education.noNotifications') : undefined"
-        @retry="refresh"
-      />
-      <ul
-        v-if="data"
-        class="edu-list"
-      >
+      <ul class="edu-list">
         <li
-          v-for="item in data.items"
+          v-for="item in data?.items ?? []"
           :key="item.id"
         >
           <RouterLink
@@ -70,5 +69,5 @@ const { data, loading, error, refresh } = useHomeworkResource(
       :student="student"
       :timezone="timezone"
     />
-  </section>
+  </AppCollectionPage>
 </template>

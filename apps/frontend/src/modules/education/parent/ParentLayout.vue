@@ -4,10 +4,13 @@ import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon, TransferHorizontal } from '@/shared/ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
+import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useTheme } from '@/app/theme';
 import { setLocale } from '@/shared/i18n';
 import { useEducationI18n } from '../i18n';
@@ -40,31 +43,19 @@ const tabs = [
   'messages',
   'notifications',
 ] as const;
-const navigation = ref<HTMLElement | null>(null);
 const activeSection = computed(() => route.meta.parentSection);
-function alignNavigation(): void {
-  const nav = navigation.value;
-  if (!nav || nav.scrollWidth <= nav.clientWidth) return;
-  const current = nav.querySelector('[aria-current="page"]');
-  if (!current) return;
-  const viewport = nav.getBoundingClientRect();
-  const link = current.getBoundingClientRect();
-  if (link.left < viewport.left) nav.scrollLeft += link.left - viewport.left;
-  else if (link.right > viewport.right) nav.scrollLeft += link.right - viewport.right;
-}
-watch([activeSection, locale], alignNavigation, { flush: 'post' });
-watch(
-  navigation,
-  (nav, _, onCleanup) => {
-    if (!nav) return;
-    alignNavigation();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(alignNavigation);
-    observer.observe(nav);
-    onCleanup(() => observer.disconnect());
-  },
-  { flush: 'post' },
-);
+const tabItems = computed<AppTabItem[]>(() => {
+  const child = workspace.child;
+  if (!child) return [];
+  return tabs.map((tab) => ({
+    value: tab,
+    label: t(`education.parent${tab}`),
+    to: {
+      path: `/parent/${tab}`,
+      query: { child: child.id, organization: child.organizationId },
+    },
+  }));
+});
 const choices = computed(
   () =>
     workspace.context?.children.map((child) => ({
@@ -206,18 +197,22 @@ onBeforeUnmount(() => {
       tabindex="-1"
       data-route-focus
     >
-      <header class="edu-page-title">
-        <div>
-          <h1>{{ t('education.parentCabinet') }}</h1>
+      <AppPageHeader
+        class="edu-page-title"
+        :title="t('education.parentCabinet')"
+      >
+        <template #meta>
           <p class="edu-subtle">{{ workspace.context?.displayName }}</p>
-        </div>
-        <RouterLink
-          to="/parent/activate"
-          class="edu-link"
-        >
-          {{ t('education.activateParentInvitation') }}
-        </RouterLink>
-      </header>
+        </template>
+        <template #actions>
+          <RouterLink
+            to="/parent/activate"
+            class="edu-link"
+          >
+            {{ t('education.activateParentInvitation') }}
+          </RouterLink>
+        </template>
+      </AppPageHeader>
       <EducationState
         :loading="workspace.loading"
         :error="workspace.error"
@@ -257,26 +252,14 @@ onBeforeUnmount(() => {
               · {{ workspace.child.groups.map((group) => group.name).join(', ') }}
             </span>
           </p>
-          <nav
-            ref="navigation"
+          <AppTabs
             class="edu-parent-nav"
-            :aria-label="t('education.parentCabinet')"
-          >
-            <AppButton
-              v-for="tab in tabs"
-              :key="tab"
-              :to="{
-                path: `/parent/${tab}`,
-                query: { child: workspace.child.id, organization: workspace.child.organizationId },
-              }"
-              :variant="activeSection === tab ? 'soft' : 'ghost'"
-              :aria-current="activeSection === tab ? 'page' : undefined"
-              size="l"
-            >
-              {{ t(`education.parent${tab}`) }}
-            </AppButton>
-          </nav>
-          <RouterView :key="`${workspace.revision}:${workspace.selectedKey}:${route.path}`" />
+            :model-value="String(activeSection)"
+            :items="tabItems"
+            :label="t('education.parentCabinet')"
+            scrollable
+          />
+          <RouterView :key="`${workspace.revision}:${workspace.selectedKey}`" />
         </template>
         <EducationState
           v-else

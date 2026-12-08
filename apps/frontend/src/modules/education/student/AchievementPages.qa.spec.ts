@@ -1,5 +1,6 @@
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+﻿import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { ref } from 'vue';
+import { i18n } from '@/shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { activityApi } from '../activityApi';
@@ -31,7 +32,10 @@ function deferred<T>() {
 }
 function open() {
   const wrapper = mount(StudentAchievementsView, {
-    global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, EducationState: true } },
+    global: {
+      plugins: [i18n],
+      stubs: { RouterLink: { template: '<a><slot /></a>' }, EducationState: true },
+    },
   });
   wrappers.push(wrapper);
   return wrapper;

@@ -135,7 +135,7 @@ try {
   payment.status = 'succeeded'; payment.succeeded_at = now; payment.refundable_minor = 3000; invoice.status = 'paid'; invoice.paid_at = now; subscription.status = 'active';
   await page.getByRole('button', { name: 'Check server status', exact: true }).click();
   await page.getByText('An unfinished billing operation', { exact: true }).waitFor({ state: 'hidden' });
-  await page.locator('.billing__history li').filter({ hasText: 'Payment' }).getByRole('button').click();
+  await page.locator('.billing__history tbody tr').filter({ hasText: 'Payment' }).getByRole('button').click();
   await page.getByRole('heading', { name: `Payment ${payment.id}`, exact: true }).waitFor();
   await page.getByRole('button', { name: 'Refund payment', exact: true }).click();
   const refundDialog = page.getByRole('dialog').filter({ hasText: 'Choose items and quantities' });
@@ -156,7 +156,7 @@ try {
   await page.locator('#billing-history-query').fill('zz'); await page.getByRole('button', { name: 'Find', exact: true }).click();
   await page.getByText(/Enter the document number shown/).waitFor();
   await page.locator('#billing-history-query').fill(payment.id.slice(-8)); await page.getByRole('button', { name: 'Find', exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll('.billing__history li').length === 1);
+  await page.waitForFunction(() => document.querySelectorAll('.billing__history tbody tr').length === 1);
   await page.getByRole('button', { name: 'Cancel auto-renewal', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel auto-renewal', exact: true }).click();
   await page.getByText('Auto-renewal is disabled.', { exact: true }).waitFor(); assert.equal(subscription.status, 'active');

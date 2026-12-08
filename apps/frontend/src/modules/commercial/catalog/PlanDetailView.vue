@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Check, Tag } from '@/shared/ui/icons';
 import type { PlanPrice } from '@/shared/types';
@@ -10,10 +10,9 @@ import { latestPlans } from './comparison';
 import { usePlanCatalog } from './usePlanCatalog';
 import { usePlanTarget } from './planTarget';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 
 const route = useRoute();
 const { plans, loading, errorMessage, load } = usePlanCatalog();
@@ -38,253 +37,143 @@ function priceText(price: PlanPrice): string {
 </script>
 
 <template>
-  <section class="plan-detail">
-    <RouterLink
-      class="plan-detail__back"
-      :to="{ name: 'plans' }"
-    >
-      {{ $t('plans.backToComparison') }}
-    </RouterLink>
+  <AppPage
+    class="plan-detail"
+    width="narrow"
+    :loading="loading"
+    :error="errorMessage"
+    :empty="plan === undefined ? $t('plans.notFound') : null"
+    :empty-description="plan === undefined ? $t('plans.notFoundText') : undefined"
+    @retry="load"
+  >
+    <template #header>
+      <AppPageHeader
+        :title="plan?.name ?? $t('plans.notFound')"
+        :description="$t('plans.detailSubtitle')"
+        :back-to="{ name: 'plans' }"
+        :back-label="$t('plans.backToComparison')"
+      >
+        <template
+          v-if="plan"
+          #meta
+        >
+          <span>{{ plan.code }} · v{{ plan.version }}</span>
+        </template>
+        <template
+          v-if="plan"
+          #actions
+        >
+          <AppButton
+            class="plan-detail__cta"
+            :to="target(plan)"
+          >
+            {{ $t('catalog.choosePlan') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
 
-    <div v-if="loading">
-      <AppCard padding="large">
-        <AppSkeleton
-          variant="card"
-          :lines="5"
-        />
-      </AppCard>
-    </div>
-
-    <AppErrorState
-      v-else-if="errorMessage"
-      :message="errorMessage"
-    >
+    <template #empty-action>
       <AppButton
         variant="secondary"
-        @click="load"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-
-    <AppEmptyState
-      v-else-if="plan === undefined"
-      :title="$t('plans.notFound')"
-      :description="$t('plans.notFoundText')"
-    >
-      <RouterLink
-        class="plan-detail__link"
         :to="{ name: 'catalog' }"
       >
         {{ $t('plans.backToCatalog') }}
-      </RouterLink>
-    </AppEmptyState>
+      </AppButton>
+    </template>
 
-    <AppCard
-      v-else
-      padding="large"
+    <AppPageSection
+      v-if="plan"
+      :title="$t('plans.prices')"
     >
-      <header class="plan-detail__header">
-        <div>
-          <p class="plan-detail__meta">{{ plan.code }} · v{{ plan.version }}</p>
-          <h1 class="plan-detail__title">{{ plan.name }}</h1>
-          <p class="plan-detail__subtitle">{{ $t('plans.detailSubtitle') }}</p>
-        </div>
-        <RouterLink
-          class="plan-detail__cta"
-          :to="target(plan)"
+      <ul class="plan-detail__prices">
+        <li
+          v-for="price in plan.prices"
+          :key="price.id"
         >
-          {{ $t('catalog.choosePlan') }}
-        </RouterLink>
-      </header>
+          {{ priceText(price) }}
+        </li>
+      </ul>
+    </AppPageSection>
 
-      <section
-        class="plan-detail__section"
-        :aria-labelledby="'plan-prices'"
+    <AppPageSection
+      v-if="plan"
+      :title="$t('catalog.features')"
+    >
+      <ul
+        v-if="features.length > 0"
+        class="plan-detail__features"
       >
-        <h2
-          id="plan-prices"
-          class="plan-detail__heading"
+        <li
+          v-for="feature in features"
+          :key="feature.code"
+          class="plan-detail__feature"
         >
-          {{ $t('plans.prices') }}
-        </h2>
-        <ul class="plan-detail__prices">
-          <li
-            v-for="price in plan.prices"
-            :key="price.id"
-          >
-            {{ priceText(price) }}
-          </li>
-        </ul>
-      </section>
-
-      <section
-        class="plan-detail__section"
-        :aria-labelledby="'plan-features'"
-      >
-        <h2
-          id="plan-features"
-          class="plan-detail__heading"
-        >
-          {{ $t('catalog.features') }}
-        </h2>
-        <ul
-          v-if="features.length > 0"
-          class="plan-detail__features"
-        >
-          <li
-            v-for="feature in features"
-            :key="feature.code"
-            class="plan-detail__feature"
-          >
-            <span
-              v-if="feature.kind === 'included'"
-              class="plan-detail__check"
-              aria-hidden="true"
-            >
-              <Check :size="14" />
-            </span>
-            <span
-              v-else
-              class="plan-detail__dot"
-              aria-hidden="true"
-            ></span>
-            <span>{{ feature.label }}</span>
-            <span
-              v-if="feature.kind === 'value' && feature.value !== ''"
-              class="plan-detail__value"
-            >
-              {{ feature.value }}
-            </span>
-          </li>
-        </ul>
-        <p
-          v-else
-          class="plan-detail__empty"
-        >
-          <Tag
-            :size="14"
+          <span
+            v-if="feature.kind === 'included'"
+            class="plan-detail__check"
             aria-hidden="true"
-          />
-          {{ $t('catalog.noFeatures') }}
-        </p>
-      </section>
-    </AppCard>
-  </section>
+          >
+            <Check :size="14" />
+          </span>
+          <span
+            v-else
+            class="plan-detail__dot"
+            aria-hidden="true"
+          ></span>
+          <span>{{ feature.label }}</span>
+          <span
+            v-if="feature.kind === 'value' && feature.value !== ''"
+            class="plan-detail__value"
+          >
+            {{ feature.value }}
+          </span>
+        </li>
+      </ul>
+      <p
+        v-else
+        class="plan-detail__empty"
+      >
+        <Tag
+          :size="14"
+          aria-hidden="true"
+        />
+        {{ $t('catalog.noFeatures') }}
+      </p>
+    </AppPageSection>
+  </AppPage>
 </template>
 
 <style scoped>
-.plan-detail {
-  max-width: 880px;
-  margin: 0 auto;
-}
-
-.plan-detail__back {
-  display: inline-block;
-  margin-bottom: var(--space-16);
-  color: var(--accent-strong);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.plan-detail__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-20);
-}
-
-.plan-detail__meta {
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  color: var(--text-3);
-}
-
-.plan-detail__title {
-  margin-top: var(--space-4);
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  letter-spacing: var(--type-h1-tracking);
-  color: var(--text-1);
-}
-
-.plan-detail__subtitle {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  color: var(--text-2);
-}
-
-.plan-detail__cta,
-.plan-detail__link {
-  display: inline-block;
-  padding: var(--space-10) var(--space-16);
-  border-radius: var(--radius-control-m);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.plan-detail__cta:hover,
-.plan-detail__link:hover {
-  background: var(--accent-hover);
-}
-
-.plan-detail__section {
-  margin-top: var(--space-24);
-  padding-top: var(--space-20);
-  border-top: 1px solid var(--border);
-}
-
-.plan-detail__heading {
-  font-size: var(--type-h2-size);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  letter-spacing: var(--type-h2-tracking);
-  color: var(--text-1);
-}
-
 .plan-detail__prices {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin-top: var(--space-12);
 }
 
 .plan-detail__prices li {
   padding: var(--space-4) var(--space-10);
   border: 1px solid var(--border);
   border-radius: var(--radius-badge-pill);
+  color: var(--accent-strong);
   font-size: var(--type-body-medium-emphasis-size);
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
-  color: var(--accent-strong);
 }
 
 .plan-detail__features {
   display: grid;
   gap: var(--space-10);
-  margin-top: var(--space-12);
 }
 
 .plan-detail__feature {
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  color: var(--text-2);
   font-size: var(--type-body-medium-size);
   line-height: var(--type-body-medium-line);
   font-weight: var(--type-body-medium-weight);
-  color: var(--text-2);
 }
 
 .plan-detail__check {
@@ -315,21 +204,9 @@ function priceText(price: PlanPrice): string {
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  margin-top: var(--space-12);
+  color: var(--text-3);
   font-size: var(--type-body-medium-size);
   line-height: var(--type-body-medium-line);
   font-weight: var(--type-body-medium-weight);
-  color: var(--text-3);
-}
-
-@media (max-width: 767px) {
-  .plan-detail__header {
-    flex-direction: column;
-  }
-
-  .plan-detail__cta {
-    width: 100%;
-    text-align: center;
-  }
 }
 </style>

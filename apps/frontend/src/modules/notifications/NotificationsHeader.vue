@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { chatT } from '@/modules/chat/chatI18n';
 
-defineProps<{
-  unreadCount: number;
-}>();
+withDefaults(defineProps<{ unreadCount: number; headingLevel?: 1 | 2 }>(), { headingLevel: 2 });
 
 const emit = defineEmits<{
   'mark-all-read': [];
@@ -14,12 +13,17 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <header class="unotif__header">
-    <div class="unotif__heading">
-      <h2 class="unotif__title">{{ chatT('notifTitle') }}</h2>
+  <AppPageHeader
+    class="unotif__header"
+    :title="chatT('notifTitle')"
+    title-class="unotif__title"
+    :heading-level="headingLevel"
+    size="m"
+  >
+    <template #status>
       <AppBadge variant="primary">{{ chatT('notifUnread') }}: {{ unreadCount }}</AppBadge>
-    </div>
-    <div class="unotif__actions">
+    </template>
+    <template #actions>
       <AppButton
         icon="read-all"
         :label="chatT('notifMarkAllRead')"
@@ -35,36 +39,6 @@ const emit = defineEmits<{
         variant="ghost"
         @click="emit('toggle-preferences')"
       />
-    </div>
-  </header>
+    </template>
+  </AppPageHeader>
 </template>
-
-<style scoped>
-.unotif__header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-10);
-}
-
-.unotif__heading {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.unotif__title {
-  font-size: var(--type-h2-size);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-}
-
-.unotif__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-}
-</style>

@@ -25,6 +25,10 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import '../profile/privacy.css';
 const { t, te, locale } = useI18n();
 const router = useRouter();
@@ -209,26 +213,31 @@ onMounted(() => {
 </script>
 <template>
   <section class="core-privacy">
-    <header class="core-privacy__head">
-      <h2>{{ $t('admin.privacyRequests') }}</h2>
-      <div class="core-privacy__actions">
-        <AppButton
-          v-if="auth.can('core.privacy.requests.manage')"
-          :disabled="!auth.can('core.persons.read') || saving"
-          @click="open"
-        >
-          {{ $t('privacyOperator.intake') }}
-        </AppButton>
-        <AppButton
-          icon="restart"
-          :label="$t('corePrivacy.refresh')"
-          variant="secondary"
-          :loading="loading"
-          :disabled="loading"
-          @click="load()"
-        />
-      </div>
-    </header>
+    <AppPageHeader
+      :title="$t('admin.privacyRequests')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <div class="core-privacy__actions">
+          <AppButton
+            v-if="auth.can('core.privacy.requests.manage')"
+            :disabled="!auth.can('core.persons.read') || saving"
+            @click="open"
+          >
+            {{ $t('privacyOperator.intake') }}
+          </AppButton>
+          <AppButton
+            icon="restart"
+            :label="$t('corePrivacy.refresh')"
+            variant="secondary"
+            :loading="loading"
+            :disabled="loading"
+            @click="load()"
+          />
+        </div>
+      </template>
+    </AppPageHeader>
     <p
       v-if="!auth.can('core.privacy.requests.read')"
       role="alert"
@@ -274,8 +283,10 @@ onMounted(() => {
           {{ $t('privacyOperator.apply') }}
         </AppButton>
       </form>
-      <AppCard v-if="error">
-        <p role="alert">{{ resolveErrorMessage(error) }}</p>
+      <AppErrorState
+        v-if="error"
+        :message="resolveErrorMessage(error)"
+      >
         <AppButton
           :disabled="loading"
           variant="secondary"
@@ -283,14 +294,16 @@ onMounted(() => {
         >
           {{ $t('common.retry') }}
         </AppButton>
-      </AppCard>
-      <p
+      </AppErrorState>
+      <AppSkeleton
         v-if="loading && !page"
-        role="status"
-      >
-        {{ $t('common.loading') }}
-      </p>
-      <p v-if="page && page.items.length === 0">{{ $t('privacyOperator.noMatches') }}</p>
+        variant="list"
+        :rows="4"
+      />
+      <AppEmptyState
+        v-if="!loading && !error && page && page.items.length === 0"
+        :title="$t('privacyOperator.noMatches')"
+      />
       <div
         v-if="page"
         class="core-privacy__list"

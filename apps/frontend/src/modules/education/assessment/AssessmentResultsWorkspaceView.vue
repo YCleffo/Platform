@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { AppIcon } from '@/shared/ui/icons';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { ApiError } from '@/shared/api/errors';
 import {
   activityApi,
@@ -15,6 +13,9 @@ import { actT } from '@/modules/activity/activityI18n';
 import UnifiedAttemptResultPanel from '@/modules/activity/components/UnifiedAttemptResultPanel.vue';
 import { useEducationWorkspace } from '../workspace';
 import { studentSession } from '../student/session';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
 const props = defineProps<{
   assessmentId?: string;
@@ -52,6 +53,14 @@ const filteredAttempts = computed(() => {
   if (activeFilter.value === 'ALL') return attempts.value;
   return attempts.value.filter((a) => a.state === activeFilter.value);
 });
+const filterTabs = computed<AppTabItem[]>(() => [
+  { value: 'ALL', label: `${actT('allAttempts')} (${attempts.value.length})` },
+  { value: 'PENDING_REVIEW', label: `${actT('reviewQueue')} (${pendingCount.value})` },
+  { value: 'EVALUATED', label: actT('evaluatedTab') },
+]);
+function onFilter(value: string): void {
+  activeFilter.value = value as 'ALL' | 'PENDING_REVIEW' | 'EVALUATED';
+}
 
 async function loadList(): Promise<void> {
   if (!organizationId.value || !resolvedAssessmentId.value) return;
@@ -123,12 +132,6 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
   }
 }
 
-function goBack(): void {
-  if (router) {
-    void router.push({ name: 'education-assessments' });
-  }
-}
-
 watch(resolvedAttemptId, (attId) => {
   if (attId) {
     void loadAttempt(attId);
@@ -148,23 +151,17 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="edu-results-workspace">
-    <header class="edu-results-workspace__head">
-      <div>
-        <h1>{{ activity?.title || actT('resultsTitle') }}</h1>
-        <p class="edu-results-workspace__sub">{{ actT('resultsTitle') }}</p>
-      </div>
-      <AppButton
-        variant="secondary"
-        @click="goBack"
-      >
-        <AppIcon
-          name="arrow-left"
-          :size="16"
-        />
-        {{ actT('backToList') }}
-      </AppButton>
-    </header>
+  <AppPage
+    class="edu-results-workspace"
+    width="full"
+  >
+    <template #header>
+      <AppPageHeader
+        :title="activity?.title || actT('resultsTitle')"
+        :description="actT('resultsTitle')"
+        :back-to="{ name: 'education-assessments' }"
+      />
+    </template>
 
     <p
       v-if="errorMsg"
@@ -175,32 +172,15 @@ onMounted(async () => {
 
     <div class="edu-results-workspace__grid">
       <aside class="edu-results-workspace__sidebar">
-        <div class="edu-results-workspace__filters">
-          <button
-            type="button"
-            class="edu-filter-tab"
-            :class="{ 'edu-filter-tab--active': activeFilter === 'ALL' }"
-            @click="activeFilter = 'ALL'"
-          >
-            {{ actT('allAttempts') }} ({{ attempts.length }})
-          </button>
-          <button
-            type="button"
-            class="edu-filter-tab"
-            :class="{ 'edu-filter-tab--active': activeFilter === 'PENDING_REVIEW' }"
-            @click="activeFilter = 'PENDING_REVIEW'"
-          >
-            {{ actT('reviewQueue') }} ({{ pendingCount }})
-          </button>
-          <button
-            type="button"
-            class="edu-filter-tab"
-            :class="{ 'edu-filter-tab--active': activeFilter === 'EVALUATED' }"
-            @click="activeFilter = 'EVALUATED'"
-          >
-            {{ actT('evaluatedTab') }}
-          </button>
-        </div>
+        <AppTabs
+          class="edu-results-workspace__filters"
+          :model-value="activeFilter"
+          :items="filterTabs"
+          :label="actT('resultsTitle')"
+          size="s"
+          scrollable
+          @update:model-value="onFilter"
+        />
 
         <p
           v-if="loadingList"
@@ -274,7 +254,7 @@ onMounted(async () => {
         </p>
       </main>
     </div>
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
@@ -284,29 +264,6 @@ onMounted(async () => {
   gap: var(--space-20);
   padding: var(--space-24);
   color: var(--text-1);
-}
-
-.edu-results-workspace__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-16);
-  flex-wrap: wrap;
-}
-
-.edu-results-workspace__head h1 {
-  margin: 0;
-  font-size: var(--type-metric-number-size);
-  font-weight: var(--type-metric-number-weight);
-  line-height: var(--type-metric-number-line);
-}
-
-.edu-results-workspace__sub {
-  margin: var(--space-4) 0 0;
-  color: var(--text-2);
-  font-size: var(--type-body-large-size);
-  font-weight: var(--type-body-large-weight);
-  line-height: var(--type-body-large-line);
 }
 
 .edu-results-workspace__error {
@@ -345,24 +302,6 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-6);
-}
-
-.edu-filter-tab {
-  padding: var(--space-6) var(--space-10);
-  border-radius: 0.375rem;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  line-height: var(--type-body-small-line);
-  cursor: pointer;
-}
-
-.edu-filter-tab--active {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
 }
 
 .edu-attempt-list {

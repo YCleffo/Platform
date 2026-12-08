@@ -3,6 +3,7 @@ import { defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
+import { i18n } from '@/shared/i18n';
 import { studentSession } from '../student/session';
 import { homeworkApi, type HomeworkAnswer, type SubmissionState } from './api';
 import StudentHomeworkView from './StudentHomeworkView.vue';
@@ -57,7 +58,7 @@ const stubs = {
 };
 const wrappers: VueWrapper[] = [];
 function open(component: typeof StudentHomeworkView | typeof HomeworkReviewView) {
-  const wrapper = mount(component, { global: { stubs } });
+  const wrapper = mount(component, { global: { plugins: [i18n], stubs } });
   wrappers.push(wrapper);
   return wrapper;
 }

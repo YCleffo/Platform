@@ -1,53 +1,46 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { RouterLink, RouterView, useRoute } from 'vue-router';
+import { RouterView, useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
+import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
+
 const route = useRoute();
-const privacyActive = computed(() => String(route.name ?? '').startsWith('admin-profile-privacy'));
+const { t } = useI18n();
+
+const items = computed<AppTabItem[]>(() => [
+  {
+    value: 'admin-profile',
+    label: t('coreProfile.preferences'),
+    to: { name: 'admin-profile' },
+  },
+  {
+    value: 'admin-profile-privacy',
+    label: t('corePrivacy.title'),
+    to: { name: 'admin-profile-privacy' },
+  },
+  {
+    value: 'admin-profile-consents',
+    label: t('coreProfile.consents'),
+    to: { name: 'admin-profile-consents' },
+  },
+]);
+
+const active = computed(() => {
+  const name = String(route.name ?? 'admin-profile');
+  return name.startsWith('admin-profile-privacy') ? 'admin-profile-privacy' : name;
+});
 </script>
+
 <template>
-  <section class="core-profile-layout">
-    <nav :aria-label="$t('coreProfile.title')">
-      <RouterLink
-        :to="{ name: 'admin-profile' }"
-        exact-active-class="is-current"
-      >
-        {{ $t('coreProfile.preferences') }}
-      </RouterLink>
-      <RouterLink
-        :to="{ name: 'admin-profile-privacy' }"
-        :class="{ 'is-current': privacyActive }"
-        :aria-current="privacyActive ? 'page' : undefined"
-      >
-        {{ $t('corePrivacy.title') }}
-      </RouterLink>
-      <RouterLink
-        :to="{ name: 'admin-profile-consents' }"
-        exact-active-class="is-current"
-      >
-        {{ $t('coreProfile.consents') }}
-      </RouterLink>
-    </nav>
+  <AppSettingsPage
+    class="core-profile-layout"
+    :title="$t('coreProfile.title')"
+    :active="active"
+    :items="items"
+    :label="$t('coreProfile.title')"
+    :heading-level="2"
+  >
     <RouterView />
-  </section>
+  </AppSettingsPage>
 </template>
-<style scoped>
-.core-profile-layout {
-  display: grid;
-  gap: var(--space-16);
-}
-.core-profile-layout nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-.core-profile-layout a {
-  padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-control-m);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-.core-profile-layout .is-current {
-  color: var(--link);
-  background: var(--accent-soft);
-}
-</style>

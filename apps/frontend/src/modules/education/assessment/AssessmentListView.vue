@@ -2,8 +2,8 @@
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -48,6 +48,16 @@ const loading = ref(false);
 const error = ref('');
 const search = ref('');
 const statusFilter = ref<string>('');
+const statusTabs = computed<AppTabItem[]>(() =>
+  ['', 'PUBLISHED', 'DRAFT', 'CLOSED'].map((value) => ({
+    value,
+    label: value === '' ? t('education.filterAll') : t(`education.status${value}`),
+  })),
+);
+function onStatus(value: string): void {
+  statusFilter.value = value;
+  void loadAssessments();
+}
 let loadGeneration = 0;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -190,28 +200,39 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="edu-assessment-list-view">
-    <header class="edu-page-title">
-      <div>
-        <h1>{{ t('education.assessments') }}</h1>
-        <p class="edu-page-description">{{ t('education.assessmentStudio') }}</p>
-      </div>
-      <div class="edu-page-title__actions">
-        <AppButton
-          type="button"
-          @click="handleCreate"
-          variant="primary"
-        >
-          <AppIcon
-            name="plus"
-            :size="18"
-          />
-          {{ t('education.createAssessment') }}
-        </AppButton>
-      </div>
-    </header>
-
-    <div class="edu-filter-bar">
+  <AppCollectionPage
+    class="edu-assessment-list-view"
+    :title="t('education.assessments')"
+    :description="t('education.assessmentStudio')"
+    :loading="loading"
+    :error="error || null"
+    :empty="
+      items.length === 0 && !search.trim() && !statusFilter ? t('education.noAssessments') : null
+    "
+    :search-active="Boolean((search.trim() || statusFilter) && !loading && items.length === 0)"
+    :search-empty="t('education.noSearchResults')"
+    :show-pagination="false"
+    @clear-search="
+      search = '';
+      statusFilter = '';
+      loadAssessments();
+    "
+    @retry="loadAssessments"
+  >
+    <template #header-actions>
+      <AppButton
+        type="button"
+        variant="primary"
+        @click="handleCreate"
+      >
+        <AppIcon
+          name="plus"
+          :size="18"
+        />
+        {{ t('education.createAssessment') }}
+      </AppButton>
+    </template>
+    <template #toolbar>
       <div class="edu-filter-bar__fields">
         <AppInput
           id="assessment-list-search"
@@ -223,27 +244,15 @@ onMounted(() => {
           :placeholder="t('education.quizTitlePlaceholder')"
           @update:model-value="queueSearch"
         />
-
-        <div
+        <AppTabs
           class="edu-assessment-list-view__status-filters"
-          role="group"
-          :aria-label="t('education.assessments')"
-        >
-          <AppButton
-            v-for="s in ['', 'PUBLISHED', 'DRAFT', 'CLOSED']"
-            :key="s"
-            type="button"
-            :variant="statusFilter === s ? 'primary' : 'secondary'"
-            :aria-pressed="statusFilter === s"
-            @click="
-              statusFilter = s;
-              loadAssessments();
-            "
-            size="s"
-          >
-            {{ s === '' ? t('education.filterAll') : t(`education.status${s}`) }}
-          </AppButton>
-        </div>
+          :model-value="statusFilter"
+          :items="statusTabs"
+          :label="t('education.assessments')"
+          size="s"
+          scrollable
+          @update:model-value="onStatus"
+        />
       </div>
       <p
         class="edu-filter-summary"
@@ -251,41 +260,12 @@ onMounted(() => {
       >
         {{ t('education.resultsCount', { count: items.length }) }}
       </p>
-    </div>
-
-    <AppErrorState
-      v-if="error"
-      :message="error"
-      @retry="loadAssessments"
-    />
-
-    <div
-      v-if="loading"
-      class="edu-assessment-grid"
-      role="status"
-      :aria-label="t('education.loading')"
-    >
-      <AppSkeleton
-        v-for="n in 3"
-        :key="n"
-        variant="card"
-      />
-    </div>
-
-    <div
-      v-else-if="!error && items.length === 0"
-      class="edu-assessment-list-view__empty"
-    >
-      <p>
-        {{
-          t(search.trim() || statusFilter ? 'education.noSearchResults' : 'education.noAssessments')
-        }}
-      </p>
+    </template>
+    <template #empty-action>
       <AppButton
-        v-if="!search.trim() && !statusFilter"
         type="button"
-        @click="handleCreate"
         variant="primary"
+        @click="handleCreate"
       >
         <AppIcon
           name="plus"
@@ -293,24 +273,8 @@ onMounted(() => {
         />
         {{ t('education.createAssessment') }}
       </AppButton>
-      <AppButton
-        v-else
-        type="button"
-        variant="soft"
-        icon="close"
-        :label="t('education.resetFilters')"
-        @click="
-          search = '';
-          statusFilter = '';
-          loadAssessments();
-        "
-      />
-    </div>
-
-    <div
-      v-else-if="!error"
-      class="edu-assessment-grid"
-    >
+    </template>
+    <div class="edu-assessment-grid">
       <AppCard
         v-for="item in items"
         :key="item.id"
@@ -447,7 +411,7 @@ onMounted(() => {
         </div>
       </div>
     </AppDialog>
-  </section>
+  </AppCollectionPage>
 </template>
 
 <style scoped>
@@ -554,18 +518,5 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-20);
-}
-
-.edu-assessment-list-view__empty {
-  padding: var(--space-48) var(--space-16);
-  color: var(--text-2);
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.edu-assessment-list-view__empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-12);
 }
 </style>

@@ -4,6 +4,7 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import type { ChatMessageSearchHit, ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
@@ -65,9 +66,14 @@ function roomPreview(room: ChatRoomSummary): string {
 
 <template>
   <aside class="uchat__sidebar">
-    <div class="uchat__sidebar-top">
-      <div>
-        <h2 class="uchat__title">{{ chatT('title') }}</h2>
+    <AppPageHeader
+      class="uchat__sidebar-top"
+      :title="chatT('title')"
+      title-class="uchat__title"
+      :heading-level="2"
+      size="m"
+    >
+      <template #status>
         <span class="uchat__ws-pill">
           <span
             class="uchat__dot"
@@ -78,15 +84,17 @@ function roomPreview(room: ChatRoomSummary): string {
           />
           {{ wsStatusLabel(wsStatus) }}
         </span>
-      </div>
-      <AppButton
-        size="s"
-        variant="primary"
-        @click="emit('new-chat')"
-      >
-        {{ chatT('newChat') }}
-      </AppButton>
-    </div>
+      </template>
+      <template #actions>
+        <AppButton
+          size="s"
+          variant="primary"
+          @click="emit('new-chat')"
+        >
+          {{ chatT('newChat') }}
+        </AppButton>
+      </template>
+    </AppPageHeader>
 
     <div class="uchat__search">
       <AppSearchField

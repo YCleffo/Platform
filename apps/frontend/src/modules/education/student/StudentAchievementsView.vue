@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { studentSession } from './session';
 import { activityApi } from '../activityApi';
 import { useHomeworkResource } from '../homework/resources';
@@ -12,17 +14,24 @@ const { data, loading, error, refresh } = useHomeworkResource(
 );
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h2>{{ t('education.achievements') }}</h2>
-      <RouterLink
-        to="/student/progress"
-        class="edu-link"
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        :title="t('education.achievements')"
+        :description="t('education.achievementHint')"
+        :heading-level="2"
       >
-        {{ t('education.myProgress') }}
-      </RouterLink>
-    </header>
-    <p class="edu-subtle">{{ t('education.achievementHint') }}</p>
+        <template #actions>
+          <RouterLink
+            to="/student/progress"
+            class="edu-link"
+          >
+            {{ t('education.myProgress') }}
+          </RouterLink>
+        </template>
+      </AppPageHeader>
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
@@ -32,5 +41,5 @@ const { data, loading, error, refresh } = useHomeworkResource(
       v-if="data"
       :items="data.items"
     />
-  </section>
+  </AppPage>
 </template>

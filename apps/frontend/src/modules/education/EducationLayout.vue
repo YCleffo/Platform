@@ -342,7 +342,7 @@ onBeforeUnmount(() => {
                 {{ t('education.retry') }}
               </button>
             </p>
-            <RouterView :key="`${workspace.revision}:${route.path}`" />
+            <RouterView :key="workspace.revision" />
           </template>
         </template>
       </main>

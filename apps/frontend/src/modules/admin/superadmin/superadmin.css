@@ -5,42 +5,6 @@
   max-width: 100%;
 }
 
-.superadmin__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-16);
-  border-bottom: 1px solid var(--border);
-  padding-bottom: var(--space-16);
-  min-width: 0;
-}
-
-.superadmin__intro {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.superadmin__title {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-  margin: 0;
-  overflow-wrap: break-word;
-}
-
-.superadmin__subtitle {
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  color: var(--text-2);
-  margin: var(--space-4) 0 0 0;
-  overflow-wrap: break-word;
-}
-
-
 .superadmin__pane {
   display: grid;
   gap: var(--space-16);

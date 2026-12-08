@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Appearance, Shadows } from '@/app/appearance';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
@@ -32,8 +32,7 @@ function shadowChange(value: string | string[]): void {
 </script>
 
 <template>
-  <AppCard>
-    <h2 class="appearance-section-title">{{ $t('appearance.motionShadows') }}</h2>
+  <AppSettingsSection :title="$t('appearance.motionShadows')">
     <AppSwitch
       id="appearance-animations"
       :model-value="appearance.animations"
@@ -88,17 +87,10 @@ function shadowChange(value: string | string[]): void {
       :options="shadowOptions"
       @update:model-value="shadowChange"
     />
-  </AppCard>
+  </AppSettingsSection>
 </template>
 
 <style scoped>
-.appearance-section-title {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  margin-bottom: var(--space-16);
-}
 .appearance-view__note {
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);

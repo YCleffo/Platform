@@ -20,6 +20,8 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const { t } = useI18n();
@@ -144,59 +146,61 @@ onMounted(() => {
 </script>
 
 <template>
-  <section
+  <AppPage
     class="ws-dashboard"
+    width="wide"
     data-testid="workspace-dashboard"
   >
-    <header class="ws-dashboard__header">
-      <div class="ws-dashboard__title-group">
-        <h1 class="ws-dashboard__title">{{ $t('workspace.title') }}</h1>
-        <p class="ws-dashboard__subtitle">{{ $t('workspace.subtitle') }}</p>
-      </div>
-      <div class="ws-dashboard__toolbar">
-        <AppButton
-          size="s"
-          variant="secondary"
-          data-testid="workspace-open-palette-btn"
-          @click="operations.commandPaletteOpen = true"
-        >
-          <Command
-            :size="16"
-            aria-hidden="true"
-          />
-          {{ $t('workspace.openCommandPalette') }}
-        </AppButton>
-        <AppButton
-          size="s"
-          variant="secondary"
-          data-testid="workspace-open-operations-btn"
-          @click="operations.drawerOpen = true"
-        >
-          <Clock
-            :size="16"
-            aria-hidden="true"
-          />
-          {{ $t('workspace.openOperations') }}
-          <AppBadge
-            v-if="operations.activeBadgeCount > 0"
-            variant="primary"
+    <template #header>
+      <AppPageHeader
+        :title="$t('workspace.title')"
+        :description="$t('workspace.subtitle')"
+      >
+        <template #actions>
+          <AppButton
+            size="s"
+            variant="secondary"
+            data-testid="workspace-open-palette-btn"
+            @click="operations.commandPaletteOpen = true"
           >
-            {{ operations.activeBadgeCount }}
-          </AppBadge>
-        </AppButton>
-        <AppButton
-          size="s"
-          variant="ghost"
-          @click="loadDashboard"
-        >
-          <RotateCw
-            :size="16"
-            aria-hidden="true"
-          />
-          {{ $t('common.retry') }}
-        </AppButton>
-      </div>
-    </header>
+            <Command
+              :size="16"
+              aria-hidden="true"
+            />
+            {{ $t('workspace.openCommandPalette') }}
+          </AppButton>
+          <AppButton
+            size="s"
+            variant="secondary"
+            data-testid="workspace-open-operations-btn"
+            @click="operations.drawerOpen = true"
+          >
+            <Clock
+              :size="16"
+              aria-hidden="true"
+            />
+            {{ $t('workspace.openOperations') }}
+            <AppBadge
+              v-if="operations.activeBadgeCount > 0"
+              variant="primary"
+            >
+              {{ operations.activeBadgeCount }}
+            </AppBadge>
+          </AppButton>
+          <AppButton
+            size="s"
+            variant="ghost"
+            @click="loadDashboard"
+          >
+            <RotateCw
+              :size="16"
+              aria-hidden="true"
+            />
+            {{ $t('common.retry') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
 
     <nav
       class="ws-dashboard__shortcuts"
@@ -540,48 +544,10 @@ onMounted(() => {
       :danger="Boolean(pendingAction?.dangerous)"
       @confirm="confirmQuickAction"
     />
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.ws-dashboard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
-  max-width: 1200px;
-  margin: 0 auto;
-  width: 100%;
-}
-
-.ws-dashboard__header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-12);
-}
-
-.ws-dashboard__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  color: var(--text-1);
-}
-
-.ws-dashboard__subtitle {
-  margin-top: var(--space-4);
-  color: var(--text-2);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-
-.ws-dashboard__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
 .ws-dashboard__shortcuts {
   display: flex;
   flex-wrap: wrap;

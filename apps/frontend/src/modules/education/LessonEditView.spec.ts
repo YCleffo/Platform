@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
+import { i18n } from '@/shared/i18n';
 import { educationApi, type GroupProgram, type Lesson } from './api';
 import LessonEditView from './LessonEditView.vue';
 
@@ -9,6 +10,7 @@ const refreshHeader = vi.hoisted(() => vi.fn());
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: 'lesson' } }),
   useRouter: () => ({ push: vi.fn() }),
+  RouterLink: { template: '<a><slot /></a>' },
 }));
 vi.mock('./workspace', () => ({
   useEducationWorkspace: () => ({
@@ -107,7 +109,7 @@ afterEach(() => coreAdminSession.clear());
 
 async function open() {
   const wrapper = mount(LessonEditView, {
-    global: { stubs: { AppDropdown: dropdown, AppInput: input, RouterLink: true } },
+    global: { plugins: [i18n], stubs: { AppDropdown: dropdown, AppInput: input, RouterLink: true } },
   });
   await flushPromises();
   return wrapper;

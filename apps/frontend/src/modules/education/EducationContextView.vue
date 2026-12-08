@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
 import { onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useEducationI18n } from './i18n';
@@ -55,37 +56,32 @@ onScopeDispose(() => {
       padding="large"
     >
       <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
-      <h1>{{ t('education.chooseContext') }}</h1>
-      <EducationState
-        :loading="loading"
-        :error="error"
-        @retry="refresh"
-      />
-      <nav
-        v-if="data"
-        class="edu-form"
-      >
-        <AppButton
-          v-for="choice in educationContexts(data)"
-          :key="choice.kind"
-          :to="choice.path"
-          variant="soft"
+      <AppFormShell :title="t('education.chooseContext')">
+        <EducationState
+          :loading="loading"
+          :error="error"
+          @retry="refresh"
+        />
+        <nav
+          v-if="data"
+          class="edu-form"
         >
-          {{ t(`education.context${choice.kind}`) }}
-        </AppButton>
-        <RouterLink
-          to="/parent/activate"
-          class="edu-link"
-        >
-          {{ t('education.activateParentInvitation') }}
-        </RouterLink>
-        <RouterLink
-          to="/education/student-activate"
-          class="edu-link"
-        >
-          {{ t('education.activateStudentInvitation') }}
-        </RouterLink>
-      </nav>
+          <AppButton
+            v-for="choice in educationContexts(data)"
+            :key="choice.kind"
+            :to="choice.path"
+            variant="soft"
+          >
+            {{ t(`education.context${choice.kind}`) }}
+          </AppButton>
+          <RouterLink
+            to="/parent/activate"
+            class="edu-link"
+          >
+            {{ t('education.activateParentInvitation') }}
+          </RouterLink>
+        </nav>
+      </AppFormShell>
       <p>
         <button
           type="button"

@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
@@ -76,23 +80,27 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
 </script>
 
 <template>
-  <section class="edu-documents-view">
-    <header class="edu-page-title">
-      <h2>{{ t('education.documents') }}</h2>
-      <AppButton
-        :label="t('education.refresh')"
-        type="button"
-        :disabled="loading || uploadBusy"
-        @click="refresh"
-        variant="soft"
-        tooltip
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        :title="t('education.documents')"
+        :heading-level="2"
       >
-        <AppIcon
-          name="restart"
-          :size="18"
-        />
-      </AppButton>
-    </header>
+        <template #actions>
+          <AppIconButton
+            :label="t('education.refresh')"
+            :disabled="loading || uploadBusy"
+            @click="refresh"
+          >
+            <AppIcon
+              name="restart"
+              :size="18"
+            />
+          </AppIconButton>
+        </template>
+      </AppPageHeader>
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
@@ -122,7 +130,7 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
       {{ actionMessage }}
     </p>
     <template v-if="data">
-      <AppCard class="edu-quota-card">
+      <AppPageSection>
         <div class="edu-quota-info">
           <span>
             {{
@@ -148,7 +156,7 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
         >
           {{ t('education.quotaWarning') }}
         </p>
-      </AppCard>
+      </AppPageSection>
       <StudentDocumentsToolbar
         v-model:folder="folder"
         v-model:upload-folder="uploadFolder"
@@ -179,13 +187,14 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
         @delete="deleteFile"
         @previous="offset = Math.max(0, offset - 50)"
         @next="offset += 50"
+        @update:offset="offset = $event"
       />
-      <AppCard
+      <AppPageSection
         v-if="conflicts.length || conflictOffset || data.conflicts.nextOffset !== null"
-        as="section"
+        :title="t('education.storageConflicts')"
+        :heading-level="3"
+        :description="t('education.conflictHint')"
       >
-        <h3>{{ t('education.storageConflicts') }}</h3>
-        <p class="edu-subtle">{{ t('education.conflictHint') }}</p>
         <ul class="edu-list">
           <li
             v-for="conflict in conflicts"
@@ -209,25 +218,15 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
             </AppButton>
           </li>
         </ul>
-        <div class="edu-form-actions">
-          <AppButton
-            v-if="conflictOffset"
-            type="button"
-            @click="conflictOffset = Math.max(0, conflictOffset - 50)"
-            variant="soft"
-          >
-            {{ t('education.back') }}
-          </AppButton>
-          <AppButton
-            v-if="data.conflicts.nextOffset !== null"
-            type="button"
-            @click="conflictOffset = data.conflicts.nextOffset ?? 0"
-            variant="soft"
-          >
-            {{ t('education.loadMore') }}
-          </AppButton>
-        </div>
-      </AppCard>
+        <AppPagination
+          :label="t('education.storageConflicts')"
+          :offset="conflictOffset"
+          :limit="50"
+          :has-more="data.conflicts.nextOffset !== null"
+          @prev="conflictOffset = Math.max(0, conflictOffset - 50)"
+          @next="conflictOffset = data.conflicts.nextOffset ?? 0"
+        />
+      </AppPageSection>
     </template>
     <StudentDocumentRenameDialog
       :open="renameOpen"
@@ -262,23 +261,10 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
         }
       "
     />
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.edu-documents-view {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
-  min-width: 0;
-}
-.edu-quota-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-12);
-  min-width: 0;
-}
 .edu-quota-info {
   display: flex;
   justify-content: space-between;
@@ -293,7 +279,7 @@ progress {
 .edu-success-banner {
   color: var(--text-1);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-control-m);
   padding: var(--space-8) var(--space-16);
   overflow-wrap: anywhere;
 }

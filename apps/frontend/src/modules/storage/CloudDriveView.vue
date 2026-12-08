@@ -12,6 +12,7 @@ import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppMenu from '@/shared/ui/menus/AppMenu.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import { mediaController } from '@/shared/media/mediaController';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useDriveContextMenu } from './useDriveContextMenu';
@@ -256,14 +257,17 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
+  <AppPage
     class="cloud-drive"
+    width="wide"
     data-testid="universal-file-manager"
   >
-    <DriveHeader
-      v-model:view-mode="viewMode"
-      @new-folder="openNewFolderModal"
-    />
+    <template #header>
+      <DriveHeader
+        v-model:view-mode="viewMode"
+        @new-folder="openNewFolderModal"
+      />
+    </template>
 
     <AppCard class="cloud-drive__summary-card">
       <div class="cloud-drive__quota-header">
@@ -410,19 +414,10 @@ onMounted(() => {
       :point="assetMenuPoint"
       @select="handleContextSelect"
     />
-  </div>
+  </AppPage>
 </template>
 
 <style scoped>
-.cloud-drive {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  max-width: 1200px;
-  margin: 0 auto;
-  width: 100%;
-}
-
 .cloud-drive__quota-header {
   display: flex;
   justify-content: space-between;

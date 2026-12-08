@@ -20,6 +20,7 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import './credentials.css';
 const { t, locale } = useI18n();
 const auth = useAdminAuthStore();
@@ -146,20 +147,23 @@ onMounted(load);
 </script>
 <template>
   <section class="core-credentials">
-    <header class="core-credentials__head">
-      <div>
-        <h2>{{ $t('coreCredentials.identitiesTitle') }}</h2>
-        <p>{{ $t('coreCredentials.identitiesHint') }}</p>
-      </div>
-      <AppButton
-        icon="restart"
-        :label="$t('coreCredentials.refresh')"
-        variant="secondary"
-        :loading="loading"
-        :disabled="busy || loading"
-        @click="load"
-      />
-    </header>
+    <AppPageHeader
+      :title="$t('coreCredentials.identitiesTitle')"
+      :description="$t('coreCredentials.identitiesHint')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <AppButton
+          icon="restart"
+          :label="$t('coreCredentials.refresh')"
+          variant="secondary"
+          :loading="loading"
+          :disabled="busy || loading"
+          @click="load"
+        />
+      </template>
+    </AppPageHeader>
     <p
       v-if="success"
       role="status"

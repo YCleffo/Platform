@@ -17,6 +17,7 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import './credentials.css';
 const { t, locale } = useI18n();
 const router = useRouter();
@@ -160,28 +161,31 @@ onMounted(load);
 </script>
 <template>
   <section class="core-credentials">
-    <header class="core-credentials__head">
-      <div>
-        <h2>{{ $t('coreCredentials.passkeysTitle') }}</h2>
-        <p>{{ $t('coreCredentials.passkeysHint') }}</p>
-      </div>
-      <div class="core-credentials__actions">
-        <AppButton
-          :disabled="busy || support !== 'available'"
-          @click="open('create')"
-        >
-          {{ $t('coreCredentials.add') }}
-        </AppButton>
-        <AppButton
-          icon="restart"
-          :label="$t('coreCredentials.refresh')"
-          variant="secondary"
-          :loading="loading"
-          :disabled="busy || loading"
-          @click="load"
-        />
-      </div>
-    </header>
+    <AppPageHeader
+      :title="$t('coreCredentials.passkeysTitle')"
+      :description="$t('coreCredentials.passkeysHint')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <div class="core-credentials__actions">
+          <AppButton
+            :disabled="busy || support !== 'available'"
+            @click="open('create')"
+          >
+            {{ $t('coreCredentials.add') }}
+          </AppButton>
+          <AppButton
+            icon="restart"
+            :label="$t('coreCredentials.refresh')"
+            variant="secondary"
+            :loading="loading"
+            :disabled="busy || loading"
+            @click="load"
+          />
+        </div>
+      </template>
+    </AppPageHeader>
     <p
       v-if="support !== 'available'"
       role="status"

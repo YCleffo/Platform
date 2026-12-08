@@ -12,6 +12,7 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import './configuration/configuration.css';
 const { locale } = useI18n();
 const auth = useAdminAuthStore();
@@ -95,28 +96,34 @@ watch(
 </script>
 <template>
   <section class="config-page">
-    <header class="config-head">
-      <h2>{{ selected?.name || $t('admin.modules') }}</h2>
-      <div class="config-actions">
-        <AppButton
-          v-if="code"
-          variant="secondary"
-          :disabled="busy"
-          @click="back"
-        >
-          {{ $t('configuration.backModules') }}
-        </AppButton>
-        <AppButton
-          icon="restart"
-          :label="$t('configuration.refresh')"
-          v-if="canRead"
-          variant="secondary"
-          :loading="loading || detailBusy"
-          :disabled="busy"
-          @click="refresh"
-        />
-      </div>
-    </header>
+    <AppPageHeader
+      class="config-head"
+      :title="selected?.name || $t('admin.modules')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <div class="config-actions">
+          <AppButton
+            v-if="code"
+            variant="secondary"
+            :disabled="busy"
+            @click="back"
+          >
+            {{ $t('configuration.backModules') }}
+          </AppButton>
+          <AppButton
+            icon="restart"
+            :label="$t('configuration.refresh')"
+            v-if="canRead"
+            variant="secondary"
+            :loading="loading || detailBusy"
+            :disabled="busy"
+            @click="refresh"
+          />
+        </div>
+      </template>
+    </AppPageHeader>
     <p
       v-if="!canRead"
       class="config-note"

@@ -9,7 +9,7 @@ import {
 } from '@/app/appearance';
 import { useTheme } from '@/app/theme';
 import { setLocale } from '@/shared/i18n';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
 import AppearanceThemeSection from './AppearanceThemeSection.vue';
@@ -56,8 +56,7 @@ const numeric = [
         @update="updateAppearance"
       />
 
-      <AppCard>
-        <h2 class="appearance-section-title">{{ $t('appearance.sizes') }}</h2>
+      <AppSettingsSection :title="$t('appearance.sizes')">
         <h3 class="appearance-view__presets-title">{{ $t('appearance.presets') }}</h3>
         <p class="appearance-view__note">{{ $t('appearance.presetsHint') }}</p>
         <div
@@ -137,7 +136,7 @@ const numeric = [
             @end="endEdit"
           />
         </AppDisclosure>
-      </AppCard>
+      </AppSettingsSection>
 
       <AppearanceMotionSection
         :appearance="appearance"
@@ -163,13 +162,6 @@ const numeric = [
   display: grid;
   gap: var(--space-20);
   min-width: 0;
-}
-.appearance-section-title {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  margin-bottom: var(--space-16);
 }
 .appearance-view__advanced {
   border-top: 1px solid var(--border);

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
@@ -47,34 +49,44 @@ function date(value: string): string {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h1>{{ data?.title ?? t('education.lesson') }}</h1>
-      <RouterLink
-        to="/student/diary"
-        class="edu-link"
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        :title="data?.title ?? t('education.lesson')"
+        :heading-level="2"
       >
-        {{ t('education.myDiary') }}
-      </RouterLink>
-    </header>
+        <template
+          v-if="data"
+          #meta
+        >
+          <p class="edu-subtle">
+            {{ date(data.startsAt) }} · {{ time(data.startsAt) }} – {{ time(data.endsAt) }} ·
+            {{ data.groupName }}
+          </p>
+        </template>
+        <template #actions>
+          <RouterLink
+            to="/student/diary"
+            class="edu-link"
+          >
+            {{ t('education.myDiary') }}
+          </RouterLink>
+        </template>
+      </AppPageHeader>
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
       @retry="refresh"
     />
     <template v-if="data">
-      <p class="edu-subtle">
-        {{ date(data.startsAt) }} · {{ time(data.startsAt) }} – {{ time(data.endsAt) }} ·
-        {{ data.groupName }}
-      </p>
-      <AppCard as="article">
-        <h2>{{ t('education.attendanceHistory') }}</h2>
+      <AppPageSection :title="t('education.attendanceHistory')">
         <p>
           {{ t(`education.${data.attendance === 'absent' ? 'absentStatus' : data.attendance}`) }}
         </p>
-      </AppCard>
-      <AppCard as="article">
-        <h2>{{ t('education.results') }}</h2>
+      </AppPageSection>
+      <AppPageSection :title="t('education.results')">
         <p v-if="data.resultStatus !== 'pending'">
           {{
             t(
@@ -92,9 +104,8 @@ function date(value: string): string {
           v-if="data.resultStatus === 'pending' && !data.resultComment"
           :empty="t('education.noLessonResults')"
         />
-      </AppCard>
-      <AppCard as="article">
-        <h2>{{ t('education.materials') }}</h2>
+      </AppPageSection>
+      <AppPageSection :title="t('education.materials')">
         <p
           v-if="downloadError"
           class="edu-error"
@@ -144,7 +155,7 @@ function date(value: string): string {
             </AppButton>
           </li>
         </ul>
-      </AppCard>
+      </AppPageSection>
     </template>
-  </section>
+  </AppPage>
 </template>

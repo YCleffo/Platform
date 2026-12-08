@@ -18,6 +18,7 @@ import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 const { t, locale } = useI18n();
 const router = useRouter();
@@ -173,11 +174,18 @@ onMounted(load);
       </AppButton>
     </AppErrorState>
     <AppCard v-else-if="status">
-      <h2>{{ $t('security.mfaTitle') }}</h2>
-      <p>{{ $t('security.mfaDescription') }}</p>
-      <AppBadge :variant="status.totpEnabled ? 'success' : 'warning'">
-        {{ $t(status.totpEnabled ? 'security.mfaEnabled' : 'security.mfaDisabled') }}
-      </AppBadge>
+      <AppPageHeader
+        :title="$t('security.mfaTitle')"
+        :description="$t('security.mfaDescription')"
+        :heading-level="2"
+        size="m"
+      >
+        <template #status>
+          <AppBadge :variant="status.totpEnabled ? 'success' : 'warning'">
+            {{ $t(status.totpEnabled ? 'security.mfaEnabled' : 'security.mfaDisabled') }}
+          </AppBadge>
+        </template>
+      </AppPageHeader>
       <p v-if="status.totpEnabled">
         {{ $t('security.recoveryRemaining', { count: status.recoveryCodesRemaining }) }}
       </p>
@@ -360,13 +368,6 @@ onMounted(load);
   display: grid;
   justify-items: start;
   gap: var(--space-12);
-}
-.core-mfa h2 {
-  font-size: var(--type-h3-size);
-  font-weight: var(--type-h3-weight);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  color: var(--text-1);
 }
 .core-mfa p {
   color: var(--text-2);

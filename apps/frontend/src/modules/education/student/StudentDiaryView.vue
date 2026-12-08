@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref } from 'vue';
 import {
@@ -53,16 +56,23 @@ function statusLabel(lesson: StudentDiaryLesson): string {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h2>{{ t(schedule ? 'education.parentschedule' : 'education.myDiary') }}</h2>
-      <RouterLink
-        :to="schedule ? '/student/diary' : '/student/schedule'"
-        class="edu-link"
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        :title="t(schedule ? 'education.parentschedule' : 'education.myDiary')"
+        :heading-level="2"
       >
-        {{ t(schedule ? 'education.myDiary' : 'education.parentschedule') }}
-      </RouterLink>
-    </header>
+        <template #actions>
+          <RouterLink
+            :to="schedule ? '/student/diary' : '/student/schedule'"
+            class="edu-link"
+          >
+            {{ t(schedule ? 'education.myDiary' : 'education.parentschedule') }}
+          </RouterLink>
+        </template>
+      </AppPageHeader>
+    </template>
     <div
       v-if="schedule"
       class="edu-form-actions"
@@ -154,24 +164,14 @@ function statusLabel(lesson: StudentDiaryLesson): string {
           </RouterLink>
         </li>
       </ul>
-      <div class="edu-form-actions">
-        <AppButton
-          v-if="offset"
-          type="button"
-          @click="offset = Math.max(0, offset - 50)"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="data.nextOffset !== null"
-          type="button"
-          @click="offset = data.nextOffset ?? 0"
-          variant="soft"
-        >
-          {{ t('education.loadMore') }}
-        </AppButton>
-      </div>
+      <AppPagination
+        :label="t(schedule ? 'education.parentschedule' : 'education.myDiary')"
+        :offset="offset"
+        :limit="50"
+        :has-more="data.nextOffset !== null"
+        @prev="offset = Math.max(0, offset - 50)"
+        @next="offset = data.nextOffset ?? 0"
+      />
     </template>
-  </section>
+  </AppPage>
 </template>

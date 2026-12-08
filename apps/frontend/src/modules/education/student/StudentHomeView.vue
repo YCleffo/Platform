@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { computed } from 'vue';
 import {
   formatCalendarDate,
@@ -64,7 +65,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
 }
 </script>
 <template>
-  <section>
+  <AppPage>
     <HomeworkSummary
       student
       :dashboard="{ homework: data?.homeworkOverview ?? null }"
@@ -83,11 +84,10 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
           {{ t('education.parentUnread', { count: data.unreadNotifications }) }}
         </RouterLink>
       </p>
-      <AppCard
+      <AppPageSection
         v-if="data.nextLesson"
-        as="article"
+        :title="t('education.nextLesson')"
       >
-        <h2>{{ t('education.nextLesson') }}</h2>
         <strong>{{ data.nextLesson.title }}</strong>
         <p class="edu-subtle">
           {{ date(data.nextLesson.startsAt) }} · {{ time(data.nextLesson.startsAt) }} –
@@ -100,17 +100,16 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
         >
           {{ t('education.openLesson') }}
         </AppButton>
-      </AppCard>
-      <AppCard as="article">
-        <header class="edu-section-title">
-          <h2>{{ t('education.parentschedule') }}</h2>
+      </AppPageSection>
+      <AppPageSection :title="t('education.parentschedule')">
+        <template #actions>
           <RouterLink
             to="/student/schedule"
             class="edu-link"
           >
             {{ t('education.openActivity') }}
           </RouterLink>
-        </header>
+        </template>
         <EducationState
           v-if="!data.upcomingLessons.length"
           :empty="t('education.noAttendance')"
@@ -128,9 +127,8 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
             <span>{{ date(lesson.startsAt) }} · {{ time(lesson.startsAt) }}</span>
           </li>
         </ul>
-      </AppCard>
-      <AppCard as="article">
-        <h2>{{ t('education.groups') }}</h2>
+      </AppPageSection>
+      <AppPageSection :title="t('education.groups')">
         <EducationState
           v-if="!data.groups.length"
           :empty="t('education.noGroups')"
@@ -148,9 +146,8 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
             <span v-if="group.archivedAt">{{ t('education.archived') }}</span>
           </li>
         </ul>
-      </AppCard>
-      <AppCard as="article">
-        <h2>{{ t('education.assessments') }}</h2>
+      </AppPageSection>
+      <AppPageSection :title="t('education.assessments')">
         <EducationState
           v-if="!data.assessments.length"
           :empty="t('education.parentNoUpcomingAssessments')"
@@ -178,12 +175,11 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
             </span>
           </li>
         </ul>
-      </AppCard>
-      <AppCard
+      </AppPageSection>
+      <AppPageSection
         v-if="data.pendingAttempts.length"
-        as="article"
+        :title="t('education.studentPendingAttempts')"
       >
-        <h2>{{ t('education.studentPendingAttempts') }}</h2>
         <ul class="edu-list">
           <li
             v-for="attempt in data.pendingAttempts"
@@ -193,12 +189,11 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
             <RouterLink :to="attemptRoute(attempt)">{{ attempt.activityName }}</RouterLink>
           </li>
         </ul>
-      </AppCard>
-      <AppCard
+      </AppPageSection>
+      <AppPageSection
         v-if="data.recentActivityResults.length"
-        as="article"
+        :title="t('education.studentPublishedResults')"
       >
-        <h2>{{ t('education.studentPublishedResults') }}</h2>
         <ul class="edu-list">
           <li
             v-for="attempt in data.recentActivityResults"
@@ -213,9 +208,8 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
             <span v-if="attempt.finishedAt">{{ date(attempt.finishedAt) }}</span>
           </li>
         </ul>
-      </AppCard>
-      <AppCard as="article">
-        <h2>{{ t('education.results') }}</h2>
+      </AppPageSection>
+      <AppPageSection :title="t('education.results')">
         <EducationState
           v-if="!data.recentResults.length"
           :empty="t('education.noStudentResults')"
@@ -233,17 +227,16 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
             <span>{{ statusLabel(lesson.resultStatus) }}</span>
           </li>
         </ul>
-      </AppCard>
-      <AppCard as="article">
-        <div class="edu-section-title">
-          <h2>{{ t('education.activities') }}</h2>
+      </AppPageSection>
+      <AppPageSection :title="t('education.activities')">
+        <template #actions>
           <RouterLink
             to="/student/activities"
             class="edu-link"
           >
             {{ t('education.openActivity') }}
           </RouterLink>
-        </div>
+        </template>
         <EducationState
           v-if="!availableActivities.length"
           :empty="t('education.noActivities')"
@@ -269,30 +262,28 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
             </RouterLink>
           </li>
         </ul>
-      </AppCard>
-      <AppCard
+      </AppPageSection>
+      <AppPageSection
         v-if="data.bestTyping"
-        as="article"
+        :title="t('education.bestTyping')"
       >
-        <h2>{{ t('education.bestTyping') }}</h2>
         <p>
           {{ data.bestTyping.wpm }} {{ t('education.wpm') }} · {{ data.bestTyping.accuracy }}% ·
           {{ data.bestTyping.durationSeconds }} {{ t('education.seconds') }}
         </p>
-      </AppCard>
-      <AppCard
+      </AppPageSection>
+      <AppPageSection
         v-if="data.recentAchievements.length"
-        as="article"
+        :title="t('education.achievements')"
       >
-        <div class="edu-section-title">
-          <h2>{{ t('education.achievements') }}</h2>
+        <template #actions>
           <RouterLink
             to="/student/achievements"
             class="edu-link"
           >
             {{ t('education.openActivity') }}
           </RouterLink>
-        </div>
+        </template>
         <ul class="edu-list">
           <li
             v-for="achievement in data.recentAchievements"
@@ -303,7 +294,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
             <span>{{ date(achievement.unlockedAt) }}</span>
           </li>
         </ul>
-      </AppCard>
+      </AppPageSection>
     </template>
-  </section>
+  </AppPage>
 </template>

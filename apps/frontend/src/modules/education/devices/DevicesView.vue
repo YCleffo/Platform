@@ -23,6 +23,9 @@ import { useDeviceActions } from './useDeviceActions';
 import { useClassrooms } from './useClassrooms';
 import { useDeviceContext } from './deviceContext';
 import { useDeviceRealtime } from './useDeviceRealtime';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
@@ -266,31 +269,33 @@ useDeviceRealtime({
 </script>
 
 <template>
-  <section class="edu-classroom-view">
-    <header class="edu-page-title">
-      <div>
-        <h1>{{ t('education.computers') }}</h1>
-        <p class="edu-subtle">
-          {{ t('education.computersHint') }}
-        </p>
-      </div>
-      <div class="edu-page-title__actions">
-        <AppButton
-          type="button"
-          @click="showClassroomModal = true"
-          variant="soft"
-        >
-          {{ t('education.manageClassrooms') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          @click="showCreate = !showCreate"
-          variant="primary"
-        >
-          {{ t('education.addDevice') }}
-        </AppButton>
-      </div>
-    </header>
+  <AppPage
+    class="edu-classroom-view"
+    width="wide"
+  >
+    <template #header>
+      <AppPageHeader
+        :title="t('education.computers')"
+        :description="t('education.computersHint')"
+      >
+        <template #actions>
+          <AppButton
+            type="button"
+            variant="soft"
+            @click="showClassroomModal = true"
+          >
+            {{ t('education.manageClassrooms') }}
+          </AppButton>
+          <AppButton
+            type="button"
+            variant="primary"
+            @click="showCreate = !showCreate"
+          >
+            {{ t('education.addDevice') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
 
     <DeviceFiltersBar
       v-if="ready"
@@ -341,27 +346,16 @@ useDeviceRealtime({
         />
       </div>
 
-      <div
-        v-if="offset || deviceData.nextOffset !== null"
-        class="edu-form-actions"
-      >
-        <AppButton
-          v-if="offset"
-          type="button"
-          @click="previousPage"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="deviceData.nextOffset !== null"
-          type="button"
-          @click="nextPage"
-          variant="soft"
-        >
-          {{ t('education.loadMore') }}
-        </AppButton>
-      </div>
+      <AppPagination
+        mode="offset"
+        :offset="offset"
+        :limit="50"
+        :has-more="deviceData.nextOffset !== null"
+        :label="t('education.computers')"
+        @prev="previousPage"
+        @next="nextPage"
+        @update:offset="offset = $event"
+      />
     </template>
 
     <DeviceDetailDialog
@@ -452,7 +446,7 @@ useDeviceRealtime({
       @update:model-value="confirmation = null"
       @confirm="confirmAction"
     />
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>

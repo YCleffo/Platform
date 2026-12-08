@@ -14,6 +14,9 @@ import { scopeEducationCache } from '../cache';
 import { studentSession } from './session';
 import EducationState from '../EducationState.vue';
 import AppBottomNav from '@/shared/ui/navigation/AppBottomNav.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
+import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import {
   Home,
   Calendar,
@@ -45,6 +48,13 @@ const shortcuts = computed(() => [
   { label: t('education.achievements'), routeName: 'education-student-achievements' },
   { label: t('education.documents'), routeName: 'education-student-documents' },
 ]);
+const studentTabItems = computed<AppTabItem[]>(() =>
+  [...navigation.value, ...shortcuts.value].map((item) => ({
+    value: item.routeName,
+    label: item.label,
+    to: { name: item.routeName },
+  })),
+);
 const data = shallowRef<EducationContext | null>(null),
   loading = ref(false),
   error = shallowRef<unknown>(null);
@@ -120,9 +130,17 @@ watch(
       @retry="refresh"
     />
     <template v-if="current">
-      <header class="edu-page-title">
-        <h1>{{ t('education.studentCabinet') }}</h1>
-        <div class="edu-form-actions">
+      <AppPageHeader
+        class="edu-page-title"
+        :title="t('education.studentCabinet')"
+      >
+        <template #meta>
+          <p class="edu-subtle">
+            {{ data?.displayName ?? '' }}
+            <template v-if="studentOrganizations.length === 1">· {{ current.name }}</template>
+          </p>
+        </template>
+        <template #actions>
           <WorkspaceShellControls
             show-notifications
             :show-search-link="true"
@@ -162,12 +180,8 @@ watch(
           >
             {{ t('education.profile') }}
           </RouterLink>
-        </div>
-      </header>
-      <p class="edu-subtle">
-        {{ data?.displayName ?? '' }}
-        <template v-if="studentOrganizations.length === 1">· {{ current.name }}</template>
-      </p>
+        </template>
+      </AppPageHeader>
       <AppDropdown
         v-if="studentOrganizations.length > 1"
         id="education-student-organization"
@@ -190,21 +204,14 @@ watch(
           {{ item.label }}
         </AppButton>
       </nav>
-      <nav
-        class="edu-student-tabs edu-segmented"
-        :aria-label="t('education.studentCabinet')"
-      >
-        <AppButton
-          v-for="item in [...navigation, ...shortcuts]"
-          :key="item.routeName"
-          :to="{ name: item.routeName }"
-          :variant="activeSection === item.routeName ? 'soft' : 'ghost'"
-          :aria-current="activeSection === item.routeName ? 'page' : undefined"
+      <div class="edu-student-tabs">
+        <AppTabs
+          :model-value="activeSection"
+          :items="studentTabItems"
+          :label="t('education.studentCabinet')"
           size="s"
-        >
-          {{ item.label }}
-        </AppButton>
-      </nav>
+        />
+      </div>
       <RouterView :key="current.id" />
     </template>
     <template v-else-if="!loading && !error">

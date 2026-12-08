@@ -8,6 +8,8 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 const auth = useAdminAuthStore();
 const operationGuard = useAdminOperation();
@@ -155,14 +157,21 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="admin-dashboard">
-    <header class="admin-dashboard__head">
-      <div>
-        <h1 class="admin-dashboard__title">{{ $t('admin.dashboardTitle') }}</h1>
-        <p class="admin-dashboard__subtitle">{{ $t('admin.dashboardSubtitle') }}</p>
-      </div>
-      <p class="admin-dashboard__roles">{{ auth.roles.join(' · ') }}</p>
-    </header>
+  <AppPage
+    class="admin-dashboard"
+    width="wide"
+  >
+    <template #header>
+      <AppPageHeader
+        :title="$t('admin.dashboardTitle')"
+        :description="$t('admin.dashboardSubtitle')"
+        title-class="admin-dashboard__title"
+      >
+        <template #status>
+          <span class="admin-dashboard__roles">{{ auth.roles.join(' · ') }}</span>
+        </template>
+      </AppPageHeader>
+    </template>
 
     <template v-if="cards.length">
       <div class="admin-dashboard__cards">
@@ -232,36 +241,10 @@ onMounted(load);
         </ul>
       </AppCard>
     </template>
-  </section>
+  </AppPage>
 </template>
 
 <style scoped>
-.admin-dashboard {
-  display: grid;
-  gap: var(--space-16);
-}
-.admin-dashboard__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-8);
-}
-.admin-dashboard__title {
-  font-size: var(--type-h1-size);
-  letter-spacing: var(--type-h1-tracking);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  color: var(--text-1);
-}
-.admin-dashboard__subtitle {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-}
 .admin-dashboard__roles {
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);

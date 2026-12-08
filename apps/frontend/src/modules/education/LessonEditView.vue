@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
 import { educationApi, type Group } from './api';
 import { curriculumLessonOptions, curriculumSnapshotLabel } from './curriculum';
@@ -12,7 +13,6 @@ import { useEducationWorkspace } from './workspace';
 import { useEducationError, useEducationMutation, useEducationResource } from './resources';
 import { useHomeworkResource } from './homework/resources';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
 const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
@@ -91,6 +91,11 @@ const groupOptions = computed<Group[]>(() => {
 const locked = computed(() => !!data.value && data.value.lesson.status !== 'scheduled');
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
+const actionMessage = computed(() => {
+  if (localError.value) return localError.value;
+  if (!actionError.value) return null;
+  return uncertain.value ? t('education.uncertain') : issue(actionError.value);
+});
 async function submit(): Promise<void> {
   const lesson = data.value?.lesson;
   if (!lesson || locked.value) return;
@@ -126,116 +131,99 @@ async function submit(): Promise<void> {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h1>{{ t('education.editLesson') }}</h1>
-      <RouterLink
+  <AppFormPage
+    :title="t('education.editLesson')"
+    :back-to="`/lessons/${id}`"
+    :loading="loading"
+    :error="error ? issue(error) : null"
+    :action-error="actionMessage"
+    :submitting="busy || uncertain"
+    :show-actions="!locked"
+    :show-cancel="false"
+    :submit-label="t(busy ? 'education.loading' : 'education.save')"
+    @submit="submit"
+    @retry="refresh"
+  >
+    <template #header-actions>
+      <AppButton
+        v-if="uncertain"
         :to="`/lessons/${id}`"
-        class="edu-link"
+        variant="soft"
       >
-        {{ t('education.back') }}
-      </RouterLink>
-    </header>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
-    <template v-if="data && !loading && !error">
-      <p
-        v-if="locked"
-        class="edu-notice"
-      >
-        {{ t('education.lessonLocked') }}
-      </p>
-      <AppCard
-        v-else
-        class="edu-form"
-        @submit.prevent="submit"
-        as="form"
-      >
-        <AppInput
-          id="education-edit-title"
-          v-model="title"
-          :label="t('education.name')"
-          :maxlength="160"
-          required
-          :disabled="busy || uncertain"
-        />
-        <AppDropdown
-          id="education-edit-group"
-          v-model="groupId"
-          :label="t('education.group')"
-          show-label
-          :options="
-            groupOptions
-              .filter((item) => !item.archivedAt)
-              .map((item) => ({ value: item.id, label: item.name }))
-          "
-          :disabled="busy || uncertain"
-        />
-        <AppDropdown
-          v-if="groupId"
-          id="education-edit-curriculum-lesson"
-          v-model="curriculumLessonId"
-          :label="t('education.curriculumLesson')"
-          show-label
-          :options="curriculumOptions"
-          :disabled="busy || uncertain || curriculum.loading.value"
-        />
-        <EducationState
-          v-if="curriculum.error.value"
-          :error="curriculum.error.value"
-          @retry="curriculum.refresh"
-        />
-        <p class="edu-subtle">{{ t('education.timezone') }}: {{ workspace.header!.timezone }}</p>
-        <AppInput
-          id="education-edit-starts-at"
-          v-model="startsAt"
-          type="datetime-local"
-          :label="t('education.startsAt')"
-          required
-          :disabled="busy || uncertain"
-        />
-        <AppInput
-          id="education-edit-ends-at"
-          v-model="endsAt"
-          type="datetime-local"
-          :label="t('education.endsAt')"
-          required
-          :disabled="busy || uncertain"
-        />
-        <AppInput
-          id="education-edit-location"
-          v-model="location"
-          :label="t('education.location')"
-          :maxlength="240"
-          :disabled="busy || uncertain"
-        />
-        <p
-          v-if="localError || actionError"
-          class="edu-error"
-          role="alert"
-        >
-          {{ localError || (uncertain ? t('education.uncertain') : issue(actionError)) }}
-        </p>
-        <div class="edu-form-actions">
-          <AppButton
-            type="submit"
-            :disabled="busy || uncertain"
-            variant="primary"
-          >
-            {{ t(busy ? 'education.loading' : 'education.save') }}
-          </AppButton>
-          <AppButton
-            v-if="uncertain"
-            :to="`/lessons/${id}`"
-            variant="soft"
-          >
-            {{ t('education.checkList') }}
-          </AppButton>
-        </div>
-      </AppCard>
+        {{ t('education.checkList') }}
+      </AppButton>
     </template>
-  </section>
+    <p
+      v-if="locked"
+      class="edu-notice"
+    >
+      {{ t('education.lessonLocked') }}
+    </p>
+    <template v-if="data && !locked">
+      <AppInput
+        id="education-edit-title"
+        v-model="title"
+        :label="t('education.name')"
+        :maxlength="160"
+        required
+        :disabled="busy || uncertain"
+      />
+      <AppDropdown
+        id="education-edit-group"
+        v-model="groupId"
+        :label="t('education.group')"
+        show-label
+        :options="
+          groupOptions
+            .filter((item) => !item.archivedAt)
+            .map((item) => ({ value: item.id, label: item.name }))
+        "
+        :disabled="busy || uncertain"
+      />
+      <AppDropdown
+        v-if="groupId"
+        id="education-edit-curriculum-lesson"
+        v-model="curriculumLessonId"
+        :label="t('education.curriculumLesson')"
+        show-label
+        :options="curriculumOptions"
+        :disabled="busy || uncertain || curriculum.loading.value"
+      />
+      <AppErrorState
+        v-if="curriculum.error.value"
+        :message="issue(curriculum.error.value)"
+      >
+        <AppButton
+          variant="secondary"
+          @click="curriculum.refresh"
+        >
+          {{ t('education.retry') }}
+        </AppButton>
+      </AppErrorState>
+      <p class="edu-subtle">{{ t('education.timezone') }}: {{ workspace.header!.timezone }}</p>
+      <AppInput
+        id="education-edit-starts-at"
+        v-model="startsAt"
+        type="datetime-local"
+        :label="t('education.startsAt')"
+        required
+        :disabled="busy || uncertain"
+      />
+      <AppInput
+        id="education-edit-ends-at"
+        v-model="endsAt"
+        type="datetime-local"
+        :label="t('education.endsAt')"
+        required
+        :disabled="busy || uncertain"
+      />
+      <AppInput
+        id="education-edit-location"
+        v-model="location"
+        :label="t('education.location')"
+        :maxlength="240"
+        :disabled="busy || uncertain"
+      />
+    </template>
+  </AppFormPage>
 </template>

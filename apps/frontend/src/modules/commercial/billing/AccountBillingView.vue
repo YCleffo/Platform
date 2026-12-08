@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -9,7 +9,7 @@ import { createIdempotencyKey } from '@/shared/api/idempotency';
 import { useToast } from '@/shared/composables/useToast';
 import type { SavedPaymentMethod } from '@/shared/types';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
@@ -256,13 +256,20 @@ watch(
 
 <template>
   <section class="billing">
-    <header class="billing__header">
-      <div>
-        <h2 class="billing__title">{{ $t('billing.title') }}</h2>
-        <p class="billing__subtitle">{{ $t('billing.subtitle') }}</p>
-      </div>
-      <RouterLink :to="{ name: 'security' }">{{ $t('security.goToSecurity') }}</RouterLink>
-    </header>
+    <AppPageSection
+      :title="$t('billing.title')"
+      :description="$t('billing.subtitle')"
+      title-class="billing__title"
+    >
+      <template #actions>
+        <AppButton
+          variant="secondary"
+          :to="{ name: 'security' }"
+        >
+          {{ $t('security.goToSecurity') }}
+        </AppButton>
+      </template>
+    </AppPageSection>
 
     <p
       v-if="actionError"
@@ -291,14 +298,14 @@ watch(
     </AppErrorState>
 
     <template v-else>
-      <AppCard
+      <AppPageSection
         v-if="
           billingState?.pending_invoice_id ||
           billingState?.pending_payment_id ||
           subscription?.status === 'draft'
         "
+        :title="$t('billing.unfinishedTitle')"
       >
-        <h3>{{ $t('billing.unfinishedTitle') }}</h3>
         <p class="billing__muted">{{ $t('billing.unfinishedHint') }}</p>
         <div class="billing__actions">
           <AppButton
@@ -323,15 +330,15 @@ watch(
             {{ $t('billing.openCheckout') }}
           </AppButton>
         </div>
-      </AppCard>
+      </AppPageSection>
 
-      <AppCard
+      <AppPageSection
         v-if="!subscription && !billingState?.pending_invoice_id && billingState?.latest_invoice_id"
+        :title="$t('billing.inactiveTitle')"
         role="status"
       >
-        <h3>{{ $t('billing.inactiveTitle') }}</h3>
         <p class="billing__muted">{{ $t('billing.inactiveHint') }}</p>
-      </AppCard>
+      </AppPageSection>
 
       <SubscriptionCard
         v-if="subscription"
@@ -470,37 +477,16 @@ watch(
 .billing {
   display: grid;
   gap: var(--space-16);
+  min-width: 0;
 }
-.billing__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-.billing__title {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-}
-.billing__subtitle,
 .billing__muted {
-  margin-top: var(--space-4);
+  margin: 0;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
   color: var(--text-2);
   transition: var(--theme-transition);
-}
-.billing h3 {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
 }
 .billing__actions {
   display: flex;

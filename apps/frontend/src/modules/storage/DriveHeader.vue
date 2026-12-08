@@ -3,6 +3,7 @@ import { RouterLink } from 'vue-router';
 import { AppIcon } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { DriveViewMode } from './driveModel';
 
 const viewMode = defineModel<DriveViewMode>('viewMode', { required: true });
@@ -10,12 +11,12 @@ const emit = defineEmits<{ newFolder: [] }>();
 </script>
 
 <template>
-  <header class="cloud-drive__header">
-    <div>
-      <h1 class="cloud-drive__title">{{ $t('drive.title') }}</h1>
-      <p class="cloud-drive__subtitle">{{ $t('drive.subtitle') }}</p>
-    </div>
-    <div class="cloud-drive__header-actions">
+  <AppPageHeader
+    class="cloud-drive__header"
+    :title="$t('drive.title')"
+    :description="$t('drive.subtitle')"
+  >
+    <template #actions>
       <div
         class="cloud-drive__view-switch"
         role="group"
@@ -62,26 +63,11 @@ const emit = defineEmits<{ newFolder: [] }>();
       >
         {{ $t('drive.openTrash') }}
       </RouterLink>
-    </div>
-  </header>
+    </template>
+  </AppPageHeader>
 </template>
 
 <style scoped>
-.cloud-drive__header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-12);
-}
-
-.cloud-drive__header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
 .cloud-drive__view-switch {
   display: inline-flex;
   align-items: center;
@@ -94,20 +80,5 @@ const emit = defineEmits<{ newFolder: [] }>();
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-emphasis-weight);
   text-decoration: none;
-}
-
-.cloud-drive__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  color: var(--text-1);
-}
-
-.cloud-drive__subtitle {
-  margin-top: var(--space-4);
-  color: var(--text-2);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  line-height: var(--type-body-medium-line);
 }
 </style>

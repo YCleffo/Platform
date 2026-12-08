@@ -12,11 +12,10 @@ import {
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
+import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const CATEGORIES: readonly WorkspaceSearchCategory[] = [
@@ -80,7 +79,7 @@ function splitHighlighted(rawText: string, searchQuery: string): HighlightSegmen
   const parts = rawText.split(regex);
   const matcher = new RegExp(`^(?:${terms.join('|')})$`, 'i');
   return parts
-    .filter((p) => p.length > 0)
+    .filter((part) => part.length > 0)
     .map((part) => ({
       text: part,
       match: matcher.test(part),
@@ -94,6 +93,11 @@ const categoryTabs = computed<AppTabItem[]>(() =>
     count: cat === 'all' ? total.value : facets.value[cat],
   })),
 );
+
+const scopeTabs = computed<AppTabItem[]>(() => [
+  { value: 'current_org', label: t('workspace.scopeCurrentOrg') },
+  { value: 'all', label: t('workspace.scopeAll') },
+]);
 
 interface SearchResultGroup {
   category: string;
@@ -119,6 +123,8 @@ const groupedResults = computed<SearchResultGroup[]>(() => {
     };
   });
 });
+
+const searchActive = computed(() => query.value.trim().length > 0 || category.value !== 'all');
 
 async function runSearch(nextOffset = 0): Promise<void> {
   controller?.abort();
@@ -187,9 +193,26 @@ function selectCategory(cat: string): void {
   syncUrlAndSearch(true);
 }
 
-function setScope(next: WorkspaceSearchScope): void {
+function setScope(next: string): void {
+  if (next !== 'all' && next !== 'current_org') return;
   scope.value = next;
   syncUrlAndSearch(true);
+}
+
+function resetSearch(): void {
+  controller?.abort();
+  query.value = '';
+  category.value = 'all';
+  scope.value = 'current_org';
+  items.value = [];
+  facets.value = {};
+  total.value = 0;
+  offset.value = 0;
+  hasMore.value = false;
+  loading.value = false;
+  error.value = '';
+  hasSearched.value = false;
+  void router.replace({ query: {} });
 }
 
 async function openResult(item: WorkspaceSearchItem): Promise<void> {
@@ -261,107 +284,83 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
+  <AppCollectionPage
     class="ws-search"
+    :title="$t('workspace.searchTitle')"
+    :description="$t('workspace.searchSubtitle')"
+    :loading="loading"
+    :error="error || null"
+    :empty="
+      items.length === 0
+        ? hasSearched
+          ? $t('workspace.searchNoResults')
+          : $t('workspace.searchPrompt')
+        : null
+    "
+    :search-active="searchActive && items.length === 0"
+    :search-empty="$t('workspace.searchNoResults')"
+    :offset="offset"
+    :limit="pageSize"
+    :total="hasSearched ? total : null"
+    :has-more="hasMore"
+    :pagination-label="t('workspace.searchPagination')"
     data-testid="global-search-page"
+    @retry="runSearch(offset)"
+    @clear-search="resetSearch"
+    @prev="runSearch(Math.max(0, offset - pageSize))"
+    @next="runSearch(offset + pageSize)"
+    @update:offset="runSearch"
   >
-    <header class="ws-search__header">
-      <div>
-        <h1 class="ws-search__title">{{ $t('workspace.searchTitle') }}</h1>
-        <p class="ws-search__subtitle">{{ $t('workspace.searchSubtitle') }}</p>
+    <template #header-actions>
+      <div data-testid="search-scope-toggle">
+        <AppTabs
+          :model-value="scope"
+          :items="scopeTabs"
+          :label="$t('workspace.searchScopeLabel')"
+          size="s"
+          @update:model-value="setScope"
+        />
       </div>
+    </template>
 
-      <div
-        class="ws-search__scope"
-        role="group"
-        :aria-label="$t('workspace.searchScopeLabel')"
-        data-testid="search-scope-toggle"
-      >
-        <button
-          type="button"
-          class="ws-search__scope-btn"
-          :class="{ 'ws-search__scope-btn--active': scope === 'current_org' }"
-          :aria-pressed="scope === 'current_org'"
-          @click="setScope('current_org')"
-        >
-          {{ $t('workspace.scopeCurrentOrg') }}
-        </button>
-        <button
-          type="button"
-          class="ws-search__scope-btn"
-          :class="{ 'ws-search__scope-btn--active': scope === 'all' }"
-          :aria-pressed="scope === 'all'"
-          @click="setScope('all')"
-        >
-          {{ $t('workspace.scopeAll') }}
-        </button>
-      </div>
-    </header>
-
-    <form
-      class="ws-search__bar"
-      role="search"
-      @submit.prevent="syncUrlAndSearch(true)"
-    >
-      <AppSearchField
-        id="global-search-input"
-        class="ws-search__field"
-        :model-value="query"
-        :label="$t('workspace.searchPlaceholder')"
-        :placeholder="$t('workspace.searchPlaceholder')"
-        data-testid="global-search-input"
-        @update:model-value="onSearchInput"
-        @keydown="onSearchKeydown"
+    <template #toolbar>
+      <AppToolbar>
+        <template #filters>
+          <form
+            class="ws-search__bar"
+            role="search"
+            @submit.prevent="syncUrlAndSearch(true)"
+          >
+            <AppSearchField
+              id="global-search-input"
+              class="ws-search__field"
+              :model-value="query"
+              :label="$t('workspace.searchPlaceholder')"
+              :placeholder="$t('workspace.searchPlaceholder')"
+              data-testid="global-search-input"
+              @update:model-value="onSearchInput"
+              @keydown="onSearchKeydown"
+            />
+            <AppButton
+              type="submit"
+              variant="primary"
+            >
+              {{ $t('actions.search') }}
+            </AppButton>
+          </form>
+        </template>
+      </AppToolbar>
+      <AppTabs
+        :model-value="category"
+        :items="categoryTabs"
+        :label="t('workspace.searchTitle')"
+        size="s"
+        data-testid="search-category-tabs"
+        @update:model-value="selectCategory"
       />
-      <AppButton
-        type="submit"
-        variant="primary"
-      >
-        {{ $t('actions.search') }}
-      </AppButton>
-    </form>
+    </template>
 
-    <AppTabs
-      :model-value="category"
-      :items="categoryTabs"
-      :label="t('workspace.searchTitle')"
-      size="s"
-      data-testid="search-category-tabs"
-      @update:model-value="selectCategory"
-    />
-
-    <AppSkeleton
-      v-if="loading"
-      variant="list"
-      :lines="5"
-    />
-
-    <AppErrorState
-      v-else-if="error"
-      :message="error"
-    >
-      <AppButton
-        variant="secondary"
-        @click="runSearch(offset)"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-
-    <AppEmptyState
-      v-else-if="!hasSearched"
-      :title="$t('workspace.searchPrompt')"
-    />
-
-    <AppEmptyState
-      v-else-if="items.length === 0"
-      :title="$t('workspace.searchNoResults')"
-    />
-
-    <div
-      v-else
-      class="ws-search__results"
-    >
+    <div class="ws-search__results">
       <p class="ws-search__count">{{ $t('workspace.searchResultsCount', { count: total }) }}</p>
       <div
         v-for="group in groupedResults"
@@ -446,83 +445,16 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </div>
-      <AppPagination
-        :offset="offset"
-        :limit="pageSize"
-        :total="hasSearched ? total : null"
-        :has-more="hasMore"
-        :loading="loading"
-        :label="t('workspace.searchPagination')"
-        @prev="runSearch(offset - pageSize)"
-        @next="runSearch(offset + pageSize)"
-        @update:offset="runSearch"
-      />
     </div>
-  </section>
+  </AppCollectionPage>
 </template>
 
 <style scoped>
-.ws-search {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  max-width: 1080px;
-  margin: 0 auto;
-  width: 100%;
-}
-
-.ws-search__header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-12);
-}
-
-.ws-search__title {
-  font-size: var(--type-h1-size);
-  line-height: var(--type-h1-line);
-  font-weight: var(--type-h1-weight);
-  color: var(--text-1);
-}
-
-.ws-search__subtitle {
-  margin-top: var(--space-4);
-  color: var(--text-2);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-}
-
-.ws-search__scope {
-  display: inline-flex;
-  padding: var(--space-2);
-  border-radius: var(--radius-control-m);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  gap: var(--space-2);
-}
-
-.ws-search__scope-btn {
-  padding: var(--space-6) var(--space-12);
-  border-radius: var(--radius-control-s);
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  transition: var(--theme-transition);
-}
-
-.ws-search__scope-btn--active {
-  background: var(--surface);
-  color: var(--text-1);
-  border: 1px solid var(--border);
-}
-
 .ws-search__bar {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
+  width: 100%;
 }
 
 .ws-search__field {
@@ -530,9 +462,16 @@ onBeforeUnmount(() => {
   min-width: 220px;
 }
 
+.ws-search__results {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
 .ws-search__count {
   color: var(--text-2);
   font-size: var(--type-body-small-size);
+  letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
 }
@@ -552,11 +491,11 @@ onBeforeUnmount(() => {
 
 .ws-search__group-title {
   font-size: var(--type-body-small-size);
+  letter-spacing: var(--type-body-caption-tracking);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-emphasis-weight);
   color: var(--text-2);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .ws-search__list {
@@ -595,6 +534,7 @@ onBeforeUnmount(() => {
 .ws-search__item-title {
   color: var(--text-1);
   font-size: var(--type-body-large-size);
+  letter-spacing: var(--type-body-large-tracking);
   line-height: var(--type-body-large-line);
   font-weight: var(--type-body-large-emphasis-weight);
 }
@@ -609,6 +549,7 @@ onBeforeUnmount(() => {
 .ws-search__item-snippet {
   color: var(--text-2);
   font-size: var(--type-body-small-size);
+  letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
 }

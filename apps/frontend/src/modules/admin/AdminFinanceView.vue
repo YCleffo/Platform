@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 </script>
 
 <template>
   <section class="admin-finance">
-    <header class="admin-finance__head">
-      <h2>{{ $t('admin.finance') }}</h2>
-      <p>{{ $t('admin.financeSubtitle') }}</p>
-    </header>
+    <AppPageHeader
+      class="admin-finance__head"
+      :title="$t('admin.finance')"
+      :description="$t('admin.financeSubtitle')"
+      :heading-level="2"
+      size="m"
+    />
     <AppCard>
       <div class="admin-finance__blocked">
         <h3>{{ $t('operator.signIn') }}</h3>
@@ -25,21 +29,6 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 .admin-finance {
   display: grid;
   gap: var(--space-16);
-}
-.admin-finance__head h2 {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-}
-.admin-finance__head p {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
 }
 .admin-finance__blocked {
   display: grid;

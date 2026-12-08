@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
@@ -26,6 +26,9 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppJsonResponseDialog from '@/shared/ui/overlays/AppJsonResponseDialog.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import '../profile/privacy.css';
 const route = useRoute();
 const auth = useAdminAuthStore();
@@ -262,33 +265,39 @@ onBeforeUnmount(clear);
 </script>
 <template>
   <section class="core-privacy">
-    <RouterLink :to="{ name: 'admin-privacy' }">{{ $t('privacyOperator.back') }}</RouterLink>
-    <header class="core-privacy__head">
-      <h2>{{ row ? label('type', row.requestType) : $t('corePrivacy.details') }}</h2>
-      <AppButton
-        icon="restart"
-        :label="$t('corePrivacy.refresh')"
-        variant="secondary"
-        :loading="loading"
-        :disabled="loading || busy"
-        @click="load(true, true)"
-      />
-    </header>
+    <AppPageHeader
+      :title="row ? label('type', row.requestType) : $t('corePrivacy.details')"
+      :back-to="{ name: 'admin-privacy' }"
+      :back-label="$t('privacyOperator.back')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <AppButton
+          icon="restart"
+          :label="$t('corePrivacy.refresh')"
+          variant="secondary"
+          :loading="loading"
+          :disabled="loading || busy"
+          @click="load(true, true)"
+        />
+      </template>
+    </AppPageHeader>
     <p
       v-if="!auth.can('core.privacy.requests.read')"
       role="alert"
     >
       {{ $t('errors.accessDenied') }}
     </p>
-    <p
+    <AppSkeleton
       v-if="loading && !row"
-      role="status"
-    >
-      {{ $t('common.loading') }}
-    </p>
-    <AppCard v-if="error">
-      <p role="alert">{{ resolveErrorMessage(error) }}</p>
-    </AppCard>
+      variant="card"
+      :lines="5"
+    />
+    <AppErrorState
+      v-if="error"
+      :message="resolveErrorMessage(error)"
+    />
     <AppCard v-if="notice">
       <p role="status">{{ $t(notice) }}</p>
       <p v-if="executionId">{{ $t('privacyOperator.execution') }}: {{ executionId }}</p>

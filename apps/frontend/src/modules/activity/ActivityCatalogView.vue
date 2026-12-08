@@ -6,9 +6,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { activityApi, type ActivityItem } from './activityApi';
 import { actT } from './activityI18n';
 
@@ -64,16 +62,24 @@ onMounted(() => void loadAll());
 </script>
 
 <template>
-  <section class="uact-cat">
-    <header class="uact-cat__head">
-      <h1>{{ actT('catalogTitle') }}</h1>
+  <AppCollectionPage
+    class="uact-cat"
+    :title="actT('catalogTitle')"
+    :loading="loading"
+    :error="loadError || null"
+    :empty="items.length === 0 ? actT('catalogTitle') : null"
+    :show-pagination="false"
+    width="wide"
+    @retry="loadAll"
+  >
+    <template #header-actions>
       <AppButton
         variant="primary"
         @click="router.push('/activities/studio')"
       >
         {{ actT('newActivity') }}
       </AppButton>
-    </header>
+    </template>
 
     <div
       v-if="analytics"
@@ -97,32 +103,7 @@ onMounted(() => void loadAll());
       </div>
     </div>
 
-    <AppSkeleton
-      v-if="loading"
-      :rows="3"
-    />
-
-    <AppErrorState
-      v-else-if="loadError"
-      :message="loadError"
-    >
-      <AppButton
-        variant="secondary"
-        @click="void loadAll()"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-
-    <AppEmptyState
-      v-else-if="items.length === 0"
-      :title="actT('catalogTitle')"
-    />
-
-    <div
-      v-else
-      class="uact-cat__grid"
-    >
+    <div class="uact-cat__grid">
       <article
         v-for="item in items"
         :key="item.id"
@@ -159,17 +140,10 @@ onMounted(() => void loadAll());
         </div>
       </article>
     </div>
-  </section>
+  </AppCollectionPage>
 </template>
 
 <style scoped>
-.uact-cat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  padding: var(--space-16);
-}
-.uact-cat__head,
 .uact-cat__top,
 .uact-cat__actions {
   display: flex;

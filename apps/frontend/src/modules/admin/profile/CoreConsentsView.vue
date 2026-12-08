@@ -13,6 +13,7 @@ import { formatDateTime } from '@/shared/formatting/date';
 import { consentTemplates } from './consentTemplates';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -131,10 +132,12 @@ onMounted(load);
 </script>
 <template>
   <section class="core-consents">
-    <header>
-      <h2>{{ $t('coreProfile.consents') }}</h2>
-      <p>{{ $t('coreProfile.consentsHint') }}</p>
-    </header>
+    <AppPageHeader
+      :title="$t('coreProfile.consents')"
+      :description="$t('coreProfile.consentsHint')"
+      :heading-level="2"
+      size="m"
+    />
     <p
       v-if="success"
       role="status"
@@ -351,13 +354,6 @@ onMounted(load);
 .core-consents__review {
   display: grid;
   gap: var(--space-16);
-}
-.core-consents h2 {
-  font-size: var(--type-h2-size);
-  font-weight: var(--type-h2-weight);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  color: var(--text-1);
 }
 .core-consents h3 {
   font-size: var(--type-h3-size);

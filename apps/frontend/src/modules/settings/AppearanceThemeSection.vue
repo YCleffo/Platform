@@ -2,7 +2,7 @@
 import type { Theme } from '@/app/theme';
 import type { SupportedLocale } from '@/shared/i18n';
 import { LayoutGrid, Moon, Sun } from '@/shared/ui/icons';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 
 defineProps<{ theme: Theme; locale: string }>();
@@ -30,8 +30,7 @@ function chooseLanguage(value: string | string[]): void {
 </script>
 
 <template>
-  <AppCard>
-    <h2 class="appearance-section-title">{{ $t('appearance.colorLanguage') }}</h2>
+  <AppSettingsSection :title="$t('appearance.colorLanguage')">
     <fieldset class="appearance-view__fieldset">
       <legend>{{ $t('appearance.theme') }}</legend>
       <div class="appearance-view__choices">
@@ -70,17 +69,10 @@ function chooseLanguage(value: string | string[]): void {
       :options="languageOptions"
       @update:model-value="chooseLanguage"
     />
-  </AppCard>
+  </AppSettingsSection>
 </template>
 
 <style scoped>
-.appearance-section-title {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  margin-bottom: var(--space-16);
-}
 .appearance-view__fieldset {
   border: 0;
   padding: 0;

@@ -9,12 +9,11 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppTable from '@/shared/ui/data/AppTable.vue';
+import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
+import type { AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import OperationDialog from './OperationDialog.vue';
 import RecordView from './RecordView.vue';
 import { rowsFrom, serialize, type Operation, type FormData, type Field } from './form';
@@ -107,6 +106,15 @@ function cell(value: unknown): string {
         ? t('workbench.open')
         : String(value);
 }
+const tableColumns = computed<AppDataTableColumn<Record<string, unknown>>[]>(() =>
+  props.config.columns.map((column) => ({
+    key: column,
+    label: label(column),
+    value: (row) => cell(row[column]),
+  })),
+);
+const displayError = computed(() => (!canRead.value ? t('workbench.noAccess') : error.value));
+const rowKey = (row: Record<string, unknown>): string => String(row.id ?? '');
 async function load(): Promise<void> {
   controller?.abort();
   const version = ++generation;
@@ -207,165 +215,142 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section class="admin-resource">
-    <header class="admin-resource__head">
-      <div class="admin-resource__actions">
-        <AppButton
-          v-for="op in globals"
-          :key="op.key"
-          :variant="op.danger ? 'danger' : 'secondary'"
-          :disabled="!!error || refreshing"
-          @click="start(op)"
-        >
-          {{ t(op.label) }}
-        </AppButton>
-        <AppButton
-          v-if="create"
-          :disabled="!!error || refreshing"
-          @click="start(create)"
-        >
-          {{ t('admin.create') }}
-        </AppButton>
-        <AppButton
-          :label="t('configuration.refresh')"
-          variant="secondary"
-          :loading="refreshing"
-          @click="load"
-        >
-          <AppIcon
-            name="restart"
-            :size="18"
-          />
-          {{ t('configuration.refresh') }}
-        </AppButton>
-      </div>
-    </header>
-    <form
-      v-if="config.key === 'audit'"
-      class="admin-resource__filters"
-      @submit.prevent="applyFilters"
-    >
-      <TypedFields
-        v-model="auditFilters"
-        :fields="auditFields"
-        :disabled="loading || refreshing"
-      />
-      <p
-        v-if="filterError"
-        role="alert"
-      >
-        {{ filterError }}
-      </p>
-      <AppButton
-        type="submit"
-        :disabled="loading || refreshing"
-      >
-        {{ t('workbench.applyFilters') }}
-      </AppButton>
-    </form>
-    <AppSearchField
-      v-else
-      id="wb-search"
-      v-model="query"
-      :label="t('workbench.searchPage')"
-      size="m"
-    />
-    <p
-      v-if="!canRead"
-      role="status"
-    >
-      {{ t('workbench.noAccess') }}
-    </p>
-    <AppErrorState
-      v-else-if="error"
-      :message="error"
-      @retry="load"
-    />
-    <AppSkeleton
-      v-if="loading"
-      variant="table"
-      :rows="5"
-      :columns="Math.min(6, Math.max(3, (config.columns?.length ?? 4) + 1))"
-    />
-    <template v-else-if="canRead && (!error || items.length > 0)">
-      <AppTable
-        v-if="shown.length"
-        framed
-        class="admin-resource__table"
-        :label="config.title"
-      >
-        <thead>
-          <tr>
-            <th
-              v-for="column in config.columns"
-              :key="column"
-              scope="col"
-            >
-              {{ label(column) }}
-            </th>
-            <th scope="col">{{ t('admin.actions') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(row, index) in shown"
-            :key="String(row.id ?? index)"
+  <AppCollectionPage
+    class="admin-resource"
+    :title="config.title"
+    :loading="loading"
+    :loading-variant="'table'"
+    :error="displayError || null"
+    :empty="shown.length === 0 ? t('workbench.noRecords') : null"
+    :search-active="Boolean(query)"
+    :search-empty="t('workbench.noMatches')"
+    :offset="offset"
+    :limit="Number(pageSize)"
+    :total="total"
+    :page-size="Number(pageSize)"
+    :page-size-options="[10, 25, 50, 100]"
+    :show-pagination="config.paginated"
+    width="wide"
+    @retry="load"
+    @clear-search="query = ''"
+    @prev="page(-1)"
+    @next="page(1)"
+    @update:offset="goToOffset"
+    @update:page-size="pageSize = String($event)"
+  >
+    <template #header-actions>
+      <div class="admin-resource__head">
+        <div class="admin-resource__actions">
+          <AppButton
+            v-for="op in globals"
+            :key="op.key"
+            :variant="op.danger ? 'danger' : 'secondary'"
+            :disabled="!!error || refreshing"
+            @click="start(op)"
           >
-            <td
-              v-for="column in config.columns"
-              :key="column"
-            >
-              {{ cell(row[column]) }}
-            </td>
-            <td>
-              <div class="admin-resource__row-actions">
-                <AppButton
-                  size="s"
-                  variant="secondary"
-                  @click="
-                    detail = row;
-                    detailOpen = true;
-                  "
-                >
-                  {{ t('admin.details') }}
-                </AppButton>
-                <AppDropdown
-                  v-if="actions(row).length"
-                  :model-value="''"
-                  :label="t('admin.actions')"
-                  :placeholder="t('admin.actions')"
-                  size="s"
-                  :options="actions(row).map((o) => ({ value: o.key, label: t(o.label) }))"
-                  :disabled="!!error || refreshing"
-                  @update:model-value="choose(row, $event)"
-                />
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </AppTable>
-      <p
-        v-else
-        class="admin-resource__empty"
-        role="status"
+            {{ t(op.label) }}
+          </AppButton>
+          <AppButton
+            v-if="create"
+            :disabled="!!error || refreshing"
+            @click="start(create)"
+          >
+            {{ t('admin.create') }}
+          </AppButton>
+          <AppButton
+            :label="t('configuration.refresh')"
+            variant="secondary"
+            :loading="refreshing"
+            @click="load"
+          >
+            <AppIcon
+              name="restart"
+              :size="18"
+            />
+            {{ t('configuration.refresh') }}
+          </AppButton>
+        </div>
+      </div>
+    </template>
+
+    <template #toolbar>
+      <form
+        v-if="config.key === 'audit'"
+        class="admin-resource__filters"
+        @submit.prevent="applyFilters"
       >
-        {{ t(query ? 'workbench.noMatches' : 'workbench.noRecords') }}
-      </p>
-      <AppPagination
-        v-if="config.paginated"
-        :offset="offset"
-        :limit="Number(pageSize)"
-        :total="total"
-        :page-size="Number(pageSize)"
-        :page-size-options="[10, 25, 50, 100]"
-        :loading="refreshing"
-        :label="config.title"
-        @prev="page(-1)"
-        @next="page(1)"
-        @update:offset="goToOffset"
-        @update:page-size="pageSize = String($event)"
+        <TypedFields
+          v-model="auditFilters"
+          :fields="auditFields"
+          :disabled="loading || refreshing"
+        />
+        <p
+          v-if="filterError"
+          role="alert"
+        >
+          {{ filterError }}
+        </p>
+        <AppButton
+          type="submit"
+          :disabled="loading || refreshing"
+        >
+          {{ t('workbench.applyFilters') }}
+        </AppButton>
+      </form>
+      <AppSearchField
+        v-else
+        id="wb-search"
+        v-model="query"
+        :label="t('workbench.searchPage')"
+        size="m"
       />
     </template>
+
+    <template #error>
+      <AppButton
+        v-if="canRead && error"
+        variant="secondary"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </AppButton>
+    </template>
+
+    <AppDataTable
+      class="admin-resource__table"
+      framed
+      :columns="tableColumns"
+      :rows="shown"
+      :row-key="rowKey"
+      :label="config.title"
+      :actions-label="t('admin.actions')"
+    >
+      <template #actions="{ row }">
+        <div class="admin-resource__row-actions">
+          <AppButton
+            size="s"
+            variant="secondary"
+            @click="
+              detail = row;
+              detailOpen = true;
+            "
+          >
+            {{ t('admin.details') }}
+          </AppButton>
+          <AppDropdown
+            v-if="actions(row).length"
+            :model-value="''"
+            :label="t('admin.actions')"
+            :placeholder="t('admin.actions')"
+            size="s"
+            :options="actions(row).map((o) => ({ value: o.key, label: t(o.label) }))"
+            :disabled="!!error || refreshing"
+            @update:model-value="choose(row, $event)"
+          />
+        </div>
+      </template>
+    </AppDataTable>
+
     <OperationDialog
       v-model="open"
       :operation="selected"
@@ -380,7 +365,7 @@ onBeforeUnmount(() => {
     >
       <RecordView :data="detail" />
     </AppDialog>
-  </section>
+  </AppCollectionPage>
 </template>
 <style scoped>
 .admin-resource {
@@ -409,9 +394,6 @@ onBeforeUnmount(() => {
   min-width: 150px;
 }
 
-.admin-resource__empty {
-  padding: var(--space-20);
-}
 .admin-resource__filters {
   display: grid;
   gap: var(--space-12);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
@@ -16,6 +16,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
@@ -197,18 +198,24 @@ onBeforeUnmount(clearResponse);
 </script>
 <template>
   <section class="core-privacy">
-    <RouterLink :to="{ name: 'admin-profile-privacy' }">{{ $t('corePrivacy.back') }}</RouterLink>
-    <header class="core-privacy__head">
-      <h2>{{ row ? label('type', row.requestType) : $t('corePrivacy.details') }}</h2>
-      <AppButton
-        icon="restart"
-        :label="$t('corePrivacy.refresh')"
-        variant="secondary"
-        :loading="loading"
-        :disabled="loading || busy"
-        @click="load(response !== null)"
-      />
-    </header>
+    <AppPageHeader
+      :title="row ? label('type', row.requestType) : $t('corePrivacy.details')"
+      :back-to="{ name: 'admin-profile-privacy' }"
+      :back-label="$t('corePrivacy.back')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <AppButton
+          icon="restart"
+          :label="$t('corePrivacy.refresh')"
+          variant="secondary"
+          :loading="loading"
+          :disabled="loading || busy"
+          @click="load(response !== null)"
+        />
+      </template>
+    </AppPageHeader>
     <AppSkeleton
       v-if="loading && !row"
       variant="card"

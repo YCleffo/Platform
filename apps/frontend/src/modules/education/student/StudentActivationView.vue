@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -53,50 +55,51 @@ async function activate(): Promise<void> {
 </script>
 <template>
   <main class="education-login">
-    <AppCard
-      as="section"
-      class="edu-login-card"
-      padding="large"
-    >
-      <h1>{{ t('education.activateStudentAccount') }}</h1>
-      <p>{{ t('education.studentActivationHint') }}</p>
-      <AppCard
-        class="edu-form"
-        @submit.prevent="activate"
-        as="form"
-      >
-        <AppInput
-          id="education-student-invite"
-          v-model="code"
-          :label="t('education.inviteCode')"
-          maxlength="64"
-          autocomplete="off"
-          required
-          :disabled="busy"
+    <AppPage width="narrow">
+      <template #header>
+        <AppPageHeader
+          :title="t('education.activateStudentAccount')"
+          :description="t('education.studentActivationHint')"
         />
-        <p
-          v-if="error"
-          class="edu-error"
-          role="alert"
+      </template>
+      <AppPageSection padding="large">
+        <form
+          class="edu-form"
+          @submit.prevent="activate"
         >
-          {{ error }}
-        </p>
-        <div class="edu-form-actions">
-          <AppButton
-            type="submit"
+          <AppInput
+            id="education-student-invite"
+            v-model="code"
+            :label="t('education.inviteCode')"
+            maxlength="64"
+            autocomplete="off"
+            required
             :disabled="busy"
-            variant="primary"
+          />
+          <p
+            v-if="error"
+            class="edu-error"
+            role="alert"
           >
-            {{ t('education.activate') }}
-          </AppButton>
-          <RouterLink
-            to="/student"
-            class="edu-link"
-          >
-            {{ t('education.studentCabinet') }}
-          </RouterLink>
-        </div>
-      </AppCard>
-    </AppCard>
+            {{ error }}
+          </p>
+          <div class="edu-form-actions">
+            <AppButton
+              type="submit"
+              :disabled="busy"
+              variant="primary"
+            >
+              {{ t('education.activate') }}
+            </AppButton>
+            <RouterLink
+              to="/student"
+              class="edu-link"
+            >
+              {{ t('education.studentCabinet') }}
+            </RouterLink>
+          </div>
+        </form>
+      </AppPageSection>
+    </AppPage>
   </main>
 </template>

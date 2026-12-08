@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { activityApi } from '@/modules/activity/activityApi';
@@ -90,16 +92,23 @@ async function finished(result: { attemptId: string }): Promise<void> {
 </script>
 
 <template>
-  <section class="edu-typing-page">
-    <header class="edu-page-title">
-      <h2>Platform Typing</h2>
-      <RouterLink
-        to="/student/activities"
-        class="edu-link"
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        title="Platform Typing"
+        :heading-level="2"
       >
-        {{ t('education.activities') }}
-      </RouterLink>
-    </header>
+        <template #actions>
+          <RouterLink
+            to="/student/activities"
+            class="edu-link"
+          >
+            {{ t('education.activities') }}
+          </RouterLink>
+        </template>
+      </AppPageHeader>
+    </template>
 
     <template v-if="homeworkId">
       <RouterLink
@@ -164,13 +173,5 @@ async function finished(result: { attemptId: string }): Promise<void> {
       @started="started"
       @finished="finished"
     />
-  </section>
+  </AppPage>
 </template>
-
-<style scoped>
-.edu-typing-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-}
-</style>

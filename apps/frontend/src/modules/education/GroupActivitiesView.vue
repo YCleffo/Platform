@@ -7,6 +7,10 @@ import { coreAdminSessionEpoch } from '@/core/admin/session';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { educationApi, type GroupActivityAttempt, type Student } from './api';
 import { activityApi } from './activityApi';
 import { defaultActivityConfig, type ActivityConfig } from './activityTypes';
@@ -197,93 +201,87 @@ function applyPeriod(): void {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <div>
-        <h1>
-          {{ details.data.value?.group.name ?? t('education.activities') }} ·
-          {{ t('education.activities') }}
-        </h1>
-        <RouterLink
-          :to="`/groups/${id}`"
-          class="edu-link"
-        >
-          {{ t('education.group') }}
-        </RouterLink>
-      </div>
-    </header>
+  <AppPage width="wide">
+    <template #header>
+      <AppPageHeader
+        :title="`${details.data.value?.group.name ?? t('education.groups')} · ${t('education.activities')}`"
+        :back-to="`/groups/${id}`"
+      />
+    </template>
     <EducationState
       :loading="details.loading.value"
       :error="details.error.value"
       @retry="details.refresh"
     />
     <template v-if="details.data.value">
-      <AppCard
-        class="edu-form"
-        @submit.prevent="assign"
-        as="form"
-      >
-        <h2>{{ t('education.assignActivity') }}</h2>
-        <div class="edu-form-actions">
-          <AppDropdown
-            id="group-activity"
-            v-model="activity"
-            :label="t('education.activity')"
-            :options="activityOptions"
-            show-label
+      <AppPageSection :title="t('education.assignActivity')">
+        <form
+          class="edu-form"
+          @submit.prevent="assign"
+        >
+          <div class="edu-form-actions">
+            <AppDropdown
+              id="group-activity"
+              v-model="activity"
+              :label="t('education.activity')"
+              :options="activityOptions"
+              show-label
+              :disabled="busy"
+            />
+            <AppDropdown
+              id="group-activity-student"
+              v-model="studentId"
+              :label="t('education.homeworkRecipients')"
+              :options="studentOptions"
+              show-label
+              :disabled="busy"
+            />
+          </div>
+          <p class="edu-subtle">
+            {{
+              t(
+                activity === 'platform-logic'
+                  ? 'education.logicDescription'
+                  : 'education.typingDescription',
+              )
+            }}
+          </p>
+          <ActivityConfigFields
+            v-model="config"
+            :activity-code="activity"
+            assignment
             :disabled="busy"
           />
-          <AppDropdown
-            id="group-activity-student"
-            v-model="studentId"
-            :label="t('education.homeworkRecipients')"
-            :options="studentOptions"
-            show-label
-            :disabled="busy"
-          />
-        </div>
-        <p class="edu-subtle">
-          {{
-            t(
-              activity === 'platform-logic'
-                ? 'education.logicDescription'
-                : 'education.typingDescription',
-            )
-          }}
-        </p>
-        <ActivityConfigFields
-          v-model="config"
-          :activity-code="activity"
-          assignment
-          :disabled="busy"
-        />
-        <AppButton
-          type="submit"
-          :disabled="busy || uncertain"
-          variant="primary"
-        >
-          {{ t('education.assignActivity') }}
-        </AppButton>
-        <p
-          v-if="actionError"
-          class="edu-error"
-          role="alert"
-        >
-          {{ issue(actionError) }}
-        </p>
-        <p
-          v-if="assigned"
-          role="status"
-        >
-          {{ t('education.activityAssigned') }}
-        </p>
-        <p
-          v-if="uncertain"
-          class="edu-subtle"
-        >
-          {{ t('education.assignmentUncertain') }}
-        </p>
-      </AppCard>
+          <div class="edu-form-actions">
+            <AppButton
+              type="submit"
+              :disabled="busy || uncertain"
+              variant="primary"
+            >
+              {{ t('education.assignActivity') }}
+            </AppButton>
+          </div>
+          <p
+            v-if="actionError"
+            class="edu-error"
+            role="alert"
+          >
+            {{ issue(actionError) }}
+          </p>
+          <p
+            v-if="assigned"
+            role="status"
+          >
+            {{ t('education.activityAssigned') }}
+          </p>
+          <p
+            v-if="uncertain"
+            class="edu-subtle"
+          >
+            {{ t('education.assignmentUncertain') }}
+          </p>
+        </form>
+      </AppPageSection>
       <AppCard as="details">
         <summary>{{ t('education.activityAssignments') }}</summary>
         <ul class="edu-list">
@@ -311,134 +309,132 @@ function applyPeriod(): void {
           </li>
         </ul>
       </AppCard>
-      <AppCard
-        class="edu-form-actions"
-        @submit.prevent="applyPeriod"
-        as="form"
-      >
-        <AppDateRangeField
-          id="group-activity-period"
-          v-model:from="from"
-          v-model:to="to"
-          :from-label="t('education.from')"
-          :to-label="t('education.to')"
-          required
-        />
-        <AppButton
-          type="submit"
-          :disabled="!periodValid"
-          variant="soft"
+      <AppPageSection>
+        <form
+          class="edu-form"
+          @submit.prevent="applyPeriod"
         >
-          {{ t('education.apply') }}
-        </AppButton>
-      </AppCard>
-      <h2>{{ t('education.activityAnalytics') }}</h2>
-      <p class="edu-caption">{{ period.from }} — {{ period.to }}</p>
-      <EducationState
-        :loading="analytics.loading.value"
-        :error="analytics.error.value"
-        @retry="analytics.refresh"
-      />
-      <EducationState
-        v-if="analytics.data.value && !displayedProgress.length"
-        :empty="t('education.noTrainingResults')"
-      />
-      <AppCard
-        v-for="student in displayedProgress"
-        :key="student.studentId"
-        as="details"
-      >
-        <summary>
-          {{ student.name }} · Platform Typing: {{ student.typing.attempts }} · Platform Logic:
-          {{ student.logic.attempts }} · {{ t('education.achievements') }}:
-          {{ student.achievements.filter((a) => a.unlockedAt).length }}
-        </summary>
-        <p>
-          <RouterLink
-            :to="`/students/${student.studentId}`"
-            class="edu-link"
-          >
-            {{ t('education.student') }}
-          </RouterLink>
+          <AppDateRangeField
+            id="group-activity-period"
+            v-model:from="from"
+            v-model:to="to"
+            :from-label="t('education.from')"
+            :to-label="t('education.to')"
+            required
+          />
+          <div class="edu-form-actions">
+            <AppButton
+              type="submit"
+              :disabled="!periodValid"
+              variant="soft"
+            >
+              {{ t('education.apply') }}
+            </AppButton>
+          </div>
+        </form>
+      </AppPageSection>
+      <AppPageSection :title="t('education.activityAnalytics')">
+        <p class="edu-caption">{{ period.from }} — {{ period.to }}</p>
+        <EducationState
+          :loading="analytics.loading.value"
+          :error="analytics.error.value"
+          @retry="analytics.refresh"
+        />
+        <EducationState
+          v-if="analytics.data.value && !displayedProgress.length"
+          :empty="t('education.noTrainingResults')"
+        />
+        <AppCard
+          v-for="student in displayedProgress"
+          :key="student.studentId"
+          as="details"
+        >
+          <summary>
+            {{ student.name }} · Platform Typing: {{ student.typing.attempts }} · Platform Logic:
+            {{ student.logic.attempts }} · {{ t('education.achievements') }}:
+            {{ student.achievements.filter((a) => a.unlockedAt).length }}
+          </summary>
+          <p>
+            <RouterLink
+              :to="`/students/${student.studentId}`"
+              class="edu-link"
+            >
+              {{ t('education.student') }}
+            </RouterLink>
+          </p>
+          <ActivityProgressPanel
+            :progress="student"
+            show-achievements
+          />
+        </AppCard>
+      </AppPageSection>
+      <AppPageSection :title="t('education.trainingHistory')">
+        <p
+          v-if="revokeSuccess"
+          role="status"
+        >
+          {{ t('education.activityAttemptRevoked') }}
         </p>
-        <ActivityProgressPanel
-          :progress="student"
-          show-achievements
+        <EducationState
+          v-if="!revokeOpen"
+          :error="revocation.error.value"
+          @retry="reconcileRevoke"
         />
-      </AppCard>
-      <h2>{{ t('education.trainingHistory') }}</h2>
-      <p
-        v-if="revokeSuccess"
-        role="status"
-      >
-        {{ t('education.activityAttemptRevoked') }}
-      </p>
-      <EducationState
-        v-if="!revokeOpen"
-        :error="revocation.error.value"
-        @retry="reconcileRevoke"
-      />
-      <EducationState
-        :loading="results.loading.value"
-        :error="results.error.value"
-        @retry="results.refresh"
-      />
-      <EducationState
-        v-if="results.data.value && !displayedResults.length"
-        :empty="t('education.noTrainingResults')"
-      />
-      <ul
-        v-else
-        class="edu-list"
-      >
-        <li
-          v-for="attempt in displayedResults"
-          :key="attempt.id"
-          class="edu-list__item"
+        <EducationState
+          :loading="results.loading.value"
+          :error="results.error.value"
+          @retry="results.refresh"
+        />
+        <EducationState
+          v-if="results.data.value && !displayedResults.length"
+          :empty="t('education.noTrainingResults')"
+        />
+        <ul
+          v-else
+          class="edu-list"
         >
-          <RouterLink
-            :to="`/students/${attempt.studentId}`"
-            class="edu-list__main"
+          <li
+            v-for="attempt in displayedResults"
+            :key="attempt.id"
+            class="edu-list__item"
           >
-            <strong>{{ attempt.name }}</strong>
-            <p class="edu-subtle">{{ new Date(attempt.startedAt).toLocaleString() }}</p>
-          </RouterLink>
-          <span v-if="attempt.wpm !== null && attempt.wpm !== undefined">
-            {{ attempt.wpm }} {{ t('education.wpm') }} · {{ attempt.accuracy }}%
-          </span>
-          <span v-else-if="attempt.score !== null && attempt.score !== undefined">
-            {{ attempt.correctAnswers }} / {{ attempt.totalRounds }} · {{ attempt.accuracy }}% ·
-            {{ attempt.score }}
-          </span>
-          <span v-else>{{ t(`education.attempt_${attempt.status}`) }}</span>
-          <AppButton
-            type="button"
-            :disabled="revocation.busy.value || revocation.uncertain.value"
-            @click="askRevoke(attempt)"
-            variant="soft"
-          >
-            {{ t('education.revokeActivityAttempt') }}
-          </AppButton>
-        </li>
-      </ul>
-      <div class="edu-form-actions">
-        <AppButton
-          v-if="offset"
-          type="button"
-          @click="offset = Math.max(0, offset - 50)"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="results.data.value?.nextOffset !== null && results.data.value"
-          type="button"
-          @click="offset = results.data.value.nextOffset ?? 0"
-          variant="soft"
-        >
-          {{ t('education.loadMore') }}
-        </AppButton>
-      </div>
+            <RouterLink
+              :to="`/students/${attempt.studentId}`"
+              class="edu-list__main"
+            >
+              <strong>{{ attempt.name }}</strong>
+              <p class="edu-subtle">{{ new Date(attempt.startedAt).toLocaleString() }}</p>
+            </RouterLink>
+            <span v-if="attempt.wpm !== null && attempt.wpm !== undefined">
+              {{ attempt.wpm }} {{ t('education.wpm') }} · {{ attempt.accuracy }}%
+            </span>
+            <span v-else-if="attempt.score !== null && attempt.score !== undefined">
+              {{ attempt.correctAnswers }} / {{ attempt.totalRounds }} · {{ attempt.accuracy }}% ·
+              {{ attempt.score }}
+            </span>
+            <span v-else>{{ t(`education.attempt_${attempt.status}`) }}</span>
+            <AppButton
+              type="button"
+              :disabled="revocation.busy.value || revocation.uncertain.value"
+              variant="soft"
+              @click="askRevoke(attempt)"
+            >
+              {{ t('education.revokeActivityAttempt') }}
+            </AppButton>
+          </li>
+        </ul>
+        <AppPagination
+          v-if="results.data.value"
+          mode="offset"
+          :offset="offset"
+          :limit="50"
+          :has-more="results.data.value.nextOffset !== null"
+          :label="t('education.trainingHistory')"
+          @update:offset="offset = $event"
+          @prev="offset = Math.max(0, offset - 50)"
+          @next="offset = results.data.value?.nextOffset ?? offset"
+        />
+      </AppPageSection>
     </template>
     <AppConfirmDialog
       v-model="revokeOpen"
@@ -460,5 +456,5 @@ function applyPeriod(): void {
         {{ revocation.uncertain.value ? t('education.uncertain') : issue(revocation.error.value) }}
       </p>
     </AppConfirmDialog>
-  </section>
+  </AppPage>
 </template>

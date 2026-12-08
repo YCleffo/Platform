@@ -20,6 +20,7 @@ import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import './configuration.css';
 const props = defineProps<{ moduleCode?: string }>();
 const auth = useAdminAuthStore();
@@ -161,32 +162,36 @@ watch(
 </script>
 <template>
   <section class="config-page">
-    <header class="config-head">
-      <h2>
-        {{ moduleCode ? $t('configuration.moduleSettings') : $t('configuration.systemSettings') }}
-      </h2>
-      <div class="config-actions">
-        <AppButton
-          v-if="canManage && canRead"
-          :disabled="!ready || busy || uncertain || detailBusy"
-          @click="create"
-        >
-          {{ $t('configuration.addSetting') }}
-        </AppButton>
-        <AppButton
-          icon="restart"
-          :label="$t('configuration.refresh')"
-          v-if="canRead"
-          variant="secondary"
-          :loading="loading"
-          :disabled="busy || detailBusy"
-          @click="
-            detailError = null;
-            collection.load();
-          "
-        />
-      </div>
-    </header>
+    <AppPageHeader
+      class="config-head"
+      :title="moduleCode ? $t('configuration.moduleSettings') : $t('configuration.systemSettings')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <div class="config-actions">
+          <AppButton
+            v-if="canManage && canRead"
+            :disabled="!ready || busy || uncertain || detailBusy"
+            @click="create"
+          >
+            {{ $t('configuration.addSetting') }}
+          </AppButton>
+          <AppButton
+            icon="restart"
+            :label="$t('configuration.refresh')"
+            v-if="canRead"
+            variant="secondary"
+            :loading="loading"
+            :disabled="busy || detailBusy"
+            @click="
+              detailError = null;
+              collection.load();
+            "
+          />
+        </div>
+      </template>
+    </AppPageHeader>
     <p
       v-if="!canRead"
       class="config-note"

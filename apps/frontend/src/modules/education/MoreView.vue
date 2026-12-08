@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { ref } from 'vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -11,6 +10,9 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useEducationMutation, useEducationError } from './resources';
@@ -94,22 +96,23 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <div>
-        <h1>{{ t('education.more') }}</h1>
-        <p class="edu-page-description">{{ t('education.settingsDescription') }}</p>
-      </div>
-      <div class="edu-page-title__actions">
-        <AppButton
-          type="button"
-          @click="auth.logout()"
-          variant="soft"
-        >
-          {{ t('education.signOut') }}
-        </AppButton>
-      </div>
-    </header>
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        :title="t('education.more')"
+        :description="t('education.settingsDescription')"
+      >
+        <template #actions>
+          <AppButton
+            type="button"
+            variant="soft"
+            @click="auth.logout()"
+          >
+            {{ t('education.signOut') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
     <nav
       class="edu-toolbar"
       :aria-label="t('education.more')"
@@ -202,105 +205,108 @@ async function reconcile(): Promise<void> {
     >
       {{ t('education.saved') }}
     </p>
-    <AppCard
-      class="edu-form"
-      @submit.prevent="save"
-      as="form"
+    <AppPageSection
+      :title="t('education.profile')"
+      :description="t('education.profileDescription')"
     >
-      <div>
-        <h2>{{ t('education.profile') }}</h2>
-        <p class="edu-page-description">{{ t('education.profileDescription') }}</p>
-      </div>
-      <EducationAvatar />
-      <AppInput
-        id="education-display-name"
-        v-model="name"
-        :label="t('education.displayName')"
-        :maxlength="160"
-        :disabled="busy || uncertain"
-      />
-      <AppFileDropzone
-        v-model="file"
-        compact
-        accept="image/png,image/jpeg,image/webp"
-        :label="t('education.avatar')"
-        :hint="t('education.avatarFileHint')"
-        :disabled="busy || uncertain"
-        :busy="busy"
-      />
-      <AppCheckbox
-        v-if="avatar"
-        id="education-remove-avatar"
-        v-model="removeAvatar"
-        :label="t('education.removeAvatar')"
-        :disabled="busy || uncertain"
-      />
-      <AppButton
-        type="submit"
-        :disabled="busy || uncertain"
-        variant="primary"
+      <form
+        class="edu-form"
+        @submit.prevent="save"
       >
-        {{ t('education.save') }}
-      </AppButton>
-    </AppCard>
-    <AppCard
-      class="edu-form"
-      @submit.prevent="savePreferences"
-      as="form"
+        <EducationAvatar />
+        <AppInput
+          id="education-display-name"
+          v-model="name"
+          :label="t('education.displayName')"
+          :maxlength="160"
+          :disabled="busy || uncertain"
+        />
+        <AppFileDropzone
+          v-model="file"
+          compact
+          accept="image/png,image/jpeg,image/webp"
+          :label="t('education.avatar')"
+          :hint="t('education.avatarFileHint')"
+          :disabled="busy || uncertain"
+          :busy="busy"
+        />
+        <AppCheckbox
+          v-if="avatar"
+          id="education-remove-avatar"
+          v-model="removeAvatar"
+          :label="t('education.removeAvatar')"
+          :disabled="busy || uncertain"
+        />
+        <div class="edu-form-actions">
+          <AppButton
+            type="submit"
+            :disabled="busy || uncertain"
+            variant="primary"
+          >
+            {{ t('education.save') }}
+          </AppButton>
+        </div>
+      </form>
+    </AppPageSection>
+    <AppPageSection
+      :title="t('education.language')"
+      :description="t('education.languageDescription')"
     >
-      <div>
-        <h2>{{ t('education.language') }}</h2>
-        <p class="edu-page-description">{{ t('education.languageDescription') }}</p>
-      </div>
-      <AppDropdown
-        id="education-language"
-        v-model="locale"
-        :label="t('education.language')"
-        show-label
-        :options="[
-          { value: 'ru-RU', label: 'Русский' },
-          { value: 'en-US', label: 'English' },
-        ]"
-        :disabled="busy || uncertain"
-      />
-      <AppInput
-        id="education-timezone"
-        v-model="timezone"
-        :label="t('education.timezone')"
-        required
-        :disabled="busy || uncertain"
-      />
-      <AppButton
-        type="submit"
-        :disabled="busy || uncertain"
-        variant="primary"
+      <form
+        class="edu-form"
+        @submit.prevent="savePreferences"
       >
-        {{ t('education.save') }}
-      </AppButton>
-    </AppCard>
-    <AppCard class="edu-form">
-      <div>
-        <h2>{{ t('education.appearance') }}</h2>
-        <p class="edu-page-description">{{ t('education.appearanceDescription') }}</p>
-      </div>
+        <AppDropdown
+          id="education-language"
+          v-model="locale"
+          :label="t('education.language')"
+          show-label
+          :options="[
+            { value: 'ru-RU', label: 'Русский' },
+            { value: 'en-US', label: 'English' },
+          ]"
+          :disabled="busy || uncertain"
+        />
+        <AppInput
+          id="education-timezone"
+          v-model="timezone"
+          :label="t('education.timezone')"
+          required
+          :disabled="busy || uncertain"
+        />
+        <div class="edu-form-actions">
+          <AppButton
+            type="submit"
+            :disabled="busy || uncertain"
+            variant="primary"
+          >
+            {{ t('education.save') }}
+          </AppButton>
+        </div>
+      </form>
+    </AppPageSection>
+    <AppPageSection
+      :title="t('education.appearance')"
+      :description="t('education.appearanceDescription')"
+    >
       <div class="edu-toolbar">
         <AppButton
           type="button"
           :aria-pressed="theme === 'light'"
-          @click="setTheme('light')"
           variant="soft"
+          @click="setTheme('light')"
         >
           {{ t('education.light') }}
         </AppButton>
         <AppButton
           type="button"
           :aria-pressed="theme === 'dark'"
-          @click="setTheme('dark')"
           variant="soft"
+          @click="setTheme('dark')"
         >
           {{ t('education.dark') }}
         </AppButton>
       </div>
-    </AppCard>
-  </section>
+    </AppPageSection>
+  </AppPage>
 </template>

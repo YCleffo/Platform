@@ -11,6 +11,7 @@ import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -111,23 +112,24 @@ onMounted(() => {
 
 <template>
   <div class="rbac-matrix">
-    <header class="rbac-matrix__header">
-      <div>
-        <h2 class="rbac-matrix__title">
-          {{ $t('admin.rbacMatrixTitle') }}
-        </h2>
-        <p class="rbac-matrix__subtitle">
-          {{ $t('admin.rbacMatrixSubtitle') }}
-        </p>
-      </div>
-      <AppButton
-        variant="primary"
-        size="m"
-        @click="showCreateRoleModal = true"
-      >
-        {{ $t('admin.createRole') }}
-      </AppButton>
-    </header>
+    <AppPageHeader
+      class="rbac-matrix__header"
+      :title="$t('admin.rbacMatrixTitle')"
+      :description="$t('admin.rbacMatrixSubtitle')"
+      title-class="rbac-matrix__title"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
+        <AppButton
+          variant="primary"
+          size="m"
+          @click="showCreateRoleModal = true"
+        >
+          {{ $t('admin.createRole') }}
+        </AppButton>
+      </template>
+    </AppPageHeader>
 
     <AppErrorState
       v-if="error"
@@ -292,31 +294,6 @@ onMounted(() => {
 .rbac-matrix {
   display: grid;
   gap: var(--space-20);
-}
-
-.rbac-matrix__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-12);
-}
-
-.rbac-matrix__title {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-  margin: 0;
-}
-
-.rbac-matrix__subtitle {
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  color: var(--text-2);
-  margin: var(--space-4) 0 0 0;
 }
 
 .rbac-matrix__card {

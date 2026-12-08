@@ -5,6 +5,7 @@ import { commercialAuth } from '@/core/api';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
@@ -132,30 +133,16 @@ async function submit(): Promise<void> {
       />
 
       <template v-if="mfaEnabled">
-        <div
-          class="reauth__modes"
-          role="group"
-          :aria-label="$t('security.reauthTitle')"
-        >
-          <AppButton
-            type="button"
-            :variant="mode === 'code' ? 'primary' : 'secondary'"
-            size="s"
-            :aria-pressed="mode === 'code'"
-            @click="mode = 'code'"
-          >
-            {{ $t('auth.mfaCode') }}
-          </AppButton>
-          <AppButton
-            type="button"
-            :variant="mode === 'recovery' ? 'primary' : 'secondary'"
-            size="s"
-            :aria-pressed="mode === 'recovery'"
-            @click="mode = 'recovery'"
-          >
-            {{ $t('auth.mfaRecoveryCode') }}
-          </AppButton>
-        </div>
+        <AppTabs
+          :model-value="mode"
+          size="s"
+          :label="$t('security.reauthTitle')"
+          :items="[
+            { value: 'code', label: $t('auth.mfaCode') },
+            { value: 'recovery', label: $t('auth.mfaRecoveryCode') },
+          ]"
+          @update:model-value="mode = $event as 'code' | 'recovery'"
+        />
         <AppInput
           v-if="mode === 'code'"
           id="reauth-code"
@@ -208,12 +195,6 @@ async function submit(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-}
-
-.reauth__modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
 }
 
 .reauth__error {

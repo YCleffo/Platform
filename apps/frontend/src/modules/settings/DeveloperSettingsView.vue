@@ -8,6 +8,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import ServiceCredentialsTable from './ServiceCredentialsTable.vue';
 import IssueCredentialDialog from './IssueCredentialDialog.vue';
 import RotateCredentialDialog from './RotateCredentialDialog.vue';
@@ -106,27 +107,21 @@ watch(showSecretModal, (value) => {
 
 <template>
   <div class="dev-settings">
-    <header class="dev-settings__header">
-      <div>
-        <h1 class="dev-settings__title">
-          {{ t('developer.title') }}
-        </h1>
-        <p class="dev-settings__subtitle">
-          {{ t('developer.subtitle') }}
-        </p>
-      </div>
-    </header>
-
-    <div class="dev-settings__pane">
-      <div class="dev-settings__actions">
-        <AppButton
-          variant="primary"
-          size="m"
-          @click="showIssueModal = true"
-        >
-          {{ t('developer.createKey') }}
-        </AppButton>
-      </div>
+    <AppSettingsSection
+      :title="t('developer.credentials')"
+      :description="t('developer.subtitle')"
+    >
+      <template #actions>
+        <div class="dev-settings__actions">
+          <AppButton
+            variant="primary"
+            size="m"
+            @click="showIssueModal = true"
+          >
+            {{ t('developer.createKey') }}
+          </AppButton>
+        </div>
+      </template>
 
       <ServiceCredentialsTable
         :credentials="credentials"
@@ -136,7 +131,7 @@ watch(showSecretModal, (value) => {
         @rotate="openRotateModal"
         @revoke="openRevokeModal"
       />
-    </div>
+    </AppSettingsSection>
 
     <IssueCredentialDialog
       v-model="showIssueModal"
@@ -186,49 +181,10 @@ watch(showSecretModal, (value) => {
   max-width: 100%;
 }
 
-.dev-settings__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-16);
-  border-bottom: 1px solid var(--border);
-  padding-bottom: var(--space-16);
-  min-width: 0;
-}
-
-.dev-settings__title {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-  margin: 0;
-  overflow-wrap: break-word;
-}
-
-.dev-settings__subtitle {
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  color: var(--text-2);
-  margin: var(--space-4) 0 0 0;
-  overflow-wrap: break-word;
-}
-
-.dev-settings__pane {
-  display: grid;
-  gap: var(--space-16);
-}
-
-.dev-settings__actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .dev-settings__danger-text {
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: var(--type-body-small-size);
+  letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
   margin: 0;

@@ -10,7 +10,7 @@ import {
   type PalettePreset,
 } from '@/app/theme/palette';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 
@@ -78,8 +78,7 @@ function fontChange(value: string | string[]): void {
 </script>
 
 <template>
-  <AppCard>
-    <h2 class="appearance-section-title">{{ $t('appearance.colorSection') }}</h2>
+  <AppSettingsSection :title="$t('appearance.colorSection')">
     <h3 class="appearance-view__presets-title">{{ $t('appearance.colorPresets') }}</h3>
     <div
       class="appearance-palettes"
@@ -209,17 +208,10 @@ function fontChange(value: string | string[]): void {
       :options="fontOptions"
       @update:model-value="fontChange"
     />
-  </AppCard>
+  </AppSettingsSection>
 </template>
 
 <style scoped>
-.appearance-section-title {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  margin-bottom: var(--space-16);
-}
 .appearance-view__presets-title {
   font-size: var(--type-body-medium-emphasis-size);
   font-weight: var(--type-body-medium-emphasis-weight);

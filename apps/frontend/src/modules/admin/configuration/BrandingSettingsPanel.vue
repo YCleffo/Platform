@@ -8,6 +8,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { brandingApi } from './brandingApi';
 
 const { t } = useI18n();
@@ -96,7 +97,11 @@ async function upload(): Promise<void> {
 
 <template>
   <section class="config-page branding-settings">
-    <h2>{{ t('branding.title') }}</h2>
+    <AppPageHeader
+      :title="t('branding.title')"
+      :heading-level="2"
+      size="m"
+    />
     <form
       class="config-card"
       @submit.prevent="run(() => brandingApi.rename(name.trim()))"

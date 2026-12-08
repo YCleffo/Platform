@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -77,104 +79,106 @@ onScopeDispose(() => {
 </script>
 <template>
   <main class="education-login">
-    <AppCard
-      as="section"
-      class="edu-login-card"
-      padding="large"
-    >
-      <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
-      <h1>{{ t('education.activateParentInvitation') }}</h1>
-      <p>{{ t('education.parentActivationHint') }}</p>
-      <template v-if="!auth.isAuthenticated && !registering">
-        <p>
+    <AppPage width="narrow">
+      <template #header>
+        <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
+        <AppPageHeader
+          :title="t('education.activateParentInvitation')"
+          :description="t('education.parentActivationHint')"
+        />
+      </template>
+      <AppPageSection padding="large">
+        <template v-if="!auth.isAuthenticated && !registering">
+          <p>
+            <AppButton
+              :to="{ name: 'education-login', query: { redirect: '/parent/activate' } }"
+              variant="primary"
+            >
+              {{ t('education.parentExistingAccount') }}
+            </AppButton>
+          </p>
+          <button
+            type="button"
+            class="edu-link"
+            @click="registering = true"
+          >
+            {{ t('education.parentNewAccount') }}
+          </button>
+        </template>
+        <form
+          v-else
+          class="edu-form"
+          @submit.prevent="activate"
+        >
+          <AppInput
+            id="parent-invite-code"
+            v-model="code"
+            :label="t('education.inviteCode')"
+            maxlength="128"
+            autocomplete="off"
+            required
+            :disabled="busy"
+          />
+          <template v-if="registering && !auth.isAuthenticated">
+            <AppInput
+              id="parent-invite-email"
+              v-model="email"
+              type="email"
+              :label="t('education.email')"
+              autocomplete="username"
+              required
+              :disabled="busy"
+            />
+            <AppPasswordInput
+              id="parent-invite-password"
+              v-model="password"
+              :label="t('education.newPassword')"
+              autocomplete="new-password"
+              required
+              :disabled="busy"
+            />
+            <AppPasswordInput
+              id="parent-invite-repeat"
+              v-model="repeated"
+              :label="t('education.repeatPassword')"
+              autocomplete="new-password"
+              required
+              :disabled="busy"
+            />
+            <p class="edu-subtle">{{ t('education.parentNewAccountHint') }}</p>
+          </template>
+          <p
+            v-if="error"
+            class="edu-error"
+            role="alert"
+          >
+            {{ error }}
+          </p>
           <AppButton
-            :to="{ name: 'education-login', query: { redirect: '/parent/activate' } }"
+            type="submit"
+            :disabled="busy"
             variant="primary"
           >
-            {{ t('education.parentExistingAccount') }}
+            {{ t(busy ? 'education.loading' : 'education.activate') }}
           </AppButton>
+        </form>
+        <p>
+          <RouterLink
+            v-if="auth.isAuthenticated"
+            to="/parent/home"
+            class="edu-link"
+          >
+            {{ t('education.parentCabinet') }}
+          </RouterLink>
+          <RouterLink
+            v-else
+            to="/education/login"
+            class="edu-link"
+          >
+            {{ t('education.back') }}
+          </RouterLink>
         </p>
-        <button
-          type="button"
-          class="edu-link"
-          @click="registering = true"
-        >
-          {{ t('education.parentNewAccount') }}
-        </button>
-      </template>
-      <form
-        v-else
-        class="edu-form"
-        @submit.prevent="activate"
-      >
-        <AppInput
-          id="parent-invite-code"
-          v-model="code"
-          :label="t('education.inviteCode')"
-          maxlength="128"
-          autocomplete="off"
-          required
-          :disabled="busy"
-        />
-        <template v-if="registering && !auth.isAuthenticated">
-          <AppInput
-            id="parent-invite-email"
-            v-model="email"
-            type="email"
-            :label="t('education.email')"
-            autocomplete="username"
-            required
-            :disabled="busy"
-          />
-          <AppPasswordInput
-            id="parent-invite-password"
-            v-model="password"
-            :label="t('education.newPassword')"
-            autocomplete="new-password"
-            required
-            :disabled="busy"
-          />
-          <AppPasswordInput
-            id="parent-invite-repeat"
-            v-model="repeated"
-            :label="t('education.repeatPassword')"
-            autocomplete="new-password"
-            required
-            :disabled="busy"
-          />
-          <p class="edu-subtle">{{ t('education.parentNewAccountHint') }}</p>
-        </template>
-        <p
-          v-if="error"
-          class="edu-error"
-          role="alert"
-        >
-          {{ error }}
-        </p>
-        <AppButton
-          type="submit"
-          :disabled="busy"
-          variant="primary"
-        >
-          {{ t(busy ? 'education.loading' : 'education.activate') }}
-        </AppButton>
-      </form>
-      <p>
-        <RouterLink
-          v-if="auth.isAuthenticated"
-          to="/parent/home"
-          class="edu-link"
-        >
-          {{ t('education.parentCabinet') }}
-        </RouterLink>
-        <RouterLink
-          v-else
-          to="/education/login"
-          class="edu-link"
-        >
-          {{ t('education.back') }}
-        </RouterLink>
-      </p>
-    </AppCard>
+      </AppPageSection>
+    </AppPage>
   </main>
 </template>

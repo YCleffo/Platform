@@ -1,6 +1,6 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { commercialUsage } from '@/core/api';
 import { useAccountStore } from '@/core/account/accountStore';
@@ -9,7 +9,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import type { AccountUsage, EffectiveEntitlements } from '@/shared/types';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -72,10 +72,11 @@ watch(accountId, load);
 
 <template>
   <section class="usage">
-    <header class="usage__header">
-      <h2 class="usage__title">{{ $t('usage.title') }}</h2>
-      <p class="usage__subtitle">{{ $t('usage.subtitle') }}</p>
-    </header>
+    <AppPageSection
+      :title="$t('usage.title')"
+      :description="$t('usage.subtitle')"
+      title-class="usage__title"
+    />
 
     <AppSkeleton
       v-if="loading"
@@ -95,28 +96,32 @@ watch(accountId, load);
     </AppErrorState>
 
     <template v-else>
-      <AppCard
+      <AppPageSection
         v-if="usage?.subscription"
-        class="usage__period"
+        :title="$t('usage.currentPeriod')"
       >
-        <div>
-          <p class="usage__eyebrow">{{ $t('usage.currentPeriod') }}</p>
-          <p class="usage__period-value">
-            {{ formatDateTime(usage.subscription.current_period_start, locale) }}
-            —
-            {{ formatDateTime(usage.subscription.current_period_end, locale) }}
-          </p>
-        </div>
-        <RouterLink
+        <template
           v-if="canManageBilling"
-          :to="{ name: 'account-billing', params: { accountId } }"
+          #actions
         >
-          {{ $t('usage.openBilling') }}
-        </RouterLink>
-      </AppCard>
+          <AppButton
+            variant="secondary"
+            :to="{ name: 'account-billing', params: { accountId } }"
+          >
+            {{ $t('usage.openBilling') }}
+          </AppButton>
+        </template>
+        <p class="usage__period-value">
+          {{ formatDateTime(usage.subscription.current_period_start, locale) }}
+          —
+          {{ formatDateTime(usage.subscription.current_period_end, locale) }}
+        </p>
+      </AppPageSection>
 
-      <AppCard v-if="counterEntries.length > 0">
-        <h3 class="usage__card-title">{{ $t('usage.counters') }}</h3>
+      <AppPageSection
+        v-if="counterEntries.length > 0"
+        :title="$t('usage.counters')"
+      >
         <div class="usage__counters">
           <div
             v-for="[code, counter] in counterEntries"
@@ -136,14 +141,16 @@ watch(accountId, load);
             />
             <p class="usage__counter-meta">
               {{ $t('usage.remaining', { count: counter.remaining }) }}
-              <span v-if="counter.exhausted">· {{ $t('usage.exhausted') }}</span>
+              <span v-if="counter.exhausted">В· {{ $t('usage.exhausted') }}</span>
             </p>
           </div>
         </div>
-      </AppCard>
+      </AppPageSection>
 
-      <AppCard v-if="featureEntries.length > 0">
-        <h3 class="usage__card-title">{{ $t('usage.entitlements') }}</h3>
+      <AppPageSection
+        v-if="featureEntries.length > 0"
+        :title="$t('usage.entitlements')"
+      >
         <dl class="usage__features">
           <div
             v-for="[code, value] in featureEntries"
@@ -154,7 +161,7 @@ watch(accountId, load);
             <dd>{{ featureValue(value) }}</dd>
           </div>
         </dl>
-      </AppCard>
+      </AppPageSection>
 
       <AppEmptyState
         v-if="counterEntries.length === 0 && featureEntries.length === 0"
@@ -169,71 +176,22 @@ watch(accountId, load);
 .usage {
   display: grid;
   gap: var(--space-16);
-}
-
-.usage__header {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.usage__title {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.usage__subtitle {
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-
-.usage__period {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-
-.usage__eyebrow {
-  font-size: var(--type-body-small-emphasis-size);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  color: var(--text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  min-width: 0;
 }
 
 .usage__period-value {
-  margin-top: var(--space-4);
+  margin: 0;
+  color: var(--text-1);
   font-size: var(--type-body-medium-emphasis-size);
   letter-spacing: var(--type-body-medium-emphasis-tracking);
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.usage__card-title {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
   transition: var(--theme-transition);
 }
 
 .usage__counters {
   display: grid;
   gap: var(--space-16);
-  margin-top: var(--space-12);
 }
 
 .usage__counter-head {
@@ -241,9 +199,9 @@ watch(accountId, load);
   justify-content: space-between;
   gap: var(--space-12);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
+  font-weight: var(--type-body-medium-weight);
 }
 
 .usage__counter-name {
@@ -262,17 +220,16 @@ watch(accountId, load);
 
 .usage__counter-meta {
   margin-top: var(--space-4);
+  color: var(--text-3);
   font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
-  color: var(--text-3);
+  font-weight: var(--type-body-small-weight);
 }
 
 .usage__features {
   display: grid;
   gap: var(--space-8);
-  margin-top: var(--space-12);
 }
 
 .usage__feature {
@@ -282,9 +239,9 @@ watch(accountId, load);
   padding-bottom: var(--space-8);
   border-bottom: 1px solid var(--border);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
+  font-weight: var(--type-body-medium-weight);
 }
 
 .usage__feature dt {
@@ -292,6 +249,7 @@ watch(accountId, load);
 }
 
 .usage__feature dd {
+  margin: 0;
   color: var(--text-1);
   text-align: end;
   overflow-wrap: anywhere;

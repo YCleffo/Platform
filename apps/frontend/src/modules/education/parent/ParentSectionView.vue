@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -146,24 +150,30 @@ const when = (value: string) =>
   }).format(new Date(value));
 </script>
 <template>
-  <section class="edu-parent-section">
-    <header class="edu-page-title">
-      <h2>{{ t(`education.parent${section}`) }}</h2>
-      <button
-        v-tooltip="true"
-        :aria-label="t('education.refresh')"
-        v-if="section !== 'notifications'"
-        type="button"
-        class="edu-link"
-        :disabled="loading"
-        @click="refresh"
+  <AppPage class="edu-parent-section">
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        :title="t(`education.parent${section}`)"
+        :heading-level="2"
       >
-        <AppIcon
-          name="restart"
-          :size="18"
-        />
-      </button>
-    </header>
+        <template
+          v-if="section !== 'notifications'"
+          #actions
+        >
+          <AppIconButton
+            :label="t('education.refresh')"
+            :disabled="loading"
+            @click="refresh"
+          >
+            <AppIcon
+              name="restart"
+              :size="18"
+            />
+          </AppIconButton>
+        </template>
+      </AppPageHeader>
+    </template>
     <NotificationsCenterView
       v-if="section === 'notifications' && workspace.child && workspace.context"
       :key="`${workspace.selectedKey}:${workspace.revision}`"
@@ -173,34 +183,34 @@ const when = (value: string) =>
       :parent-student-id="workspace.child.id"
       @access-denied="workspace.denyChild()"
     />
-    <AppCard
-      v-if="['schedule', 'diary', 'progress'].includes(section)"
-      class="edu-form"
-      @submit.prevent="
-        offset = 0;
-        refresh();
-      "
-      as="form"
-    >
-      <div class="edu-form-actions">
-        <AppDateRangeField
-          id="parent-schedule"
-          v-model:from="from"
-          v-model:to="to"
-          :from-label="t('education.periodFrom')"
-          :to-label="t('education.periodTo')"
-          :error="invalidPeriod ? t('education.parentPeriodHint') : undefined"
-          required
-        />
-        <AppButton
-          type="submit"
-          :disabled="invalidPeriod || loading"
-          variant="soft"
-        >
-          {{ t('education.apply') }}
-        </AppButton>
-      </div>
-    </AppCard>
+    <AppPageSection v-if="['schedule', 'diary', 'progress'].includes(section)">
+      <form
+        class="edu-form"
+        @submit.prevent="
+          offset = 0;
+          refresh();
+        "
+      >
+        <div class="edu-form-actions">
+          <AppDateRangeField
+            id="parent-schedule"
+            v-model:from="from"
+            v-model:to="to"
+            :from-label="t('education.periodFrom')"
+            :to-label="t('education.periodTo')"
+            :error="invalidPeriod ? t('education.parentPeriodHint') : undefined"
+            required
+          />
+          <AppButton
+            type="submit"
+            :disabled="invalidPeriod || loading"
+            variant="soft"
+          >
+            {{ t('education.apply') }}
+          </AppButton>
+        </div>
+      </form>
+    </AppPageSection>
     <EducationState
       :loading="loading"
       :error="error"
@@ -215,66 +225,67 @@ const when = (value: string) =>
           :timezone="timezone"
         />
         <div class="edu-parent-grid">
-          <AppCard as="article">
-            <h2>{{ t('education.nextLesson') }}</h2>
+          <AppPageSection :title="t('education.nextLesson')">
             <ParentLessonList
               :items="data.home.nextLesson ? [data.home.nextLesson] : []"
               :timezone="timezone"
             />
-          </AppCard>
-          <AppCard as="article">
-            <h2>{{ t('education.attendanceHistory') }}</h2>
-            <div class="edu-parent-stats">
-              <div>
-                <strong>{{ data.home.attendance.present }}</strong>
-                {{ t('education.present') }}
-              </div>
-              <div>
-                <strong>{{ data.home.attendance.absent }}</strong>
-                {{ t('education.absentStatus') }}
-              </div>
-              <div>
-                <strong>{{ data.home.attendance.total }}</strong>
-                {{ t('education.totalLessons') }}
-              </div>
-            </div>
-          </AppCard>
+          </AppPageSection>
+          <AppPageSection :title="t('education.attendanceHistory')">
+            <AppMetadataList
+              :columns="3"
+              :items="[
+                {
+                  key: 'present',
+                  label: t('education.present'),
+                  value: data.home.attendance.present,
+                },
+                {
+                  key: 'absent',
+                  label: t('education.absentStatus'),
+                  value: data.home.attendance.absent,
+                },
+                {
+                  key: 'total',
+                  label: t('education.totalLessons'),
+                  value: data.home.attendance.total,
+                },
+              ]"
+            />
+          </AppPageSection>
         </div>
-        <AppCard as="article">
-          <div>
-            <h2>{{ t('education.resultsHistory') }}</h2>
+        <AppPageSection :title="t('education.resultsHistory')">
+          <template #actions>
             <RouterLink
               :to="childSection('/parent/diary')"
               class="edu-link"
             >
               {{ t('education.parentdiary') }}
             </RouterLink>
-          </div>
+          </template>
           <ParentLessonList
             :items="data.home.results"
             :timezone="timezone"
             diary
           />
-        </AppCard>
-        <AppCard as="article">
-          <div>
-            <h2>{{ t('education.parentDeadlines') }}</h2>
+        </AppPageSection>
+        <AppPageSection :title="t('education.parentDeadlines')">
+          <template #actions>
             <RouterLink
               :to="childSection('/parent/homework')"
               class="edu-link"
             >
               {{ t('education.homework') }}
             </RouterLink>
-          </div>
+          </template>
           <ParentHomeworkList
             :items="data.home.homework"
             :timezone="timezone"
             compact
           />
-        </AppCard>
+        </AppPageSection>
         <div class="edu-parent-grid">
-          <AppCard as="article">
-            <h2>{{ t('education.parentUpcomingAssessments') }}</h2>
+          <AppPageSection :title="t('education.parentUpcomingAssessments')">
             <EducationState
               v-if="!upcomingAssessments.length"
               :empty="t('education.parentNoUpcomingAssessments')"
@@ -298,9 +309,8 @@ const when = (value: string) =>
                 <EducationStatusBadge variant="neutral">{{ item.pluginCode }}</EducationStatusBadge>
               </li>
             </ul>
-          </AppCard>
-          <AppCard as="article">
-            <h2>{{ t('education.parentActivityResults') }}</h2>
+          </AppPageSection>
+          <AppPageSection :title="t('education.parentActivityResults')">
             <EducationState
               v-if="!homeActivityResults.length"
               :empty="t('education.parentNoActivityResults')"
@@ -332,10 +342,9 @@ const when = (value: string) =>
                 </EducationStatusBadge>
               </li>
             </ul>
-          </AppCard>
+          </AppPageSection>
         </div>
-        <AppCard as="article">
-          <h2>{{ t('education.notifications') }}</h2>
+        <AppPageSection :title="t('education.notifications')">
           <p>{{ t('education.parentUnread', { count: data.home.unreadCount }) }}</p>
           <ul
             v-if="dashboardRecentNotifications.length"
@@ -358,7 +367,7 @@ const when = (value: string) =>
           >
             {{ t('education.parentnotifications') }}
           </RouterLink>
-        </AppCard>
+        </AppPageSection>
       </template>
       <ParentLessonList
         v-if="data.lessons"
@@ -381,8 +390,7 @@ const when = (value: string) =>
           :timezone="timezone"
           hide-debts
         />
-        <AppCard as="article">
-          <h2>{{ t('education.programs') }}</h2>
+        <AppPageSection :title="t('education.programs')">
           <EducationState
             v-if="!data.progress.programs.length"
             :empty="t('education.noAssignedPrograms')"
@@ -415,15 +423,13 @@ const when = (value: string) =>
               </li>
             </ul>
           </div>
-        </AppCard>
+        </AppPageSection>
         <div class="edu-parent-grid">
-          <AppCard as="article">
-            <h2>{{ t('education.attendanceHistory') }}</h2>
+          <AppPageSection :title="t('education.attendanceHistory')">
             <p>{{ t('education.presentCount', { count: data.progress.attendance.present }) }}</p>
             <p>{{ t('education.absentCount', { count: data.progress.attendance.absent }) }}</p>
-          </AppCard>
-          <AppCard as="article">
-            <h2>{{ t('education.homework') }}</h2>
+          </AppPageSection>
+          <AppPageSection :title="t('education.homework')">
             <p>{{ t('education.parentHomeworkTotal', { count: data.progress.homework.total }) }}</p>
             <p>
               {{
@@ -440,14 +446,13 @@ const when = (value: string) =>
                 t('education.parentHomeworkReturned', { count: data.progress.homework.returned })
               }}
             </p>
-          </AppCard>
+          </AppPageSection>
         </div>
         <ActivityProgressPanel
           :progress="data.progress.activityProgress"
           show-achievements
         />
-        <AppCard as="article">
-          <h2>{{ t('education.parentActivityResults') }}</h2>
+        <AppPageSection :title="t('education.parentActivityResults')">
           <EducationState
             v-if="!data.progress.activities.length"
             :empty="t('education.parentNoActivityResults')"
@@ -492,7 +497,7 @@ const when = (value: string) =>
               </div>
             </li>
           </ul>
-        </AppCard>
+        </AppPageSection>
       </template>
       <template v-if="section === 'messages'">
         <UniversalMessenger
@@ -506,27 +511,14 @@ const when = (value: string) =>
           :initial-room-id="typeof route.query.thread === 'string' ? route.query.thread : ''"
         />
       </template>
-      <div
-        v-if="offset || data.nextOffset != null"
-        class="edu-form-actions"
-      >
-        <AppButton
-          v-if="offset"
-          type="button"
-          @click="offset = Math.max(0, offset - 50)"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="data.nextOffset != null"
-          type="button"
-          @click="offset = data.nextOffset ?? 0"
-          variant="soft"
-        >
-          {{ t('education.loadMore') }}
-        </AppButton>
-      </div>
+      <AppPagination
+        :label="t(`education.parent${section}`)"
+        :offset="offset"
+        :limit="50"
+        :has-more="data.nextOffset != null"
+        @prev="offset = Math.max(0, offset - 50)"
+        @next="offset = data.nextOffset ?? 0"
+      />
     </template>
-  </section>
+  </AppPage>
 </template>

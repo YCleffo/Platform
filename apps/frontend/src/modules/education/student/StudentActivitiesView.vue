@@ -2,6 +2,8 @@
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { computed } from 'vue';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
@@ -38,16 +40,23 @@ function latest(code: string): string {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h2>{{ t('education.activities') }}</h2>
-      <RouterLink
-        to="/student/achievements"
-        class="edu-link"
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        :title="t('education.activities')"
+        :heading-level="2"
       >
-        {{ t('education.achievements') }}
-      </RouterLink>
-    </header>
+        <template #actions>
+          <RouterLink
+            to="/student/achievements"
+            class="edu-link"
+          >
+            {{ t('education.achievements') }}
+          </RouterLink>
+        </template>
+      </AppPageHeader>
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
@@ -115,5 +124,5 @@ function latest(code: string): string {
       :error="progress.error.value"
       @retry="progress.refresh"
     />
-  </section>
+  </AppPage>
 </template>

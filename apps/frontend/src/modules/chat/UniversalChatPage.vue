@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import { useEducationWorkspace } from '@/modules/education/workspace';
 import { studentSession } from '@/modules/education/student/session';
 import UniversalMessenger from './UniversalMessenger.vue';
@@ -113,11 +114,9 @@ onMounted(async () => {
       @select-room="onSelectRoom"
       @close-room="onCloseRoom"
     />
-    <p
+    <AppEmptyState
       v-else-if="unavailable"
-      role="status"
-    >
-      {{ chatT('roomUnavailable') }}
-    </p>
+      :title="chatT('roomUnavailable')"
+    />
   </section>
 </template>

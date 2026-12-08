@@ -66,7 +66,7 @@ describe('admin locale changes without remounting', () => {
     i18n.global.locale.value = 'ru';
     await nextTick();
     expect(wrapper.text()).toContain(ru.configuration.addSetting);
-    expect(wrapper.get('nav').text()).toContain(ru.admin.featureFlags);
+    expect(wrapper.get('[role="tablist"]').text()).toContain(ru.admin.featureFlags);
   });
 
   it('updates privacy tabs and advanced operation labels', async () => {

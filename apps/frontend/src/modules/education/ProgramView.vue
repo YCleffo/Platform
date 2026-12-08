@@ -11,6 +11,9 @@ import { useEducationWorkspace } from './workspace';
 import { useEducationResource, useEducationMutation, useEducationError } from './resources';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace();
 const route = useRoute();
 const { t } = useEducationI18n();
@@ -123,16 +126,13 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h1>{{ data?.name ?? t('education.programs') }}</h1>
-      <RouterLink
-        to="/programs"
-        class="edu-link"
-      >
-        {{ t('education.programs') }}
-      </RouterLink>
-    </header>
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        :title="data?.name ?? t('education.programs')"
+        :back-to="'/programs'"
+      />
+    </template>
     <EducationState
       :loading="loading && !data"
       :error="error"
@@ -153,34 +153,36 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
       >
         {{ t('education.programArchivedHint') }}
       </p>
-      <AppCard as="article">
+      <AppPageSection>
+        <template #actions>
+          <div
+            v-if="!data.archivedAt"
+            class="edu-form-actions"
+          >
+            <AppButton
+              :label="t('education.edit')"
+              type="button"
+              :aria-expanded="editing"
+              variant="soft"
+              tooltip
+              @click="editing = !editing"
+            >
+              <AppIcon
+                name="pencil"
+                :size="18"
+              />
+            </AppButton>
+            <AppButton
+              type="button"
+              :disabled="busy || uncertain"
+              variant="soft"
+              @click="archive"
+            >
+              {{ t('education.archive') }}
+            </AppButton>
+          </div>
+        </template>
         <p>{{ data.description }}</p>
-        <div
-          v-if="!data.archivedAt"
-          class="edu-form-actions"
-        >
-          <AppButton
-            :label="t('education.edit')"
-            type="button"
-            :aria-expanded="editing"
-            @click="editing = !editing"
-            variant="soft"
-            tooltip
-          >
-            <AppIcon
-              name="pencil"
-              :size="18"
-            />
-          </AppButton>
-          <AppButton
-            type="button"
-            :disabled="busy || uncertain"
-            @click="archive"
-            variant="soft"
-          >
-            {{ t('education.archive') }}
-          </AppButton>
-        </div>
         <form
           v-if="editing"
           class="edu-form"
@@ -209,7 +211,7 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
             {{ t('education.save') }}
           </AppButton>
         </form>
-      </AppCard>
+      </AppPageSection>
       <div class="edu-section-title">
         <h2>{{ t('education.curriculumModules') }}</h2>
         <RouterLink
@@ -380,34 +382,36 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
           </AppButton>
         </form>
       </AppCard>
-      <AppCard
+      <AppPageSection
         v-if="!data.archivedAt && !moduleId"
-        class="edu-form edu-module"
-        @submit.prevent="addModule"
-        as="form"
+        :title="t('education.addModule')"
       >
-        <h2>{{ t('education.addModule') }}</h2>
-        <AppInput
-          id="new-module-name"
-          v-model="moduleName"
-          :label="t('education.name')"
-          required
-          :maxlength="160"
-        />
-        <AppInput
-          id="new-module-description"
-          v-model="moduleDescription"
-          :label="t('education.description')"
-          :maxlength="5000"
-        />
-        <AppButton
-          type="submit"
-          :disabled="busy || uncertain"
-          variant="primary"
+        <form
+          class="edu-form"
+          @submit.prevent="addModule"
         >
-          {{ t('education.addModule') }}
-        </AppButton>
-      </AppCard>
+          <AppInput
+            id="new-module-name"
+            v-model="moduleName"
+            :label="t('education.name')"
+            required
+            :maxlength="160"
+          />
+          <AppInput
+            id="new-module-description"
+            v-model="moduleDescription"
+            :label="t('education.description')"
+            :maxlength="5000"
+          />
+          <AppButton
+            type="submit"
+            :disabled="busy || uncertain"
+            variant="primary"
+          >
+            {{ t('education.addModule') }}
+          </AppButton>
+        </form>
+      </AppPageSection>
     </template>
-  </section>
+  </AppPage>
 </template>

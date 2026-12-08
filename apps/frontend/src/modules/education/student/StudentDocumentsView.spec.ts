@@ -1,5 +1,6 @@
-import { flushPromises, mount } from '@vue/test-utils';
+﻿import { flushPromises, mount } from '@vue/test-utils';
 import { ref } from 'vue';
+import { i18n } from '@/shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { studentSession } from './session';
@@ -70,7 +71,7 @@ afterEach(() => {
 });
 describe('student documents', () => {
   it('opens without a teacher workspace and browses actual nested paths', async () => {
-    wrapper = mount(StudentDocumentsView, { global: { stubs } });
+    wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
     expect(storageApi.space).toHaveBeenCalledWith(org, expect.any(AbortSignal));
     const folderButton = wrapper
@@ -90,7 +91,7 @@ describe('student documents', () => {
           finish = resolve;
         }),
     );
-    wrapper = mount(StudentDocumentsView, { global: { stubs } });
+    wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
     coreAdminSession.clear();
     finish([file]);
@@ -100,7 +101,7 @@ describe('student documents', () => {
   });
   it('shows API failures and permits retry without displaying a previous student list', async () => {
     vi.mocked(storageApi.allFiles).mockRejectedValueOnce(new Error('offline'));
-    wrapper = mount(StudentDocumentsView, { global: { stubs } });
+    wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
     expect(wrapper.findComponent({ name: 'EducationState' }).attributes('error')).toBeDefined();
     expect(wrapper.text()).not.toContain('projects');
@@ -112,7 +113,7 @@ describe('student documents', () => {
     vi.mocked(storageApi.uploadFile)
       .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce({ path: 'submission.txt', version: 1, sha256: 'a'.repeat(64) });
-    wrapper = mount(StudentDocumentsView, { global: { stubs } });
+    wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
     const selectedFile = new File(['data'], 'submission.txt');
     const input = wrapper.get('input[type=file]');

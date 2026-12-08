@@ -2,8 +2,8 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
 
 const route = useRoute();
 const { t } = useI18n();
@@ -40,19 +40,14 @@ const active = computed(() => String(route.name ?? 'admin-security'));
 </script>
 
 <template>
-  <section class="core-security">
-    <AppTabs
-      :model-value="active"
-      :items="items"
-      :label="$t('admin.security')"
-    />
+  <AppSettingsPage
+    class="core-security"
+    :title="$t('admin.security')"
+    :active="active"
+    :items="items"
+    :label="$t('admin.security')"
+    :heading-level="2"
+  >
     <RouterView />
-  </section>
+  </AppSettingsPage>
 </template>
-
-<style scoped>
-.core-security {
-  display: grid;
-  gap: var(--space-16);
-}
-</style>

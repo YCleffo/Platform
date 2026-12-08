@@ -6,22 +6,28 @@ import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useToast } from '@/shared/composables/useToast';
 import type { PersonalDataExport } from '@/shared/types';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppMetadataList from '@/shared/ui/surfaces/AppMetadataList.vue';
+import type { AppMetadataItem } from '@/shared/ui/surfaces/AppMetadataList.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 
 const { t } = useI18n();
 const toast = useToast();
 const exported = ref<PersonalDataExport | null>(null);
-const summary = computed(() => {
+const summaryItems = computed<AppMetadataItem[]>(() => {
   if (exported.value === null) {
     return [];
   }
   return Object.entries(exported.value.data).map(([key, value]) => ({
     key,
-    size: Array.isArray(value)
-      ? value.length
-      : value !== null && typeof value === 'object'
-        ? Object.keys(value).length
-        : 1,
+    label: key,
+    value: t('privacy.items', {
+      count: Array.isArray(value)
+        ? value.length
+        : value !== null && typeof value === 'object'
+          ? Object.keys(value).length
+          : 1,
+    }),
   }));
 });
 
@@ -44,25 +50,19 @@ const { submitting, message, run } = useAsyncAction(async () => {
 </script>
 
 <template>
-  <section class="privacy">
-    <header class="privacy__header">
-      <h2 class="privacy__title">{{ $t('privacy.title') }}</h2>
-      <p class="privacy__subtitle">{{ $t('privacy.subtitle') }}</p>
-    </header>
-
-    <AppCard>
-      <div class="privacy__card">
-        <div class="privacy__copy">
-          <h3>{{ $t('privacy.exportTitle') }}</h3>
-          <p>{{ $t('privacy.exportDescription') }}</p>
-        </div>
+  <div class="privacy">
+    <AppSettingsSection :title="$t('privacy.exportTitle')">
+      <AppSettingsRow
+        :label="$t('privacy.download')"
+        :description="$t('privacy.exportDescription')"
+      >
         <AppButton
           :loading="submitting"
           @click="run"
         >
           {{ $t('privacy.download') }}
         </AppButton>
-      </div>
+      </AppSettingsRow>
       <p
         v-if="message"
         class="privacy__error"
@@ -70,115 +70,31 @@ const { submitting, message, run } = useAsyncAction(async () => {
       >
         {{ message }}
       </p>
-    </AppCard>
+    </AppSettingsSection>
 
-    <AppCard v-if="exported">
-      <h3>{{ $t('privacy.exportedTitle') }}</h3>
-      <p class="privacy__meta">
-        {{ $t('privacy.exportedMeta', { version: exported.schema_version }) }}
-      </p>
-      <dl class="privacy__summary">
-        <div
-          v-for="item in summary"
-          :key="item.key"
-          class="privacy__summary-row"
-        >
-          <dt>{{ item.key }}</dt>
-          <dd>{{ $t('privacy.items', { count: item.size }) }}</dd>
-        </div>
-      </dl>
-    </AppCard>
-  </section>
+    <AppSettingsSection
+      v-if="exported"
+      :title="$t('privacy.exportedTitle')"
+      :description="$t('privacy.exportedMeta', { version: exported.schema_version })"
+    >
+      <AppMetadataList :items="summaryItems" />
+    </AppSettingsSection>
+  </div>
 </template>
 
 <style scoped>
 .privacy {
   display: grid;
   gap: var(--space-16);
-}
-
-.privacy__header {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.privacy__title {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.privacy__subtitle {
-  max-width: 720px;
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-
-.privacy__card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-16);
-}
-
-.privacy__copy {
-  display: grid;
-  gap: var(--space-4);
-  max-width: 620px;
-}
-
-.privacy__copy h3 {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-}
-
-.privacy__copy p,
-.privacy__meta,
-.privacy__summary {
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
+  min-width: 0;
 }
 
 .privacy__error {
-  margin-top: var(--space-12);
-  color: var(--danger);
+  margin: 0;
+  color: var(--danger-text);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
-}
-
-.privacy__summary {
-  display: grid;
-  gap: var(--space-8);
-  margin-top: var(--space-12);
-}
-
-.privacy__summary-row {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding-bottom: var(--space-8);
-  border-bottom: 1px solid var(--border);
-}
-
-.privacy__summary-row dd {
-  color: var(--text-1);
-  white-space: nowrap;
+  font-weight: var(--type-body-medium-weight);
 }
 </style>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -16,6 +15,10 @@ import EducationState from './EducationState.vue';
 import EducationActionError from './EducationActionError.vue';
 import GroupCurriculumPanel from './GroupCurriculumPanel.vue';
 import GroupTeachersPanel from './GroupTeachersPanel.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 const route = useRoute();
 const workspace = useEducationWorkspace();
 const { t, students } = useEducationI18n();
@@ -125,13 +128,16 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <div>
-        <h1>{{ data?.group.name ?? t('education.group') }}</h1>
-        <p
+  <AppPage width="wide">
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title"
+        :title="data?.group.name ?? t('education.group')"
+        :back-to="'/people?tab=groups'"
+      >
+        <template
           v-if="data"
-          class="edu-row-meta"
+          #status
         >
           <span>{{ students(data.group.studentCount ?? data.roster.items.length) }}</span>
           <EducationStatusBadge
@@ -140,51 +146,45 @@ async function reconcile(): Promise<void> {
           >
             {{ t('education.archived') }}
           </EducationStatusBadge>
-        </p>
-        <RouterLink
-          to="/people?tab=groups"
-          class="edu-link"
+        </template>
+        <template
+          v-if="data"
+          #actions
         >
-          {{ t('education.groups') }}
-        </RouterLink>
-      </div>
-      <div
-        v-if="data"
-        class="edu-page-title__actions"
-      >
-        <AppButton
-          :to="`/groups/${data.group.id}/attendance`"
-          variant="soft"
-        >
-          {{ t('education.attendance') }}
-        </AppButton>
-        <AppButton
-          :to="`/groups/${data.group.id}/journal`"
-          variant="soft"
-        >
-          {{ t('education.openJournal') }}
-        </AppButton>
-        <AppButton
-          :to="`/groups/${data.group.id}/activities`"
-          variant="soft"
-        >
-          {{ t('education.activities') }}
-        </AppButton>
-        <AppButton
-          :to="`/homework?groupId=${data.group.id}`"
-          variant="soft"
-        >
-          {{ t('education.homework') }}
-        </AppButton>
-        <AppButton
-          v-if="!archived"
-          :to="`/students/new?group=${data.group.id}`"
-          variant="primary"
-        >
-          {{ t('education.addStudentToGroup') }}
-        </AppButton>
-      </div>
-    </header>
+          <AppButton
+            :to="`/groups/${data.group.id}/attendance`"
+            variant="soft"
+          >
+            {{ t('education.attendance') }}
+          </AppButton>
+          <AppButton
+            :to="`/groups/${data.group.id}/journal`"
+            variant="soft"
+          >
+            {{ t('education.openJournal') }}
+          </AppButton>
+          <AppButton
+            :to="`/groups/${data.group.id}/activities`"
+            variant="soft"
+          >
+            {{ t('education.activities') }}
+          </AppButton>
+          <AppButton
+            :to="`/homework?groupId=${data.group.id}`"
+            variant="soft"
+          >
+            {{ t('education.homework') }}
+          </AppButton>
+          <AppButton
+            v-if="!archived"
+            :to="`/students/new?group=${data.group.id}`"
+            variant="primary"
+          >
+            {{ t('education.addStudentToGroup') }}
+          </AppButton>
+        </template>
+      </AppPageHeader>
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
@@ -197,42 +197,42 @@ async function reconcile(): Promise<void> {
       >
         {{ t('education.groupArchived') }}
       </p>
-      <AppCard
+      <AppPageSection
         v-if="!archived"
-        as="form"
-        class="edu-detail-card"
-        @submit.prevent="saveName"
+        :title="t('education.renameGroup')"
+        :description="t('education.groupNameHint')"
       >
-        <div>
-          <h2>{{ t('education.renameGroup') }}</h2>
-          <p class="edu-page-description">{{ t('education.groupNameHint') }}</p>
-        </div>
-        <AppInput
-          id="education-group-name"
-          v-model="name"
-          :label="t('education.groupName')"
-          :maxlength="160"
-          required
-          :disabled="busy || uncertain"
-        />
-        <div class="edu-form-actions">
-          <AppButton
-            type="submit"
+        <form
+          class="edu-form"
+          @submit.prevent="saveName"
+        >
+          <AppInput
+            id="education-group-name"
+            v-model="name"
+            :label="t('education.groupName')"
+            :maxlength="160"
+            required
             :disabled="busy || uncertain"
-            variant="primary"
-          >
-            {{ t('education.save') }}
-          </AppButton>
-          <AppButton
-            type="button"
-            :disabled="busy || uncertain"
-            @click="archiveOpen = true"
-            variant="danger"
-          >
-            {{ t('education.archive') }}
-          </AppButton>
-        </div>
-      </AppCard>
+          />
+          <div class="edu-form-actions">
+            <AppButton
+              type="submit"
+              :disabled="busy || uncertain"
+              variant="primary"
+            >
+              {{ t('education.save') }}
+            </AppButton>
+            <AppButton
+              type="button"
+              :disabled="busy || uncertain"
+              variant="danger"
+              @click="archiveOpen = true"
+            >
+              {{ t('education.archive') }}
+            </AppButton>
+          </div>
+        </form>
+      </AppPageSection>
       <div class="edu-detail-grid">
         <GroupCurriculumPanel
           :group-id="id"
@@ -243,78 +243,67 @@ async function reconcile(): Promise<void> {
           :archived="archived"
         />
       </div>
-      <div class="edu-section-title">
-        <div>
-          <h2>{{ t('education.groupStudents') }}</h2>
-          <p class="edu-filter-summary">
-            {{ t('education.resultsCount', { count: data.roster.items.length }) }}
-          </p>
-        </div>
-      </div>
-      <EducationActionError
-        v-if="!removeOpen && !transferOpen"
-        :error="actionError"
-        :uncertain="uncertain"
-        @retry="reconcile"
-      />
-      <EducationState
-        v-if="!data.roster.items.length"
-        :empty="t('education.noGroupStudents')"
-      />
-      <ul class="edu-list">
-        <li
-          v-for="student in data.roster.items"
-          :key="student.id"
-          class="edu-list__item"
-          :data-student-id="student.id"
-        >
-          <RouterLink
-            :to="`/students/${student.id}`"
-            class="edu-list__main"
+      <AppPageSection
+        :title="t('education.groupStudents')"
+        :description="t('education.resultsCount', { count: data.roster.items.length })"
+      >
+        <EducationActionError
+          v-if="!removeOpen && !transferOpen"
+          :error="actionError"
+          :uncertain="uncertain"
+          @retry="reconcile"
+        />
+        <EducationState
+          v-if="!data.roster.items.length"
+          :empty="t('education.noGroupStudents')"
+        />
+        <ul class="edu-list">
+          <li
+            v-for="student in data.roster.items"
+            :key="student.id"
+            class="edu-list__item"
+            :data-student-id="student.id"
           >
-            <strong>{{ student.name }}</strong>
-          </RouterLink>
-          <div
-            v-if="!archived"
-            class="edu-form-actions"
-          >
-            <AppButton
-              type="button"
-              :disabled="busy || uncertain"
-              @click="askTransfer(student)"
-              variant="soft"
+            <RouterLink
+              :to="`/students/${student.id}`"
+              class="edu-list__main"
             >
-              {{ t('education.transfer') }}
-            </AppButton>
-            <AppButton
-              type="button"
-              :disabled="busy || uncertain"
-              @click="askRemove(student)"
-              variant="soft"
+              <strong>{{ student.name }}</strong>
+            </RouterLink>
+            <div
+              v-if="!archived"
+              class="edu-form-actions"
             >
-              {{ t('education.removeFromGroup') }}
-            </AppButton>
-          </div>
-        </li>
-      </ul>
-      <div class="edu-form-actions">
-        <AppButton
-          v-if="offset"
-          type="button"
-          @click="offset = Math.max(0, offset - 50)"
-          variant="soft"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="data.roster.nextOffset !== null"
-          type="button"
-          @click="offset = data.roster.nextOffset ?? 0"
-          variant="soft"
-        >
-          {{ t('education.loadMore') }}
-        </AppButton>
-      </div>
+              <AppButton
+                type="button"
+                :disabled="busy || uncertain"
+                variant="soft"
+                @click="askTransfer(student)"
+              >
+                {{ t('education.transfer') }}
+              </AppButton>
+              <AppButton
+                type="button"
+                :disabled="busy || uncertain"
+                variant="soft"
+                @click="askRemove(student)"
+              >
+                {{ t('education.removeFromGroup') }}
+              </AppButton>
+            </div>
+          </li>
+        </ul>
+        <AppPagination
+          mode="offset"
+          :offset="offset"
+          :limit="50"
+          :has-more="data.roster.nextOffset !== null"
+          :label="t('education.groupStudents')"
+          @update:offset="offset = $event"
+          @prev="offset = Math.max(0, offset - 50)"
+          @next="offset = data.roster.nextOffset ?? offset"
+        />
+      </AppPageSection>
     </template>
     <AppConfirmDialog
       v-model="archiveOpen"
@@ -400,5 +389,5 @@ async function reconcile(): Promise<void> {
         </div>
       </template>
     </AppDialog>
-  </section>
+  </AppPage>
 </template>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -128,23 +130,20 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h1>{{ data?.assignment.title ?? t('education.myHomework') }}</h1>
-      <RouterLink
-        to="/student/homework"
-        class="edu-link"
-      >
-        {{ t('education.homeworkAll') }}
-      </RouterLink>
-    </header>
+  <AppPage>
+    <template #header>
+      <AppPageHeader
+        :title="data?.assignment.title ?? t('education.myHomework')"
+        :back-to="'/student/homework'"
+      />
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
       @retry="refresh"
     />
     <template v-if="data">
-      <AppCard as="article">
+      <AppPageSection>
         <div class="edu-form-actions">
           <EducationStatusBadge :status="data.submission.state">
             {{ t(`education.homework${data.submission.state}`) }}
@@ -178,9 +177,8 @@ async function reconcile(): Promise<void> {
           :files="data.assignment.files ?? []"
           :title="t('education.homeworkMaterials')"
         />
-      </AppCard>
-      <AppCard as="article">
-        <h2>{{ t('education.homeworkAnswer') }}</h2>
+      </AppPageSection>
+      <AppPageSection :title="t('education.homeworkAnswer')">
         <template v-if="activity">
           <p>
             {{
@@ -338,7 +336,7 @@ async function reconcile(): Promise<void> {
             {{ t('education.homeworkSubmit') }}
           </AppButton>
         </div>
-      </AppCard>
+      </AppPageSection>
       <HomeworkAnswerHistory
         :submission="data.submission"
         :organization-id="org()"
@@ -373,5 +371,5 @@ async function reconcile(): Promise<void> {
       :busy="busy"
       @confirm="submit"
     />
-  </section>
+  </AppPage>
 </template>

@@ -27,6 +27,8 @@ import { useEducationResource } from './resources';
 import { lessonDisplayStatus } from './status';
 import EducationAvatar from './EducationAvatar.vue';
 import EducationState from './EducationState.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 interface DashboardGroupItem {
   id: string;
@@ -146,35 +148,39 @@ const dateLine = computed(() =>
 );
 </script>
 <template>
-  <section class="edu-today">
-    <header class="edu-greeting">
-      <div>
-        <h1>
-          {{ t(`education.${workspace.header!.greeting}`)
-          }}{{ workspace.header!.displayName ? `, ${workspace.header!.displayName}` : '' }}!
-        </h1>
-        <p class="edu-date">{{ dateLine }}</p>
-      </div>
-      <AppIconButton
-        to="/notifications"
-        :label="`${t('education.notifications')}: ${workspace.header!.unreadCount}`"
-        variant="secondary"
-        size="m"
+  <AppPage
+    class="edu-today"
+    width="full"
+  >
+    <template #header>
+      <AppPageHeader
+        class="edu-page-title edu-greeting"
+        :title="`${t(`education.${workspace.header!.greeting}`)}${workspace.header!.displayName ? `, ${workspace.header!.displayName}` : ''}!`"
+        :description="dateLine"
       >
-        <Bell
-          :size="22"
-          aria-hidden="true"
-        />
-        <span
-          v-if="workspace.header!.unreadCount"
-          class="edu-dot"
-          aria-hidden="true"
-        >
-          {{ Math.min(workspace.header!.unreadCount, 99) }}
-        </span>
-      </AppIconButton>
-      <EducationAvatar />
-    </header>
+        <template #actions>
+          <AppIconButton
+            to="/notifications"
+            :label="`${t('education.notifications')}: ${workspace.header!.unreadCount}`"
+            variant="secondary"
+            size="m"
+          >
+            <Bell
+              :size="22"
+              aria-hidden="true"
+            />
+            <span
+              v-if="workspace.header!.unreadCount"
+              class="edu-dot"
+              aria-hidden="true"
+            >
+              {{ Math.min(workspace.header!.unreadCount, 99) }}
+            </span>
+          </AppIconButton>
+          <EducationAvatar />
+        </template>
+      </AppPageHeader>
+    </template>
     <div
       class="edu-week"
       role="group"
@@ -727,5 +733,5 @@ const dateLine = computed(() =>
         </div>
       </div>
     </template>
-  </section>
+  </AppPage>
 </template>

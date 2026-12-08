@@ -17,6 +17,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -188,12 +189,13 @@ onMounted(() => {
 </script>
 <template>
   <section class="core-privacy">
-    <header class="core-privacy__head">
-      <div>
-        <h2>{{ $t('corePrivacy.title') }}</h2>
-        <p>{{ $t('corePrivacy.intro') }}</p>
-      </div>
-      <div class="core-privacy__actions">
+    <AppPageHeader
+      :title="$t('corePrivacy.title')"
+      :description="$t('corePrivacy.intro')"
+      :heading-level="2"
+      size="m"
+    >
+      <template #actions>
         <AppButton
           :disabled="!human || submitting"
           @click="open"
@@ -211,8 +213,8 @@ onMounted(() => {
             discover();
           "
         />
-      </div>
-    </header>
+      </template>
+    </AppPageHeader>
     <AppCard v-if="!human">
       <p>{{ $t('corePrivacy.humanRequired') }}</p>
     </AppCard>

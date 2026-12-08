@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -11,7 +11,8 @@ import { formatDateTime } from '@/shared/formatting/date';
 import type { AuditEvent } from '@/shared/types';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -123,36 +124,41 @@ watch(
 
 <template>
   <section class="audit">
-    <header class="audit__header">
-      <h2 class="audit__title">{{ $t('audit.title') }}</h2>
-      <p class="audit__subtitle">{{ $t('audit.subtitle') }}</p>
-    </header>
+    <AppPageSection
+      :title="$t('audit.title')"
+      :description="$t('audit.subtitle')"
+      title-class="audit__title"
+    />
 
-    <AppCard>
-      <div class="audit__filters">
-        <AppInput
-          id="audit-action"
-          v-model="actionFilter"
-          :label="$t('audit.actionFilter')"
-          :placeholder="$t('audit.actionPlaceholder')"
-        />
-        <AppDropdown
-          id="audit-outcome"
-          v-model="outcomeFilter"
-          :label="$t('audit.outcome')"
-          :options="outcomeOptions"
-        />
-        <div class="audit__filter-actions">
-          <AppButton @click="applyFilters">{{ $t('audit.apply') }}</AppButton>
-          <AppButton
-            variant="secondary"
-            @click="resetFilters"
-          >
-            {{ $t('audit.reset') }}
-          </AppButton>
-        </div>
-      </div>
-    </AppCard>
+    <AppPageSection>
+      <AppToolbar :label="$t('audit.title')">
+        <template #filters>
+          <AppInput
+            id="audit-action"
+            v-model="actionFilter"
+            :label="$t('audit.actionFilter')"
+            :placeholder="$t('audit.actionPlaceholder')"
+          />
+          <AppDropdown
+            id="audit-outcome"
+            v-model="outcomeFilter"
+            :label="$t('audit.outcome')"
+            :options="outcomeOptions"
+          />
+        </template>
+        <template #actions>
+          <div class="audit__filter-actions">
+            <AppButton @click="applyFilters">{{ $t('audit.apply') }}</AppButton>
+            <AppButton
+              variant="secondary"
+              @click="resetFilters"
+            >
+              {{ $t('audit.reset') }}
+            </AppButton>
+          </div>
+        </template>
+      </AppToolbar>
+    </AppPageSection>
 
     <AppSkeleton
       v-if="loading"
@@ -171,7 +177,7 @@ watch(
       </AppButton>
     </AppErrorState>
 
-    <AppCard v-else-if="items.length > 0">
+    <AppPageSection v-else-if="items.length > 0">
       <ol class="audit__list">
         <li
           v-for="event in items"
@@ -197,8 +203,8 @@ watch(
           </div>
           <p class="audit__meta">
             {{ event.actor_type }}
-            <span v-if="event.actor_id">· {{ event.actor_id }}</span>
-            · {{ event.resource_type }} · {{ event.resource_id }}
+            <span v-if="event.actor_id">В· {{ event.actor_id }}</span>
+            В· {{ event.resource_type }} В· {{ event.resource_id }}
           </p>
           <AppDisclosure
             v-if="Object.keys(event.metadata).length > 0"
@@ -227,7 +233,7 @@ watch(
           {{ $t(moreError ? 'common.retry' : 'audit.loadMore') }}
         </AppButton>
       </div>
-    </AppCard>
+    </AppPageSection>
 
     <AppEmptyState
       v-else
@@ -241,36 +247,12 @@ watch(
 .audit {
   display: grid;
   gap: var(--space-16);
-}
-.audit__header {
-  display: grid;
-  gap: var(--space-4);
-}
-.audit__title {
-  font-size: var(--type-h2-size);
-  letter-spacing: var(--type-h2-tracking);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-}
-.audit__subtitle {
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-}
-.audit__filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: var(--space-12);
-  align-items: end;
+  min-width: 0;
 }
 .audit__filter-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  padding-bottom: var(--space-2);
 }
 .audit__list {
   display: grid;

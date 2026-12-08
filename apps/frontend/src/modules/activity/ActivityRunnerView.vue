@@ -7,6 +7,9 @@ import { ApiError } from '@/shared/api/errors';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { activityApi, type ActivityAttempt, type ActivityFinishedResult } from './activityApi';
 import { actT } from './activityI18n';
 import { loadLocalDraft, removeLocalDraft, saveLocalDraft } from './draftStorage';
@@ -617,18 +620,23 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="uact-runner">
-    <p v-if="loading">{{ actT('loadingText') }}</p>
-    <p
+    <AppSkeleton
+      v-if="loading"
+      variant="card"
+      :lines="3"
+    />
+    <AppErrorState
       v-if="errorMsg"
-      class="uact-err"
-    >
-      {{ errorMsg }}
-    </p>
+      :message="errorMsg"
+    />
 
     <template v-if="attempt">
-      <header class="uact-runner__head">
-        <div class="uact-runner__title-row">
-          <h1>{{ attempt.activityTitle }}</h1>
+      <AppPageHeader
+        class="uact-runner__head"
+        :title="attempt.activityTitle"
+        size="m"
+      >
+        <template #status>
           <AppBadge variant="primary">{{ attempt.state }}</AppBadge>
           <span
             v-if="formattedTimeLeft !== null"
@@ -638,29 +646,31 @@ onBeforeUnmount(() => {
             {{ actT('timeRemaining') }}:
             <strong>{{ formattedTimeLeft }}</strong>
           </span>
-        </div>
-        <div
+        </template>
+        <template
           v-if="!isReadonly || showClose"
-          class="uact-runner__btns"
+          #actions
         >
-          <AppButton
-            v-if="!isReadonly"
-            size="s"
-            variant="secondary"
-            @click="saveDraftNow"
-          >
-            {{ actT('saveDraft') }}
-          </AppButton>
-          <AppButton
-            v-if="showClose"
-            size="s"
-            variant="ghost"
-            @click="emit('close')"
-          >
-            {{ actT('cancelBtn') }}
-          </AppButton>
-        </div>
-      </header>
+          <div class="uact-runner__btns">
+            <AppButton
+              v-if="!isReadonly"
+              size="s"
+              variant="secondary"
+              @click="saveDraftNow"
+            >
+              {{ actT('saveDraft') }}
+            </AppButton>
+            <AppButton
+              v-if="showClose"
+              size="s"
+              variant="ghost"
+              @click="emit('close')"
+            >
+              {{ actT('cancelBtn') }}
+            </AppButton>
+          </div>
+        </template>
+      </AppPageHeader>
 
       <div
         v-if="attempt.state === 'PENDING_REVIEW'"
@@ -719,25 +729,6 @@ onBeforeUnmount(() => {
   gap: var(--space-16);
   padding: var(--space-16);
 }
-.uact-runner__head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-12);
-}
-.uact-runner__title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-10);
-}
-.uact-runner__title-row h1 {
-  margin: 0;
-  font-size: var(--type-h1-size);
-  font-weight: var(--type-h1-weight);
-  line-height: var(--type-h1-line);
-}
 .uact-runner__timer {
   padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-control-s);
@@ -762,8 +753,5 @@ onBeforeUnmount(() => {
 }
 .uact-result--expired {
   border-color: var(--danger);
-}
-.uact-err {
-  color: var(--danger);
 }
 </style>

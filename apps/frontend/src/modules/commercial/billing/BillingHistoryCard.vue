@@ -1,16 +1,18 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import { formatDateTime } from '@/shared/formatting/date';
+import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
+import type { AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import { formatMoney } from '@/shared/formatting/money';
 import type { BillingHistoryItem, BillingState } from '@/shared/api/commercial/billingState';
 import { billingStatusLabel, documentNumber } from './billingPresentation';
 
-defineProps<{
+const props = defineProps<{
   history: BillingState['history'] | null;
   query: string;
   busy: boolean;
@@ -26,168 +28,133 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n();
 
+const columns = computed<AppDataTableColumn<BillingHistoryItem>[]>(() => [
+  { key: 'document', label: t('billing.documents') },
+  { key: 'created_at', label: t('picker.date'), format: 'datetime' },
+  { key: 'status', label: t('workbench.fields.status') },
+]);
+
+const rows = computed(() => props.history?.items ?? []);
+const rowKey = (row: BillingHistoryItem): string => `${row.kind}:${row.id}`;
+const offset = computed(() => props.history?.offset ?? 0);
+const limit = computed(() => props.history?.limit ?? 25);
+const total = computed(() => props.history?.total ?? 0);
+
 function statusLabel(status: string): string {
   return billingStatusLabel(status, t);
+}
+
+function pageTo(next: number): void {
+  emit('page', next);
 }
 </script>
 
 <template>
-  <AppCard>
-    <h3>{{ $t('billing.historyTitle') }}</h3>
-    <form
-      class="billing__search-form"
-      @submit.prevent="emit('search')"
-    >
-      <AppInput
-        id="billing-history-query"
-        class="billing__search-input"
-        :model-value="query"
-        :label="$t('billing.historySearch')"
-        maxlength="36"
-        size="m"
-        @update:model-value="emit('update:query', String($event))"
-      />
-      <AppButton
-        type="submit"
-        variant="secondary"
-        :loading="busy"
-      >
-        {{ $t('billing.historyFind') }}
-      </AppButton>
-    </form>
-    <p
-      v-if="error"
-      class="billing__error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
-    <AppSkeleton
-      v-else-if="busy"
-      variant="table"
-      :rows="3"
-      :columns="3"
-    />
-    <AppEmptyState
-      v-else-if="!history?.items.length"
-      :title="$t('billing.historyEmpty')"
-    />
-    <ul
-      v-else
+  <AppPageSection :title="$t('billing.historyTitle')">
+    <AppToolbar :label="$t('billing.historyTitle')">
+      <template #filters>
+        <form
+          class="billing__search-form"
+          @submit.prevent="emit('search')"
+        >
+          <AppInput
+            id="billing-history-query"
+            class="billing__search-input"
+            :model-value="query"
+            :label="$t('billing.historySearch')"
+            maxlength="36"
+            size="m"
+            @update:model-value="emit('update:query', String($event))"
+          />
+          <AppButton
+            type="submit"
+            variant="secondary"
+            :loading="busy"
+          >
+            {{ $t('billing.historyFind') }}
+          </AppButton>
+        </form>
+      </template>
+    </AppToolbar>
+
+    <AppDataTable
       class="billing__history"
+      :columns="columns"
+      :rows="rows"
+      :row-key="rowKey"
+      :label="$t('billing.historyTitle')"
+      :loading="busy"
+      :error="error"
+      :empty="$t('billing.historyEmpty')"
+      @retry="emit('search')"
     >
-      <li
-        v-for="item in history.items"
-        :key="`${item.kind}:${item.id}`"
-      >
-        <div>
+      <template #cell-document="{ row }">
+        <div class="billing__document-cell">
           <strong>
-            {{ $t(`billing.documentKind.${item.kind}`) }} №{{ documentNumber(item.id) }}
+            {{ $t(`billing.documentKind.${row.kind}`) }} №{{ documentNumber(row.id) }}
           </strong>
           <p class="billing__muted">
-            {{ formatDateTime(item.created_at, locale) }} ·
-            {{ formatMoney(item.amount_minor, item.currency, locale) }} ·
-            {{ statusLabel(item.status) }}
+            {{ formatMoney(row.amount_minor, row.currency, locale) }}
           </p>
         </div>
+      </template>
+
+      <template #cell-status="{ row }">
+        {{ statusLabel(row.status) }}
+      </template>
+
+      <template #actions="{ row }">
         <AppButton
           variant="secondary"
           size="s"
-          @click="emit('open', item)"
+          @click="emit('open', row)"
         >
           {{ $t('admin.details') }}
         </AppButton>
-      </li>
-    </ul>
-    <div
+      </template>
+    </AppDataTable>
+
+    <AppPagination
       v-if="history"
-      class="billing__actions"
-    >
-      <AppButton
-        icon="chevron-left"
-        :label="$t('common.previous')"
-        variant="secondary"
-        size="s"
-        :disabled="busy || history.offset === 0"
-        @click="emit('page', Math.max(0, history.offset - 25))"
-      />
-      <span>
-        {{ history.offset + Math.min(1, history.items.length) }}–{{
-          history.offset + history.items.length
-        }}
-        / {{ history.total }}
-      </span>
-      <AppButton
-        icon="chevron-right"
-        :label="$t('common.next')"
-        variant="secondary"
-        size="s"
-        :disabled="busy || history.offset + 25 >= history.total"
-        @click="emit('page', history.offset + 25)"
-      />
-    </div>
-  </AppCard>
+      :offset="offset"
+      :limit="limit"
+      :total="total"
+      :label="$t('billing.historyTitle')"
+      :loading="busy"
+      @update:offset="pageTo"
+      @prev="pageTo(Math.max(0, offset - limit))"
+      @next="pageTo(offset + limit)"
+    />
+  </AppPageSection>
 </template>
 
 <style scoped>
-.billing__muted {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-.billing h3 {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-}
-.billing__history {
+.billing__document-cell {
   display: grid;
-  gap: var(--space-12);
-  padding: 0;
-  margin-top: var(--space-16);
-  list-style: none;
+  gap: var(--space-2);
+  min-width: 0;
 }
-.billing__history li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding: var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
+
+.billing__muted {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--type-body-small-size);
+  letter-spacing: var(--type-body-small-tracking);
+  line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
 }
+
 .billing__search-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-8);
-  margin-top: var(--space-12);
+  width: 100%;
+  min-width: 0;
 }
+
 .billing__search-input {
   flex: 1 1 280px;
   max-width: 420px;
-}
-.billing__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin-top: var(--space-12);
-}
-.billing__error {
-  padding: var(--space-12);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-control-m);
-  background: var(--danger-soft);
-  color: var(--danger-text);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
 }
 </style>

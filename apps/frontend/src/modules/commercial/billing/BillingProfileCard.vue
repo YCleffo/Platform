@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 
 defineProps<{
@@ -26,9 +26,10 @@ const postalCode = defineModel<string>('postalCode', { required: true });
 </script>
 
 <template>
-  <AppCard>
-    <h3>{{ $t('billing.profileTitle') }}</h3>
-    <p class="billing__muted">{{ $t('billing.profileHint') }}</p>
+  <AppPageSection
+    :title="$t('billing.profileTitle')"
+    :description="$t('billing.profileHint')"
+  >
     <div class="billing__form-grid">
       <AppInput
         id="billing-legal-name"
@@ -105,38 +106,22 @@ const postalCode = defineModel<string>('postalCode', { required: true });
         {{ $t('billing.confirmCatalog') }}
       </AppButton>
     </div>
-  </AppCard>
+  </AppPageSection>
 </template>
 
 <style scoped>
-.billing__muted {
-  margin-top: var(--space-4);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-.billing h3 {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  color: var(--text-1);
-}
 .billing__form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: var(--space-12);
-  margin-top: var(--space-12);
 }
+
 .billing__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin-top: var(--space-12);
 }
+
 .billing__error {
   padding: var(--space-12);
   border: 1px solid var(--danger);

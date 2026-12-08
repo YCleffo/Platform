@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatMoney } from '@/shared/formatting/money';
 import type { Invoice, Payment, PlanChange, Receipt, Refund, RefundList } from '@/shared/types';
@@ -36,18 +36,20 @@ function statusLabel(status: string): string {
 </script>
 
 <template>
-  <AppCard>
-    <div class="billing__card-head">
-      <h3>{{ $t('billing.documents') }}</h3>
+  <AppPageSection :title="$t('billing.documents')">
+    <template
+      v-if="documentLoading"
+      #actions
+    >
       <AppButton
-        v-if="documentLoading"
         size="s"
         variant="secondary"
         loading
       >
         {{ $t('common.loading') }}
       </AppButton>
-    </div>
+    </template>
+
     <p
       v-if="documentError"
       class="billing__error"
@@ -202,48 +204,35 @@ function statusLabel(status: string): string {
         {{ statusLabel(refundDoc.receipt.status) }}
       </p>
     </section>
-  </AppCard>
+  </AppPageSection>
 </template>
 
 <style scoped>
 .billing__muted {
-  margin-top: var(--space-4);
+  margin: 0;
+  color: var(--text-2);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
+  font-weight: var(--type-body-medium-weight);
 }
-.billing__card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-12);
-}
-.billing__card-head h3,
-.billing h3,
-.billing h4 {
+
+.billing__document h4 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-1);
   font-size: var(--type-h3-size);
   letter-spacing: var(--type-h3-tracking);
   line-height: var(--type-h3-line);
   font-weight: var(--type-h3-weight);
-  color: var(--text-1);
 }
-.billing__document h4,
-.billing__document .billing__line span {
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
+
 .billing__document {
-  margin-top: var(--space-16);
   display: grid;
   gap: var(--space-8);
+  min-width: 0;
 }
-.billing__document h4 {
-  margin-bottom: var(--space-4);
-}
+
 .billing__line {
   display: flex;
   flex-wrap: wrap;
@@ -252,16 +241,17 @@ function statusLabel(status: string): string {
   padding-bottom: var(--space-8);
   border-bottom: 1px solid var(--border);
   font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
+  font-weight: var(--type-body-medium-weight);
 }
+
 .billing__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin-top: var(--space-12);
 }
+
 .billing__error {
   padding: var(--space-12);
   border: 1px solid var(--danger);

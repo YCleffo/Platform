@@ -277,7 +277,7 @@ async function verifyNavigation() {
     await page.goto(`${BASE}/plans`, { waitUntil: 'domcontentloaded' });
     await heading.waitFor();
     const tableScroll = page.locator('.plans__table');
-    const caption = tableScroll.locator('caption');
+    const caption = tableScroll.locator('thead');
     await caption.scrollIntoViewIfNeeded();
     const tableBounds = await tableScroll.boundingBox();
     const captionBounds = await caption.boundingBox();

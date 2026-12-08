@@ -10,6 +10,8 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import SuperadminAccountsTable from './SuperadminAccountsTable.vue';
 import SuperadminHealthGrid from './SuperadminHealthGrid.vue';
 import SuperadminOrganizationsTable from './SuperadminOrganizationsTable.vue';
@@ -89,24 +91,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="superadmin">
-    <header class="superadmin__header">
-      <div class="superadmin__intro">
-        <h1 class="superadmin__title">
-          {{ $t('platformAdmin.title') }}
-        </h1>
-        <p class="superadmin__subtitle">
-          {{ $t('platformAdmin.subtitle') }}
-        </p>
-      </div>
+  <AppPage
+    class="superadmin"
+    width="wide"
+  >
+    <template #header>
+      <AppPageHeader
+        :title="$t('platformAdmin.title')"
+        :description="$t('platformAdmin.subtitle')"
+      />
+    </template>
 
+    <template #toolbar>
       <AppTabs
         :model-value="activeTab"
         :items="tabItems"
         :label="t('platformAdmin.title')"
         @update:model-value="selectTab"
       />
-    </header>
+    </template>
 
     <div
       v-if="activeTab === 'organizations'"
@@ -356,5 +359,5 @@ onMounted(() => {
         </div>
       </div>
     </AppDialog>
-  </div>
+  </AppPage>
 </template>

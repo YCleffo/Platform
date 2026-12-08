@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -15,6 +14,29 @@ import HomeworkForm from './HomeworkForm.vue';
 import HomeworkFiles from './HomeworkFiles.vue';
 import { homeworkApi } from './api';
 import { useHomeworkMutation, useHomeworkResource } from './resources';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+
+interface SubmissionRow {
+  recipientId: string;
+  submissionId?: string | null;
+  studentId: string;
+  name: string;
+  state: string;
+  submittedAt?: string | null;
+  late?: boolean;
+  resultStatus?: string | null;
+}
+
+const submissionColumns = computed<AppDataTableColumn<SubmissionRow>[]>(() => [
+  { key: 'student', label: t('education.student') },
+  { key: 'state', label: t('education.homeworkState') },
+  { key: 'submittedAt', label: t('education.homeworkSubmittedAt') },
+  { key: 'resultStatus', label: t('education.results') },
+]);
 const workspace = useEducationWorkspace(),
   route = useRoute(),
   { t, locale } = useEducationI18n(),
@@ -108,16 +130,13 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <section>
-    <header class="edu-page-title">
-      <h1>{{ data?.assignment.title ?? t('education.homework') }}</h1>
-      <RouterLink
-        to="/homework"
-        class="edu-link"
-      >
-        {{ t('education.homeworkAll') }}
-      </RouterLink>
-    </header>
+  <AppPage width="wide">
+    <template #header>
+      <AppPageHeader
+        :title="data?.assignment.title ?? t('education.homework')"
+        :back-to="'/homework'"
+      />
+    </template>
     <EducationState
       :loading="loading"
       :error="error"
@@ -153,7 +172,7 @@ async function reconcile(): Promise<void> {
         @cancel="editing = false"
       />
       <template v-else>
-        <AppCard as="article">
+        <AppPageSection>
           <div class="edu-form-actions">
             <EducationStatusBadge :status="data.assignment.status">
               {{ t(`education.homework${data.assignment.status}`) }}
@@ -227,9 +246,8 @@ async function reconcile(): Promise<void> {
             :title="t('education.homeworkMaterials')"
             @changed="refresh"
           />
-        </AppCard>
-        <AppCard as="section">
-          <h2>{{ t('education.homeworkRecipients') }}</h2>
+        </AppPageSection>
+        <AppPageSection :title="t('education.homeworkRecipients')">
           <div
             v-if="data.assignment.status === 'PUBLISHED' && students.data.value"
             class="edu-form"
@@ -276,90 +294,67 @@ async function reconcile(): Promise<void> {
             :error="students.error.value"
             @retry="students.refresh"
           />
-          <div
-            class="edu-homework-table-wrap edu-table-wrap"
-            tabindex="0"
-            :aria-label="t('education.homeworkRecipients')"
+          <AppDataTable
+            :columns="submissionColumns"
+            :rows="data.submissions.items"
+            row-key="recipientId"
+            :label="t('education.homeworkRecipients')"
+            :empty="!data.submissions.items.length ? t('education.noHomework') : null"
+            sticky-header
+            framed
+            min-width="720px"
+            @retry="refresh"
           >
-            <table class="edu-table">
-              <caption class="edu-sr-only">{{ t('education.homeworkRecipients') }}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{{ t('education.student') }}</th>
-                  <th scope="col">{{ t('education.homeworkState') }}</th>
-                  <th scope="col">{{ t('education.homeworkSubmittedAt') }}</th>
-                  <th scope="col">{{ t('education.results') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="row in data.submissions.items"
-                  :key="row.recipientId"
-                >
-                  <td>
-                    <RouterLink
-                      v-if="row.submissionId"
-                      :to="`/homework/submissions/${row.submissionId}`"
-                      class="edu-link"
-                    >
-                      {{ row.name }}
-                    </RouterLink>
-                    <RouterLink
-                      v-else
-                      :to="`/students/${row.studentId}`"
-                      class="edu-link"
-                    >
-                      {{ row.name }}
-                    </RouterLink>
-                  </td>
-                  <td>{{ t(`education.homework${row.state}`) }}</td>
-                  <td>
-                    {{ row.submittedAt ? date(row.submittedAt) : '—' }}
-                    <strong
-                      v-if="row.late"
-                      class="edu-error"
-                    >
-                      · {{ t('education.homeworkLate') }}
-                    </strong>
-                  </td>
-                  <td>
-                    {{
-                      row.resultStatus
-                        ? t(
-                            `education.${row.resultStatus === 'needs_support' ? 'needsSupport' : row.resultStatus}`,
-                          )
-                        : '—'
-                    }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p
-            v-if="!data.submissions.items.length"
-            class="edu-subtle"
-          >
-            {{ t('education.noHomework') }}
-          </p>
-          <div class="edu-form-actions">
-            <AppButton
-              v-if="offset"
-              variant="secondary"
-              @click="offset = Math.max(0, offset - 50)"
-            >
-              {{ t('education.back') }}
-            </AppButton>
-            <AppButton
-              v-if="data.submissions.nextOffset !== null"
-              variant="secondary"
-              @click="offset = data!.submissions.nextOffset!"
-            >
-              {{ t('education.loadMore') }}
-            </AppButton>
-          </div>
-        </AppCard>
-        <AppCard as="section">
-          <h2>{{ t('education.homeworkHistory') }}</h2>
+            <template #cell-student="{ row }">
+              <RouterLink
+                v-if="row.submissionId"
+                :to="`/homework/submissions/${row.submissionId}`"
+                class="edu-link"
+              >
+                {{ row.name }}
+              </RouterLink>
+              <RouterLink
+                v-else
+                :to="`/students/${row.studentId}`"
+                class="edu-link"
+              >
+                {{ row.name }}
+              </RouterLink>
+            </template>
+            <template #cell-state="{ row }">
+              {{ t(`education.homework${row.state}`) }}
+            </template>
+            <template #cell-submittedAt="{ row }">
+              {{ row.submittedAt ? date(row.submittedAt) : '—' }}
+              <strong
+                v-if="row.late"
+                class="edu-error"
+              >
+                · {{ t('education.homeworkLate') }}
+              </strong>
+            </template>
+            <template #cell-resultStatus="{ row }">
+              {{
+                row.resultStatus
+                  ? t(
+                      `education.${row.resultStatus === 'needs_support' ? 'needsSupport' : row.resultStatus}`,
+                    )
+                  : '—'
+              }}
+            </template>
+          </AppDataTable>
+          <AppPagination
+            mode="offset"
+            :offset="offset"
+            :limit="50"
+            :has-more="data.submissions.nextOffset !== null"
+            :label="t('education.homeworkRecipients')"
+            @update:offset="offset = $event"
+            @prev="offset = Math.max(0, offset - 50)"
+            @next="offset = data.submissions.nextOffset ?? offset"
+          />
+        </AppPageSection>
+        <AppPageSection :title="t('education.homeworkHistory')">
           <ul class="edu-list edu-list--flush">
             <li
               v-for="revision in data.history.items"
@@ -373,23 +368,17 @@ async function reconcile(): Promise<void> {
               <time>{{ date(revision.createdAt) }}</time>
             </li>
           </ul>
-          <div class="edu-form-actions">
-            <AppButton
-              v-if="historyOffset"
-              variant="secondary"
-              @click="historyOffset = Math.max(0, historyOffset - 50)"
-            >
-              {{ t('education.back') }}
-            </AppButton>
-            <AppButton
-              v-if="data.history.nextOffset !== null"
-              variant="secondary"
-              @click="historyOffset = data!.history.nextOffset!"
-            >
-              {{ t('education.loadMore') }}
-            </AppButton>
-          </div>
-        </AppCard>
+          <AppPagination
+            mode="offset"
+            :offset="historyOffset"
+            :limit="50"
+            :has-more="data.history.nextOffset !== null"
+            :label="t('education.homeworkHistory')"
+            @update:offset="historyOffset = $event"
+            @prev="historyOffset = Math.max(0, historyOffset - 50)"
+            @next="historyOffset = data.history.nextOffset ?? historyOffset"
+          />
+        </AppPageSection>
       </template>
     </template>
     <AppConfirmDialog
@@ -402,5 +391,5 @@ async function reconcile(): Promise<void> {
       :busy="busy"
       @confirm="lifecycle"
     />
-  </section>
+  </AppPage>
 </template>

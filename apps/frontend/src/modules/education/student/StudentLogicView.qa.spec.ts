@@ -1,7 +1,8 @@
-// @vitest-environment happy-dom
+﻿// @vitest-environment happy-dom
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
+import { i18n } from '@/shared/i18n';
 import { coreAdminSession } from '@/core/admin/session';
 import StudentLogicView from './StudentLogicView.vue';
 import LogicLabPlugin from '@/modules/activity/plugins/LogicLabPlugin.vue';
@@ -104,6 +105,7 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
     const { activityApi } = await import('@/modules/activity/activityApi');
     const wrapper = mount(StudentLogicView, {
       global: {
+        plugins: [i18n],
         stubs: {
           RouterLink: true,
           ActivityRunnerView: {
@@ -134,6 +136,7 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
 
     const wrapper = mount(StudentLogicView, {
       global: {
+        plugins: [i18n],
         stubs: {
           RouterLink: true,
           ActivityRunnerView: {
@@ -190,7 +193,7 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
     expect(wrapper.text()).toContain('Each term adds +2.');
     expect(wrapper.text()).toContain('(8)');
     const verdict = wrapper.get('.uact-logic__verdict');
-    expect(verdict.text()).toMatch(/Incorrect|Неверно/);
+    expect(verdict.text()).toMatch(/Incorrect|РќРµРІРµСЂРЅРѕ/);
     expect(verdict.get('use').attributes('href')).toMatch(/#close$/);
   });
 });
