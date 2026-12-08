@@ -6,12 +6,14 @@ interface Props {
   title?: string;
   description?: string;
   icon?: Component;
+  headingLevel?: 1 | 2 | 3;
 }
 
 withDefaults(defineProps<Props>(), {
   title: undefined,
   description: undefined,
   icon: undefined,
+  headingLevel: undefined,
 });
 </script>
 
@@ -24,12 +26,13 @@ withDefaults(defineProps<Props>(), {
         aria-hidden="true"
       />
     </div>
-    <p
+    <component
+      :is="headingLevel ? `h${headingLevel}` : 'p'"
       v-if="title"
       class="app-empty__title"
     >
       {{ title }}
-    </p>
+    </component>
     <p
       v-if="description"
       class="app-empty__description"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import { AppIcon } from '@/shared/ui/icons';
 
@@ -18,8 +18,9 @@ const props = withDefaults(
     items: readonly AppTabItem[];
     label: string;
     size?: 's' | 'm';
+    scrollable?: boolean;
   }>(),
-  { size: 'm' },
+  { size: 'm', scrollable: false },
 );
 
 const emit = defineEmits<{
@@ -74,13 +75,26 @@ function onKeydown(event: KeyboardEvent): void {
   const value = button.dataset.tabValue;
   if (value !== undefined) emit('update:modelValue', value);
 }
+
+watch(
+  [selectedValue, () => props.scrollable],
+  async () => {
+    if (!props.scrollable) return;
+    await nextTick();
+    const active = listEl.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (active && typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  },
+  { flush: 'post' },
+);
 </script>
 
 <template>
   <div
     ref="listEl"
     class="app-tabs"
-    :class="`app-tabs--${size}`"
+    :class="[`app-tabs--${size}`, { 'app-tabs--scrollable': scrollable }]"
     role="tablist"
     :aria-label="label"
     @keydown="onKeydown"
@@ -97,6 +111,7 @@ function onKeydown(event: KeyboardEvent): void {
       :data-tab-value="item.value"
       :data-tab-link="item.to !== undefined ? 'true' : undefined"
       :aria-selected="item.value === selectedValue ? 'true' : 'false'"
+      :aria-current="item.value === selectedValue ? 'page' : undefined"
       :disabled="item.to === undefined ? item.disabled : undefined"
       :aria-disabled="item.to !== undefined && item.disabled ? 'true' : undefined"
       :tabindex="tabbable(item) ? 0 : -1"
@@ -203,6 +218,19 @@ function onKeydown(event: KeyboardEvent): void {
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
   text-align: center;
+}
+
+.app-tabs--scrollable {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
+.app-tabs--scrollable .app-tabs__tab {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 @media (pointer: coarse) {

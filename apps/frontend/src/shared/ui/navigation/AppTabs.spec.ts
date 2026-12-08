@@ -80,7 +80,15 @@ describe('AppTabs', () => {
     const links = wrapper.findAll('a[role="tab"]');
     expect(links).toHaveLength(2);
     expect(links[0]!.attributes('aria-selected')).toBe('true');
+    expect(links[0]!.attributes('aria-current')).toBe('page');
     await links[1]!.trigger('click');
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('supports a single-row scrollable variant for narrow layouts', () => {
+    const wrapper = mount(AppTabs, {
+      props: { modelValue: 'all', items, label: 'Sections', scrollable: true },
+    });
+    expect(wrapper.classes()).toContain('app-tabs--scrollable');
   });
 });

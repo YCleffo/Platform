@@ -1,17 +1,39 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { CircleAlert } from '@/shared/ui/icons';
 
+type ErrorKind = 'error' | 'offline' | 'access-denied' | 'not-found';
+
 interface Props {
+  kind?: ErrorKind;
   title?: string;
   message?: string;
+  headingLevel?: 1 | 2 | 3;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
+  kind: 'error',
   title: undefined,
   message: undefined,
+  headingLevel: undefined,
 });
 
 defineEmits<{ retry: [] }>();
+const { t } = useI18n();
+
+const effectiveTitle = computed(() => {
+  if (props.title) return props.title;
+  if (props.kind === 'offline') return t('common.offlineTitle');
+  if (props.kind === 'access-denied') return t('common.accessDeniedTitle');
+  if (props.kind === 'not-found') return t('common.notFoundTitle');
+  return undefined;
+});
+const effectiveMessage = computed(() => {
+  if (props.message) return props.message;
+  if (props.kind === 'offline') return t('common.offlineMessage');
+  return undefined;
+});
 </script>
 
 <template>
@@ -25,17 +47,18 @@ defineEmits<{ retry: [] }>();
         aria-hidden="true"
       />
     </div>
-    <p
-      v-if="title"
+    <component
+      :is="headingLevel ? `h${headingLevel}` : 'p'"
+      v-if="effectiveTitle"
       class="app-error__title"
     >
-      {{ title }}
-    </p>
+      {{ effectiveTitle }}
+    </component>
     <p
-      v-if="message"
+      v-if="effectiveMessage"
       class="app-error__message"
     >
-      {{ message }}
+      {{ effectiveMessage }}
     </p>
     <slot />
   </div>

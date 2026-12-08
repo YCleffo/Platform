@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { createI18n } from 'vue-i18n';
+import en from '@/shared/i18n/messages/en';
+import AppErrorState from './AppErrorState.vue';
+
+const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+
+describe('AppErrorState', () => {
+  it('renders canonical access denied copy and actions', () => {
+    const wrapper = mount(AppErrorState, {
+      props: { kind: 'access-denied', headingLevel: 2 },
+      slots: { default: '<button>Back</button>' },
+      global: { plugins: [i18n] },
+    });
+    expect(wrapper.get('h2').text()).toBe('Access denied');
+    expect(wrapper.get('button').text()).toBe('Back');
+    expect(wrapper.attributes('role')).toBe('alert');
+  });
+
+  it('renders offline copy with its default message', () => {
+    const wrapper = mount(AppErrorState, {
+      props: { kind: 'offline' },
+      global: { plugins: [i18n] },
+    });
+    expect(wrapper.text()).toContain('You are offline');
+    expect(wrapper.text()).toContain('Check your connection');
+  });
+});

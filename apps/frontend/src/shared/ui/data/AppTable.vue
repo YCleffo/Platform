@@ -118,4 +118,38 @@ withDefaults(
   top: 0;
   z-index: 1;
 }
+
+.app-table :slotted(th) {
+  padding: var(--space-10) var(--space-12);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--type-table-header-family), var(--font-sans);
+  font-size: var(--type-table-header-size);
+  line-height: var(--type-table-header-line);
+  font-weight: var(--type-table-header-weight);
+  letter-spacing: var(--type-table-header-tracking);
+  text-align: left;
+  white-space: nowrap;
+  transition: var(--theme-transition);
+}
+
+.app-table :slotted(td) {
+  padding: var(--space-10) var(--space-12);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  transition: var(--theme-transition);
+}
+
+.app-table--compact :slotted(th),
+.app-table--compact :slotted(td) {
+  padding: var(--space-6) var(--space-10);
+}
+
+.app-table--sticky :slotted(th) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
 </style>
