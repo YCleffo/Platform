@@ -958,6 +958,9 @@ jobs:
             tail -n 500 /tmp/core-auth-e2e.log || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f /tmp/core-auth-e2e.log ]]; then
+            grep -aE "Error|error|failed|FAIL|Assertion|expected|Received|Timeout|not found" /tmp/core-auth-e2e.log | tail -n 25 | while IFS= read -r line; do echo "::error title=core-auth::$line"; done
+          fi
       - name: Verify real Core MFA and session management
         working-directory: apps/frontend
         run: npm run test:e2e:core-security
@@ -1171,6 +1174,7 @@ jobs:
                 echo '```'
                 tail -n 400 "$file"
                 echo '```'
+                grep -aE "Error|error|failed|FAIL|Assertion|expected|Received|Timeout|not found" "$file" | tail -n 25 | while IFS= read -r line; do echo "::error title=$file::$line"; done
               fi
             done
           } >> "$GITHUB_STEP_SUMMARY"
@@ -1345,6 +1349,9 @@ jobs:
             tail -n 600 /tmp/e2e-frontend07.log || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f /tmp/e2e-frontend07.log ]]; then
+            grep -aE "Error|error|failed|FAIL|Assertion|expected|Received|Timeout|not found" /tmp/e2e-frontend07.log | tail -n 25 | while IFS= read -r line; do echo "::error title=frontend07::$line"; done
+          fi
       - name: Upload Education FRONTEND_07 browser evidence
         if: always()
         uses: actions/upload-artifact@v6
