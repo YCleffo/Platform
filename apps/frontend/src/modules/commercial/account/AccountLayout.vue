@@ -133,7 +133,7 @@ function switchAccount(id: string): void {
     :tabs="detail ? tabItems : []"
     :active-tab="activeTab"
     :tabs-label="$t('account.sections')"
-    title-class="account-layout__name"
+    :title-class="detail ? 'account-layout__name' : undefined"
     @retry="store.loadAccount(accountId)"
   >
     <template #status>

@@ -242,6 +242,7 @@ async function saveResult(studentId: string): Promise<void> {
   <AppPage width="wide">
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="data?.lesson?.title ?? t('education.openLesson')"
         :back-to="'/calendar'"
       >

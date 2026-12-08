@@ -229,7 +229,10 @@ watch(data, async (value) => {
     width="full"
   >
     <template #header>
-      <AppPageHeader :title="t('education.calendar')">
+      <AppPageHeader
+        class="edu-page-title"
+        :title="t('education.calendar')"
+      >
         <template #actions>
           <AppButton
             :to="`/lessons/new?date=${selected}`"

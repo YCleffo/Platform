@@ -132,6 +132,7 @@ async function submit(): Promise<void> {
 </script>
 <template>
   <AppFormPage
+    class="edu-page-title"
     :title="t('education.editLesson')"
     :back-to="`/lessons/${id}`"
     :loading="loading"

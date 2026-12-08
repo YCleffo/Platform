@@ -12,6 +12,7 @@ const router = useRouter(),
   <AppPage>
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="t('education.createHomework')"
         :description="t('education.homeworkDescription')"
         :back-to="'/homework'"

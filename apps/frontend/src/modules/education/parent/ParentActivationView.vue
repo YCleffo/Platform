@@ -83,6 +83,7 @@ onScopeDispose(() => {
       <template #header>
         <p class="edu-brand">{{ $t('moduleNames.education') }}</p>
         <AppPageHeader
+          class="edu-page-title"
           :title="t('education.activateParentInvitation')"
           :description="t('education.parentActivationHint')"
         />

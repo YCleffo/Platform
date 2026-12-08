@@ -225,6 +225,7 @@ async function submit(): Promise<void> {
 </script>
 <template>
   <AppFormPage
+    class="edu-page-title"
     :title="title"
     :description="t('education.createHint')"
     :back-to="listPath"

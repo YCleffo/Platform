@@ -37,6 +37,7 @@ async function create(): Promise<void> {
 </script>
 <template>
   <AppCollectionPage
+    class="edu-page-title"
     :title="t('education.programs')"
     :description="t('education.catalogHistoryHint')"
     :loading="loading && !data"

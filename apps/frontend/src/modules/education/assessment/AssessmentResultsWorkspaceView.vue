@@ -157,6 +157,7 @@ onMounted(async () => {
   >
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="activity?.title || actT('resultsTitle')"
         :description="actT('resultsTitle')"
         :back-to="{ name: 'education-assessments' }"

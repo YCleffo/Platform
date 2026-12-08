@@ -129,6 +129,7 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
   <AppPage>
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="data?.name ?? t('education.programs')"
         :back-to="'/programs'"
       />

@@ -16,6 +16,7 @@ const { data, loading, error, refresh } = useEducationResource(
 </script>
 <template>
   <AppCollectionPage
+    class="edu-page-title"
     :title="t('education.materials')"
     :loading="loading && !data"
     :error="error ? issue(error) : null"

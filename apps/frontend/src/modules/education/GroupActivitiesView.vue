@@ -204,6 +204,7 @@ function applyPeriod(): void {
   <AppPage width="wide">
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="`${details.data.value?.group.name ?? t('education.groups')} · ${t('education.activities')}`"
         :back-to="`/groups/${id}`"
       />

@@ -127,6 +127,7 @@ async function reconcile(): Promise<void> {
   <AppPage width="full">
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="`${data?.group.name ?? t('education.attendance')} · ${t('education.attendance')}`"
         :description="t('education.attendanceDescription')"
         :back-to="`/groups/${id}`"

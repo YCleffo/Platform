@@ -251,7 +251,7 @@ try {
     !native && (await page.locator('.app-menu').count()) === 0,
     'Native link menu was intercepted',
   );
-  await page.locator('.settings-layout__header h1').click({ button: 'right' });
+  await page.locator('.settings-layout h1').click({ button: 'right' });
   const pageActions = page.getByRole('menu', { name: 'Page actions', exact: true });
   await pageActions.waitFor();
   const actionIcons = await pageActions

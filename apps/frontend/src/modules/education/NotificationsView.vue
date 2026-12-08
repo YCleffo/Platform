@@ -30,6 +30,7 @@ const { data, loading, error, refresh } = useHomeworkResource(
 
 <template>
   <AppCollectionPage
+    class="edu-page-title"
     :title="t(attention ? 'education.attention' : 'education.notifications')"
     :loading="attention && loading"
     :error="attention && error ? issue(error) : null"

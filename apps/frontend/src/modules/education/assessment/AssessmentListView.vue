@@ -201,7 +201,7 @@ onMounted(() => {
 
 <template>
   <AppCollectionPage
-    class="edu-assessment-list-view"
+    class="edu-assessment-list-view edu-page-title"
     :title="t('education.assessments')"
     :description="t('education.assessmentStudio')"
     :loading="loading"

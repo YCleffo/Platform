@@ -280,6 +280,7 @@ function exportGradebookCsv(): void {
   <AppPage width="wide">
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="`${data?.group.name ?? t('education.journal')} · ${t('education.journal')}`"
         :description="t('education.journalDescription')"
         :back-to="`/groups/${id}`"

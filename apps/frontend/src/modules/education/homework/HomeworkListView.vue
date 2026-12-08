@@ -122,6 +122,7 @@ function date(value: string): string {
 </script>
 <template>
   <AppCollectionPage
+    class="edu-page-title"
     :title="t(student ? 'education.myHomework' : 'education.homework')"
     :description="t('education.homeworkDescription')"
     :loading="loading && !data"

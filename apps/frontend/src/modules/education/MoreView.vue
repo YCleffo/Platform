@@ -99,6 +99,7 @@ async function reconcile(): Promise<void> {
   <AppPage>
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="t('education.more')"
         :description="t('education.settingsDescription')"
       >

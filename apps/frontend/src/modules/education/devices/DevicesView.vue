@@ -275,6 +275,7 @@ useDeviceRealtime({
   >
     <template #header>
       <AppPageHeader
+        class="edu-page-title"
         :title="t('education.computers')"
         :description="t('education.computersHint')"
       >

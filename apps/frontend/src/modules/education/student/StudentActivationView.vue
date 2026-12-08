@@ -58,6 +58,7 @@ async function activate(): Promise<void> {
     <AppPage width="narrow">
       <template #header>
         <AppPageHeader
+          class="edu-page-title"
           :title="t('education.activateStudentAccount')"
           :description="t('education.studentActivationHint')"
         />
