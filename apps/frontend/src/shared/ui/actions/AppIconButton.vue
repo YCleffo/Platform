@@ -5,7 +5,7 @@ import { vTooltip } from '@/shared/ui/overlays/tooltip';
 
 interface Props {
   label: string;
-  variant?: 'ghost' | 'secondary';
+  variant?: 'ghost' | 'secondary' | 'soft';
   size?: 's' | 'm' | 'l';
   disabled?: boolean;
   to?: RouteLocationRaw;
@@ -90,13 +90,13 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-icon-button--m {
-  width: var(--button-height-m);
-  height: var(--button-height-m);
+  width: var(--action-height-m);
+  height: var(--action-height-m);
 }
 
 .app-icon-button--l {
-  width: var(--control-h-l);
-  height: var(--control-h-l);
+  width: var(--action-height-l);
+  height: var(--action-height-l);
 }
 
 .app-icon-button--ghost {
@@ -116,7 +116,12 @@ function onClick(event: MouseEvent): void {
   transition: var(--theme-transition);
 }
 
-.app-icon-button--secondary:hover:not(:disabled):not([aria-disabled='true']) {
+.app-icon-button--soft {
+  background: var(--surface-2);
+}
+
+.app-icon-button--secondary:hover:not(:disabled):not([aria-disabled='true']),
+.app-icon-button--soft:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--surface-hover);
   color: var(--text-1);
   transition: var(--theme-transition);
@@ -129,7 +134,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-icon-button:focus-visible {
-  outline: 1.5px solid var(--focus-border);
-  outline-offset: 2px;
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 </style>

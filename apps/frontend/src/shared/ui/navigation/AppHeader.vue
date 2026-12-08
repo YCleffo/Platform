@@ -1,20 +1,33 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ sticky?: boolean }>(), { sticky: true });
+withDefaults(defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean }>(), {
+  sticky: true,
+  wrapActions: false,
+});
 </script>
 
 <template>
   <header
     class="app-header"
-    :class="{ 'app-header--sticky': sticky }"
+    :class="{
+      'app-header--sticky': sticky === true,
+      'app-header--sticky-desktop': sticky === 'desktop',
+      'app-header--wrap-actions': wrapActions,
+    }"
   >
     <div class="app-header__inner">
-      <div class="app-header__leading">
+      <div
+        v-if="$slots.leading"
+        class="app-header__leading"
+      >
         <slot name="leading" />
       </div>
       <div class="app-header__center">
         <slot name="center" />
       </div>
-      <div class="app-header__actions">
+      <div
+        v-if="$slots.actions"
+        class="app-header__actions"
+      >
         <slot name="actions" />
       </div>
     </div>
@@ -32,7 +45,7 @@ withDefaults(defineProps<{ sticky?: boolean }>(), { sticky: true });
 .app-header--sticky {
   position: sticky;
   top: 0;
-  z-index: 900;
+  z-index: var(--z-sticky-header);
 }
 
 .app-header__inner {
@@ -65,7 +78,28 @@ withDefaults(defineProps<{ sticky?: boolean }>(), { sticky: true });
   flex: 0 0 auto;
 }
 
+.app-header--wrap-actions .app-header__inner {
+  flex-wrap: wrap;
+}
+
+.app-header--wrap-actions .app-header__center {
+  flex-basis: auto;
+}
+
+.app-header--wrap-actions .app-header__actions {
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
 @media (min-width: 768px) {
+  .app-header--sticky-desktop {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky-header);
+  }
+
   .app-header__inner {
     min-height: 68px;
     gap: var(--space-24);

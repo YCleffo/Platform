@@ -277,6 +277,7 @@ onMounted(() => {
           />
         </div>
         <AppButton
+          leading-icon="check"
           type="submit"
           :disabled="loading"
         >
@@ -288,6 +289,7 @@ onMounted(() => {
         :message="resolveErrorMessage(error)"
       >
         <AppButton
+          leading-icon="restart"
           :disabled="loading"
           variant="secondary"
           @click="load(retryFilters, retryOffset)"
@@ -437,6 +439,7 @@ onMounted(() => {
         </AppButton>
         <div class="core-privacy__actions">
           <AppButton
+            leading-icon="check"
             type="submit"
             :loading="saving"
             :disabled="

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
 import { formatZonedTime } from '@/shared/formatting/calendar';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -33,6 +34,9 @@ const props = withDefaults(
     timezone?: string;
     parentStudentId?: string;
     showHeader?: boolean;
+    headingLevel?: 1 | 2;
+    backTo?: RouteLocationRaw;
+    backLabel?: string;
   }>(),
   { showHeader: true },
 );
@@ -60,6 +64,7 @@ const inbox = useNotificationInbox({
 
 const prefs = useNotificationPreferences({
   organizationId: () => props.organizationId,
+  personId: () => props.personId,
 });
 
 const {
@@ -227,7 +232,12 @@ function nextPage(): void {
 }
 
 watch(
-  () => [props.organizationId, props.personId, props.parentStudentId] as const,
+  [
+    () => props.organizationId,
+    () => props.personId,
+    () => props.parentStudentId,
+    coreAdminSessionEpoch,
+  ],
   () => {
     push.reset();
     inbox.reset();
@@ -251,6 +261,9 @@ onBeforeUnmount(() => {
     <NotificationsHeader
       v-if="showHeader"
       :unread-count="unreadCount"
+      :heading-level="headingLevel"
+      :back-to="backTo"
+      :back-label="backLabel"
       @mark-all-read="markAllRead"
       @toggle-preferences="togglePrefs"
     />
@@ -314,6 +327,7 @@ onBeforeUnmount(() => {
       :message="loadError"
     >
       <AppButton
+        leading-icon="restart"
         size="s"
         variant="secondary"
         @click="refresh"

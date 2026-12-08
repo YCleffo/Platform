@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, getCurrentInstance, ref } from 'vue';
 import type { Router } from 'vue-router';
-import { Bell, ChevronLeft, Clock, Command, Layers, Search, Trash2 } from '@/shared/ui/icons';
+import { Bell, ChevronLeft, Clock, Layers, Search, Trash2 } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import { useNotifications } from '@/modules/notifications/useNotifications';
 import { useOperationsCenter } from './useOperationsCenter';
@@ -80,6 +80,7 @@ function submitQuickSearch(): void {
     <AppIconButton
       v-if="canGoBack"
       class="ws-shell-controls__back"
+      size="s"
       :label="t('nav.back')"
       data-testid="shell-back-btn"
       @click="goBack"
@@ -106,43 +107,37 @@ function submitQuickSearch(): void {
       />
     </form>
 
-    <RouterLink
-      v-tooltip="true"
+    <AppIconButton
       v-if="showSearchLink"
       :to="{ name: 'search' }"
       class="ws-shell-controls__icon-link ws-shell-controls__search-link"
-      :aria-label="t('nav.search')"
+      :label="t('nav.search')"
+      size="s"
       data-testid="shell-search-link"
     >
       <Search
         :size="18"
         aria-hidden="true"
       />
-    </RouterLink>
+    </AppIconButton>
 
-    <button
+    <AppButton
       v-if="showCommandPalette"
-      v-tooltip="`${t('nav.commandPalette')} (${t('workspace.shortcutHint')})`"
-      type="button"
+      icon="command"
+      variant="soft"
+      size="s"
       class="ws-shell-controls__palette-btn"
+      :label="`${t('nav.commandPalette')} (${t('workspace.shortcutHint')})`"
       aria-keyshortcuts="Control+K Meta+K"
       data-testid="command-palette-trigger"
       @click="operations.commandPaletteOpen = true"
-    >
-      <Command
-        :size="16"
-        aria-hidden="true"
-      />
-      <span class="visually-hidden">{{ t('nav.commandPalette') }}</span>
-      <span class="ws-shell-controls__kbd">{{ t('workspace.shortcutHint') }}</span>
-    </button>
+    />
 
-    <button
+    <AppIconButton
       v-if="showOperations"
-      v-tooltip="true"
-      type="button"
       class="ws-shell-controls__icon-btn ws-shell-controls__operations-btn"
-      :aria-label="`${t('nav.operations')}: ${operations.activeBadgeCount}`"
+      :label="t('nav.operations') + ': ' + operations.activeBadgeCount"
+      size="s"
       data-testid="operations-drawer-trigger"
       @click="operations.drawerOpen = true"
     >
@@ -154,20 +149,20 @@ function submitQuickSearch(): void {
         v-if="operations.activeBadgeCount > 0"
         class="ws-shell-controls__badge"
         data-testid="operations-badge-count"
+        aria-hidden="true"
       >
         {{ Math.min(operations.activeBadgeCount, 99) }}
       </span>
-    </button>
+    </AppIconButton>
 
-    <button
-      v-tooltip="true"
+    <AppIconButton
       v-if="showNotifications && notifications.scope"
-      type="button"
       aria-haspopup="dialog"
-      @click="notifications.panelOpen = true"
       class="ws-shell-controls__icon-btn"
-      :aria-label="`${t('nav.notifications')}: ${notifications.unreadCount}`"
+      :label="t('nav.notifications') + ': ' + notifications.unreadCount"
+      size="s"
       data-testid="shell-notifications-link"
+      @click="notifications.panelOpen = true"
     >
       <Bell
         :size="18"
@@ -176,38 +171,39 @@ function submitQuickSearch(): void {
       <span
         v-if="notifications.unreadCount > 0"
         class="ws-shell-controls__badge"
+        aria-hidden="true"
       >
         {{ Math.min(notifications.unreadCount, 99) }}
       </span>
-    </button>
+    </AppIconButton>
 
-    <RouterLink
-      v-tooltip="true"
+    <AppIconButton
       v-if="showWorkspaceLinks"
       :to="{ name: 'workspace' }"
       class="ws-shell-controls__icon-link ws-shell-controls__desktop-only"
-      :aria-label="t('nav.workspace')"
+      :label="t('nav.workspace')"
+      size="s"
       data-testid="shell-workspace-link"
     >
       <Layers
         :size="18"
         aria-hidden="true"
       />
-    </RouterLink>
+    </AppIconButton>
 
-    <RouterLink
-      v-tooltip="true"
+    <AppIconButton
       v-if="showWorkspaceLinks"
       :to="{ name: 'trash' }"
       class="ws-shell-controls__icon-link ws-shell-controls__desktop-only"
-      :aria-label="t('nav.trash')"
+      :label="t('nav.trash')"
+      size="s"
       data-testid="shell-trash-link"
     >
       <Trash2
         :size="18"
         aria-hidden="true"
       />
-    </RouterLink>
+    </AppIconButton>
   </div>
 </template>
 
@@ -232,70 +228,11 @@ function submitQuickSearch(): void {
   }
 }
 
-.ws-shell-controls__icon-link,
 .ws-shell-controls__icon-btn {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-control-m);
-  color: var(--text-2);
-  background: transparent;
-  border: 1px solid transparent;
-  cursor: pointer;
-  flex: 0 0 auto;
-  transition: var(--theme-transition);
-}
-
-.ws-shell-controls__icon-link:hover,
-.ws-shell-controls__icon-btn:hover {
-  color: var(--text-1);
-  background: var(--surface-hover);
-  border-color: var(--border);
-}
-
-.ws-shell-controls__icon-link:focus-visible,
-.ws-shell-controls__icon-btn:focus-visible,
-.ws-shell-controls__palette-btn:focus-visible {
-  outline: 2px solid var(--focus-border);
-  outline-offset: 2px;
-}
-
-.ws-shell-controls__palette-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  min-height: 36px;
-  padding: 0 var(--space-8);
-  border-radius: var(--radius-control-m);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-2);
-  cursor: pointer;
-  flex: 0 0 auto;
-  transition: var(--theme-transition);
-}
-
-.ws-shell-controls__palette-btn:hover {
-  color: var(--text-1);
-  background: var(--surface-hover);
-  border-color: var(--accent);
-}
-
-.ws-shell-controls__kbd {
-  display: none;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
 }
 
 @media (min-width: 1024px) {
-  .ws-shell-controls__kbd {
-    display: inline;
-  }
-
   .ws-shell-controls--has-search-input .ws-shell-controls__search-link {
     display: none;
   }

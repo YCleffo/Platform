@@ -126,7 +126,6 @@ function shortDate(value: string): string {
   <AppCollectionPage
     class="edu-page-title"
     :title="t('education.people')"
-    :description="t('education.peopleDescription')"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
     :empty="
@@ -215,6 +214,7 @@ function shortDate(value: string): string {
             {{ t('education.openGroup') }}
           </AppButton>
           <AppButton
+            leading-icon="plus"
             v-if="!item.archivedAt"
             :to="`/students/new?group=${item.id}`"
             variant="soft"

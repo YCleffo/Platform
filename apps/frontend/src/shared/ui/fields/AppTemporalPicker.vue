@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { Calendar, Clock, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
 import {
   normalizeTemporal,
+  maskTemporalDigits,
   displayTemporal,
   withinTemporal,
   temporalStep,
@@ -15,7 +16,9 @@ import {
 import { addCalendarMonths, firstWeekday as localeWeekStart } from '@/shared/formatting/calendar';
 import AppDropdown from './AppDropdown.vue';
 import AppCalendarGrid from './AppCalendarGrid.vue';
+import AppTimeWheel from './AppTimeWheel.vue';
 import AppButton from '../actions/AppButton.vue';
+import AppIconButton from '../actions/AppIconButton.vue';
 const props = defineProps<{
   mode: TemporalMode;
   input: HTMLInputElement | null;
@@ -29,6 +32,8 @@ const model = defineModel<string | number>({ default: '' });
 const { t, locale } = useI18n();
 const uid = `temporal-${useId()}`;
 const open = ref(false);
+const selectingMonth = ref(false);
+const draftErrorId = `${uid}-draft-error`;
 const trigger = ref<HTMLButtonElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const grid = ref<InstanceType<typeof AppCalendarGrid> | null>(null);
@@ -40,6 +45,15 @@ const month = ref(new Date().getMonth() + 1);
 const monthKey = computed(
   () => `${String(year.value).padStart(4, '0')}-${String(month.value).padStart(2, '0')}`,
 );
+const monthHeading = computed(() =>
+  new Intl.DateTimeFormat(locale.value, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${monthKey.value}-01T12:00:00Z`)),
+);
+const firstMonth = computed(() => monthBound(props.min, '0001-01'));
+const lastMonth = computed(() => monthBound(props.max, '9999-12'));
 const hour = ref('12');
 const minute = ref('00');
 const second = ref('00');
@@ -56,17 +70,7 @@ const placeholder = computed(() =>
     : t(locale.value.startsWith('ru') ? 'picker.dateFormatRu' : 'picker.dateFormatEn') +
       (props.mode === 'datetime-local' ? ' HH:mm' : ''),
 );
-const invalid = computed(() =>
-  !String(model.value)
-    ? ''
-    : normalized.value === null
-      ? t('picker.invalid')
-      : !withinTemporal(normalized.value, props.mode, props.min, props.max)
-        ? t('picker.range')
-        : !temporalStep(normalized.value, props.mode, props.step, props.min)
-          ? t('common.timeStep')
-          : '',
-);
+const invalid = computed(() => validationMessage(String(model.value)));
 const target = computed(() => trigger.value?.closest('[role="dialog"]') ?? 'body');
 const clock = computed(
   () => `${hour.value}:${minute.value}${seconds.value ? ':' + second.value : ''}`,
@@ -78,12 +82,7 @@ const draft = computed(() =>
       ? clock.value
       : `${selected.value}T${clock.value}`,
 );
-const canApply = computed(
-  () =>
-    normalizeTemporal(draft.value, props.mode, locale.value) !== null &&
-    withinTemporal(draft.value, props.mode, props.min, props.max) &&
-    temporalStep(draft.value, props.mode, props.step, props.min),
-);
+const draftError = computed(() => validationMessage(draft.value));
 const weekStart = computed(() => localeWeekStart(locale.value));
 const months = computed(() =>
   Array.from({ length: 12 }, (_, index) => ({
@@ -91,11 +90,14 @@ const months = computed(() =>
     label: new Intl.DateTimeFormat(locale.value, { month: 'short', timeZone: 'UTC' }).format(
       new Date(Date.UTC(2026, index, 1)),
     ),
-  })),
+  })).filter(({ value }) => {
+    const key = `${String(year.value).padStart(4, '0')}-${value.padStart(2, '0')}`;
+    return key >= firstMonth.value && key <= lastMonth.value;
+  }),
 );
 const years = computed(() => {
-  const first = Math.max(1, Math.min(1900, year.value - 10));
-  const last = Math.min(9999, Math.max(2126, year.value + 10));
+  const first = Math.max(Number(firstMonth.value.slice(0, 4)), Math.min(1900, year.value - 10));
+  const last = Math.min(Number(lastMonth.value.slice(0, 4)), Math.max(2126, year.value + 10));
   return Array.from({ length: last - first + 1 }, (_, index) => ({
     value: String(first + index),
     label: String(first + index),
@@ -104,26 +106,36 @@ const years = computed(() => {
 const monthValue = computed({
   get: () => String(month.value),
   set: (value: string) => {
-    month.value = Number(value);
+    setMonth(`${monthKey.value.slice(0, 4)}-${value.padStart(2, '0')}`);
   },
 });
 const yearValue = computed({
   get: () => String(year.value),
   set: (value: string) => {
-    year.value = Number(value);
+    setMonth(`${value.padStart(4, '0')}-${monthKey.value.slice(5)}`);
   },
 });
-const hours = Array.from({ length: 24 }, (_, index) => ({
-  value: String(index).padStart(2, '0'),
-  label: String(index).padStart(2, '0'),
-}));
-const minutes = Array.from({ length: 60 }, (_, index) => ({
-  value: String(index).padStart(2, '0'),
-  label: String(index).padStart(2, '0'),
-}));
+const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'));
+const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
 let observer: ResizeObserver | undefined;
 function parse(value: string): string {
   return normalizeTemporal(value, props.mode, locale.value) ?? value;
+}
+function monthBound(value: string | undefined, fallback: string): string {
+  const date = value?.slice(0, 10);
+  return date && validDate(date) ? date.slice(0, 7) : fallback;
+}
+
+function validationMessage(value: string): string {
+  if (!value) return '';
+  const next = normalizeTemporal(value, props.mode, locale.value);
+  if (next === null) return t('picker.invalid');
+  if (!withinTemporal(next, props.mode, props.min, props.max)) return t('picker.range');
+  if (!temporalStep(next, props.mode, props.step, props.min)) return t('common.timeStep');
+  return '';
+}
+function mask(digits: string): string {
+  return maskTemporalDigits(digits, props.mode, locale.value, seconds.value);
 }
 function allowedDay(day: string): boolean {
   return (
@@ -172,6 +184,7 @@ function layout(): void {
 }
 function close(restore = true): void {
   open.value = false;
+  selectingMonth.value = false;
   if (restore) trigger.value?.focus({ preventScroll: true });
 }
 function outside(event: PointerEvent): void {
@@ -205,15 +218,10 @@ async function show(): Promise<void> {
   await nextTick();
   layout();
   if (props.mode !== 'time') grid.value?.focus(selected.value);
-  else panel.value?.querySelector<HTMLButtonElement>('.app-dropdown__trigger')?.focus();
+  else panel.value?.querySelector<HTMLElement>('[role="listbox"]')?.focus({ preventScroll: true });
 }
 function apply(value = draft.value): void {
-  if (
-    value &&
-    (!withinTemporal(value, props.mode, props.min, props.max) ||
-      !temporalStep(value, props.mode, props.step, props.min))
-  )
-    return;
+  if (validationMessage(value)) return;
   model.value = value;
   close();
 }
@@ -225,12 +233,22 @@ function selectDay(day: string): void {
 }
 function setMonth(value: string): void {
   if (!/^\d{4}-\d{2}$/.test(value)) return;
-  year.value = Number(value.slice(0, 4));
-  month.value = Number(value.slice(5, 7));
+  const bounded =
+    value < firstMonth.value ? firstMonth.value : value > lastMonth.value ? lastMonth.value : value;
+  year.value = Number(bounded.slice(0, 4));
+  month.value = Number(bounded.slice(5, 7));
 }
 function changeMonth(delta: number): void {
+  if (
+    (delta < 0 && monthKey.value <= firstMonth.value) ||
+    (delta > 0 && monthKey.value >= lastMonth.value)
+  )
+    return;
   const next = addCalendarMonths(`${monthKey.value}-01`, delta);
   setMonth(next.slice(0, 7));
+}
+function onScroll(event: Event): void {
+  if (!(event.target instanceof Node) || !panel.value?.contains(event.target)) layout();
 }
 watch(
   open,
@@ -239,7 +257,7 @@ watch(
       document.addEventListener('pointerdown', outside, true);
       document.addEventListener('focusin', outsideFocus, true);
       window.addEventListener('resize', layout);
-      window.addEventListener('scroll', layout, true);
+      window.addEventListener('scroll', onScroll, true);
       window.visualViewport?.addEventListener('resize', layout);
       window.visualViewport?.addEventListener('scroll', layout);
       if (typeof ResizeObserver !== 'undefined') {
@@ -254,7 +272,7 @@ function cleanup(): void {
   document.removeEventListener('pointerdown', outside, true);
   document.removeEventListener('focusin', outsideFocus, true);
   window.removeEventListener('resize', layout);
-  window.removeEventListener('scroll', layout, true);
+  window.removeEventListener('scroll', onScroll, true);
   window.visualViewport?.removeEventListener('resize', layout);
   window.visualViewport?.removeEventListener('scroll', layout);
   observer?.disconnect();
@@ -274,10 +292,21 @@ watch(
   },
 );
 onBeforeUnmount(cleanup);
-defineExpose({ show, formatted, placeholder, invalid, parse, open });
+defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
 </script>
 
 <template>
+  <AppIconButton
+    v-if="String(model) && !disabled && !readonly"
+    size="s"
+    :label="t('picker.clear')"
+    @click.stop="apply('')"
+  >
+    <X
+      :size="16"
+      aria-hidden="true"
+    />
+  </AppIconButton>
   <button
     v-tooltip="true"
     ref="trigger"
@@ -322,26 +351,14 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
         }"
         @keydown.esc.stop.prevent="close()"
       >
-        <header class="app-temporal__heading">
-          <span>{{ t(mode === 'time' ? 'picker.chooseTime' : 'picker.chooseDate') }}</span>
-          <button
-            v-tooltip="true"
-            type="button"
-            :aria-label="t('common.close')"
-            @click="close()"
-          >
-            <X
-              :size="16"
-              aria-hidden="true"
-            />
-          </button>
-        </header>
         <template v-if="mode !== 'time'">
           <div class="app-temporal__navigation">
             <button
               v-tooltip="true"
               type="button"
+              class="app-temporal__arrow"
               :aria-label="t('picker.previousMonth')"
+              :disabled="monthKey <= firstMonth"
               @click="changeMonth(-1)"
             >
               <ChevronLeft
@@ -349,6 +366,33 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
                 aria-hidden="true"
               />
             </button>
+            <AppButton
+              size="s"
+              variant="ghost"
+              block
+              :aria-expanded="selectingMonth"
+              @click="selectingMonth = !selectingMonth"
+            >
+              <span aria-live="polite">{{ monthHeading }}</span>
+            </AppButton>
+            <button
+              v-tooltip="true"
+              type="button"
+              class="app-temporal__arrow"
+              :aria-label="t('picker.nextMonth')"
+              :disabled="monthKey >= lastMonth"
+              @click="changeMonth(1)"
+            >
+              <ChevronRight
+                :size="18"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+          <div
+            v-if="selectingMonth"
+            class="app-temporal__jump"
+          >
             <AppDropdown
               v-model="monthValue"
               :options="months"
@@ -362,20 +406,10 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
               searchable
               size="s"
             />
-            <button
-              v-tooltip="true"
-              type="button"
-              :aria-label="t('picker.nextMonth')"
-              @click="changeMonth(1)"
-            >
-              <ChevronRight
-                :size="18"
-                aria-hidden="true"
-              />
-            </button>
           </div>
           <AppCalendarGrid
             ref="grid"
+            compact
             :month="monthKey"
             :selected="selected"
             :min="min?.slice(0, 10)"
@@ -383,75 +417,63 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
             :first-day="weekStart"
             :today="today()"
             :locale="locale"
-            :label="`${months[month - 1]?.label} ${year}`"
+            :label="monthHeading"
             :is-disabled="disabledDay"
             @select="selectDay"
             @update:month="setMonth"
           />
-        </template>
-        <div
-          v-if="mode !== 'date'"
-          class="app-temporal__time"
-        >
-          <AppDropdown
-            v-model="hour"
-            :options="hours"
-            :label="t('picker.hours')"
-            searchable
-            size="s"
-          />
-          <span aria-hidden="true">:</span>
-          <AppDropdown
-            v-model="minute"
-            :options="minutes"
-            :label="t('picker.minutes')"
-            searchable
-            size="s"
-          />
-          <template v-if="seconds">
-            <span aria-hidden="true">:</span>
-            <AppDropdown
-              v-model="second"
-              :options="minutes"
-              :label="t('picker.seconds')"
-              searchable
-              size="s"
-            />
-          </template>
-        </div>
-        <footer class="app-temporal__footer">
           <AppButton
-            v-if="mode !== 'time'"
             size="s"
-            variant="ghost"
+            variant="secondary"
+            block
             :disabled="!allowedDay(today())"
             @click="selectDay(today())"
           >
             {{ t('picker.today') }}
           </AppButton>
-          <AppButton
-            size="s"
-            variant="ghost"
-            @click="apply('')"
+        </template>
+        <template v-if="mode !== 'date'">
+          <output class="app-temporal__clock">{{ clock }}</output>
+          <div
+            class="app-temporal__time"
+            :class="{ 'app-temporal__time--seconds': seconds }"
           >
-            {{ t('picker.clear') }}
-          </AppButton>
-          <AppButton
-            size="s"
-            variant="ghost"
-            @click="close()"
+            <AppTimeWheel
+              v-model="hour"
+              :values="hours"
+              :label="t('picker.hours')"
+            />
+            <AppTimeWheel
+              v-model="minute"
+              :values="minutes"
+              :label="t('picker.minutes')"
+            />
+            <AppTimeWheel
+              v-if="seconds"
+              v-model="second"
+              :values="minutes"
+              :label="t('picker.seconds')"
+            />
+          </div>
+          <p
+            v-if="draftError"
+            :id="draftErrorId"
+            class="app-temporal__error"
+            role="status"
           >
-            {{ t('common.cancel') }}
-          </AppButton>
+            {{ draftError }}
+          </p>
           <AppButton
-            v-if="mode !== 'date'"
             size="s"
-            :disabled="!canApply"
+            block
+            leading-icon="check"
+            :disabled="Boolean(draftError)"
+            :aria-describedby="draftError ? draftErrorId : undefined"
             @click="apply()"
           >
             {{ t('picker.apply') }}
           </AppButton>
-        </footer>
+        </template>
       </section>
     </Transition>
   </Teleport>
@@ -474,6 +496,12 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
 .temporal-trigger:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text-1);
+}
+@media (pointer: coarse) {
+  .temporal-trigger {
+    min-width: var(--action-touch-min);
+    min-height: var(--action-touch-min);
+  }
 }
 .temporal-trigger:disabled {
   opacity: 0.5;
@@ -499,15 +527,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
 }
-.app-temporal__heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-8);
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-.app-temporal__heading button,
-.app-temporal__navigation > button {
+.app-temporal__arrow {
   display: grid;
   place-items: center;
   min-width: var(--control-h-s);
@@ -519,40 +539,43 @@ defineExpose({ show, formatted, placeholder, invalid, parse, open });
   color: inherit;
   cursor: pointer;
 }
+.app-temporal__arrow:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
 .app-temporal__navigation {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(64px, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
 }
-.app-temporal__navigation :deep(.app-dropdown__label) {
-  display: none;
+.app-temporal__jump {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
 }
 .app-temporal button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 0;
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 .app-temporal__time {
-  display: flex;
-  gap: var(--space-4);
-  align-items: end;
-  border-top: 1px solid var(--border);
-  padding-top: var(--space-8);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
 }
-.app-temporal__time :deep(.app-dropdown) {
-  flex: 1;
-  min-width: 0;
+.app-temporal__time--seconds {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.app-temporal__time > span {
-  align-self: center;
+.app-temporal__clock {
+  text-align: center;
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  font-weight: var(--type-h3-weight);
+  font-variant-numeric: tabular-nums;
 }
-.app-temporal__footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-  padding-top: var(--space-8);
-  border-top: 1px solid var(--border);
+.app-temporal__error {
+  margin: 0;
+  color: var(--danger-text);
 }
 .temporal-enter-active,
 .temporal-leave-active {

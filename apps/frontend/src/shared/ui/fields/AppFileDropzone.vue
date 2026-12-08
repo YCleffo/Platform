@@ -3,6 +3,7 @@ import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, ref, useId } from 'vue';
 import { Book, Upload, X } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 
 const props = withDefaults(
@@ -54,7 +55,9 @@ function t(key: string, params?: Record<string, unknown>): string {
   return params ? String(i18n.global.t(key, params)) : String(i18n.global.t(key));
 }
 const inputId = useId();
+const locale = i18n.global.locale;
 const inputEl = ref<HTMLInputElement | null>(null);
+const zone = ref<HTMLButtonElement | null>(null);
 const dragging = ref(false);
 let dragDepth = 0;
 
@@ -89,18 +92,6 @@ const helperText = computed(() => {
   }
   return t('fileDropzone.hintAny');
 });
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let value = bytes;
-  let idx = 0;
-  while (value >= 1024 && idx < units.length - 1) {
-    value /= 1024;
-    idx += 1;
-  }
-  return `${value >= 10 || idx === 0 ? Math.round(value) : value.toFixed(1)} ${units[idx]}`;
-}
 
 function openPicker(): void {
   if (props.disabled || props.busy) return;
@@ -153,6 +144,7 @@ function onDrop(event: DragEvent): void {
 }
 
 function clearSelection(): void {
+  zone.value?.focus({ preventScroll: true });
   if (inputEl.value) inputEl.value.value = '';
   emit('update:modelValue', props.multiple ? [] : null);
   emit('clear');
@@ -192,6 +184,7 @@ function clearSelection(): void {
     />
 
     <button
+      ref="zone"
       type="button"
       class="app-dropzone__zone"
       :aria-disabled="disabled || busy || undefined"
@@ -238,7 +231,7 @@ function clearSelection(): void {
           aria-hidden="true"
         />
         <span class="app-dropzone__file-name">{{ file.name }}</span>
-        <span class="app-dropzone__file-size">{{ formatBytes(file.size) }}</span>
+        <span class="app-dropzone__file-size">{{ formatFileSize(file.size, locale) }}</span>
         <button
           v-tooltip="true"
           v-if="!busy && !disabled"

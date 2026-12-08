@@ -3,9 +3,10 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminResourceConfigs } from './adminConfigs';
-import AdminResourceView from './AdminResourceView.vue';
+import ResourceTable from './workbench/ResourceTable.vue';
 import WorkflowPanel from './workbench/WorkflowPanel.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import PrivacyOperatorRequests from './privacy/PrivacyOperatorRequests.vue';
 
@@ -32,6 +33,12 @@ function chooseTab(key: string): void {
     class="admin-tabs"
     width="full"
   >
+    <template #header>
+      <AppPageHeader
+        :title="t('admin.privacy')"
+        size="m"
+      />
+    </template>
     <AppTabs
       :model-value="tab"
       :items="tabs"
@@ -39,9 +46,10 @@ function chooseTab(key: string): void {
       @update:model-value="chooseTab"
     />
     <PrivacyOperatorRequests v-if="tab === 'requests'" />
-    <AdminResourceView
+    <ResourceTable
       v-else-if="tab === 'holds'"
       :config="holdsConfig"
+      :heading-level="2"
     />
     <WorkflowPanel v-else />
   </AppPage>

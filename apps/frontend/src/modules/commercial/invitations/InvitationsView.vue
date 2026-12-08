@@ -109,10 +109,7 @@ async function confirmRevoke(): Promise<void> {
 
 <template>
   <section class="invitations">
-    <AppPageSection
-      :title="$t('invitations.title')"
-      :description="$t('invitations.subtitle')"
-    >
+    <AppPageSection :title="$t('invitations.title')">
       <template
         v-if="canManage"
         #actions
@@ -150,6 +147,7 @@ async function confirmRevoke(): Promise<void> {
       :message="errorMessage"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="loadPage(offset)"
       >

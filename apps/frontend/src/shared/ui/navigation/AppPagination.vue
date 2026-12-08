@@ -8,7 +8,8 @@ import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 
 interface Props {
   label: string;
-  mode?: 'offset' | 'pages';
+  mode?: 'offset' | 'pages' | 'cursor';
+  nextLabel?: string;
   offset?: number;
   limit?: number;
   total?: number | null;
@@ -26,6 +27,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   mode: 'offset',
+  nextLabel: undefined,
   offset: 0,
   limit: 20,
   total: null,
@@ -56,6 +58,7 @@ type PageToken = number | 'gap-left' | 'gap-right';
 const safeLimit = computed(() => (props.limit > 0 ? props.limit : 20));
 const safeOffset = computed(() => (props.offset > 0 ? props.offset : 0));
 const totalPages = computed(() => {
+  if (props.mode === 'cursor') return 0;
   if (props.mode === 'pages') return Math.max(1, Math.ceil(props.pageCount));
   if (props.total === null || props.total === undefined) return 0;
   return Math.max(1, Math.ceil(props.total / safeLimit.value));
@@ -82,12 +85,17 @@ const rangeText = computed(() => {
 const pageText = computed(() =>
   t('common.paginationPage', { page: currentPage.value, pages: totalPages.value }),
 );
-const visible = computed(
+const selectablePageSize = computed(
   () =>
-    canPrev.value ||
-    canNext.value ||
-    totalPages.value > 1 ||
-    (props.pageSizeOptions?.length ?? 0) > 0,
+    props.pageSize !== undefined &&
+    props.mode !== 'cursor' &&
+    pageSizeOptions.value.length > 1 &&
+    (props.total == null || props.total > Math.min(...(props.pageSizeOptions ?? []))),
+);
+const visible = computed(() =>
+  props.mode === 'cursor'
+    ? props.hasMore
+    : canPrev.value || canNext.value || totalPages.value > 1 || selectablePageSize.value,
 );
 const pageTokens = computed<PageToken[]>(() => {
   const count = totalPages.value;
@@ -131,7 +139,7 @@ function selectPageSize(value: string | string[] | number): void {
     <div class="app-pagination__meta">
       <slot name="start" />
       <AppDropdown
-        v-if="pageSize !== undefined && pageSizeOptions.length > 0"
+        v-if="selectablePageSize"
         class="app-pagination__page-size"
         :model-value="String(pageSize)"
         :label="t('common.pageSize')"
@@ -149,68 +157,78 @@ function selectPageSize(value: string | string[] | number): void {
     </div>
 
     <div class="app-pagination__controls">
-      <AppIconButton
-        :label="t('common.previous')"
-        :disabled="loading || !canPrev"
-        @click="emit('prev')"
-      >
-        <ChevronLeft
-          :size="18"
-          aria-hidden="true"
-        />
-      </AppIconButton>
-
-      <div
-        v-if="pageTokens.length > 0"
-        class="app-pagination__pages"
-      >
-        <template
-          v-for="token in pageTokens"
-          :key="String(token)"
-        >
-          <span
-            v-if="token === 'gap-left' || token === 'gap-right'"
-            class="app-pagination__gap"
-            aria-hidden="true"
-          >
-            …
-          </span>
-          <AppButton
-            v-else
-            size="xs"
-            :variant="token === currentPage ? 'soft' : 'ghost'"
-            :aria-current="token === currentPage ? 'page' : undefined"
-            :disabled="loading"
-            @click="goTo(Number(token))"
-          >
-            {{ token }}
-          </AppButton>
-        </template>
-      </div>
-
-      <span
-        v-if="pageTokens.length > 0"
-        class="app-pagination__compact"
-      >
-        {{ pageText }}
-      </span>
-      <span
-        v-else-if="mode === 'pages'"
-        class="app-pagination__count"
-      >
-        {{ pageText }}
-      </span>
-
-      <AppIconButton
-        :label="t('common.next')"
-        :disabled="loading || !canNext"
+      <AppButton
+        v-if="mode === 'cursor'"
+        variant="secondary"
+        :loading="loading"
         @click="emit('next')"
       >
-        <ChevronRight
-          :size="18"
-          aria-hidden="true"
-        />
-      </AppIconButton>
+        {{ nextLabel ?? t('common.next') }}
+      </AppButton>
+      <template v-else>
+        <AppIconButton
+          :label="t('common.previous')"
+          :disabled="loading || !canPrev"
+          @click="emit('prev')"
+        >
+          <ChevronLeft
+            :size="18"
+            aria-hidden="true"
+          />
+        </AppIconButton>
+
+        <div
+          v-if="pageTokens.length > 0"
+          class="app-pagination__pages"
+        >
+          <template
+            v-for="token in pageTokens"
+            :key="String(token)"
+          >
+            <span
+              v-if="token === 'gap-left' || token === 'gap-right'"
+              class="app-pagination__gap"
+              aria-hidden="true"
+            >
+              …
+            </span>
+            <AppButton
+              v-else
+              size="xs"
+              :variant="token === currentPage ? 'soft' : 'ghost'"
+              :aria-current="token === currentPage ? 'page' : undefined"
+              :disabled="loading"
+              @click="goTo(Number(token))"
+            >
+              {{ token }}
+            </AppButton>
+          </template>
+        </div>
+
+        <span
+          v-if="pageTokens.length > 0"
+          class="app-pagination__compact"
+        >
+          {{ pageText }}
+        </span>
+        <span
+          v-else-if="mode === 'pages'"
+          class="app-pagination__count"
+        >
+          {{ pageText }}
+        </span>
+
+        <AppIconButton
+          :label="t('common.next')"
+          :disabled="loading || !canNext"
+          @click="emit('next')"
+        >
+          <ChevronRight
+            :size="18"
+            aria-hidden="true"
+          />
+        </AppIconButton>
+      </template>
     </div>
   </nav>
 </template>

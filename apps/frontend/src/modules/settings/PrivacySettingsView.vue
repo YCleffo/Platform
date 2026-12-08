@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { commercialPrivacy } from '@/core/api';
@@ -57,6 +58,7 @@ const { submitting, message, run } = useAsyncAction(async () => {
         :description="$t('privacy.exportDescription')"
       >
         <AppButton
+          leading-icon="download"
           :loading="submitting"
           @click="run"
         >
@@ -75,8 +77,10 @@ const { submitting, message, run } = useAsyncAction(async () => {
     <AppSettingsSection
       v-if="exported"
       :title="$t('privacy.exportedTitle')"
-      :description="$t('privacy.exportedMeta', { version: exported.schema_version })"
     >
+      <template #actions>
+        <AppBadge>{{ $t('privacy.exportedMeta', { version: exported.schema_version }) }}</AppBadge>
+      </template>
       <AppMetadataList :items="summaryItems" />
     </AppSettingsSection>
   </div>

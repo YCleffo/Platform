@@ -3,9 +3,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
@@ -14,10 +12,10 @@ import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
 
 interface Props {
   title: string;
-  description?: string;
   width?: AppPageWidth;
   icon?: string;
   headingLevel?: 1 | 2;
+  headerSize?: 'm' | 'l';
   titleClass?: string;
   backTo?: RouteLocationRaw;
   breadcrumbs?: readonly Breadcrumb[];
@@ -27,13 +25,14 @@ interface Props {
   loadingRows?: number;
   loadingColumns?: number;
   error?: string | null;
+  errorKind?: AppErrorKind;
   accessDenied?: boolean;
   accessDeniedMessage?: string;
   empty?: string | null;
   emptyDescription?: string;
   searchActive?: boolean;
   searchEmpty?: string | null;
-  mode?: 'offset' | 'pages';
+  mode?: 'offset' | 'pages' | 'cursor';
   offset?: number;
   limit?: number;
   total?: number | null;
@@ -46,14 +45,16 @@ interface Props {
   pageSizeOptions?: readonly number[];
   rangeLabel?: string;
   paginationLabel?: string;
+  paginationNextLabel?: string;
+  paginationLoading?: boolean;
   showPagination?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  description: undefined,
   width: 'standard',
   icon: undefined,
   headingLevel: 1,
+  headerSize: 'l',
   titleClass: undefined,
   backTo: undefined,
   breadcrumbs: undefined,
@@ -63,6 +64,7 @@ const props = withDefaults(defineProps<Props>(), {
   loadingRows: 5,
   loadingColumns: 4,
   error: null,
+  errorKind: undefined,
   accessDenied: false,
   accessDeniedMessage: undefined,
   empty: null,
@@ -82,6 +84,8 @@ const props = withDefaults(defineProps<Props>(), {
   pageSizeOptions: undefined,
   rangeLabel: '',
   paginationLabel: undefined,
+  paginationNextLabel: undefined,
+  paginationLoading: false,
   showPagination: true,
 });
 
@@ -96,41 +100,50 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const isSearchEmpty = computed(
-  () => props.searchActive && props.searchEmpty !== null && props.searchEmpty !== '',
-);
+const isSearchEmpty = computed(() => props.searchActive && Boolean(props.searchEmpty));
 const emptyTitle = computed(() => (isSearchEmpty.value ? props.searchEmpty : props.empty));
+const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.errorKind));
 </script>
 
 <template>
   <AppPage
     class="app-collection-page"
     :width="props.width"
+    :loading="props.loading"
+    :loading-variant="props.loadingVariant"
+    :loading-lines="props.loadingLines"
+    :loading-rows="props.loadingRows"
+    :loading-columns="props.loadingColumns"
+    :error="props.accessDenied ? props.accessDeniedMessage : props.error"
+    :error-kind="errorKind"
+    :empty="emptyTitle"
+    :empty-description="isSearchEmpty ? undefined : props.emptyDescription"
+    @retry="emit('retry')"
   >
-    <template #header>
+    <template #header="{ blocked }">
       <AppPageHeader
         :title="props.title"
-        :description="props.description"
         :icon="props.icon"
         :heading-level="props.headingLevel"
+        :size="props.headerSize"
         :title-class="props.titleClass"
         :back-to="props.backTo"
         :breadcrumbs="props.breadcrumbs"
       >
         <template
-          v-if="$slots.status"
+          v-if="$slots.status && !blocked"
           #status
         >
           <slot name="status" />
         </template>
         <template
-          v-if="$slots.meta"
+          v-if="$slots.meta && !blocked"
           #meta
         >
           <slot name="meta" />
         </template>
         <template
-          v-if="$slots['header-actions']"
+          v-if="$slots['header-actions'] && !blocked"
           #actions
         >
           <slot name="header-actions" />
@@ -138,57 +151,25 @@ const emptyTitle = computed(() => (isSearchEmpty.value ? props.searchEmpty : pro
       </AppPageHeader>
     </template>
 
-    <div
+    <template
       v-if="$slots.toolbar"
-      class="app-collection-page__toolbar"
+      #toolbar
     >
       <slot name="toolbar" />
-    </div>
-    <div
-      v-if="$slots.bulk"
-      class="app-collection-page__bulk"
+    </template>
+    <template
+      v-if="$slots.loading"
+      #loading
     >
-      <slot name="bulk" />
-    </div>
-
-    <div
-      v-if="props.loading"
-      class="app-collection-page__state"
-      role="status"
-      :aria-label="t('common.loading')"
+      <slot name="loading" />
+    </template>
+    <template
+      v-if="$slots.error"
+      #error
     >
-      <slot name="loading">
-        <AppSkeleton
-          :variant="props.loadingVariant"
-          :lines="props.loadingLines"
-          :rows="props.loadingRows"
-          :columns="props.loadingColumns"
-        />
-      </slot>
-    </div>
-    <AppErrorState
-      v-else-if="props.accessDenied"
-      :title="t('common.accessDeniedTitle')"
-      :message="props.accessDeniedMessage"
-    />
-    <AppErrorState
-      v-else-if="props.error"
-      :message="props.error"
-    >
-      <slot name="error">
-        <AppButton
-          variant="secondary"
-          @click="emit('retry')"
-        >
-          {{ t('common.retry') }}
-        </AppButton>
-      </slot>
-    </AppErrorState>
-    <AppEmptyState
-      v-else-if="emptyTitle"
-      :title="emptyTitle"
-      :description="isSearchEmpty ? undefined : props.emptyDescription"
-    >
+      <slot name="error" />
+    </template>
+    <template #empty-action>
       <slot
         v-if="isSearchEmpty"
         name="search-empty-action"
@@ -204,55 +185,61 @@ const emptyTitle = computed(() => (isSearchEmpty.value ? props.searchEmpty : pro
         v-else
         name="empty-action"
       />
-    </AppEmptyState>
+    </template>
     <div
-      v-else
-      class="app-collection-page__content"
+      v-if="$slots.bulk"
+      class="app-collection-page__bulk"
     >
-      <slot />
+      <slot name="bulk" />
     </div>
-
-    <AppPagination
-      v-if="props.showPagination"
-      :mode="props.mode"
-      :offset="props.offset"
-      :limit="props.limit"
-      :total="props.total"
-      :has-more="props.hasMore"
-      :page="props.page"
-      :page-count="props.pageCount"
-      :has-prev="props.hasPrev"
-      :has-next="props.hasNext"
-      :page-size="props.pageSize"
-      :page-size-options="props.pageSizeOptions"
-      :range-label="props.rangeLabel"
-      :loading="props.loading"
-      :label="props.paginationLabel ?? t('common.pagination')"
-      @prev="emit('prev')"
-      @next="emit('next')"
-      @update:offset="emit('update:offset', $event)"
-      @update:page="emit('update:page', $event)"
-      @update:page-size="emit('update:pageSize', $event)"
+    <slot />
+    <template
+      v-if="$slots.overlays"
+      #overlays
     >
-      <template
-        v-if="$slots['pagination-start']"
-        #start
+      <slot name="overlays" />
+    </template>
+
+    <template
+      v-if="props.showPagination && !props.error && !errorKind"
+      #footer
+    >
+      <AppPagination
+        :mode="props.mode"
+        :offset="props.offset"
+        :limit="props.limit"
+        :total="props.total"
+        :has-more="props.hasMore"
+        :page="props.page"
+        :page-count="props.pageCount"
+        :has-prev="props.hasPrev"
+        :has-next="props.hasNext"
+        :page-size="props.pageSize"
+        :page-size-options="props.pageSizeOptions"
+        :range-label="props.rangeLabel"
+        :loading="props.loading || props.paginationLoading"
+        :label="props.paginationLabel ?? t('common.pagination')"
+        :next-label="props.paginationNextLabel"
+        @prev="emit('prev')"
+        @next="emit('next')"
+        @update:offset="emit('update:offset', $event)"
+        @update:page="emit('update:page', $event)"
+        @update:page-size="emit('update:pageSize', $event)"
       >
-        <slot name="pagination-start" />
-      </template>
-    </AppPagination>
+        <template
+          v-if="$slots['pagination-start']"
+          #start
+        >
+          <slot name="pagination-start" />
+        </template>
+      </AppPagination>
+    </template>
   </AppPage>
 </template>
 
 <style scoped>
-.app-collection-page__toolbar,
-.app-collection-page__bulk,
-.app-collection-page__state,
-.app-collection-page__content {
-  min-width: 0;
-}
-
 .app-collection-page__bulk {
+  min-width: 0;
   position: sticky;
   top: 0;
   z-index: 2;

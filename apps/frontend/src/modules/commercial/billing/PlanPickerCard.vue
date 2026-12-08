@@ -47,7 +47,6 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
 <template>
   <AppPageSection
     :title="subscription ? $t('billing.changePlan') : $t('billing.startSubscription')"
-    :description="readyForSubscription ? $t('billing.planHint') : $t('billing.catalogPending')"
   >
     <div class="billing__plan-grid">
       <AppDropdown
@@ -93,6 +92,7 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
     <div class="billing__actions">
       <AppButton
         v-if="subscription"
+        leading-icon="check"
         :disabled="!canManage || actionBusy"
         :loading="actionBusy"
         @click="emit('request-plan-change')"
@@ -101,6 +101,7 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
       </AppButton>
       <AppButton
         v-else
+        leading-icon="check"
         :disabled="!canManage || !readyForSubscription"
         :loading="actionBusy"
         @click="emit('start-subscription')"
@@ -115,6 +116,13 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
         {{ $t('billing.openCheckout') }}
       </AppButton>
     </div>
+    <p
+      v-if="!subscription && !readyForSubscription"
+      class="billing__muted"
+      role="status"
+    >
+      {{ $t('billing.catalogPending') }}
+    </p>
     <p class="billing__muted">
       {{ $t('billing.enableMfaHint') }}
       <RouterLink :to="{ name: 'security' }">{{ $t('security.goToSecurity') }}</RouterLink>

@@ -3,7 +3,8 @@ import { navigateClientSide, selectDropdown } from './e2e-support.mjs';
 
 const finishTraining = /^(Завершить и проверить|Submit & Evaluate)$/i;
 const typingResultTitle = /^(Результаты тренировки|Training Results)$/i;
-const evidenceAttachment = /^homework-example\.txt ·/;
+const evidenceAttachment = /^(Скачать|Download) homework-example\.txt$/i;
+const materialPreview = /^(Просмотр|Preview) homework-material\.txt$/i;
 
 async function afterMutation(page, method, path, action, status = 200, requestMatches = () => true) {
   const [response] = await Promise.all([
@@ -90,7 +91,7 @@ async function verifyHomework(teacher, student, parent, first) {
   assert.ok(savedAssignment.files?.some((item) => item.name === materialName), 'Uploaded material is absent from the teacher assignment');
   const teacherMaterial = teacherPage.locator('.edu-homework-files li').filter({ hasText: materialName });
   await verifyMaterialViewer(teacherPage,
-    teacherMaterial.getByTestId('homework-file-preview'), materialName, materialText);
+    teacherMaterial.getByRole('button', { name: materialPreview }), materialName, materialText);
   await afterMutation(teacherPage, 'POST', `/api/education/homework/${assignment}/publish`, () =>
     confirm(teacherPage, /^(Опубликовать|Publish)$/),
   );
@@ -114,7 +115,7 @@ async function verifyHomework(teacher, student, parent, first) {
   assert.ok((await personalNotice(student, 'homework_published')).readAt);
   const studentMaterial = studentPage.locator('.edu-homework-files li').filter({ hasText: materialName });
   await verifyMaterialViewer(studentPage,
-    studentMaterial.getByTestId('homework-file-preview'), materialName, materialText);
+    studentMaterial.getByRole('button', { name: materialPreview }), materialName, materialText);
   await student.api('/student/notifications', { status: 404 });
   await studentPage.locator('textarea').fill(text);
   await afterMutation(
@@ -156,8 +157,12 @@ async function verifyHomework(teacher, student, parent, first) {
   assert.ok(submission, 'Published homework has no submission for the fixture student.');
   await teacher.reopen();
   await teacherPage.locator(`a[href="/homework/submissions/${submission}"]`).click();
-  await teacherPage.getByRole('article').getByText(text, { exact: true }).waitFor();
-  await teacherPage.getByRole('button', { name: evidenceAttachment }).first().waitFor();
+  await teacherPage.waitForURL((url) => url.pathname === `/homework/submissions/${submission}`);
+  const currentAnswer = teacherPage
+    .getByRole('heading', { name: title, exact: true })
+    .locator('xpath=ancestor::section[1]');
+  await currentAnswer.getByText(text, { exact: true }).waitFor();
+  await currentAnswer.getByRole('button', { name: evidenceAttachment }).waitFor();
   await teacherPage.locator('form textarea').fill(feedback);
   await selectDropdown(teacherPage, 'homework-review-result', 'mastered');
   await afterMutation(
@@ -201,7 +206,7 @@ async function verifyHomework(teacher, student, parent, first) {
     parentNav.click(),
   ]);
   assert.equal(parentResponse.status(), 200);
-  const parentMaterial = parentPage.getByTestId('parent-material-preview').filter({ hasText: materialName });
+  const parentMaterial = parentPage.getByRole('button', { name: materialPreview });
   await verifyMaterialViewer(parentPage, parentMaterial, materialName, materialText);
   console.log('Private homework material preview passed for teacher, student and guardian.');
   const familyInbox = { resource: 'notifications', studentId: first.id };

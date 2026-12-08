@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory } from 'vue-router';
+import { createAppRouter } from '@/app/router';
 import {
   consumeRecoveryCallback,
   prepareRecoveryRedirect,
@@ -23,29 +25,37 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('External MFA recovery correlation', () => {
-  it('carries the protected destination through a one-time provider sign-in callback', async () => {
-    const returnTo = '/admin/security/passkeys?from=profile#recent';
-    const outbound = await prepareRecoveryRedirect('google', start(), 'login', { returnTo });
-    expect(new URL(outbound).searchParams.has('returnTo')).toBe(false);
-    await expect(consumeRecoveryCallback('google', state)).resolves.toEqual({
-      provider: 'google',
-      purpose: 'login',
-      returnTo,
-    });
-    expect(sessionStorage.getItem('platform.core.mfa-recovery')).toBeNull();
-  });
+  it.each(['/admin/security/passkeys?from=profile#recent', '/drive'])(
+    'carries %s through a one-time provider sign-in callback',
+    async (returnTo) => {
+      const router = createAppRouter(createMemoryHistory(), false);
+      const outbound = await prepareRecoveryRedirect('google', start(), 'login', {
+        destination: { value: returnTo, router },
+      });
+      expect(new URL(outbound).searchParams.has('returnTo')).toBe(false);
+      await expect(consumeRecoveryCallback('google', state, router)).resolves.toEqual({
+        provider: 'google',
+        purpose: 'login',
+        returnTo,
+      });
+      expect(sessionStorage.getItem('platform.core.mfa-recovery')).toBeNull();
+    },
+  );
 
-  it('returns to the dashboard for destinations outside the admin area or back to login', async () => {
+  it('returns to the dashboard for non-Core destinations or a loop back to login', async () => {
+    const router = createAppRouter(createMemoryHistory(), true);
     for (const value of [
       '/admin/../login',
       '/admin/login?redirect=/admin',
       '/shop',
+      '/accounts/1',
+      '/student/documents',
       '//other.test/admin',
       null,
     ]) {
-      expect(safeCoreAdminRedirect(value)).toBe('/admin');
-      await prepareRecoveryRedirect('google', start(), 'login', { returnTo: value });
-      await expect(consumeRecoveryCallback('google', state)).resolves.toMatchObject({
+      expect(safeCoreAdminRedirect(value, router)).toBe('/admin');
+      await prepareRecoveryRedirect('google', start(), 'login', { destination: { value, router } });
+      await expect(consumeRecoveryCallback('google', state, router)).resolves.toMatchObject({
         returnTo: '/admin',
       });
     }

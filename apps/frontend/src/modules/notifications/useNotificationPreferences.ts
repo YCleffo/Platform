@@ -10,6 +10,7 @@ import { useNotifications } from './useNotifications';
 
 interface PreferencesOptions {
   organizationId: () => string;
+  personId: () => string;
 }
 
 export type PreferenceChannel = Exclude<keyof NotificationPreference, 'category'>;
@@ -34,13 +35,14 @@ export function useNotificationPreferences(options: PreferencesOptions) {
     loadingPreferences.value = true;
     preferencesError.value = '';
     try {
-      const [res, delivery] = await Promise.all([
-        notificationsApi.getPreferences(org),
-        notificationsApi.deliverySettings(org, scopeController.signal),
-      ]);
+      const { preferences: saved, delivery } = await notifications.readSettings(
+        org,
+        options.personId(),
+        scopeController.signal,
+      );
       if (scope === scopeRevision) {
-        preferences.value = res.items;
-        deliveryDraft.value = delivery;
+        preferences.value = saved.map((pref) => ({ ...pref }));
+        deliveryDraft.value = { ...delivery };
       }
     } catch (caught) {
       if (scope === scopeRevision) {
@@ -70,13 +72,17 @@ export function useNotificationPreferences(options: PreferencesOptions) {
     pref[channel] = value;
     const scope = scopeRevision;
     const org = options.organizationId();
+    const person = options.personId();
     savingPreferences.value = true;
     try {
       const res = await notificationsApi.updatePreference(org, {
         category: pref.category,
         [channel]: pref[channel],
       });
-      if (scope === scopeRevision) preferences.value = res.items;
+      if (scope === scopeRevision) {
+        notifications.acceptSettings(org, person, { preferences: res.items });
+        preferences.value = res.items.map((item) => ({ ...item }));
+      }
     } catch (caught) {
       if (scope === scopeRevision) {
         preferences.value = [];
@@ -97,6 +103,7 @@ export function useNotificationPreferences(options: PreferencesOptions) {
     if (!deliveryDraft.value || savingPreferences.value) return;
     const scope = scopeRevision;
     const org = options.organizationId();
+    const person = options.personId();
     const draft = deliveryDraft.value;
     savingPreferences.value = true;
     try {
@@ -106,8 +113,8 @@ export function useNotificationPreferences(options: PreferencesOptions) {
         quietEnd: draft.quietEnd || null,
       });
       if (scope === scopeRevision) {
-        deliveryDraft.value = saved;
-        notifications.acceptDeliverySettings(org, saved);
+        deliveryDraft.value = { ...saved };
+        notifications.acceptSettings(org, person, { delivery: saved });
       }
     } catch (error) {
       if (scope === scopeRevision) toast.error(resolveErrorMessage(error));

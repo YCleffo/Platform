@@ -67,6 +67,7 @@ function choose(accountId: string): void {
         :message="errorMessage"
       >
         <AppButton
+          leading-icon="restart"
           variant="secondary"
           @click="loadPage(offset)"
         >

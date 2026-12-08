@@ -10,15 +10,19 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { addCalendarDays, formatCalendarDate, formatZonedTime } from '@/shared/formatting/calendar';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationError, useEducationMutation, useEducationResource } from './resources';
+import {
+  educationPageErrorKind,
+  useEducationError,
+  useEducationMutation,
+  useEducationResource,
+} from './resources';
 import { useEducationI18n } from './i18n';
 import { resultStatusKey, resultStatusTone } from './journal';
 import EducationState from './EducationState.vue';
 import StudentCurriculumProgress from './StudentCurriculumProgress.vue';
 import HomeworkSummary from './homework/HomeworkSummary.vue';
 import StudentFamilyPanel from './parent/StudentFamilyPanel.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 const route = useRoute();
@@ -105,28 +109,25 @@ async function reconcileAccount(): Promise<void> {
 }
 </script>
 <template>
-  <AppPage width="wide">
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="data?.card.name ?? t('education.studentCard')"
-        :back-to="'/people'"
+  <AppEntityPage
+    width="wide"
+    class="edu-page-title"
+    :title="data?.card.name ?? t('education.studentCard')"
+    :back-to="'/people'"
+    :loading="loading"
+    :error="error ? issue(error) : null"
+    :error-kind="educationPageErrorKind(error)"
+    @retry="refresh"
+  >
+    <template #actions>
+      <AppButton
+        :to="{ name: 'education-create-message', query: { recipient: data?.card.personId } }"
+        variant="soft"
       >
-        <template #actions>
-          <AppButton
-            :to="{ name: 'education-create-message', query: { recipient: data?.card.personId } }"
-            variant="soft"
-          >
-            {{ t('education.writeMessage') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+        {{ t('education.writeMessage') }}
+      </AppButton>
     </template>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
+
     <template v-if="data">
       <StudentFamilyPanel :student-id="id" />
       <AppPageSection :title="t('education.groups')">
@@ -254,6 +255,7 @@ async function reconcileAccount(): Promise<void> {
               :invalid="periodInvalid"
             />
             <AppButton
+              leading-icon="restart"
               type="submit"
               :disabled="periodInvalid"
               variant="soft"
@@ -379,5 +381,5 @@ async function reconcileAccount(): Promise<void> {
         </li>
       </ul>
     </template>
-  </AppPage>
+  </AppEntityPage>
 </template>

@@ -11,12 +11,12 @@ export interface PalettePreset {
 export const PALETTE_PRESETS: readonly PalettePreset[] = [
   { id: 'default_blue', accent: '#2260FF', mode: 'default' },
   { id: 'indigo_focus', accent: '#4F46E5', mode: 'accent' },
-  { id: 'emerald_fresh', accent: '#059669', mode: 'accent' },
+  { id: 'emerald_fresh', accent: '#00865D', mode: 'accent' },
   { id: 'violet_studio', accent: '#7C3AED', mode: 'accent' },
   { id: 'rose_vivid', accent: '#E11D48', mode: 'accent' },
   { id: 'amber_warm', accent: '#D97706', mode: 'accent' },
   { id: 'mono_sapphire', accent: '#2260FF', mode: 'monochrome' },
-  { id: 'mono_forest', accent: '#0F766E', mode: 'monochrome' },
+  { id: 'mono_forest', accent: '#007C6B', mode: 'monochrome' },
   { id: 'mono_plum', accent: '#6D28D9', mode: 'monochrome' },
   { id: 'mono_graphite', accent: '#475569', mode: 'monochrome' },
 ] as const;
@@ -134,6 +134,15 @@ function ensureTextContrast(foregroundHex: string, backgroundHex: string, minRat
 
 function ensureUiContrast(foregroundHex: string, backgroundHex: string, minRatio = 3.1): string {
   return ensureTextContrast(foregroundHex, backgroundHex, minRatio);
+}
+
+// Theme surfaces all have the same polarity. Use the hardest one to read on,
+// including hover and tinted states, instead of choosing a color for one card.
+function contrastSurface(surfaces: readonly string[], dark: boolean): string {
+  return surfaces.reduce((hardest, next) => {
+    const delta = relativeLuminance(next) - relativeLuminance(hardest);
+    return (dark ? delta > 0 : delta < 0) ? next : hardest;
+  });
 }
 
 function constrainLuminance(color: string, target: string, limit: number): string {
@@ -283,38 +292,29 @@ export function applyPaletteToRoot(
   };
 
   let surfaceRef = isDark ? '#111827' : '#FFFFFF';
+  let pageSurfaces = isDark
+    ? ['#0B1020', surfaceRef, '#182235', '#1B2A44', '#172033']
+    : ['#F6F8FC', surfaceRef, '#F1F4FA', '#EAEEF5'];
 
   if (colorMode === 'monochrome') {
-    const bg = isDark ? mix(accent, '#070B14', 0.22) : mix(accent, '#FFFFFF', 0.08);
-    const surface = isDark ? mix(accent, '#0B101D', 0.28) : mix(accent, '#FFFFFF', 0.03);
-    const surface2 = isDark ? mix(accent, '#101728', 0.32) : mix(accent, '#FFFFFF', 0.13);
-    const surfaceHover = isDark ? mix(accent, '#162038', 0.36) : mix(accent, '#FFFFFF', 0.18);
-    const card = isDark ? mix(accent, '#0E1525', 0.3) : mix(accent, '#FFFFFF', 0.04);
-    const border = isDark ? mix(accent, '#1E293B', 0.36) : mix(accent, '#CBD5E1', 0.24);
-    const borderStrong = ensureUiContrast(
-      isDark ? mix(accent, '#334155', 0.45) : mix(accent, '#94A3B8', 0.32),
-      surface,
-      3.1,
-    );
-    const text1 = ensureTextContrast(
-      isDark ? mix(accent, '#F8FAFC', 0.14) : mix(accent, '#0B1020', 0.25),
-      surface,
-      7,
-    );
-    const text2 = ensureTextContrast(
-      isDark ? mix(accent, '#CBD5E1', 0.18) : mix(accent, '#334155', 0.24),
-      surface,
-      4.8,
-    );
-    const text3 = ensureTextContrast(
-      isDark ? mix(accent, '#94A3B8', 0.16) : mix(accent, '#475569', 0.22),
-      surface,
-      4.6,
-    );
+    // Keep a tint on interactive surfaces without washing the entire interface in the accent.
+    const tint = (dark: string, light: string, weight: number) =>
+      mix(accent, isDark ? dark : light, weight);
+    const bg = tint('#101216', '#F4F6F8', 0.025);
+    const surface = isDark ? tint('#181B21', '#FFFFFF', 0.04) : '#FFFFFF';
+    const surface2 = tint('#1E2229', '#F3F5F7', 0.06);
+    const surfaceHover = tint('#272C34', '#EDF0F3', 0.09);
+    const card = isDark ? tint('#1B1E25', '#FFFFFF', 0.04) : '#FFFFFF';
+    const border = tint('#303641', '#D8DEE5', 0.08);
+    const borderStrong = ensureUiContrast(tint('#59616D', '#8B96A4', 0.1), surface, 3.1);
+    const text1 = ensureTextContrast(isDark ? '#F8FAFC' : '#131822', surface, 7);
+    const text2 = ensureTextContrast(isDark ? '#CBD2DD' : '#384451', surface, 4.8);
+    const text3 = ensureTextContrast(isDark ? '#A7B1BF' : '#536171', surface, 4.6);
     const disabledSurface = surface2;
     const disabledBorder = border;
     const disabledText = ensureTextContrast('#64748B', disabledSurface, 3.0);
     surfaceRef = surface;
+    pageSurfaces = [bg, surface, surface2, surfaceHover, card];
 
     Object.assign(vars, {
       '--color-app-background': bg,
@@ -371,6 +371,7 @@ export function applyPaletteToRoot(
     const disabledBorder = border;
     const disabledText = ensureTextContrast(isDark ? '#8B95A7' : '#667085', disabledSurface, 3.0);
     surfaceRef = surface;
+    pageSurfaces = [bg, surface, surface2, surfaceHover, card];
 
     Object.assign(vars, {
       '--color-app-background': bg,
@@ -445,10 +446,32 @@ export function applyPaletteToRoot(
     }
   }
 
-  const softSurface = isDark ? mix(accent, surfaceRef, 0.22) : p50;
-  const softSurface2 = isDark ? mix(accent, surfaceRef, 0.34) : p100;
-  const accentText = ensureTextContrast(isDark ? p300 : p600, softSurface2, 4.6);
-  const focusBorder = ensureUiContrast(isDark ? p300 : p500, surfaceRef, 3.2);
+  const softSurface = isDark
+    ? constrainLuminance(mix(accent, surfaceRef, 0.22), '#000000', 0.165)
+    : p50;
+  const softSurface2 = isDark
+    ? constrainLuminance(mix(accent, surfaceRef, 0.34), '#000000', 0.165)
+    : p100;
+  const pageReference = contrastSurface(pageSurfaces, isDark);
+  const interactionReference = contrastSurface(
+    [...pageSurfaces, softSurface, softSurface2],
+    isDark,
+  );
+  const accentText = ensureTextContrast(isDark ? p300 : p600, interactionReference, 4.6);
+  const focusBorder = ensureUiContrast(isDark ? p300 : p500, interactionReference, 3.2);
+  const linkHover = ensureTextContrast(isDark ? p200 : p700, pageReference, 4.6);
+
+  for (const [alias, token, minimum] of [
+    ['--text-1', '--color-text-primary', 4.6],
+    ['--text-2', '--color-text-secondary', 4.8],
+    ['--text-3', '--color-text-muted', 4.6],
+  ] as const) {
+    const color = vars[alias];
+    if (color) {
+      const readable = ensureTextContrast(color, pageReference, minimum);
+      vars[alias] = vars[token] = readable;
+    }
+  }
 
   Object.assign(vars, {
     '--accent-soft': softSurface,
@@ -456,9 +479,9 @@ export function applyPaletteToRoot(
     '--accent-strong': accentText,
     '--accent-text': accentText,
     '--link': accentText,
-    '--link-hover': ensureTextContrast(isDark ? p200 : p700, surfaceRef, 4.6),
+    '--link-hover': linkHover,
     '--color-link': accentText,
-    '--color-link-hover': ensureTextContrast(isDark ? p200 : p700, surfaceRef, 4.6),
+    '--color-link-hover': linkHover,
     '--selected-surface': softSurface,
     '--color-selected-surface': softSurface,
     '--selected-accent': focusBorder,

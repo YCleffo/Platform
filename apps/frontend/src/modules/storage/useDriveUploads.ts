@@ -1,6 +1,7 @@
-import { ref, type Ref } from 'vue';
+import { computed, ref, shallowRef, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { computeBlobSha256, mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
+import { mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
+import { ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import {
@@ -21,17 +22,18 @@ export function useDriveUploads(context: DriveUploadsContext) {
   const toast = useToast();
   const operations = useOperationsCenter();
 
-  const uploadProgress = ref<number | null>(null);
   const uploadError = ref('');
   const retryFiles = ref<File[]>([]);
+  let retryFolder = '';
   let uploadController: AbortController | null = null;
-  let currentUploadHandle: UploadTrackerHandle | null = null;
+  const currentUpload = shallowRef<UploadTrackerHandle | null>(null);
+  const uploadProgress = computed(() => currentUpload.value?.percent ?? null);
 
   function cancelActiveUpload(): void {
     retryFiles.value = [];
     uploadError.value = '';
-    if (currentUploadHandle) {
-      void operations.cancelUpload(currentUploadHandle.id);
+    if (currentUpload.value) {
+      void operations.cancelUpload(currentUpload.value.id);
     } else {
       uploadController?.abort();
     }
@@ -39,18 +41,20 @@ export function useDriveUploads(context: DriveUploadsContext) {
 
   function retryUpload(): void {
     if (!retryFiles.value.length || context.saving.value) return;
-    void handleFilesSelected([...retryFiles.value]);
+    void handleFilesSelected([...retryFiles.value], retryFolder);
   }
 
-  async function handleFilesSelected(selected: File[]): Promise<void> {
-    if (!selected.length) return;
+  async function handleFilesSelected(
+    selected: File[],
+    folderPath = context.currentFolder.value,
+  ): Promise<void> {
+    if (!selected.length || context.saving.value) return;
     const orgId = context.activeOrgId();
     if (!orgId) return;
 
     uploadError.value = '';
     retryFiles.value = [];
     context.saving.value = true;
-    uploadProgress.value = 0;
     let currentIndex = 0;
     const controller = new AbortController();
     uploadController = controller;
@@ -64,57 +68,32 @@ export function useDriveUploads(context: DriveUploadsContext) {
       total: totalBytes,
       abortController: controller,
     });
-    currentUploadHandle = tracker;
+    currentUpload.value = tracker;
 
     try {
       let completedBytes = 0;
       for (let i = 0; i < selected.length; i += 1) {
         currentIndex = i;
-        if (controller.signal.aborted) {
-          throw new DOMException('The operation was aborted.', 'AbortError');
-        }
+        controller.signal.throwIfAborted();
         const file = selected[i]!;
-        const sha256 = await computeBlobSha256(file);
-        if (controller.signal.aborted) {
-          throw new DOMException('The operation was aborted.', 'AbortError');
-        }
-        const reserved = await mediaApi.reserveUpload(orgId, {
-          kind: inferMediaKind(file),
-          name: file.name,
-          mime: file.type || 'application/octet-stream',
-          sizeBytes: file.size,
-          sha256,
-        });
-        tracker.setMediaId(reserved.id);
-
-        await mediaApi.uploadBinary(orgId, reserved.id, file, sha256, {
-          signal: controller.signal,
-          onProgress: (info) => {
-            const loadedTotal = completedBytes + info.loaded;
-            const pct =
-              totalBytes > 0
-                ? Math.min(100, Math.round((loadedTotal / totalBytes) * 100))
-                : info.percent;
-            uploadProgress.value = pct;
-            tracker.updateProgress({
-              loaded: loadedTotal,
-              total: totalBytes,
-              percent: pct,
-              lengthComputable: totalBytes > 0,
-            });
+        const { asset } = await mediaApi.uploadAsset(
+          orgId,
+          file,
+          { kind: inferMediaKind(file), name: file.name, filePlacement: { folderPath } },
+          {
+            signal: controller.signal,
+            onProgress: (info) =>
+              tracker.updateProgress({
+                loaded: completedBytes + info.loaded,
+                total: totalBytes,
+                lengthComputable: totalBytes > 0,
+              }),
           },
-        });
-
-        const meta: Record<string, unknown> = {
-          mimeType: file.type || 'application/octet-stream',
-          sizeBytes: file.size,
-          sha256,
-        };
-        if (context.currentFolder.value) {
-          meta.folderPath = context.currentFolder.value;
-        }
-        const confirmed = await mediaApi.confirmUpload(orgId, reserved.id, meta);
-        context.addAsset(confirmed);
+        );
+        controller.signal.throwIfAborted();
+        if (context.activeOrgId() !== orgId) throw new SupersededOperationError();
+        if (!asset) throw new ApiResponseError('/media/confirm');
+        context.addAsset(asset);
         completedBytes += file.size;
       }
 
@@ -123,32 +102,39 @@ export function useDriveUploads(context: DriveUploadsContext) {
     } catch (caught) {
       if (
         controller.signal.aborted ||
+        caught instanceof SupersededOperationError ||
         (caught instanceof DOMException && caught.name === 'AbortError')
       ) {
         tracker.markCancelled();
-        toast.info(t('workspace.uploadCancelled'));
+        if (uploadController === controller && !(caught instanceof SupersededOperationError)) {
+          toast.info(t('workspace.uploadCancelled'));
+        }
       } else {
         const msg = resolveErrorMessage(caught);
         tracker.markFailed(msg);
         uploadError.value = msg;
         retryFiles.value = selected.slice(currentIndex);
+        retryFolder = folderPath;
         toast.error(msg);
       }
     } finally {
       if (uploadController === controller) {
         uploadController = null;
-        currentUploadHandle = null;
+        currentUpload.value = null;
+        context.saving.value = false;
       }
-      context.saving.value = false;
-      uploadProgress.value = null;
     }
   }
 
   function dispose(): void {
     retryFiles.value = [];
     uploadError.value = '';
-    uploadProgress.value = null;
-    uploadController?.abort();
+    if (uploadController) {
+      uploadController.abort();
+      uploadController = null;
+      currentUpload.value = null;
+      context.saving.value = false;
+    }
   }
 
   return {

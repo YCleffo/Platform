@@ -1,6 +1,7 @@
 import { ApiError } from '@/shared/api/errors';
 import type { CoreExternalProvider, CoreExternalStart } from '@/shared/api/core/adminAuth';
 import { coreClientHeaders, resumeCoreClientInstance } from '@/core/admin/clientInstance';
+import type { Router } from 'vue-router';
 
 const KEY = 'platform.core.mfa-recovery';
 const endpoints: Record<CoreExternalProvider, string> = {
@@ -22,21 +23,16 @@ export function isCoreProvider(value: unknown): value is CoreExternalProvider {
   return value === 'google' || value === 'telegram';
 }
 
-export function safeCoreAdminRedirect(value: unknown): string {
-  if (
-    typeof value !== 'string' ||
-    !/^\/(?:(?:admin|chat)(?:\/|$|[?#])|notifications-center(?:$|[?#]))/.test(value)
-  )
+type RouteResolver = Pick<Router, 'resolve'>;
+
+export function safeCoreAdminRedirect(value: unknown, router: RouteResolver): string {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//'))
     return '/admin';
   const target = new URL(value, location.origin);
-  if (
-    target.origin !== location.origin ||
-    target.pathname.startsWith('/admin/login') ||
-    (target.pathname !== '/notifications-center' &&
-      !/^\/(?:admin|chat)(?:\/|$)/.test(target.pathname))
-  )
-    return '/admin';
-  return target.pathname + target.search + target.hash;
+  if (target.origin !== location.origin) return '/admin';
+  const path = target.pathname + target.search + target.hash;
+  const route = router.resolve(path);
+  return route.name !== 'admin-login' && route.meta.requiresAdminAuth === true ? path : '/admin';
 }
 
 export function requireRecoveryStorage(storage?: Storage): Storage {
@@ -60,7 +56,10 @@ export async function prepareRecoveryRedirect(
   provider: CoreExternalProvider,
   start: CoreExternalStart,
   purpose: Marker['purpose'] = 'mfa-recovery',
-  { storage, returnTo }: { storage?: Storage; returnTo?: unknown } = {},
+  {
+    storage,
+    destination,
+  }: { storage?: Storage; destination?: { value: unknown; router: RouteResolver } } = {},
 ): Promise<string> {
   const target = requireRecoveryStorage(storage);
   const url = new URL(start.authorizationUrl);
@@ -90,8 +89,8 @@ export async function prepareRecoveryRedirect(
     clientInstanceId,
     purpose,
   };
-  if (purpose === 'login' && returnTo !== undefined)
-    marker.returnTo = safeCoreAdminRedirect(returnTo);
+  if (purpose === 'login' && destination)
+    marker.returnTo = safeCoreAdminRedirect(destination.value, destination.router);
   target.setItem(KEY, JSON.stringify(marker));
   return url.href;
 }
@@ -99,6 +98,7 @@ export async function prepareRecoveryRedirect(
 export async function consumeRecoveryCallback(
   provider: unknown,
   state: unknown,
+  router?: RouteResolver,
 ): Promise<Pick<Marker, 'provider' | 'purpose' | 'returnTo'>> {
   if (!isCoreProvider(provider) || typeof state !== 'string' || state === '' || state.length > 512)
     throw rejected();
@@ -130,7 +130,11 @@ export async function consumeRecoveryCallback(
     throw rejected();
   sessionStorage.removeItem(KEY);
   if (marker.purpose === 'login' && marker.returnTo !== undefined) {
-    return { provider, purpose: marker.purpose, returnTo: safeCoreAdminRedirect(marker.returnTo) };
+    return {
+      provider,
+      purpose: marker.purpose,
+      returnTo: router ? safeCoreAdminRedirect(marker.returnTo, router) : '/admin',
+    };
   }
   return { provider, purpose: marker.purpose };
 }

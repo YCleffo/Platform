@@ -6,10 +6,11 @@ const props = withDefaults(
     id: string;
     label: string;
     description?: string;
+    showLabel?: boolean;
     disabled?: boolean;
     name?: string;
   }>(),
-  { description: undefined, disabled: false, name: undefined },
+  { description: undefined, showLabel: true, disabled: false, name: undefined },
 );
 const model = defineModel<boolean>({ default: false });
 const attrs = useAttrs();
@@ -51,7 +52,7 @@ onBeforeUnmount(() => {
     :class="{ 'app-switch--disabled': disabled }"
     :for="id"
   >
-    <span class="app-switch__copy">
+    <span :class="showLabel ? 'app-switch__copy' : 'visually-hidden'">
       <span
         :id="`${id}-label`"
         class="app-switch__label"

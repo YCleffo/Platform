@@ -72,4 +72,43 @@ describe('AppCalendarGrid', () => {
       wrapper.unmount();
     }
   });
+
+  it('keeps a cross-month week in one keyboard row and selects dates without navigating months', async () => {
+    const wrapper = mount(AppCalendarGrid, {
+      props: {
+        month: '2026-12',
+        weekOf: '2026-12-31',
+        selected: '2026-12-31',
+        today: '2026-12-30',
+      },
+      attachTo: document.body,
+    });
+    try {
+      expect(wrapper.findAll('[data-day]').map((day) => day.attributes('data-day'))).toEqual([
+        '2026-12-28',
+        '2026-12-29',
+        '2026-12-30',
+        '2026-12-31',
+        '2027-01-01',
+        '2027-01-02',
+        '2027-01-03',
+      ]);
+      const selected = wrapper.get<HTMLButtonElement>('[data-day="2026-12-31"]');
+      selected.element.focus();
+      await selected.trigger('keydown', { key: 'ArrowRight' });
+      await nextTick();
+      expect(document.activeElement?.getAttribute('data-day')).toBe('2027-01-01');
+      const friday = wrapper.get('[data-day="2027-01-01"]');
+      await friday.trigger('click');
+      expect(wrapper.emitted('select')).toEqual([['2027-01-01']]);
+      await friday.trigger('keydown', { key: 'End' });
+      await nextTick();
+      await wrapper.get('[data-day="2027-01-03"]').trigger('keydown', { key: 'ArrowRight' });
+      expect(document.activeElement?.getAttribute('data-day')).toBe('2027-01-03');
+      expect(wrapper.emitted('update:month')).toBeUndefined();
+      expect(wrapper.findAll('[tabindex="0"]')).toHaveLength(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
 });

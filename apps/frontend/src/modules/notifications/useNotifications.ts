@@ -16,18 +16,55 @@ interface InboxScope {
   studentId?: string;
 }
 
+interface NotificationSettings {
+  delivery: NotificationDeliverySettings;
+  preferences: NotificationPreference[];
+}
+
+function notificationSetting<T>(fetch: (org: string, signal: AbortSignal) => Promise<T>) {
+  const value = shallowRef<T | null>(null);
+  let pending: { controller: AbortController; result: Promise<T> } | null = null;
+
+  function read(org: string): Promise<T> {
+    if (value.value !== null) return Promise.resolve(value.value);
+    if (pending) return pending.result;
+    const controller = new AbortController();
+    const result = fetch(org, controller.signal)
+      .then((loaded) => {
+        controller.signal.throwIfAborted();
+        value.value = loaded;
+        return loaded;
+      })
+      .finally(() => {
+        if (pending?.controller === controller) pending = null;
+      });
+    pending = { controller, result };
+    return result;
+  }
+
+  function set(next: T | null): void {
+    pending?.controller.abort();
+    pending = null;
+    value.value = next;
+  }
+
+  return { value, read, set, fetch };
+}
+
 export const useNotifications = defineStore('notifications', () => {
   const scope = shallowRef<InboxScope | null>(null);
   const unreadCount = ref(0);
   const revision = ref(0);
   const panelOpen = ref(false);
-  const deliverySettings = shallowRef<NotificationDeliverySettings | null>(null);
-  const soundPreferences = ref<Record<string, boolean>>({});
+  const deliverySettings = notificationSetting((org, signal) =>
+    notificationsApi.deliverySettings(org, signal),
+  );
+  const preferences = notificationSetting(
+    async (org, signal) => (await notificationsApi.getPreferences(org, signal)).items,
+  );
   let summaryRequest: AbortController | null = null;
   let stop: (() => void) | undefined;
   let tabs: BroadcastChannel | null = null;
-  let settingsRequest: AbortController | null = null;
-  let preferencesRequest: AbortController | null = null;
 
   function quietNow(settings: NotificationDeliverySettings): boolean {
     const { quietStart, quietEnd, timezone } = settings;
@@ -43,27 +80,43 @@ export const useNotifications = defineStore('notifications', () => {
       : time >= quietStart || time < quietEnd;
   }
 
-  async function loadDeliverySettings(): Promise<void> {
-    const current = scope.value;
-    if (!current) return;
-    settingsRequest?.abort();
-    const request = new AbortController();
-    settingsRequest = request;
-    try {
-      const settings = await notificationsApi.deliverySettings(
-        current.organizationId,
-        request.signal,
-      );
-      if (!request.signal.aborted) deliverySettings.value = settings;
-    } catch {
-      // Foreground alerts stay suppressed until delivery settings are available.
-    }
+  function ownsSettings(org: string, person: string): boolean {
+    return scope.value?.organizationId === org && scope.value.personId === person;
   }
 
-  function acceptDeliverySettings(org: string, settings: NotificationDeliverySettings): void {
-    if (scope.value?.organizationId !== org) return;
-    settingsRequest?.abort();
-    deliverySettings.value = settings;
+  function readSettings(
+    org: string,
+    person: string,
+    signal: AbortSignal,
+  ): Promise<NotificationSettings> {
+    const active = ownsSettings(org, person);
+    return Promise.all([
+      active ? deliverySettings.read(org) : deliverySettings.fetch(org, signal),
+      active ? preferences.read(org) : preferences.fetch(org, signal),
+    ]).then(([delivery, preferences]) => ({ delivery, preferences }));
+  }
+
+  function clearSettings(): void {
+    deliverySettings.set(null);
+    preferences.set(null);
+  }
+
+  function refreshSettings(invalidate = false): void {
+    const current = scope.value;
+    if (!current) return;
+    if (invalidate) {
+      // Keep in-flight reads shared with the editor. A settings change explicitly supersedes them.
+      if (deliverySettings.value.value !== null) deliverySettings.set(null);
+      if (preferences.value.value !== null) preferences.set(null);
+    }
+    void deliverySettings.read(current.organizationId).catch(() => undefined);
+    void preferences.read(current.organizationId).catch(() => undefined);
+  }
+
+  function acceptSettings(org: string, person: string, patch: Partial<NotificationSettings>): void {
+    if (!ownsSettings(org, person)) return;
+    if (patch.delivery) deliverySettings.set(patch.delivery);
+    if (patch.preferences) preferences.set(patch.preferences);
   }
 
   watch(unreadCount, (count) => {
@@ -78,24 +131,6 @@ export const useNotifications = defineStore('notifications', () => {
       // The Badging API is optional and may be unavailable in this browser.
     }
   });
-
-  async function loadSoundPreferences(): Promise<void> {
-    const current = scope.value;
-    if (!current) return;
-    preferencesRequest?.abort();
-    const request = new AbortController();
-    preferencesRequest = request;
-    try {
-      const response = await notificationsApi.getPreferences(current.organizationId);
-      if (request.signal.aborted) return;
-      const next: Record<string, boolean> = {};
-      for (const item of response.items as NotificationPreference[])
-        next[item.category] = item.sound;
-      soundPreferences.value = next;
-    } catch {
-      soundPreferences.value = {};
-    }
-  }
 
   function matches(org: string, person: string, student?: string): boolean {
     return (
@@ -149,10 +184,7 @@ export const useNotifications = defineStore('notifications', () => {
     stop?.();
     stop = undefined;
     summaryRequest?.abort();
-    settingsRequest?.abort();
-    preferencesRequest?.abort();
-    deliverySettings.value = null;
-    soundPreferences.value = {};
+    clearSettings();
     scope.value = next;
     unreadCount.value = 0;
     panelOpen.value = false;
@@ -170,17 +202,17 @@ export const useNotifications = defineStore('notifications', () => {
         return;
       if (event.eventType === 'notification.settings.updated') {
         invalidate();
-        void loadDeliverySettings();
-        void loadSoundPreferences();
+        clearSettings();
+        refreshSettings();
         return;
       }
       if (Boolean(event.payload.family) !== Boolean(studentId)) return;
       invalidate();
-      const settings = deliverySettings.value;
+      const delivery = deliverySettings.value.value;
       const critical = event.payload.category === 'security' || event.payload.priority === 'urgent';
       if (
-        settings?.displayToasts &&
-        (!quietNow(settings) || critical) &&
+        delivery?.displayToasts &&
+        (!quietNow(delivery) || critical) &&
         event.eventType === 'notification.created' &&
         Date.parse(event.createdAt) >= startedAt &&
         Date.now() - Date.parse(event.createdAt) < 30_000 &&
@@ -192,16 +224,20 @@ export const useNotifications = defineStore('notifications', () => {
           String(i18n.global.t('workspace.notificationsReceived')),
           priority === 'urgent' ? 'error' : priority === 'high' ? 'warning' : 'info',
         );
-        if (settings.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(100);
+        if (delivery.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(100);
         const category = typeof event.payload.category === 'string' ? event.payload.category : '';
-        if (category !== '' && soundPreferences.value[category] === true) playNotificationSound();
+        if (
+          preferences.value.value?.some(
+            (preference) => preference.category === category && preference.sound,
+          )
+        )
+          playNotificationSound();
       }
     });
     const unsubscribeStatus = realtimeClient.onStatusChange((status) => {
       if (status === 'connected') {
         invalidate();
-        void loadDeliverySettings();
-        void loadSoundPreferences();
+        refreshSettings(true);
       }
     });
     const recover = () => {
@@ -223,8 +259,7 @@ export const useNotifications = defineStore('notifications', () => {
       };
     }
     void refresh();
-    void loadDeliverySettings();
-    void loadSoundPreferences();
+    refreshSettings();
     stop = () => {
       unsubscribe();
       unsubscribeStatus();
@@ -245,6 +280,7 @@ export const useNotifications = defineStore('notifications', () => {
     matches,
     acceptCount,
     changed,
-    acceptDeliverySettings,
+    readSettings,
+    acceptSettings,
   };
 });

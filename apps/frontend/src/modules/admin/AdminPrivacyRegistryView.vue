@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminResourceConfigs } from './adminConfigs';
-import AdminResourceView from './AdminResourceView.vue';
+import ResourceTable from './workbench/ResourceTable.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
@@ -39,8 +39,6 @@ function selectTab(value: string): void {
     <AppPageHeader
       class="privacy-registry__head"
       :title="$t('admin.privacyRegistry')"
-      :description="$t('admin.privacyRegistrySubtitle')"
-      :heading-level="2"
       size="m"
     />
     <AppTabs
@@ -55,10 +53,11 @@ function selectTab(value: string): void {
     >
       {{ active.hint }}
     </p>
-    <AdminResourceView
+    <ResourceTable
       v-if="active?.resource"
       :key="active.key"
       :config="active.resource"
+      :heading-level="2"
     />
   </section>
 </template>

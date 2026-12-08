@@ -31,31 +31,28 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
     error.value = null;
   }
   watch(coreAdminSessionEpoch, reset, { flush: 'sync' });
-  let lastChild = '';
   watch(
     selectedKey,
-    (next) => {
-      if (!next) return;
-      if (lastChild && next !== lastChild) mediaController.reset();
-      lastChild = next;
+    (next, previous) => {
+      if (previous && next !== previous) mediaController.reset();
     },
     { flush: 'sync' },
   );
 
-  function chooseChild(key: string): void {
-    if (
-      key === selectedKey.value ||
-      !context.value?.children.some((item) => parentChildKey(item) === key)
-    )
-      return;
+  function select(key: string): void {
+    if (key === selectedKey.value) return;
     revision.value++;
     selectedKey.value = key;
   }
+  function chooseChild(key: string): void {
+    if (context.value?.children.some((item) => parentChildKey(item) === key)) select(key);
+  }
   function denyChild(): void {
     const denied = selectedKey.value;
-    if (denied) mediaController.reset();
-    revision.value++;
-    selectedKey.value = '';
+    if (!denied) return;
+    controller?.abort();
+    generation++;
+    select('');
     if (context.value)
       context.value = {
         ...context.value,
@@ -63,40 +60,49 @@ export const useParentWorkspace = defineStore('educationParentWorkspace', () => 
       };
   }
   function clearSelection(): void {
-    if (!selectedKey.value) return;
-    revision.value++;
-    selectedKey.value = '';
+    select('');
   }
   async function loadContext(preferredKey?: string): Promise<void> {
+    if (!coreAdminSession.accessToken()) {
+      reset();
+      return;
+    }
     controller?.abort();
     const request = new AbortController();
     controller = request;
     const version = ++generation;
     const epoch = coreAdminSession.epoch();
-    const previous = preferredKey ?? selectedKey.value;
-    revision.value++;
-    context.value = null;
-    selectedKey.value = '';
+    if (preferredKey && preferredKey !== selectedKey.value) select('');
+    const selectionAtStart = selectedKey.value;
+    const expected = preferredKey ?? selectionAtStart;
     error.value = null;
-    loading.value = !!coreAdminSession.accessToken();
-    if (!coreAdminSession.accessToken()) return;
+    loading.value = context.value === null;
     const current = () =>
       !request.signal.aborted && version === generation && epoch === coreAdminSession.epoch();
     try {
       const result = await parentApi.context(request.signal);
       if (!current()) return;
-      selectedKey.value = result.children.some((item) => parentChildKey(item) === previous)
-        ? previous
-        : preferredKey
+      const changedWhileLoading = selectionAtStart !== selectedKey.value;
+      const desired = changedWhileLoading ? selectedKey.value : expected;
+      const chosen = result.children.some((item) => parentChildKey(item) === desired)
+        ? desired
+        : changedWhileLoading || preferredKey || !result.children[0]
           ? ''
-          : result.children[0]
-            ? parentChildKey(result.children[0])
-            : '';
+          : parentChildKey(result.children[0]);
+      if (context.value && context.value.personId !== result.personId) {
+        revision.value++;
+        mediaController.reset();
+      }
+      select(chosen);
       // The layout reconciles the latest URL synchronously when the context arrives.
       context.value = result;
       applyContextLocale(result.locale);
     } catch (failure) {
-      if (current()) error.value = failure;
+      if (current()) {
+        select('');
+        context.value = null;
+        error.value = failure;
+      }
     } finally {
       if (current()) loading.value = false;
     }

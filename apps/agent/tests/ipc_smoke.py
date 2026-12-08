@@ -2,8 +2,10 @@
 import json
 import os
 from pathlib import Path
+import queue
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 
@@ -12,12 +14,15 @@ def main():
     agent = Path(__file__).resolve().parents[1]
     service = next(
         (agent / f"Platform.Agent.Service/bin/{configuration}/net10.0-windows/platform-agent.dll"
-         for configuration in ("Debug", "Release")
+         for configuration in ("Release", "Debug")
          if (agent / f"Platform.Agent.Service/bin/{configuration}/net10.0-windows/platform-agent.dll").is_file()),
         None,
     )
     if service is None:
         raise RuntimeError("Build Platform.Agent.sln before running this smoke check.")
+    ui = agent / "Platform.Agent.Ui" / "bin" / service.parents[1].name / service.parent.name / "platform-agent-ui.dll"
+    if not ui.is_file():
+        raise RuntimeError("Build the Agent UI in the same configuration as the service.")
     with tempfile.TemporaryDirectory(prefix="platform-ipc-smoke-") as directory:
         env = dict(os.environ)
         env.update(PLATFORM_AGENT_STATE_DIR=directory,
@@ -65,6 +70,37 @@ def main():
             assert exchange(json.dumps(dict(version=1, requestId=str(uuid.uuid4()), command="enroll",
                                             isAdministrator=True)))["error"] == "invalid_request"
             print("PASS actual service IPC: status, unknown command, session binding, malformed JSON, identity injection")
+
+            # Exercise the same UI pipe client used by WinForms without opening a window.
+            client = subprocess.Popen(["dotnet", str(ui), "--console"],
+                                      env=dict(env, PLATFORM_AGENT_ALLOW_CONSOLE_IPC="1"),
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      creationflags=subprocess.CREATE_NO_WINDOW)
+            lines = queue.Queue()
+
+            def read_client_output():
+                for line in iter(client.stdout.readline, b""):
+                    lines.put(line)
+
+            reader = threading.Thread(target=read_client_output, daemon=True)
+            reader.start()
+            try:
+                deadline = time.monotonic() + 10
+                while True:
+                    line = lines.get(timeout=max(0, deadline - time.monotonic()))
+                    if b"{" not in line:
+                        continue
+                    response = json.loads(line[line.index(b"{"):])
+                    assert response["version"] == 1 and response["ok"]
+                    assert response["state"]["testAdapter"]
+                    assert response["state"]["sessionStatus"] == state["state"]["sessionStatus"]
+                    print("PASS Agent UI pipe client: actual service identity and matching status response")
+                    break
+            finally:
+                client.terminate()
+                client.wait(timeout=10)
+                reader.join(timeout=2)
+                client.stdout.close()
         finally:
             process.terminate()
             output, _ = process.communicate(timeout=10)

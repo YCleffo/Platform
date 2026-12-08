@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
-import { AppIcon } from '@/shared/ui/icons';
+import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import {
@@ -13,9 +11,9 @@ import {
 } from '@/shared/formatting/calendar';
 import { studentPortalApi } from './api';
 import { studentSession } from './session';
-import { useEducationError } from '../resources';
+import { educationPageErrorKind, useEducationError } from '../resources';
 import { useHomeworkResource } from '../homework/resources';
-import { useEducationDownload } from '../downloads';
+import { educationMaterialFile } from '../downloads';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 const route = useRoute();
@@ -23,19 +21,13 @@ const { t, locale } = useEducationI18n();
 const id = computed(() => String(route.params.id ?? ''));
 const org = computed(() => studentSession.organizationId);
 const issue = useEducationError();
-const {
-  busy: downloading,
-  error: downloadError,
-  download,
-  preview,
-} = useEducationDownload(
-  () => org.value,
-  () => id.value,
-);
 const { data, loading, error, refresh } = useHomeworkResource(
   () => org.value,
   (organization, signal) => studentPortalApi.lesson(organization, id.value, signal),
   [id],
+);
+const materials = computed(
+  () => data.value?.materials.map((material) => educationMaterialFile(org.value, material)) ?? [],
 );
 function time(value: string): string {
   return formatZonedTime(value, locale.value, studentSession.timezone);
@@ -49,37 +41,33 @@ function date(value: string): string {
 }
 </script>
 <template>
-  <AppPage>
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="data?.title ?? t('education.lesson')"
-        :heading-level="2"
-      >
-        <template
-          v-if="data"
-          #meta
-        >
-          <p class="edu-subtle">
-            {{ date(data.startsAt) }} · {{ time(data.startsAt) }} – {{ time(data.endsAt) }} ·
-            {{ data.groupName }}
-          </p>
-        </template>
-        <template #actions>
-          <RouterLink
-            to="/student/diary"
-            class="edu-link"
-          >
-            {{ t('education.myDiary') }}
-          </RouterLink>
-        </template>
-      </AppPageHeader>
+  <AppEntityPage
+    class="edu-page-title"
+    :title="data?.title ?? t('education.lesson')"
+    :heading-level="2"
+    :loading="loading"
+    :error="error ? issue(error) : null"
+    :error-kind="educationPageErrorKind(error)"
+    @retry="refresh"
+  >
+    <template
+      v-if="data"
+      #meta
+    >
+      <p class="edu-subtle">
+        {{ date(data.startsAt) }} · {{ time(data.startsAt) }} – {{ time(data.endsAt) }} ·
+        {{ data.groupName }}
+      </p>
     </template>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
+    <template #actions>
+      <RouterLink
+        to="/student/diary"
+        class="edu-link"
+      >
+        {{ t('education.myDiary') }}
+      </RouterLink>
+    </template>
+
     <template v-if="data">
       <AppPageSection :title="t('education.attendanceHistory')">
         <p>
@@ -106,13 +94,6 @@ function date(value: string): string {
         />
       </AppPageSection>
       <AppPageSection :title="t('education.materials')">
-        <p
-          v-if="downloadError"
-          class="edu-error"
-          role="alert"
-        >
-          {{ issue(downloadError) }}
-        </p>
         <EducationState
           v-if="!data.materials.length"
           :empty="t('education.noMaterials')"
@@ -122,40 +103,17 @@ function date(value: string): string {
           class="edu-list"
         >
           <li
-            v-for="material in data.materials"
-            :key="material.id"
-            class="edu-list__item"
+            v-for="file in materials"
+            :key="`${org}:${id}:${file.id}`"
           >
-            <strong>{{ material.name }}</strong>
-            <span>{{ material.sizeBytes }}</span>
-            <AppButton
-              :label="t('media.preview')"
-              type="button"
-              @click="preview(material, data.materials)"
-              variant="soft"
-              tooltip
-            >
-              <AppIcon
-                name="eye"
-                :size="18"
-              />
-            </AppButton>
-            <AppButton
-              :label="t(downloading === material.id ? 'education.loading' : 'education.download')"
-              type="button"
-              :disabled="!!downloading"
-              @click="download(material)"
-              variant="soft"
-              tooltip
-            >
-              <AppIcon
-                :name="downloading === material.id ? 'spinner' : 'download'"
-                :size="18"
-              />
-            </AppButton>
+            <FileAttachment
+              :file="file"
+              :collection="materials"
+              full-width
+            />
           </li>
         </ul>
       </AppPageSection>
     </template>
-  </AppPage>
+  </AppEntityPage>
 </template>

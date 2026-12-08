@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import { computed, onScopeDispose, ref } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { downloadViewerFile, useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
+import {
+  canDownloadViewerFile,
+  hasViewerSource,
+  useFileViewer,
+  useViewerDownload,
+  type ViewerFile,
+} from '@/shared/media/fileViewer';
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import type { MediaAsset } from './types';
 
@@ -17,6 +23,8 @@ const props = withDefaults(
     previewable?: boolean;
     file?: ViewerFile;
     collection?: ViewerFile[];
+    disabled?: boolean;
+    fullWidth?: boolean;
   }>(),
   {
     name: undefined,
@@ -28,20 +36,12 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{
-  (e: 'preview'): void;
-}>();
-
 const i18n = useI18n();
 const t = i18n.t;
 const viewer = useFileViewer();
-const downloadError = ref(false);
-const downloading = ref(false);
-let request: AbortController | undefined;
-onScopeDispose(() => request?.abort());
 
 const displayName = computed(
-  () => props.file?.name || props.name || props.asset?.originalName || 'file',
+  () => props.file?.name || props.name || props.asset?.originalName || t('media.viewerFile'),
 );
 
 const resolvedMime = computed(
@@ -52,29 +52,13 @@ const resolvedMime = computed(
     'application/octet-stream',
 );
 
-const displaySize = computed(() =>
-  formatFileSize(
-    props.file?.sizeBytes ?? props.sizeBytes ?? props.asset?.sizeBytes ?? 0,
-    i18n.locale?.value,
-  ),
-);
+const displaySize = computed(() => {
+  const size = props.file?.sizeBytes ?? props.sizeBytes ?? props.asset?.sizeBytes;
+  return size === undefined ? '' : formatFileSize(size, i18n.locale?.value);
+});
 
 const downloadUrl = computed(() => props.url || props.asset?.playbackUrl || '');
 
-const isUnavailable = computed(
-  () =>
-    (!downloadUrl.value && !props.file?.resolveSource && !props.file?.src) ||
-    props.asset?.status === 'EXPIRED' ||
-    props.asset?.status === 'FAILED' ||
-    props.asset?.status === 'CANCELLED' ||
-    props.asset?.status === 'QUARANTINED',
-);
-
-function openPreview(): void {
-  if (isUnavailable.value || !props.previewable) return;
-  emit('preview');
-  viewer.open(descriptor.value, props.collection);
-}
 const descriptor = computed<ViewerFile>(
   () =>
     props.file ?? {
@@ -85,28 +69,31 @@ const descriptor = computed<ViewerFile>(
       sizeBytes: props.sizeBytes ?? props.asset?.sizeBytes,
     },
 );
+const ready = computed(() => !props.asset || props.asset.status === 'READY');
+const canPreview = computed(
+  () =>
+    ready.value &&
+    props.previewable &&
+    (hasViewerSource(descriptor.value) || Boolean(descriptor.value.previewSource)),
+);
+const canDownload = computed(() => ready.value && canDownloadViewerFile(descriptor.value));
+const isUnavailable = computed(() => !canPreview.value && !canDownload.value);
+const { downloading, downloadError, download } = useViewerDownload(() =>
+  canDownload.value ? descriptor.value : undefined,
+);
 
-async function download() {
-  if (request) return;
-  const controller = new AbortController();
-  request = controller;
-  downloading.value = true;
-  downloadError.value = false;
-  try {
-    await downloadViewerFile(descriptor.value, controller.signal);
-  } catch {
-    if (!controller.signal.aborted) downloadError.value = true;
-  } finally {
-    request = undefined;
-    downloading.value = false;
-  }
+function openPreview(): void {
+  if (canPreview.value && !props.disabled) viewer.open(descriptor.value, props.collection);
 }
 </script>
 
 <template>
   <div
     class="app-file-attachment"
-    :class="{ 'app-file-attachment--unavailable': isUnavailable }"
+    :class="{
+      'app-file-attachment--unavailable': isUnavailable,
+      'app-file-attachment--full': fullWidth,
+    }"
   >
     <div class="app-file-attachment__icon-wrapper">
       <AppIcon
@@ -122,15 +109,22 @@ async function download() {
       >
         {{ displayName }}
       </span>
-      <span class="app-file-attachment__size">
+      <span
+        v-if="isUnavailable || displaySize"
+        class="app-file-attachment__size"
+      >
         {{ isUnavailable ? t('media.unavailable') : displaySize }}
       </span>
     </div>
 
-    <div class="app-file-attachment__actions">
+    <div
+      v-if="canPreview || canDownload || $slots.actions"
+      class="app-file-attachment__actions"
+    >
       <AppIconButton
-        v-if="previewable && !isUnavailable"
+        v-if="canPreview"
         :label="`${t('media.preview')} ${displayName}`"
+        :disabled="disabled"
         size="s"
         @click="openPreview"
       >
@@ -141,21 +135,24 @@ async function download() {
       </AppIconButton>
 
       <AppIconButton
-        v-if="!isUnavailable"
+        v-if="canDownload"
         :label="`${t('media.download')} ${displayName}`"
-        :disabled="downloading"
+        :disabled="disabled || downloading"
+        :aria-busy="downloading || undefined"
         size="s"
         @click="download"
       >
         <AppIcon
-          name="download"
+          :name="downloading ? 'spinner' : 'download'"
           :size="16"
         />
       </AppIconButton>
+      <slot name="actions" />
     </div>
 
     <span
       v-if="downloadError"
+      class="app-file-attachment__error"
       role="alert"
     >
       {{ t('media.unavailable') }}
@@ -166,6 +163,7 @@ async function download() {
 <style scoped>
 .app-file-attachment {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
   background-color: var(--card);
@@ -173,8 +171,14 @@ async function download() {
   border-radius: var(--radius-card-m, 12px);
   padding: var(--space-10) var(--space-12);
   max-width: 380px;
+  min-width: 0;
   box-sizing: border-box;
   box-shadow: var(--shadow-soft);
+}
+
+.app-file-attachment--full {
+  width: 100%;
+  max-width: none;
 }
 
 .app-file-attachment--unavailable {
@@ -197,7 +201,7 @@ async function download() {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 6ch;
 }
 
 .app-file-attachment__name {
@@ -222,5 +226,11 @@ async function download() {
   display: flex;
   align-items: center;
   gap: var(--space-4);
+  margin-inline-start: auto;
+}
+
+.app-file-attachment__error {
+  flex: 0 0 100%;
+  color: var(--danger-text);
 }
 </style>

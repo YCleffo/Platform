@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { X } from '@/shared/ui/icons';
+import { useAppearance } from '@/app/appearance';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import AppIconButton from '../actions/AppIconButton.vue';
@@ -8,7 +9,7 @@ import AppIconButton from '../actions/AppIconButton.vue';
 interface Props {
   title: string;
   description?: string;
-  size?: 's' | 'm' | 'l' | 'full';
+  size?: 's' | 'm' | 'l' | 'xl' | 'full';
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   persistent?: boolean;
@@ -29,7 +30,14 @@ const titleId = `${uid}-title`;
 const descriptionId = `${uid}-description`;
 
 const dialogEl = ref<HTMLElement | null>(null);
+const { reducedMotion } = useAppearance();
 const { activate, deactivate, isActive } = useFocusTrap(dialogEl);
+const canSwipe = computed(
+  () => !props.persistent && props.closeOnBackdrop && props.size !== 'full',
+);
+const dragOffset = ref(0);
+const dragging = ref(false);
+let gesture: { id: number; startY: number } | null = null;
 const viewportHeight = ref<number | null>(null);
 const viewportTop = ref(0);
 const overlayStyle = computed<Record<string, string> | undefined>(() => {
@@ -65,6 +73,41 @@ function requestClose(): void {
     return;
   }
   open.value = false;
+}
+
+function startDrag(event: PointerEvent): void {
+  if (!canSwipe.value || gesture || !event.isPrimary || event.button !== 0) return;
+  const handle = event.currentTarget as HTMLElement;
+  handle.setPointerCapture(event.pointerId);
+  gesture = { id: event.pointerId, startY: event.clientY };
+  dragOffset.value = 0;
+  dragging.value = true;
+}
+
+function moveDrag(event: PointerEvent): void {
+  if (gesture?.id !== event.pointerId) return;
+  dragOffset.value = Math.max(0, event.clientY - gesture.startY);
+}
+
+function resetDrag(): void {
+  gesture = null;
+  dragging.value = false;
+  dragOffset.value = 0;
+}
+
+function finishDrag(event: PointerEvent): void {
+  if (gesture?.id !== event.pointerId) return;
+  const distance = Math.max(0, event.clientY - gesture.startY);
+  const threshold = Math.min(120, Math.max(64, (dialogEl.value?.offsetHeight ?? 0) / 4));
+  if (canSwipe.value && distance >= threshold) {
+    gesture = null;
+    dragging.value = false;
+    requestClose();
+  } else resetDrag();
+}
+
+function cancelDrag(event: PointerEvent): void {
+  if (gesture?.id === event.pointerId) resetDrag();
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -129,6 +172,7 @@ function markLeaving(element: Element): void {
   element.setAttribute('aria-hidden', 'true');
 }
 function markEntering(element: Element): void {
+  resetDrag();
   element.removeAttribute('inert');
   element.removeAttribute('aria-hidden');
 }
@@ -138,8 +182,10 @@ function markEntering(element: Element): void {
   <Teleport to="body">
     <Transition
       name="dialog"
+      :css="!reducedMotion"
       @before-leave="markLeaving"
       @before-enter="markEntering"
+      @after-leave="resetDrag"
     >
       <div
         v-if="open"
@@ -151,13 +197,28 @@ function markEntering(element: Element): void {
         <div
           ref="dialogEl"
           class="app-dialog__panel"
-          :class="`app-dialog__panel--${size}`"
+          :class="[`app-dialog__panel--${size}`, { 'app-dialog__panel--dragging': dragging }]"
+          :style="
+            dragOffset
+              ? { '--app-dialog-drag-transform': `translateY(${dragOffset}px)` }
+              : undefined
+          "
           role="dialog"
           aria-modal="true"
           :aria-labelledby="titleId"
           :aria-describedby="description ? descriptionId : undefined"
           tabindex="-1"
         >
+          <div
+            v-if="canSwipe"
+            class="app-dialog__grip"
+            aria-hidden="true"
+            @pointerdown="startDrag"
+            @pointermove="moveDrag"
+            @pointerup="finishDrag"
+            @pointercancel="cancelDrag"
+            @lostpointercapture="cancelDrag"
+          />
           <header class="app-dialog__header">
             <h2
               :id="titleId"
@@ -165,16 +226,23 @@ function markEntering(element: Element): void {
             >
               {{ title }}
             </h2>
-            <AppIconButton
-              v-if="!persistent"
-              :label="$t('common.close')"
-              @click="requestClose"
+            <div
+              v-if="$slots['header-actions'] || !persistent"
+              class="app-dialog__header-actions"
             >
-              <X
-                :size="18"
-                aria-hidden="true"
-              />
-            </AppIconButton>
+              <slot name="header-actions" />
+              <AppIconButton
+                v-if="!persistent"
+                :label="$t('common.close')"
+                variant="soft"
+                @click="requestClose"
+              >
+                <X
+                  :size="18"
+                  aria-hidden="true"
+                />
+              </AppIconButton>
+            </div>
           </header>
           <p
             v-if="description"
@@ -251,13 +319,14 @@ function markEntering(element: Element): void {
 }
 
 .app-dialog__panel {
+  --app-dialog-drag-transform: none;
   position: relative;
   box-sizing: border-box;
   width: 100%;
   max-height: calc(var(--app-dialog-viewport-height, 100dvh) - var(--space-8));
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, var(--accent-soft), transparent 96px), var(--overlay-surface);
+  background: var(--overlay-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-overlay-modal) var(--radius-overlay-modal) 0 0;
   box-shadow: var(--shadow-modal);
@@ -268,21 +337,71 @@ function markEntering(element: Element): void {
   transition: var(--theme-transition);
 }
 
-.app-dialog__panel::before {
+.app-dialog__panel--xl {
+  height: 100%;
+}
+
+.app-dialog__grip {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .app-dialog__panel {
+    transform: var(--app-dialog-drag-transform);
+    transition:
+      var(--theme-transition),
+      transform var(--motion-control-duration) var(--motion-ease);
+  }
+
+  .app-dialog__panel.app-dialog__panel--dragging {
+    transition: var(--theme-transition);
+  }
+
+  .app-dialog:not(.app-dialog--full).dialog-enter-from .app-dialog__panel,
+  .app-dialog:not(.app-dialog--full).dialog-leave-to .app-dialog__panel {
+    transform: translateY(100%);
+  }
+
+  .app-dialog__grip {
+    display: grid;
+    flex: none;
+    min-height: var(--space-32);
+    place-items: center;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+  }
+
+  .app-dialog__grip:active {
+    cursor: grabbing;
+  }
+
+  .app-dialog__grip + .app-dialog__header {
+    padding-top: 0;
+  }
+}
+
+.app-dialog__grip::before {
   content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 2px;
-  background: linear-gradient(90deg, var(--accent), transparent 72%);
-  pointer-events: none;
+  width: var(--space-32);
+  height: var(--space-4);
+  border-radius: var(--radius-badge-pill);
+  background: var(--border-strong);
 }
 
 .app-dialog__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--gap-l);
   padding: var(--pad-modal-default) var(--pad-modal-default) var(--space-8);
+}
+.app-dialog__header-actions {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
 }
 
 .app-dialog__title {
@@ -304,6 +423,10 @@ function markEntering(element: Element): void {
   font-weight: var(--type-body-medium-weight);
   color: var(--text-2);
   transition: var(--theme-transition);
+}
+
+.app-dialog__description:last-child {
+  padding-bottom: var(--pad-modal-default);
 }
 
 .app-dialog__body {
@@ -364,6 +487,10 @@ function markEntering(element: Element): void {
 
   .app-dialog__panel--l {
     max-width: 640px;
+  }
+
+  .app-dialog__panel--xl {
+    max-width: 1040px;
   }
 
   .app-dialog__header {

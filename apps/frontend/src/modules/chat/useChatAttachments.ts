@@ -1,5 +1,6 @@
-import { ref, type Ref } from 'vue';
+import { computed, ref, shallowRef, type Ref } from 'vue';
 import { mediaApi } from '@/shared/api/mediaApi';
+import { SupersededOperationError } from '@/shared/api/errors';
 import {
   useOperationsCenter,
   type UploadTrackerHandle,
@@ -19,21 +20,21 @@ export function useChatAttachments(options: {
 }) {
   const operations = useOperationsCenter();
   const uploadMediaBusy = ref(false);
-  const uploadMediaProgress = ref<number | null>(null);
   const attachmentError = ref('');
   const failedAttachment = ref<PendingAttachment | null>(null);
   const pendingAttachments: PendingAttachment[] = [];
 
   let drainingAttachments = false;
   let mediaUploadController: AbortController | null = null;
-  let mediaUploadHandle: UploadTrackerHandle | null = null;
+  const mediaUpload = shallowRef<UploadTrackerHandle | null>(null);
+  const uploadMediaProgress = computed(() => mediaUpload.value?.percent ?? null);
 
   function cancelMediaUpload(): void {
     pendingAttachments.length = 0;
     failedAttachment.value = null;
     attachmentError.value = '';
-    if (mediaUploadHandle) {
-      void operations.cancelUpload(mediaUploadHandle.id);
+    if (mediaUpload.value) {
+      void operations.cancelUpload(mediaUpload.value.id);
     } else {
       mediaUploadController?.abort();
     }
@@ -45,7 +46,6 @@ export function useChatAttachments(options: {
     const replyToId = options.replyingTo.value?.id;
     if (!roomId || !organizationId || uploadMediaBusy.value) return false;
     uploadMediaBusy.value = true;
-    uploadMediaProgress.value = 0;
     const controller = new AbortController();
     mediaUploadController = controller;
     const tracker = operations.registerUpload({
@@ -54,10 +54,10 @@ export function useChatAttachments(options: {
       total: attachment.blob.size,
       abortController: controller,
     });
-    mediaUploadHandle = tracker;
+    mediaUpload.value = tracker;
 
     try {
-      const mediaAssetId = await mediaApi.uploadAsset(
+      const { id: mediaAssetId } = await mediaApi.uploadAsset(
         organizationId,
         attachment.blob,
         {
@@ -67,11 +67,7 @@ export function useChatAttachments(options: {
         },
         {
           signal: controller.signal,
-          onReserved: (reserved) => tracker.setMediaId(reserved.id),
-          onProgress: (info) => {
-            uploadMediaProgress.value = info.percent;
-            tracker.updateProgress(info);
-          },
+          onProgress: (info) => tracker.updateProgress(info),
         },
       );
       tracker.markCompleted();
@@ -99,6 +95,7 @@ export function useChatAttachments(options: {
     } catch (error) {
       if (
         controller.signal.aborted ||
+        error instanceof SupersededOperationError ||
         (error instanceof DOMException && error.name === 'AbortError')
       ) {
         tracker.markCancelled();
@@ -113,10 +110,9 @@ export function useChatAttachments(options: {
     } finally {
       if (mediaUploadController === controller) {
         mediaUploadController = null;
-        mediaUploadHandle = null;
+        mediaUpload.value = null;
+        uploadMediaBusy.value = false;
       }
-      uploadMediaBusy.value = false;
-      uploadMediaProgress.value = null;
     }
   }
 

@@ -132,6 +132,7 @@ onBeforeUnmount(() => {
       />
       <p>{{ t('workbench.manualValues') }}</p>
       <AppButton
+        leading-icon="plus"
         type="button"
         variant="secondary"
         :disabled="disabled"

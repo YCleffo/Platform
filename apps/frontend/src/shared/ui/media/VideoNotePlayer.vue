@@ -19,6 +19,7 @@ const props = withDefaults(
     size?: number;
     autoplay?: boolean;
     muted?: boolean;
+    durationHint?: number;
     policy?: MediaSessionPolicy;
   }>(),
   {
@@ -32,6 +33,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  (e: 'start'): void;
   (e: 'play'): void;
   (e: 'pause'): void;
   (e: 'ended'): void;
@@ -65,16 +67,17 @@ const {
   elementRef: videoRef,
   videoSlot,
   policy: props.policy,
-  durationHint: () => props.asset?.durationSeconds ?? null,
+  durationHint: () => props.durationHint ?? props.asset?.durationSeconds ?? null,
   getTrack: () => ({
     kind: 'video_note',
     trackKey: props.trackKey ?? (props.asset?.id ? 'asset:' + props.asset.id : undefined),
     resolveSource: props.resolveSource,
     src: effectiveSrc.value,
     title: props.title || props.asset?.originalName || t('media.videoNote'),
-    durationHint: props.asset?.durationSeconds ?? undefined,
+    durationHint: props.durationHint ?? props.asset?.durationSeconds ?? undefined,
     asset: props.asset,
   }),
+  beforePlay: () => emit('start'),
   onPlay: () => emit('play'),
   onPause: () => emit('pause'),
   onEnded: () => emit('ended'),

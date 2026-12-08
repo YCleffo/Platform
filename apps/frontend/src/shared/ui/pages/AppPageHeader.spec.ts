@@ -20,9 +20,9 @@ function mountHeader(props: Record<string, unknown> = {}, slots: Record<string, 
 }
 
 describe('AppPageHeader', () => {
-  it('renders the page title, description and slots', () => {
+  it('keeps the title, metadata and actions without a prose subtitle', () => {
     const wrapper = mountHeader(
-      { description: 'All students' },
+      {},
       {
         status: '<span>Active</span>',
         meta: '<span>42 people</span>',
@@ -30,7 +30,7 @@ describe('AppPageHeader', () => {
       },
     );
     expect(wrapper.get('h1').text()).toBe('Students');
-    expect(wrapper.text()).toContain('All students');
+    expect(wrapper.find('p').exists()).toBe(false);
     expect(wrapper.text()).toContain('Active');
     expect(wrapper.text()).toContain('42 people');
     expect(wrapper.get('button').text()).toBe('Create');

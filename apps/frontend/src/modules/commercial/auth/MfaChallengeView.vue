@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { AppIcon } from '@/shared/ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { useAppearance } from '@/app/appearance';
 import { ShieldCheck } from '@/shared/ui/icons';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
@@ -18,6 +18,7 @@ const redirectTarget = computed(() =>
   typeof route.query.redirect === 'string' ? route.query.redirect : null,
 );
 const { t } = useI18n();
+const { reducedMotion } = useAppearance();
 const controller = new AbortController();
 let active = true;
 
@@ -29,6 +30,7 @@ let shakeTimer: ReturnType<typeof setTimeout> | undefined;
 const codeInputRef = ref<HTMLInputElement | null>(null);
 
 function triggerShake(): void {
+  if (reducedMotion.value) return;
   isShaking.value = true;
   if (shakeTimer) clearTimeout(shakeTimer);
   shakeTimer = setTimeout(() => {
@@ -105,7 +107,9 @@ const { submitting, message, run } = useAsyncAction(async () => {
     return;
   }
   isSuccess.value = true;
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  if (!reducedMotion.value) {
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  }
   if (!active) {
     return;
   }
@@ -166,7 +170,6 @@ async function onSubmit(): Promise<void> {
 <template>
   <AppFormShell
     :title="$t('auth.mfaTitle')"
-    :subtitle="mode === 'code' ? $t('auth.mfaCodeIntro') : $t('auth.mfaRecoveryIntro')"
     :error="message ?? crossError"
     centered
   >
@@ -214,6 +217,7 @@ async function onSubmit(): Promise<void> {
               maxlength="6"
               class="mfa-pin__input"
               :aria-label="$t('auth.mfaCode')"
+              aria-describedby="mfa-code-hint"
               :disabled="submitting || isSuccess"
               @focus="isFocused = true"
               @blur="isFocused = false"
@@ -240,19 +244,16 @@ async function onSubmit(): Promise<void> {
               </div>
             </div>
           </div>
+          <p id="mfa-code-hint">{{ $t('auth.mfaCodeIntro') }}</p>
         </div>
 
         <AppButton
           type="submit"
+          leading-icon="check"
           :loading="submitting && !isSuccess"
           :disabled="isSuccess"
           block
         >
-          <AppIcon
-            v-if="isSuccess"
-            name="check"
-            :size="18"
-          />
           {{ $t('auth.mfaSubmit') }}
         </AppButton>
 
@@ -275,12 +276,14 @@ async function onSubmit(): Promise<void> {
           id="mfa-recovery"
           v-model="form.values.recoveryCode"
           :label="$t('auth.mfaRecoveryCode')"
+          :hint="$t('auth.mfaRecoveryIntro')"
           autocomplete="off"
           :disabled="submitting"
           placeholder="••••••••••••"
         />
 
         <AppButton
+          leading-icon="check"
           type="submit"
           :loading="submitting"
           block
@@ -435,9 +438,12 @@ async function onSubmit(): Promise<void> {
 }
 
 .mfa-pin__cell--active {
-  border-color: var(--focus-border);
   box-shadow: none;
-  transform: translateY(-2px);
+}
+
+.mfa-pin:has(.mfa-pin__input:focus-visible) .mfa-pin__cell--active {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 
 .mfa-pin__cell--filled {
@@ -454,6 +460,10 @@ async function onSubmit(): Promise<void> {
   background: var(--success-soft);
   box-shadow: 0 0 16px var(--success-soft);
   transform: scale(1.04);
+}
+
+:global(html[data-motion='reduced']) .mfa-pin--success .mfa-pin__cell {
+  transform: none;
 }
 
 .mfa-pin--success .mfa-pin__digit {

@@ -1,4 +1,5 @@
 // Read-only UI regression with HTTP fixtures; this does not test server authorization.
+import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { launchBrowser } from './e2e-support.mjs';
@@ -18,12 +19,21 @@ page.on('pageerror', error => errors.push(error.message));
 
 let holdRefresh = false;
 let releaseRefresh;
+let suspiciousRequests = 0;
+const healthRequests = [];
 const role = {
   id: 'role-a', code: 'core.admin', name: 'Administrator', isSystem: true, isProtected: true,
 };
 const person = {
   id: 'person-a', displayName: 'Fixture Person A', givenName: 'Fixture', familyName: 'Person',
 };
+await context.route('**/health/**', async (route) => {
+  const path = new URL(route.request().url()).pathname;
+  healthRequests.push({ path, headers: await route.request().allHeaders() });
+  if (path === '/health/live') return route.fulfill({ json: { status: 'ok' } });
+  if (path === '/health/ready') return route.fulfill({ status: 503, json: { status: 'error' } });
+  return route.fulfill({ contentType: 'text/html', body: '<html></html>' });
+});
 await context.route('**/api/**', async route => {
   const path = new URL(route.request().url()).pathname;
   // Vite module URLs also contain /api/; only intercept actual API requests.
@@ -42,6 +52,11 @@ await context.route('**/api/**', async route => {
     };
   } else if (path === '/api/auth/logout') {
     return route.fulfill({ status: 204 });
+  } else if (path === '/api/core/security/suspicious-sessions') {
+    suspiciousRequests++;
+    return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } });
+  } else if (path === '/api/core/organizations') {
+    data = [];
   } else if (['/api/core/modules','/api/core/settings/system','/api/core/feature-flags'].includes(path)) {
     data = [];
   } else if (path === '/api/core/roles') {
@@ -78,7 +93,7 @@ try {
   await page.locator('form button[type=submit]').click();
   await page.waitForURL(url => url.pathname === '/admin');
 
-  const routes = ['', 'organizations', 'persons', 'accounts', 'rbac', 'modules',
+  const routes = ['', 'organizations', 'persons', 'accounts', 'superadmin', 'rbac', 'modules',
     'settings', 'privacy', 'audit', 'security', 'finance'];
   for (const width of [1440, 393, 320]) {
     await page.setViewportSize({ width, height: 900 });
@@ -90,13 +105,34 @@ try {
     }
   }
 
+  await page.setViewportSize({ width: 393, height: 900 });
+  await navigate('/admin/superadmin');
+  const superadmin = page.locator('.superadmin');
+  await superadmin.getByText('Healthy', { exact: true }).waitFor();
+  await superadmin.getByText('Unhealthy', { exact: true }).waitFor();
+  await superadmin.getByText('Unknown', { exact: true }).waitFor();
+  assert.ok(healthRequests.length >= 3);
+  assert.ok(healthRequests.every(({ headers }) => !headers.authorization && !headers.cookie));
+  assert.equal(suspiciousRequests, 0, 'Opening diagnostics must not fetch suspicious sessions');
+  await superadmin.getByRole('tab', { name: 'Suspicious sessions & security audit' }).click();
+  await superadmin.getByRole('button', { name: 'Try again' }).waitFor();
+  assert.equal(suspiciousRequests, 1);
+  assert.equal(await superadmin.getByRole('button', { name: /terminate session/i }).count(), 0);
+  await superadmin.locator('a[href="/admin/organizations"]').click();
+  await page.waitForURL((url) => url.pathname === '/admin/organizations');
+  await page.locator('.admin-resource').waitFor();
+  await navigate('/admin/superadmin');
+  await superadmin.locator('a[href="/admin/accounts"]').click();
+  await page.waitForURL((url) => url.pathname === '/admin/accounts');
+  await page.locator('.admin-resource').waitFor();
+
   await page.setViewportSize({ width: 1440, height: 1000 });
   await navigate('/admin/rbac');
   const actions = page.locator('.admin-resource__head .admin-resource__actions');
   const labels = await actions.innerText();
-  await page.locator('.admin__locale').click();
+  await page.getByTestId('shell-locale-toggle').click();
   const russianLabels = await actions.innerText();
-  await page.locator('.admin__locale').click();
+  await page.getByTestId('shell-locale-toggle').click();
 
   const before = await buttonGeometry();
   holdRefresh = true;
@@ -130,7 +166,8 @@ try {
     buttonGeometryStable: JSON.stringify(before) === JSON.stringify(pending),
     before, pending, modal,
     createDialogViolations: accessibility.violations.map(item => ({
-      id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target),
+      id: item.id, impact: item.impact,
+      targets: item.nodes.map(node => ({ selector: node.target, html: node.html })),
     })),
   };
   writeFileSync('screenshots/admin-interface.json', JSON.stringify(result, null, 2));
@@ -148,7 +185,7 @@ try {
   }
   if (result.createDialogViolations.length) failures.push('Create dialog has accessibility violations');
   if (failures.length) throw new Error(failures.join('; '));
-  console.log('ADMIN INTERFACE PASSED: 33 fixture states, EN/RU actions, stable refresh buttons, fullscreen result, accessible create dialog.');
+  console.log(`ADMIN INTERFACE PASSED: ${states.length} fixture states, canonical Superadmin links, health and errors, EN/RU actions, stable refresh buttons, fullscreen result, accessible create dialog.`);
 } finally {
   releaseRefresh?.();
   await browser.close();

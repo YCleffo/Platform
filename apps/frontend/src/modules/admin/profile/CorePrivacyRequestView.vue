@@ -323,6 +323,7 @@ onBeforeUnmount(clearResponse);
             {{ $t('corePrivacy.receive') }}
           </AppButton>
           <AppButton
+            leading-icon="download"
             v-if="response"
             @click="download"
           >
@@ -363,6 +364,7 @@ onBeforeUnmount(clearResponse);
     >
       <template #actions>
         <AppButton
+          leading-icon="download"
           :disabled="!response || !row"
           @click="download"
         >

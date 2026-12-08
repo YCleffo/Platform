@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { AppIcon } from '@/shared/ui/icons';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import { Trash2 } from '@/shared/ui/icons';
+import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
 import { computed, ref } from 'vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import type { Material, Page } from './api';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationDownload } from './downloads';
+import { educationMaterialFile } from './downloads';
 import { useEducationMutation, useEducationError } from './resources';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
-withDefaults(
+const props = withDefaults(
   defineProps<{ page: Page<Material>; deletable?: boolean; hidePagination?: boolean }>(),
   {
     deletable: true,
@@ -19,11 +21,14 @@ withDefaults(
 );
 const emit = defineEmits<{ more: [offset: number]; refresh: [] }>();
 const workspace = useEducationWorkspace();
-const { t, locale } = useEducationI18n();
-const { busy, error, download, preview } = useEducationDownload(
-  () => workspace.organizationId,
-  () => workspace.revision,
+const { t } = useEducationI18n();
+const entries = computed(() =>
+  props.page.items.map((material) => ({
+    material,
+    file: educationMaterialFile(workspace.organizationId, material),
+  })),
 );
+const collection = computed(() => entries.value.map((entry) => entry.file));
 const issue = useEducationError();
 const mutation = useEducationMutation();
 const confirmOpen = ref(false);
@@ -59,13 +64,6 @@ function close(): void {
     :empty="t('education.noMaterials')"
   />
   <p
-    v-if="error"
-    class="edu-error"
-    role="alert"
-  >
-    {{ issue(error) }}
-  </p>
-  <p
     v-if="mutation.error.value && !confirmOpen"
     class="edu-error"
     role="alert"
@@ -74,58 +72,29 @@ function close(): void {
   </p>
   <ul class="edu-list">
     <li
-      v-for="file in page.items"
-      :key="file.id"
-      class="edu-list__item"
-      :data-file-id="file.id"
+      v-for="{ material, file } in entries"
+      :key="`${workspace.revision}:${file.id}`"
+      :data-file-id="material.id"
     >
-      <div>
-        <strong>{{ file.name }}</strong>
-        <p class="edu-subtle">
-          {{ new Intl.NumberFormat(locale).format(file.sizeBytes) }} B · {{ file.mime }}
-        </p>
-      </div>
-      <div class="edu-form-actions">
-        <AppButton
-          :label="t('media.preview')"
-          type="button"
-          @click="preview(file, page.items)"
-          variant="soft"
-          tooltip
+      <FileAttachment
+        :file="file"
+        :collection="collection"
+        full-width
+      >
+        <template
+          v-if="deletable && material.lessonStatus !== 'completed'"
+          #actions
         >
-          <AppIcon
-            name="eye"
-            :size="18"
-          />
-        </AppButton>
-        <AppButton
-          :label="t(busy === file.id ? 'education.loading' : 'education.download')"
-          type="button"
-          :disabled="!!busy"
-          @click="download(file)"
-          variant="soft"
-          tooltip
-        >
-          <AppIcon
-            :name="busy === file.id ? 'spinner' : 'download'"
-            :size="18"
-          />
-        </AppButton>
-        <AppButton
-          :label="t('education.delete')"
-          v-if="deletable && file.lessonStatus !== 'completed'"
-          type="button"
-          :disabled="unable"
-          @click="askToDelete(file)"
-          variant="soft"
-          tooltip
-        >
-          <AppIcon
-            name="trash"
-            :size="18"
-          />
-        </AppButton>
-      </div>
+          <AppIconButton
+            size="s"
+            :label="t('education.delete')"
+            :disabled="unable"
+            @click="askToDelete(material)"
+          >
+            <Trash2 :size="16" />
+          </AppIconButton>
+        </template>
+      </FileAttachment>
     </li>
   </ul>
   <AppButton

@@ -10,8 +10,7 @@ import { latestPlans } from './comparison';
 import { usePlanCatalog } from './usePlanCatalog';
 import { usePlanTarget } from './planTarget';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 
 const route = useRoute();
@@ -37,43 +36,37 @@ function priceText(price: PlanPrice): string {
 </script>
 
 <template>
-  <AppPage
+  <AppEntityPage
     class="plan-detail"
     width="narrow"
+    :title="plan?.name ?? $t('plans.notFound')"
+    :back-to="{ name: 'plans' }"
+    :back-label="$t('plans.backToComparison')"
     :loading="loading"
     :error="errorMessage"
-    :empty="plan === undefined ? $t('plans.notFound') : null"
-    :empty-description="plan === undefined ? $t('plans.notFoundText') : undefined"
+    :not-found="!loading && !errorMessage && plan === undefined"
+    :not-found-message="$t('plans.notFoundText')"
     @retry="load"
   >
-    <template #header>
-      <AppPageHeader
-        :title="plan?.name ?? $t('plans.notFound')"
-        :description="$t('plans.detailSubtitle')"
-        :back-to="{ name: 'plans' }"
-        :back-label="$t('plans.backToComparison')"
+    <template
+      v-if="plan"
+      #meta
+    >
+      <span>{{ plan.code }} · v{{ plan.version }}</span>
+    </template>
+    <template
+      v-if="plan"
+      #actions
+    >
+      <AppButton
+        class="plan-detail__cta"
+        :to="target(plan)"
       >
-        <template
-          v-if="plan"
-          #meta
-        >
-          <span>{{ plan.code }} · v{{ plan.version }}</span>
-        </template>
-        <template
-          v-if="plan"
-          #actions
-        >
-          <AppButton
-            class="plan-detail__cta"
-            :to="target(plan)"
-          >
-            {{ $t('catalog.choosePlan') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+        {{ $t('catalog.choosePlan') }}
+      </AppButton>
     </template>
 
-    <template #empty-action>
+    <template #not-found-action>
       <AppButton
         variant="secondary"
         :to="{ name: 'catalog' }"
@@ -141,7 +134,7 @@ function priceText(price: PlanPrice): string {
         {{ $t('catalog.noFeatures') }}
       </p>
     </AppPageSection>
-  </AppPage>
+  </AppEntityPage>
 </template>
 
 <style scoped>

@@ -98,6 +98,7 @@ onBeforeUnmount(() => {
           :disabled="busy"
         />
         <AppButton
+          leading-icon="check"
           type="submit"
           :loading="busy"
         >
@@ -128,6 +129,7 @@ onBeforeUnmount(() => {
           :disabled="busy"
         />
         <AppButton
+          leading-icon="check"
           type="submit"
           :loading="busy"
         >

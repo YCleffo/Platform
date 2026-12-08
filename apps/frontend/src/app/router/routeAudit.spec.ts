@@ -54,6 +54,22 @@ function classifyRuntimeLink({ source, kind, target }: Result): RuntimeClass {
 
 it('checks static navigation against the registered Vue Router routes', () => {
   const router = createAppRouter(createMemoryHistory(), true);
+  const configurations = [false, true].map((educationEnabled) => ({
+    educationEnabled,
+    records: createAppRouter(createMemoryHistory(), educationEnabled)
+      .getRoutes()
+      .map((record) => ({
+        name: typeof record.name === 'string' ? record.name : null,
+        path: record.path,
+        aliasOf: record.aliasOf?.path ?? null,
+        redirect: Boolean(record.redirect),
+        views: Object.keys(record.components ?? {}),
+      })),
+  }));
+  const [core, full] = configurations;
+  expect(full!.records).toEqual(expect.arrayContaining(core!.records));
+  expect(full!.records.some((record) => record.path === '/student/documents')).toBe(true);
+  expect(core!.records.some((record) => record.path === '/student/documents')).toBe(false);
   const routes = router
     .getRoutes()
     .flatMap((record) => {
@@ -295,7 +311,7 @@ it('checks static navigation against the registered Vue Router routes', () => {
   const runtimeLinks = results
     .filter(({ status }) => status === 'browser-verification')
     .map((link) => ({ ...link, classification: classifyRuntimeLink(link) }));
-  writeFileSync(output, JSON.stringify({ routes, links: results, runtimeLinks }, null, 2) + '\n');
+  writeFileSync(output, JSON.stringify({ configurations, routes, links: results, runtimeLinks }, null, 2) + '\n');
   expect(routes.length).toBeGreaterThan(0);
   expect(results.filter(({ status }) => status === 'broken')).toEqual([]);
 }, 20_000);

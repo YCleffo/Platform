@@ -8,7 +8,6 @@ import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
 
 interface Props {
   title: string;
-  description?: string;
   icon?: string;
   backTo?: RouteLocationRaw;
   backLabel?: string;
@@ -19,7 +18,6 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  description: undefined,
   icon: undefined,
   backTo: undefined,
   backLabel: undefined,
@@ -88,12 +86,6 @@ const { t } = useI18n();
               <slot name="status" />
             </div>
           </div>
-          <p
-            v-if="props.description"
-            class="app-page-header__description"
-          >
-            {{ props.description }}
-          </p>
           <div
             v-if="$slots.meta"
             class="app-page-header__meta"
@@ -136,7 +128,7 @@ const { t } = useI18n();
 .app-page-header__main {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
   min-width: 0;
@@ -144,7 +136,7 @@ const { t } = useI18n();
 
 .app-page-header__identity {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-12);
   min-width: 0;
   flex: 1 1 280px;
@@ -203,17 +195,6 @@ const { t } = useI18n();
   min-width: 0;
 }
 
-.app-page-header__description {
-  max-width: 72ch;
-  color: var(--text-2);
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  overflow-wrap: anywhere;
-  transition: var(--theme-transition);
-}
-
 .app-page-header__meta {
   display: flex;
   flex-wrap: wrap;
@@ -234,6 +215,7 @@ const { t } = useI18n();
   align-items: center;
   gap: var(--space-8);
   min-width: 0;
+  max-width: 100%;
 }
 
 @media (max-width: 767px) {
@@ -248,7 +230,6 @@ const { t } = useI18n();
   }
 
   .app-page-header__main {
-    align-items: flex-start;
     gap: var(--space-20);
   }
 

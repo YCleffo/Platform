@@ -93,7 +93,7 @@ svg {
 }
 
 :focus-visible {
-  outline: 1.5px solid var(--focus-border);
+  outline: var(--focus-outline);
   outline-offset: 1px;
   box-shadow: none;
   transition: var(--theme-transition);
@@ -110,9 +110,8 @@ select:focus {
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  border-color: var(--focus-border);
-  outline: none;
-  box-shadow: none;
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 
 .visually-hidden {

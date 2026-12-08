@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
-import { mediaApi, uploadBinaryWithProgress } from './mediaApi';
+import { NetworkError } from '@/shared/api/errors';
+import { mediaApi } from './mediaApi';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({
   coreAdminHttp: {
@@ -8,7 +9,7 @@ vi.mock('@/shared/api/core/adminHttp', () => ({
   },
 }));
 
-describe('mediaApi uploadBinaryWithProgress and cancelUpload', () => {
+describe('mediaApi upload and cancellation', () => {
   const originalXhr = globalThis.XMLHttpRequest;
 
   beforeEach(() => {
@@ -17,6 +18,7 @@ describe('mediaApi uploadBinaryWithProgress and cancelUpload', () => {
 
   afterEach(() => {
     globalThis.XMLHttpRequest = originalXhr;
+    vi.restoreAllMocks();
   });
 
   it('reports real upload progress via XMLHttpRequest upload.onprogress', async () => {
@@ -52,13 +54,13 @@ describe('mediaApi uploadBinaryWithProgress and cancelUpload', () => {
 
     const progressSpy = vi.fn();
     const blob = new Blob(['hello world'], { type: 'text/plain' });
-    const res = await uploadBinaryWithProgress('/api/media/upload/m-1', blob, {
-      headers: { 'X-Content-Sha256': 'abc' },
+    const res = await mediaApi.uploadBinary('org-1', 'm-1', blob, 'abc', {
       onProgress: progressSpy,
     });
 
     expect(sent).toHaveLength(1);
     expect(headers['X-Content-Sha256']).toBe('abc');
+    expect(headers['X-Education-Organization']).toBe('org-1');
     expect(progressSpy).toHaveBeenCalledWith({
       loaded: 50,
       total: 100,
@@ -87,13 +89,51 @@ describe('mediaApi uploadBinaryWithProgress and cancelUpload', () => {
     globalThis.XMLHttpRequest = HangingXhr as unknown as typeof XMLHttpRequest;
 
     const controller = new AbortController();
-    const promise = uploadBinaryWithProgress('/api/media/upload/m-2', new Blob(['x']), {
+    const promise = mediaApi.uploadBinary('org-1', 'm-2', new Blob(['x']), 'abc', {
       signal: controller.signal,
+      onProgress: vi.fn(),
     });
     controller.abort();
 
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
     expect(abortSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconciles a lost confirmation from the original asset without a new binary or reservation', async () => {
+    const reserve = vi.spyOn(mediaApi, 'reserveUpload').mockResolvedValue({
+      id: 'm-ready',
+      uploadUrl: '/media/upload/m-ready',
+      expiresAt: '2099-01-01',
+    });
+    const upload = vi.spyOn(mediaApi, 'uploadBinary').mockResolvedValue({
+      id: 'm-ready',
+      status: 'uploaded',
+      sizeBytes: 1,
+      sha256: '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881',
+    });
+    const confirm = vi.spyOn(mediaApi, 'confirmUpload').mockRejectedValue(new NetworkError());
+    const asset = {
+      id: 'm-ready',
+      status: 'READY',
+      sizeBytes: 1,
+      kind: 'document',
+      originalMime: 'text/plain',
+      originalName: 'note.txt',
+      createdAt: '2026-01-01',
+      sha256: '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881',
+    };
+    const get = vi.spyOn(mediaApi, 'getAsset').mockResolvedValue(asset);
+    await expect(
+      mediaApi.uploadAsset('org-1', new Blob(['x']), {
+        kind: 'document',
+        name: 'note.txt',
+        filePlacement: { folderPath: 'notes' },
+      }),
+    ).resolves.toEqual({ id: 'm-ready', asset });
+    expect(reserve).toHaveBeenCalledOnce();
+    expect(upload).toHaveBeenCalledOnce();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(get).toHaveBeenCalledExactlyOnceWith('org-1', 'm-ready', expect.any(AbortSignal));
   });
 
   it('calls POST /api/media/{id}/cancel via cancelUpload', async () => {

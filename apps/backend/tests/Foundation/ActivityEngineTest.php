@@ -13,6 +13,52 @@ require_once __DIR__ . '/ActivityEngineFixture.php';
 
 final class ActivityEngineTest extends ActivityEngineFixture
 {
+    public static function deadlineEntries(): iterable
+    {
+        yield 'attempt read' => ['read'];
+        yield 'draft write' => ['draft'];
+        yield 'submission' => ['submit'];
+    }
+
+    #[DataProvider('deadlineEntries')]
+    public function testDeadlineTransitionPersistsOnceAcrossEntryPoints(string $entry): void
+    {
+        $started = $this->startActivity();
+        $attemptId = $started['attempt']['id'];
+        $engine = $this->container->get(ActivityEngineService::class);
+        $identity = $this->learner['identity'];
+        $org = $this->learner['scope']->organizationId;
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET expires_at = now() - interval '1 minute' WHERE id = CAST(:id AS uuid)",
+            [':id' => $attemptId],
+        )->execute();
+
+        if ($entry === 'read') {
+            self::assertSame('EXPIRED', $engine->getAttempt($identity, $org, $attemptId)['state']);
+        } else {
+            try {
+                if ($entry === 'draft') {
+                    $engine->saveDraft($identity, $org, $attemptId, ['revision' => 1, 'answers' => ['typedText' => 'late']]);
+                } else {
+                    $engine->submitAttempt($identity, $org, $attemptId, ['revision' => 1, 'submission' => ['typedText' => 'late']]);
+                }
+                self::fail('An overdue write must be rejected');
+            } catch (HttpError $error) {
+                self::assertSame('attempt_expired', $error->reason);
+            }
+        }
+
+        $persisted = $engine->getAttempt($identity, $org, $attemptId);
+        self::assertSame('EXPIRED', $persisted['state']);
+        self::assertSame(2, $persisted['revision']);
+        self::assertSame(0, $persisted['remainingSeconds']);
+        self::assertSame([], $persisted['answers']);
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM activity.attempt_events WHERE attempt_id = CAST(:id AS uuid) AND to_state = 'EXPIRED'",
+            [':id' => $attemptId],
+        )->queryScalar());
+    }
+
     public function testCanonicalSubmissionRetriesTheSameRequest(): void
     {
         $started = $this->startActivity();

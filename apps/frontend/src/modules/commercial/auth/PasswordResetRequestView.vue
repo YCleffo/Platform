@@ -37,9 +37,9 @@ async function onSubmit(): Promise<void> {
   <AppFormShell
     v-if="sent"
     :title="$t('auth.checkEmail')"
-    :subtitle="$t('auth.resetRequestSuccess')"
     centered
   >
+    <p role="status">{{ $t('auth.resetRequestSuccess') }}</p>
     <template #icon>
       <span
         class="reset__icon"
@@ -59,7 +59,6 @@ async function onSubmit(): Promise<void> {
   <AppFormShell
     v-else
     :title="$t('auth.forgotTitle')"
-    :subtitle="$t('auth.forgotSubtitle')"
     :error="message"
   >
     <form
@@ -78,6 +77,7 @@ async function onSubmit(): Promise<void> {
         required
       />
       <AppButton
+        leading-icon="check"
         type="submit"
         :loading="submitting"
         block

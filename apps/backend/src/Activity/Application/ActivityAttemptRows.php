@@ -34,11 +34,10 @@ final readonly class ActivityAttemptRows
                  FOR UPDATE OF a",
                 [':id' => $attemptId, ':org' => $orgId],
             )->queryOne();
-            if (!is_array($row) || (string) ($row['state'] ?? '') !== 'IN_PROGRESS' || $row['expires_at'] === null || strtotime((string) $row['expires_at']) >= time()) {
+            if (!is_array($row)) {
                 return false;
             }
-            $this->finalizeExpiredAttemptRow($attemptId, (string) $row['participantPersonId'], $row);
-            return true;
+            return $this->expireLockedAttemptIfOverdue($attemptId, (string) $row['participantPersonId'], $row);
         });
     }
 
@@ -46,7 +45,7 @@ final readonly class ActivityAttemptRows
     {
         $this->db->transaction(function () use ($orgId, $personId, $activityId): void {
             $rows = $this->db->createCommand(
-                "SELECT a.id::text AS id,
+                "SELECT a.id::text AS id, a.state, a.expires_at,
                         a.runtime_config::text AS \"cfgJson\", a.draft_state::text AS \"exJson\",
                         a.answers::text AS \"ansJson\", a.telemetry::text AS \"telJson\",
                         i.plugin_code AS \"pluginCode\", v.passing_score_percent AS \"passingScorePercent\",
@@ -69,9 +68,20 @@ final readonly class ActivityAttemptRows
                 if (!is_string($attId) || $attId === '') {
                     continue;
                 }
-                $this->finalizeExpiredAttemptRow($attId, $personId, ActivityPayload::assoc($row));
+                $this->expireLockedAttemptIfOverdue($attId, $personId, ActivityPayload::assoc($row));
             }
         });
+    }
+
+    /** @param array<string, mixed> $row A scoped attempt row locked by the caller's transaction. */
+    public function expireLockedAttemptIfOverdue(string $attemptId, string $actorPersonId, array $row): bool
+    {
+        $deadline = new ActivityAttemptDeadline($row['expires_at'] ?? null);
+        if (($row['state'] ?? null) !== 'IN_PROGRESS' || !$deadline->isOverdue(time())) {
+            return false;
+        }
+        $this->finalizeExpiredAttemptRow($attemptId, $actorPersonId, $row);
+        return true;
     }
 
     /**
@@ -80,7 +90,7 @@ final readonly class ActivityAttemptRows
      *
      * @param array<string, mixed> $row
      */
-    public function finalizeExpiredAttemptRow(string $attemptId, string $actorPersonId, array $row): void
+    private function finalizeExpiredAttemptRow(string $attemptId, string $actorPersonId, array $row): void
     {
         $pluginCode = isset($row['pluginCode']) && is_string($row['pluginCode']) ? $row['pluginCode'] : '';
         $plugin = null;

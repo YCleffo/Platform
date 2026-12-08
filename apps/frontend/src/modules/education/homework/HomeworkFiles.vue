@@ -1,18 +1,15 @@
 <script setup lang="ts">
-import { onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
-import { blobPlayback, isPlayableMedia } from '@/shared/media/assetPlayback';
-import {
-  downloadViewerFile,
-  fileCapability,
-  useFileViewer,
-  type ViewerFile,
-} from '@/shared/media/fileViewer';
+import { Trash2 } from '@/shared/ui/icons';
+import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
+import { fileCapability } from '@/shared/media/fileViewer';
 import { homeworkApi, type HomeworkFile } from './api';
 import { useHomeworkMutation } from './resources';
 import { educationFileAccept, educationFileLimit, type TransferProgress } from '../fileTransfer';
+import { educationViewerFile } from '../downloads';
 import { useEducationError } from '../resources';
 import { useEducationI18n } from '../i18n';
 import {
@@ -38,12 +35,21 @@ const { busy, error, uncertain, run } = useHomeworkMutation(
 );
 const validation = ref('');
 const progress = shallowRef<TransferProgress | null>(null);
-const downloading = ref<string | null>(null);
-const downloadError = shallowRef<unknown>(null);
-const viewer = useFileViewer();
+const entries = computed(() => {
+  const org = props.organizationId;
+  return props.files.map((item) => ({
+    item,
+    file: educationViewerFile(
+      item,
+      [org, 'homework', props.assignmentId, !!props.student],
+      (signal) => homeworkApi.download(org, item.id, signal),
+      homeworkApi.previewSource(org, item),
+    ),
+  }));
+});
+const collection = computed(() => entries.value.map((entry) => entry.file));
 let uploadController: AbortController | null = null;
 let uploadHandle: UploadTrackerHandle | null = null;
-let downloadController: AbortController | null = null;
 
 function clearTransfers(): void {
   if (uploadHandle) {
@@ -52,33 +58,9 @@ function clearTransfers(): void {
   } else {
     uploadController?.abort();
   }
-  downloadController?.abort();
   uploadController = null;
-  downloadController = null;
   progress.value = null;
-  downloading.value = null;
   validation.value = '';
-  downloadError.value = null;
-  viewer.close();
-}
-
-function downloadSource(org: string, file: HomeworkFile) {
-  return blobPlayback((signal) => homeworkApi.download(org, file.id, signal));
-}
-
-function previewFile(file: HomeworkFile): void {
-  if (busy.value || downloadController) return;
-  const org = props.organizationId;
-  const descriptor = (item: HomeworkFile): ViewerFile => ({
-    ...item,
-    trackKey: JSON.stringify([org, 'homework', item.id]),
-    resolveSource: isPlayableMedia(fileCapability(item))
-      ? downloadSource(org, item)
-      : homeworkApi.previewSource(org, item),
-    download: (signal) =>
-      downloadViewerFile({ ...item, resolveSource: downloadSource(org, item) }, signal),
-  });
-  viewer.open(descriptor(file), props.files.map(descriptor));
 }
 
 function cancelHomeworkUpload(): void {
@@ -123,7 +105,6 @@ async function onFilesSelected(files: File[]): Promise<void> {
     abortController: request,
   });
   uploadHandle = tracker;
-  downloadError.value = null;
   progress.value = { loaded: 0, total: file.size, phase: 'hashing' };
   try {
     await run(
@@ -173,26 +154,6 @@ async function onFilesSelected(files: File[]): Promise<void> {
   }
 }
 
-async function download(file: HomeworkFile): Promise<void> {
-  if (busy.value || downloadController) return;
-  const request = new AbortController();
-  downloadController = request;
-  downloadError.value = null;
-  downloading.value = file.id;
-  try {
-    await downloadViewerFile(
-      { ...file, resolveSource: downloadSource(props.organizationId, file) },
-      request.signal,
-    );
-  } catch (failure) {
-    if (downloadController === request && !request.signal.aborted) downloadError.value = failure;
-  } finally {
-    if (downloadController === request) {
-      downloadController = null;
-      downloading.value = null;
-    }
-  }
-}
 async function remove(file: HomeworkFile): Promise<void> {
   await run(
     () => homeworkApi.removeFile(props.organizationId, props.assignmentId, file.id),
@@ -208,35 +169,29 @@ async function remove(file: HomeworkFile): Promise<void> {
       class="edu-list"
     >
       <li
-        v-for="file in files"
-        :key="file.id"
-        class="edu-list__item"
+        v-for="{ item, file } in entries"
+        :key="file.trackKey"
       >
-        <button
-          type="button"
-          class="edu-link"
-          :disabled="busy || downloading !== null"
-          @click="download(file)"
+        <FileAttachment
+          :file="file"
+          :collection="collection"
+          :disabled="busy"
+          full-width
         >
-          {{ downloading === file.id ? t('education.loading') : file.name }}
-          · {{ Math.ceil(file.sizeBytes / 1024) }} {{ t('education.fileSizeUnit') }}
-        </button>
-        <AppButton
-          icon="eye"
-          :label="t('media.preview')"
-          variant="secondary"
-          data-testid="homework-file-preview"
-          :disabled="busy || downloading !== null"
-          @click="previewFile(file)"
-        />
-        <AppButton
-          icon="trash"
-          :label="t('education.homeworkDeleteFile')"
-          v-if="editable && student"
-          variant="secondary"
-          :disabled="busy || uncertain || disabled"
-          @click="remove(file)"
-        />
+          <template
+            v-if="editable && student"
+            #actions
+          >
+            <AppIconButton
+              size="s"
+              :label="t('education.homeworkDeleteFile')"
+              :disabled="busy || uncertain || disabled"
+              @click="remove(item)"
+            >
+              <Trash2 :size="16" />
+            </AppIconButton>
+          </template>
+        </FileAttachment>
       </li>
     </ul>
     <AppFileDropzone
@@ -255,11 +210,11 @@ async function remove(file: HomeworkFile): Promise<void> {
       @cancel="cancelHomeworkUpload"
     />
     <p
-      v-if="error || downloadError"
+      v-if="error"
       class="edu-error"
       role="alert"
     >
-      {{ issue(error || downloadError) }}
+      {{ issue(error) }}
     </p>
     <p
       v-if="uncertain"

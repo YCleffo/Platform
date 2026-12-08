@@ -1,8 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FileText,
+  Search,
+  ZoomIn,
+  ZoomOut,
+} from '@/shared/ui/icons';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import {
   createFileSource,
   fileCapability,
@@ -14,7 +26,12 @@ import type { OfficeSection } from '@/shared/media/officePreview';
 import type { TextRun } from '@/shared/media/textHighlight';
 
 const props = defineProps<{ file: ViewerFile }>();
+const emit = defineEmits<{ focusActions: [] }>();
 const { t } = useI18n();
+const searchId = useId();
+const toolId = `${searchId}-panel`;
+const tool = ref<'find' | 'page' | 'text' | null>(null);
+const toolPanel = ref<HTMLElement>();
 const capability = computed(() => fileCapability(props.file));
 const state = ref<'loading' | 'ready' | 'unsupported' | 'error' | 'limited'>('loading');
 const retry = ref(0);
@@ -23,6 +40,7 @@ const scrollArea = ref<HTMLElement>();
 const canvasWidth = ref(720);
 const runs = shallowRef<TextRun[]>([]);
 const text = ref('');
+const wrapCode = ref(false);
 const sections = shallowRef<OfficeSection[]>([]);
 const section = ref(0);
 const truncated = ref(false);
@@ -40,12 +58,34 @@ const matches = ref<number[]>([]);
 const match = ref(0);
 let search: AbortController | undefined;
 
+const activeSection = computed(() => sections.value[section.value]);
+const codeLines = computed(() => {
+  const lines: TextRun[][] = [[]];
+  let line = lines[0]!;
+  for (const run of runs.value) {
+    for (const [index, part] of run.text.split('\n').entries()) {
+      if (index > 0) {
+        if (lines.length >= 4000) return null;
+        line = [];
+        lines.push(line);
+      }
+      if (part) line.push({ text: part, tone: run.tone });
+    }
+  }
+  return lines;
+});
+
 const copyText = computed(() => {
   if (capability.value === 'pdf') return pageText.value;
   if (capability.value === 'text') return text.value;
-  const active = sections.value[section.value];
   return (
-    active?.paragraphs?.join('\n') ?? active?.rows?.map((row) => row.join('\t')).join('\n') ?? ''
+    activeSection.value?.blocks
+      .map((block) =>
+        block.kind === 'paragraph'
+          ? block.runs.map((run) => run.text).join('')
+          : block.rows.map((row) => row.join('\t')).join('\n'),
+      )
+      .join('\n') ?? ''
   );
 });
 
@@ -72,6 +112,8 @@ watch(
     zoom.value = 100;
     section.value = 0;
     truncated.value = false;
+    wrapCode.value = false;
+    tool.value = null;
     matches.value = [];
 
     const fail = (error: unknown) => {
@@ -120,7 +162,7 @@ watch(
           const { textHighlight } = await import('@/shared/media/textHighlight');
           signal.throwIfAborted();
           text.value = previewText(bytes);
-          runs.value = textHighlight(file, text.value);
+          runs.value = textHighlight(file, text.value.replace(/\r\n?/g, '\n'));
         }
       }
       if (!signal.aborted) state.value = 'ready';
@@ -164,7 +206,11 @@ async function extractPageText(document: PDFDocumentProxy, number: number) {
 watch(scrollArea, (element, _old, cleanup) => {
   if (!element) return;
   const resize = () => {
-    canvasWidth.value = Math.max(100, element.clientWidth - 32);
+    const style = getComputedStyle(element);
+    canvasWidth.value = Math.max(
+      100,
+      element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    );
   };
   resize();
   if (typeof ResizeObserver === 'undefined') return;
@@ -293,6 +339,8 @@ async function copy() {
 function pageKey(event: KeyboardEvent) {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const destination: Record<string, number> = {
+    ArrowLeft: page.value - 1,
+    ArrowRight: page.value + 1,
     PageUp: page.value - 1,
     PageDown: page.value + 1,
     Home: 1,
@@ -308,6 +356,169 @@ watch(page, async () => {
   await nextTick();
   if (scrollArea.value) scrollArea.value.scrollTop = 0;
 });
+
+const actions = computed<MenuItem[]>(() => {
+  if (state.value === 'error') return [{ id: 'doc:retry', label: t('media.retryPreview') }];
+  if (state.value !== 'ready') return [];
+  const items: MenuItem[] = [];
+  if (pdf.value) {
+    items.push(
+      {
+        id: 'doc:pages',
+        label: t('media.pages'),
+        icon: FileText,
+        children: [
+          {
+            id: 'doc:previous',
+            label: t('media.previous'),
+            icon: ChevronLeft,
+            disabled: page.value === 1,
+          },
+          {
+            id: 'doc:next',
+            label: t('media.next'),
+            icon: ChevronRight,
+            disabled: page.value === pdf.value.numPages,
+          },
+          { id: 'doc:go', label: t('media.goToPage') },
+        ],
+      },
+      {
+        id: 'doc:zoom',
+        label: t('media.scale', { percent: zoom.value }),
+        icon: ZoomIn,
+        children: [
+          {
+            id: 'doc:zoom-out',
+            label: t('media.zoomOut'),
+            icon: ZoomOut,
+            disabled: zoom.value === 50,
+          },
+          {
+            id: 'doc:zoom-in',
+            label: t('media.zoomIn'),
+            icon: ZoomIn,
+            disabled: zoom.value === 300,
+          },
+          { id: 'doc:zoom-reset', label: t('media.resetZoom'), disabled: zoom.value === 100 },
+        ],
+      },
+      {
+        id: 'doc:find',
+        label: t('media.searchText'),
+        icon: Search,
+        checkType: 'checkbox',
+        checked: tool.value === 'find',
+      },
+      {
+        id: 'doc:text',
+        label: t('media.pageText'),
+        icon: FileText,
+        checkType: 'checkbox',
+        checked: tool.value === 'text',
+        disabled: !pageText.value,
+      },
+    );
+    if (matches.value.length)
+      items.push(
+        { id: 'doc:previous-match', label: t('media.previousMatch'), icon: ArrowUp },
+        { id: 'doc:next-match', label: t('media.nextMatch'), icon: ArrowDown },
+      );
+  } else if (sections.value.length > 1) {
+    items.push({
+      id: 'doc:sections',
+      label: t('media.documentSection'),
+      icon: FileText,
+      children: sections.value.map((entry, index) => ({
+        id: `doc:section:${index}`,
+        label: entry.label || String(index + 1),
+        checkType: 'radio',
+        checked: index === section.value,
+      })),
+    });
+  } else if (capability.value === 'text' && text.value) {
+    items.push({
+      id: 'doc:wrap',
+      label: t('media.wrapLines'),
+      checkType: 'checkbox',
+      checked: wrapCode.value,
+    });
+  }
+  if (copyText.value) items.push({ id: 'doc:copy', label: t('media.copyText'), icon: Copy });
+  return items;
+});
+
+function closeTool() {
+  tool.value = null;
+  emit('focusActions');
+}
+
+async function toggleTool(mode: NonNullable<typeof tool.value>) {
+  if (tool.value === mode) {
+    closeTool();
+    return;
+  }
+  tool.value = mode;
+  if (mode === 'page') pageInput.value = page.value;
+  await nextTick();
+  (toolPanel.value?.querySelector('input') ?? toolPanel.value)?.focus();
+}
+
+function submitPage() {
+  go(Number(pageInput.value));
+  closeTool();
+}
+
+function action(id: string): void {
+  switch (id) {
+    case 'doc:retry':
+      retry.value++;
+      break;
+    case 'doc:previous':
+      go(page.value - 1);
+      break;
+    case 'doc:next':
+      go(page.value + 1);
+      break;
+    case 'doc:go':
+      void toggleTool('page');
+      break;
+    case 'doc:zoom-out':
+      changeZoom(-25);
+      break;
+    case 'doc:zoom-in':
+      changeZoom(25);
+      break;
+    case 'doc:zoom-reset':
+      zoom.value = 100;
+      break;
+    case 'doc:find':
+      void toggleTool('find');
+      break;
+    case 'doc:text':
+      void toggleTool('text');
+      break;
+    case 'doc:previous-match':
+      nextMatch(-1);
+      break;
+    case 'doc:next-match':
+      nextMatch(1);
+      break;
+    case 'doc:wrap':
+      wrapCode.value = !wrapCode.value;
+      break;
+    case 'doc:copy':
+      void copy();
+      break;
+    default:
+      if (id.startsWith('doc:section:')) {
+        const index = Number(id.split(':').at(-1));
+        if (sections.value[index]) section.value = index;
+      }
+  }
+}
+
+defineExpose({ actions, action });
 </script>
 
 <template>
@@ -334,96 +545,82 @@ watch(page, async () => {
           )
         }}
       </p>
-      <AppButton
-        v-if="state === 'error'"
-        @click="retry++"
-      >
-        {{ t('media.retryPreview') }}
-      </AppButton>
     </div>
     <template v-else>
       <div
         v-if="pdf"
-        class="document-toolbar"
+        class="document-progress"
       >
-        <AppButton
-          icon="chevron-left"
-          :label="t('media.previous')"
-          :disabled="page === 1"
-          @click="go(page - 1)"
-        />
-        <label>
-          {{ t('media.page') }}
-          <input
+        <span aria-live="polite">{{ t('media.pagePosition', { page, total: pdf.numPages }) }}</span>
+        <span>{{ zoom }}%</span>
+      </div>
+      <section
+        v-if="pdf && tool"
+        ref="toolPanel"
+        class="document-tool"
+        :aria-label="
+          t(
+            tool === 'find'
+              ? 'media.searchText'
+              : tool === 'page'
+                ? 'media.goToPage'
+                : 'media.pageText',
+          )
+        "
+        tabindex="-1"
+        @keydown.esc.stop.prevent="closeTool"
+      >
+        <form
+          v-if="tool === 'find'"
+          @submit.prevent="find"
+        >
+          <AppInput
+            :id="toolId"
+            v-model="query"
+            :label="t('media.searchText')"
+            :placeholder="t('media.searchText')"
+            hide-label
+            type="search"
+            enterkeyhint="search"
+            maxlength="160"
+            @keydown.f3.prevent="nextMatch($event.shiftKey ? -1 : 1)"
+          />
+          <output
+            class="document-tool__status"
+            aria-live="polite"
+          >
+            {{
+              searching
+                ? t('media.loading')
+                : searchMessage
+                  ? t(searchMessage)
+                  : matches.length
+                    ? t('media.matchPosition', { match: match + 1, total: matches.length })
+                    : ''
+            }}
+          </output>
+        </form>
+        <form
+          v-else-if="tool === 'page'"
+          @submit.prevent="submitPage"
+        >
+          <AppInput
+            :id="toolId"
             v-model.number="pageInput"
+            :label="t('media.goToPage')"
             type="number"
             min="1"
             :max="pdf.numPages"
-            @change="go(Number(pageInput))"
-            @keydown.enter="go(Number(pageInput))"
+            enterkeyhint="go"
+            required
           />
-        </label>
-        <span aria-live="polite">{{ page }} / {{ pdf.numPages }}</span>
-        <AppButton
-          icon="chevron-right"
-          :label="t('media.next')"
-          :disabled="page === pdf.numPages"
-          @click="go(page + 1)"
-        />
-        <AppButton
-          icon="zoom-out"
-          :label="t('media.zoomOut')"
-          @click="changeZoom(-25)"
-        />
-        <AppButton
-          tooltip
-          :aria-label="t('media.resetZoom')"
-          @click="zoom = 100"
-        >
-          {{ zoom }}%
-        </AppButton>
-        <AppButton
-          icon="zoom-in"
-          :label="t('media.zoomIn')"
-          @click="changeZoom(25)"
-        />
-      </div>
-      <form
-        v-if="pdf"
-        class="document-toolbar"
-        @submit.prevent="find"
-      >
-        <label>
-          {{ t('media.searchText') }}
-          <input
-            v-model="query"
-            type="search"
-            maxlength="160"
-          />
-        </label>
-        <AppButton
-          type="submit"
-          :disabled="!query.trim() || searching"
-        >
-          {{ t('media.searchText') }}
-        </AppButton>
-        <template v-if="matches.length">
-          <AppButton
-            icon="arrow-up"
-            :label="t('media.previousMatch')"
-            @click="nextMatch(-1)"
-          />
-          <AppButton
-            icon="arrow-down"
-            :label="t('media.nextMatch')"
-            @click="nextMatch(1)"
-          />
-          <output>{{ match + 1 }} / {{ matches.length }}</output>
-        </template>
-        <span aria-live="polite">
-          {{ searching ? t('media.loading') : searchMessage ? t(searchMessage) : '' }}
-        </span>
-      </form>
+        </form>
+        <pre
+          v-else
+          class="document-content document-extracted"
+          tabindex="0"
+          >{{ pageText }}</pre>
+      </section>
       <div
         v-if="pdf"
         ref="scrollArea"
@@ -444,18 +641,13 @@ watch(page, async () => {
         />
       </div>
       <template v-else-if="capability === 'office'">
-        <label v-if="sections.length > 1">
-          {{ t('media.documentSection') }}
-          <select v-model.number="section">
-            <option
-              v-for="(item, idx) in sections"
-              :key="idx"
-              :value="idx"
-            >
-              {{ item.label }}
-            </option>
-          </select>
-        </label>
+        <div
+          v-if="sections.length > 1"
+          class="document-progress"
+          aria-live="polite"
+        >
+          {{ activeSection?.label }}
+        </div>
         <p
           v-if="truncated"
           role="status"
@@ -464,34 +656,50 @@ watch(page, async () => {
         </p>
         <div
           v-if="copyText.trim()"
-          class="document-content"
+          class="document-content document-office"
           tabindex="0"
           :aria-label="file.name"
         >
-          <table
-            v-if="sections[section]?.rows"
-            :aria-label="sections[section]?.label"
+          <template
+            v-for="(block, blockIndex) in activeSection?.blocks"
+            :key="blockIndex"
           >
-            <tbody>
-              <tr
-                v-for="(row, rowIndex) in sections[section]?.rows"
-                :key="rowIndex"
-              >
-                <td
-                  v-for="(cell, columnIndex) in row"
-                  :key="columnIndex"
+            <table
+              v-if="block.kind === 'table'"
+              :aria-label="activeSection?.label || file.name"
+            >
+              <tbody>
+                <tr
+                  v-for="(row, rowIndex) in block.rows"
+                  :key="rowIndex"
                 >
-                  {{ cell }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p
-            v-for="(paragraph, idx) in sections[section]?.paragraphs"
-            :key="idx"
-          >
-            {{ paragraph }}
-          </p>
+                  <td
+                    v-for="(cell, columnIndex) in row"
+                    :key="columnIndex"
+                  >
+                    {{ cell }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <component
+              :is="block.heading ? `h${Math.min(block.heading + 2, 6)}` : 'p'"
+              v-else
+              class="document-office__paragraph"
+            >
+              <span
+                v-for="(run, runIndex) in block.runs"
+                :key="runIndex"
+                :class="{
+                  'document-office__bold': run.bold,
+                  'document-office__italic': run.italic,
+                  'document-office__underline': run.underline,
+                }"
+              >
+                {{ run.text }}
+              </span>
+            </component>
+          </template>
         </div>
         <p
           v-else
@@ -500,36 +708,26 @@ watch(page, async () => {
           {{ t('media.emptyDocument') }}
         </p>
       </template>
-      <pre
-        v-else-if="text"
-        class="document-content document-code"
-        tabindex="0"
-        :aria-label="file.name"
-      ><code><span v-for="(run, idx) in runs" :key="idx" :class="run.tone">{{ run.text }}</span></code></pre>
+      <template v-else-if="text">
+        <pre
+          class="document-content document-code"
+          :class="{ 'document-code--wrap': wrapCode }"
+          tabindex="0"
+          :aria-label="file.name"
+        ><code v-if="codeLines"><span v-for="(line, lineIndex) in codeLines" :key="lineIndex" class="document-code__line"><span v-for="(run, idx) in line" :key="idx" :class="run.tone">{{ run.text }}</span>{{ lineIndex < codeLines.length - 1 ? '\n' : '' }}</span></code><code v-else>{{ text }}</code></pre>
+      </template>
       <p
         v-else
         role="status"
       >
         {{ t('media.emptyDocument') }}
       </p>
-      <div class="document-toolbar">
-        <AppButton
-          icon="copy"
-          :label="t('media.copyText')"
-          v-if="copyText"
-          @click="copy"
-        />
-        <span
-          v-if="copyMessage"
-          role="status"
-        >
-          {{ t(copyMessage) }}
-        </span>
-      </div>
-      <details v-if="pdf && pageText">
-        <summary>{{ t('media.pageText') }}</summary>
-        <pre class="document-content">{{ pageText }}</pre>
-      </details>
+      <p
+        class="visually-hidden"
+        role="status"
+      >
+        {{ copyMessage ? t(copyMessage) : '' }}
+      </p>
     </template>
   </div>
 </template>
@@ -541,33 +739,29 @@ watch(page, async () => {
   min-width: 0;
   color: var(--text-1);
 }
-.document-toolbar {
+.document-progress {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  justify-content: space-between;
   gap: var(--space-8);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }
-.document-toolbar label {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-4);
+.document-tool {
+  min-width: 0;
 }
-.document-toolbar input,
-select {
-  max-width: 100%;
-  color: var(--text-1);
-  background: var(--surface-2);
-  padding: var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-s);
+.document-tool__status {
+  display: block;
+  min-height: 1lh;
+  color: var(--text-2);
 }
-input[type='number'] {
-  width: 5rem;
+.document-extracted {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .document-content,
 .document-canvas,
 .document-state {
+  min-width: 0;
   max-height: 65dvh;
   overflow: auto;
   margin: 0;
@@ -583,13 +777,41 @@ input[type='number'] {
   display: block;
   margin-inline: auto;
   background: var(--color-white);
+  box-shadow: var(--shadow-soft);
 }
 .document-code {
+  background: var(--surface);
   font-family: var(--font-mono, monospace);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
   tab-size: 4;
+  counter-reset: source-line;
+}
+.document-code--wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.document-code__line {
+  display: block;
+  position: relative;
+  min-height: 1lh;
+  padding-inline-start: 5ch;
+  counter-increment: source-line;
+}
+.document-code__line::before {
+  content: counter(source-line);
+  position: absolute;
+  inset-inline-start: 0;
+  width: 4ch;
+  padding-inline-end: var(--space-4);
+  border-inline-end: 1px solid var(--border);
+  color: var(--text-3);
+  text-align: end;
+  user-select: none;
 }
 .document-code .keyword {
-  color: var(--text-1);
+  color: var(--accent-text);
   font-weight: var(--type-h3-weight);
 }
 .document-code .comment {
@@ -597,18 +819,45 @@ input[type='number'] {
   font-style: italic;
 }
 .document-code .literal {
-  color: var(--accent);
+  color: var(--text-1);
+  font-weight: var(--type-body-medium-emphasis-weight);
+}
+.document-office {
+  background: var(--surface);
+  margin-inline: auto;
+  width: min(100%, 76ch);
+  padding: var(--pad-modal-default);
+  overflow-wrap: anywhere;
+}
+.document-office__paragraph {
+  margin-block-end: var(--space-12);
+  white-space: pre-wrap;
+}
+.document-office__paragraph:empty {
+  min-height: 1lh;
+}
+.document-office__bold {
+  font-weight: var(--type-body-medium-emphasis-weight);
+}
+.document-office__italic {
+  font-style: italic;
+}
+.document-office__underline {
+  text-decoration: underline;
+}
+.document-office table:not(:last-child) {
+  margin-block-end: var(--space-12);
+}
+.document-office tr:nth-child(even) {
+  background: var(--surface-2);
 }
 td {
   padding: var(--space-4) var(--space-8);
   border: 1px solid var(--border);
   min-width: 2rem;
+  white-space: pre-wrap;
 }
 table {
   border-collapse: collapse;
-}
-details pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 </style>

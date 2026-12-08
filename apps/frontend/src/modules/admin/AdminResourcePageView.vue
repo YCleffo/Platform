@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAdminResourceConfigs } from './adminConfigs';
-import AdminResourceView from './AdminResourceView.vue';
+import ResourceTable from './workbench/ResourceTable.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 
 const route = useRoute();
@@ -12,7 +12,7 @@ const config = computed(() => configs.value[key.value]);
 </script>
 
 <template>
-  <AdminResourceView
+  <ResourceTable
     v-if="config"
     :config="config"
   />

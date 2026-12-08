@@ -258,7 +258,6 @@ watch(
   <section class="billing">
     <AppPageSection
       :title="$t('billing.title')"
-      :description="$t('billing.subtitle')"
       title-class="billing__title"
     >
       <template #actions>
@@ -290,6 +289,7 @@ watch(
       :message="loadError"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="load"
       >

@@ -152,10 +152,7 @@ onMounted(() => {
     data-testid="workspace-dashboard"
   >
     <template #header>
-      <AppPageHeader
-        :title="$t('workspace.title')"
-        :description="$t('workspace.subtitle')"
-      >
+      <AppPageHeader :title="$t('workspace.title')">
         <template #actions>
           <AppButton
             size="s"
@@ -249,6 +246,7 @@ onMounted(() => {
       :message="error"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="loadDashboard"
       >

@@ -1,11 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
+import { i18n } from '@/shared/i18n';
 import AppInput from './AppInput.vue';
+import AppPasswordInput from './AppPasswordInput.vue';
+import AppSearchField from './AppSearchField.vue';
 
 const flushReset = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('AppInput', () => {
+  it('uses the shared default size for password and search fields', () => {
+    const global = { plugins: [i18n] };
+    const input = mount(AppInput, { props: { id: 'regular' } });
+    const password = mount(AppPasswordInput, { props: { id: 'password' }, global });
+    const search = mount(AppSearchField, {
+      props: { id: 'search', label: 'Search', modelValue: '' },
+      global,
+    });
+    try {
+      for (const field of [password, search]) {
+        expect(field.get('.app-input__control').classes()).toEqual(
+          input.get('.app-input__control').classes(),
+        );
+      }
+    } finally {
+      input.unmount();
+      password.unmount();
+      search.unmount();
+    }
+  });
+
+  it('returns focus to the search input when its clear action disappears', async () => {
+    const search = mount(AppSearchField, {
+      props: { id: 'filter', label: 'Filter', modelValue: 'example' },
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    });
+    try {
+      const clear = search.get('button');
+      clear.element.focus();
+      await clear.trigger('click');
+      expect(search.emitted('update:modelValue')).toEqual([['']]);
+      expect(search.emitted('clear')).toHaveLength(1);
+      await search.setProps({ modelValue: '' });
+      expect(search.find('button').exists()).toBe(false);
+      expect(document.activeElement).toBe(search.get('input').element);
+    } finally {
+      search.unmount();
+    }
+  });
+
   it('applies layout class/style to the field while keeping native attributes on the input', () => {
     const wrapper = mount(AppInput, {
       props: { id: 'search', modelValue: '' },

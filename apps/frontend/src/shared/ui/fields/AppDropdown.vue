@@ -81,6 +81,10 @@ function choose(item: MenuItem): void {
       : [...selected.value, value]
     : value;
 }
+function clearSelection(): void {
+  trigger.value?.focus({ preventScroll: true });
+  model.value = (props.multiple ? [] : '') as Value | Value[];
+}
 function keydown(event: KeyboardEvent): void {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
@@ -185,7 +189,7 @@ watch(
         class="app-dropdown__clear"
         :disabled="disabled"
         :aria-label="$t('menus.clearSelection')"
-        @click="model = (multiple ? [] : '') as Value | Value[]"
+        @click="clearSelection"
       >
         <X
           :size="16"
@@ -244,8 +248,7 @@ watch(
   flex: 1 1 0;
   width: auto;
   min-width: 0;
-  min-height: var(--button-height-m);
-  height: var(--button-height-m);
+  min-height: var(--field-height-m);
   box-sizing: border-box;
   padding: var(--pad-input-m-vertical) var(--pad-input-m-horizontal);
   border: 1px solid var(--border-strong);
@@ -261,12 +264,12 @@ watch(
   cursor: pointer;
   transition: var(--theme-transition);
 }
-.app-dropdown__trigger:focus-visible,
 .app-dropdown__trigger[aria-expanded='true'] {
   border-color: var(--focus-border);
-  box-shadow: none;
-  outline: none;
-  transition: var(--theme-transition);
+}
+.app-dropdown__trigger:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 .app-dropdown--invalid .app-dropdown__trigger {
   border-color: var(--danger);
@@ -326,8 +329,7 @@ watch(
   flex: 0 0 auto;
 }
 .app-dropdown--s .app-dropdown__trigger {
-  min-height: var(--control-h-s);
-  height: var(--control-h-s);
+  min-height: var(--field-height-s);
   padding: var(--pad-input-s-vertical) var(--pad-input-s-horizontal);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
@@ -335,12 +337,11 @@ watch(
   line-height: var(--type-body-small-line);
 }
 .app-dropdown--s .app-dropdown__clear {
-  flex-basis: var(--control-h-s);
-  height: var(--control-h-s);
+  flex-basis: var(--field-height-s);
+  min-height: var(--field-height-s);
 }
 .app-dropdown--l .app-dropdown__trigger {
-  min-height: var(--control-h-l);
-  height: var(--control-h-l);
+  min-height: var(--field-height-l);
   padding: var(--pad-input-l-vertical) var(--pad-input-l-horizontal);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
@@ -348,8 +349,8 @@ watch(
   line-height: var(--type-body-large-line);
 }
 .app-dropdown--l .app-dropdown__clear {
-  flex-basis: var(--control-h-l);
-  height: var(--control-h-l);
+  flex-basis: var(--field-height-l);
+  min-height: var(--field-height-l);
 }
 .app-dropdown__trigger:disabled,
 .app-dropdown__clear:disabled {
@@ -360,8 +361,8 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 var(--button-height-m);
-  height: var(--button-height-m);
+  flex: 0 0 var(--field-height-m);
+  min-height: var(--field-height-m);
   box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: var(--radius-control-m);

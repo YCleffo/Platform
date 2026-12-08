@@ -18,6 +18,8 @@ interface CalendarCell {
 const props = withDefaults(
   defineProps<{
     month: string;
+    /** Render only the week containing this date instead of the month. */
+    weekOf?: string;
     selected?: string | null;
     min?: string;
     max?: string;
@@ -35,6 +37,7 @@ const props = withDefaults(
   }>(),
   {
     selected: null,
+    weekOf: undefined,
     min: undefined,
     max: undefined,
     firstDay: 1,
@@ -69,15 +72,19 @@ const monthParts = computed(() => {
   return { year: now.getFullYear(), month: now.getMonth() + 1 };
 });
 const currentMonth = computed(() => props.month || monthOf(fallbackToday));
-const weeks = computed<CalendarCell[][]>(() =>
-  calendarMonthWeeks(monthParts.value.year, monthParts.value.month, firstDay.value).map((week) =>
+const weekAnchor = computed(() => (props.weekOf && validDate(props.weekOf) ? props.weekOf : null));
+const weeks = computed<CalendarCell[][]>(() => {
+  const ranges = weekAnchor.value
+    ? [calendarWeekFrom(weekAnchor.value, firstDay.value)]
+    : calendarMonthWeeks(monthParts.value.year, monthParts.value.month, firstDay.value);
+  return ranges.map((week) =>
     week.map((day) => ({
       day,
       date: Number(day.slice(8)),
-      inMonth: day.slice(0, 7) === currentMonth.value,
+      inMonth: !!weekAnchor.value || day.slice(0, 7) === currentMonth.value,
     })),
-  ),
-);
+  );
+});
 const days = computed(() => weeks.value.flat());
 const marked = computed(() => new Set(props.markedDates));
 const range = computed(() => {
@@ -121,6 +128,11 @@ function firstAllowedIn(month: string): string | undefined {
 }
 function initialFocus(): string {
   const selected = normalize(props.selected);
+  if (weekAnchor.value) {
+    if (selected && days.value.some((cell) => cell.day === selected) && allowed(selected))
+      return selected;
+    return days.value.find((cell) => allowed(cell.day))?.day ?? days.value[0]!.day;
+  }
   if (selected && selected.slice(0, 7) === currentMonth.value && allowed(selected)) return selected;
   return (
     firstAllowedIn(currentMonth.value) ??
@@ -139,7 +151,12 @@ function focusElement(day: string): void {
 }
 function focus(day?: string): void {
   const target = day ? normalize(day) : undefined;
-  focused.value = target && allowed(target) ? target : initialFocus();
+  focused.value =
+    target &&
+    allowed(target) &&
+    (!weekAnchor.value || days.value.some((cell) => cell.day === target))
+      ? target
+      : initialFocus();
   focusElement(focused.value);
 }
 defineExpose({ focus });
@@ -147,16 +164,18 @@ defineExpose({ focus });
 function nearestAllowed(from: string, direction: number): string | undefined {
   let value = from;
   for (let step = 0; step < 400; step++) {
+    if (weekAnchor.value && !days.value.some((cell) => cell.day === value)) return undefined;
     if (allowed(value)) return value;
     value = shiftDay(value, direction);
   }
   return undefined;
 }
 function activate(day: string, direction = 0): void {
+  if (weekAnchor.value && !days.value.some((cell) => cell.day === day)) return;
   const target = allowed(day) ? day : nearestAllowed(day, direction);
   if (!target) return;
   focused.value = target;
-  if (target.slice(0, 7) !== currentMonth.value) {
+  if (!weekAnchor.value && target.slice(0, 7) !== currentMonth.value) {
     pendingFocus = target;
     emit('update:month', target.slice(0, 7));
   }
@@ -176,6 +195,7 @@ function keydown(event: KeyboardEvent): void {
     ArrowDown: 7,
   };
   if (event.key in delta) {
+    if (weekAnchor.value && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return;
     event.preventDefault();
     activate(shiftDay(focused.value, delta[event.key]!), delta[event.key]! < 0 ? -1 : 1);
     return;
@@ -188,6 +208,7 @@ function keydown(event: KeyboardEvent): void {
     return;
   }
   if (event.key === 'PageUp' || event.key === 'PageDown') {
+    if (weekAnchor.value) return;
     event.preventDefault();
     const months = event.shiftKey ? 12 : 1;
     const target = addCalendarMonths(focused.value, event.key === 'PageUp' ? -months : months);
@@ -197,24 +218,26 @@ function keydown(event: KeyboardEvent): void {
     if (next) activate(next);
   }
 }
-watch(
-  () => props.month,
-  () => {
-    if (!days.value.some((cell) => cell.day === focused.value && allowed(cell.day))) {
-      const selected = normalize(props.selected);
-      focused.value =
-        (selected && selected.slice(0, 7) === currentMonth.value && allowed(selected)
-          ? selected
-          : undefined) ??
-        firstAllowedIn(currentMonth.value) ??
-        days.value[0]!.day;
-    }
-    if (pendingFocus && days.value.some((cell) => cell.day === pendingFocus && allowed(cell.day))) {
-      focused.value = pendingFocus;
-      focusElement(pendingFocus);
-    }
-  },
-);
+watch([() => props.month, weekAnchor], () => {
+  if (weekAnchor.value) {
+    if (!days.value.some((cell) => cell.day === focused.value && allowed(cell.day)))
+      focused.value = initialFocus();
+    return;
+  }
+  if (!days.value.some((cell) => cell.day === focused.value && allowed(cell.day))) {
+    const selected = normalize(props.selected);
+    focused.value =
+      (selected && selected.slice(0, 7) === currentMonth.value && allowed(selected)
+        ? selected
+        : undefined) ??
+      firstAllowedIn(currentMonth.value) ??
+      days.value[0]!.day;
+  }
+  if (pendingFocus && days.value.some((cell) => cell.day === pendingFocus && allowed(cell.day))) {
+    focused.value = pendingFocus;
+    focusElement(pendingFocus);
+  }
+});
 watch(
   () => props.selected,
   (selected) => {
@@ -242,7 +265,7 @@ function isEdge(day: string): boolean {
   <div
     ref="root"
     class="app-calendar-grid"
-    :class="{ 'app-calendar-grid--compact': compact }"
+    :class="{ 'app-calendar-grid--compact': compact, 'app-calendar-grid--week': weekAnchor }"
     role="grid"
     :aria-label="gridLabel"
     @keydown="keydown"
@@ -413,6 +436,17 @@ function isEdge(day: string): boolean {
 .app-calendar-grid--compact .app-calendar-grid__cell,
 .app-calendar-grid--compact .app-calendar-grid__day {
   min-height: var(--app-calendar-cell-height);
+}
+.app-calendar-grid--week .app-calendar-grid__cell {
+  min-height: 0;
+  padding: 0;
+}
+.app-calendar-grid--week .app-calendar-grid__day {
+  min-height: var(--action-touch-min);
+  font-size: var(--type-body-medium-emphasis-size);
+  line-height: var(--type-body-medium-emphasis-line);
+  font-weight: var(--type-body-medium-emphasis-weight);
+  font-variant-numeric: tabular-nums;
 }
 .app-calendar-grid--compact .app-calendar-grid__day {
   font-size: var(--type-body-caption-size);

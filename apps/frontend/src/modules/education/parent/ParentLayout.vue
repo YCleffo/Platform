@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { AppIcon, TransferHorizontal } from '@/shared/ui/icons';
+import { LogOut, TransferHorizontal } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -11,8 +9,9 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import { useTheme } from '@/app/theme';
-import { setLocale } from '@/shared/i18n';
+import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
+import AppSkipLink from '@/shared/ui/navigation/AppSkipLink.vue';
+import AppHeader from '@/shared/ui/navigation/AppHeader.vue';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
 import { parentChildKey, useParentWorkspace } from './workspace';
@@ -32,8 +31,7 @@ watch(
 const auth = useAdminAuthStore();
 const route = useRoute();
 const router = useRouter();
-const { t, locale } = useEducationI18n();
-const { isDark, toggleTheme } = useTheme();
+const { t } = useEducationI18n();
 const tabs = [
   'home',
   'schedule',
@@ -113,21 +111,21 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="education-shell education-parent">
-    <a
-      class="edu-skip"
-      href="#parent-main"
+    <AppSkipLink target="parent-main" />
+    <AppHeader
+      :sticky="false"
+      wrap-actions
     >
-      {{ t('education.skipToContent') }}
-    </a>
-    <header class="edu-parent-topbar">
-      <RouterLink
-        to="/parent/home"
-        class="edu-sidebar__brand"
-      >
-        {{ $t('app.name') }}
-        <strong>{{ $t('moduleNames.education') }}</strong>
-      </RouterLink>
-      <div class="edu-form-actions">
+      <template #center>
+        <RouterLink
+          to="/parent/home"
+          class="edu-sidebar__brand"
+        >
+          {{ $t('app.name') }}
+          <strong>{{ $t('moduleNames.education') }}</strong>
+        </RouterLink>
+      </template>
+      <template #actions>
         <WorkspaceShellControls
           show-notifications
           :show-search-link="true"
@@ -145,52 +143,16 @@ onBeforeUnmount(() => {
             aria-hidden="true"
           />
         </AppIconButton>
-        <button
-          v-tooltip="true"
-          :aria-label="t(isDark ? 'education.lightTheme' : 'education.darkTheme')"
-          type="button"
-          class="edu-link"
-          @click="toggleTheme()"
-        >
-          <AppIcon
-            :name="isDark ? 'sun' : 'moon'"
-            :size="18"
-          />
-        </button>
-        <button
-          type="button"
-          class="edu-link"
-          lang="ru"
-          aria-label="RU — Русский"
-          :aria-pressed="locale === 'ru'"
-          @click="setLocale('ru')"
-        >
-          RU
-        </button>
-        <button
-          type="button"
-          class="edu-link"
-          lang="en"
-          aria-label="EN — English"
-          :aria-pressed="locale === 'en'"
-          @click="setLocale('en')"
-        >
-          EN
-        </button>
-        <AppButton
+        <AppShellPreferences />
+        <AppIconButton
           :label="t('education.signOut')"
-          type="button"
-          @click="auth.logout()"
           variant="soft"
-          tooltip
+          @click="auth.logout()"
         >
-          <AppIcon
-            name="logout"
-            :size="18"
-          />
-        </AppButton>
-      </div>
-    </header>
+          <LogOut :size="18" />
+        </AppIconButton>
+      </template>
+    </AppHeader>
     <main
       id="parent-main"
       class="edu-main"
@@ -259,7 +221,7 @@ onBeforeUnmount(() => {
             :label="t('education.parentCabinet')"
             scrollable
           />
-          <RouterView :key="`${workspace.revision}:${workspace.selectedKey}`" />
+          <RouterView :key="workspace.revision" />
         </template>
         <EducationState
           v-else

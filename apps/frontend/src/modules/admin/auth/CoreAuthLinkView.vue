@@ -139,9 +139,9 @@ async function onSubmit(): Promise<void> {
   <AppFormShell
     v-if="outcome === 'external_reauth_required' && providers.length > 0"
     :title="$t('coreAuth.externalTitle')"
-    :subtitle="$t('coreAuth.externalSubtitle')"
     :error="redirectAction.message.value"
   >
+    <p role="status">{{ $t('coreAuth.externalSubtitle') }}</p>
     <div class="core-auth-form">
       <AppButton
         v-for="provider in providers"
@@ -171,10 +171,12 @@ async function onSubmit(): Promise<void> {
           : 'coreAuth.additionalRecoveryTitle',
       )
     "
-    :subtitle="
-      $t(outcome === 'completed' ? `coreAuth.${kind}Completed` : 'coreAuth.additionalRecovery')
-    "
   >
+    <p role="status">
+      {{
+        $t(outcome === 'completed' ? `coreAuth.${kind}Completed` : 'coreAuth.additionalRecovery')
+      }}
+    </p>
     <p
       class="core-auth-links"
       role="status"
@@ -185,8 +187,8 @@ async function onSubmit(): Promise<void> {
   <AppFormShell
     v-else-if="!token"
     :title="$t('coreAuth.linkMissingTitle')"
-    :subtitle="$t('coreAuth.linkMissing')"
   >
+    <p role="alert">{{ $t('coreAuth.linkMissing') }}</p>
     <p class="core-auth-links">
       <RouterLink
         v-if="kind !== 'activation'"
@@ -200,7 +202,6 @@ async function onSubmit(): Promise<void> {
   <AppFormShell
     v-else
     :title="$t(`coreAuth.${kind}Title`)"
-    :subtitle="$t(`coreAuth.${kind}Subtitle`)"
     :error="visibleError"
   >
     <form
@@ -229,6 +230,7 @@ async function onSubmit(): Promise<void> {
         :error="form.errors.confirmation ? $t(form.errors.confirmation) : undefined"
       />
       <AppButton
+        leading-icon="check"
         type="submit"
         block
         :loading="submitting"

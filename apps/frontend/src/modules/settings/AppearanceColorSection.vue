@@ -13,6 +13,7 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
 
 const props = defineProps<{
   appearance: Readonly<Appearance>;
@@ -22,6 +23,13 @@ const emit = defineEmits<{ update: [patch: Partial<Appearance>] }>();
 const { t } = useI18n();
 
 const colorModes: ColorMode[] = ['default', 'accent', 'custom', 'monochrome'];
+const colorModeOptions = computed(() =>
+  colorModes.map((mode) => ({ value: mode, label: t(`appearance.colorMode_${mode}`) })),
+);
+function selectColorMode(value: string): void {
+  const colorMode = colorModes.find((mode) => mode === value);
+  if (colorMode) emit('update', { colorMode });
+}
 const fontFamilies: FontFamilyKey[] = ['inter', 'roboto', 'mono', 'system', 'serif'];
 const fontOptions = computed(() =>
   fontFamilies.map((font) => ({ value: font, label: t(`appearance.font_${font}`) })),
@@ -104,29 +112,18 @@ function fontChange(value: string | string[]): void {
       </button>
     </div>
 
-    <fieldset class="appearance-view__fieldset">
-      <legend>{{ $t('appearance.colorMode') }}</legend>
-      <div class="appearance-view__choices appearance-view__choices--color-mode">
-        <label
-          v-for="mode in colorModes"
-          :key="mode"
-          class="appearance-choice"
-          :class="{ 'appearance-choice--selected': appearance.colorMode === mode }"
-        >
-          <input
-            type="radio"
-            name="appearance-color-mode"
-            :value="mode"
-            :checked="appearance.colorMode === mode"
-            @change="emit('update', { colorMode: mode })"
-          />
-          <span>{{ $t(`appearance.colorMode_${mode}`) }}</span>
-        </label>
-      </div>
-      <p class="appearance-view__note appearance-view__mode-hint">
-        {{ $t('appearance.colorModeHint') }}
-      </p>
-    </fieldset>
+    <AppRadioGroup
+      name="appearance-color-mode"
+      variant="cards"
+      inline
+      :label="$t('appearance.colorMode')"
+      :model-value="appearance.colorMode"
+      :options="colorModeOptions"
+      @update:model-value="selectColorMode"
+    />
+    <p class="appearance-view__note appearance-view__mode-hint">
+      {{ $t('appearance.colorModeHint') }}
+    </p>
 
     <div
       v-if="appearance.colorMode !== 'default'"
@@ -264,77 +261,11 @@ function fontChange(value: string | string[]): void {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.appearance-view__fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0 0 var(--space-20);
-  min-width: 0;
-}
-.appearance-view__fieldset legend,
 .appearance-view__select-label {
   font-size: var(--type-body-medium-emphasis-size);
   letter-spacing: var(--type-body-medium-emphasis-tracking);
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
-}
-.appearance-view__fieldset legend {
-  margin-bottom: var(--space-12);
-}
-.appearance-view__choices {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(88px * var(--ui-font-scale))), 1fr)
-  );
-  gap: var(--gap-s);
-}
-.appearance-view__choices--color-mode {
-  display: flex;
-  flex-wrap: wrap;
-}
-.appearance-view__choices--color-mode .appearance-choice {
-  flex: 1 1 max-content;
-}
-.appearance-choice {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gap-s);
-  padding: var(--space-12) var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control-m);
-  cursor: pointer;
-  color: var(--text-2);
-  min-width: 0;
-  text-align: center;
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  overflow-wrap: normal;
-  hyphens: none;
-  transition: var(--theme-transition);
-}
-.appearance-choice input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
-.appearance-choice:has(:focus-visible) {
-  border-color: var(--focus-border);
-  transition: var(--theme-transition);
-}
-.appearance-choice--selected {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  transition: var(--theme-transition);
 }
 .appearance-view__mode-hint {
   margin-top: var(--space-8);

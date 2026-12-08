@@ -130,7 +130,7 @@ export function createAppRouter(
             path: 'drive',
             name: 'drive',
             component: () => import('@/modules/storage/CloudDriveView.vue'),
-            meta: { requiresAuth: true, primaryNavigation: 'drive' },
+            meta: { requiresAdminAuth: true, primaryNavigation: 'drive' },
           },
           {
             path: 'chat',
@@ -518,7 +518,7 @@ export function createAppRouter(
       return { name: 'admin-login', query: { redirect: to.fullPath } };
     }
     if (to.name === 'admin-login' && adminAuth.isAuthenticated) {
-      return safeCoreAdminRedirect(to.query.redirect);
+      return safeCoreAdminRedirect(to.query.redirect, router);
     }
 
     const auth = useAuthStore();

@@ -152,6 +152,16 @@ async function login() {
 }
 
 async function inspectAdminDrawer() {
+  const desktopLinks = await page.locator('.admin__sidebar nav a').evaluateAll((links) =>
+    links.map((link) => link.getAttribute('href')),
+  );
+  await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 800 });
+  const skip = page.locator('a[href="#admin-main"]');
+  await skip.focus();
+  await skip.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.id === 'admin-main');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
   await page.setViewportSize({ width: 393, height: 852 });
   const trigger = page.getByRole('button', { name: 'Open menu', exact: true });
   const drawer = page.locator('.admin__drawer');
@@ -161,6 +171,13 @@ async function inspectAdminDrawer() {
 
   await trigger.press('Enter');
   await drawer.waitFor();
+  assert.deepEqual(await drawer.locator('nav a').evaluateAll((links) =>
+    links.map((link) => link.getAttribute('href')),
+  ), desktopLinks, 'the desktop rail and mobile drawer use the same destinations');
+  assert.equal(await drawer.evaluate((element) => {
+    const header = document.querySelector('.admin__topbar').getBoundingClientRect();
+    return element.contains(document.elementFromPoint(header.left + header.width / 2, header.top + header.height / 2));
+  }), true, 'the mobile drawer must be above the sticky header');
   assert.equal(
     await close.evaluate((node) => node === document.activeElement),
     true,
@@ -323,7 +340,7 @@ try {
   );
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.getByRole('button', { name: 'Light theme', exact: true }).click();
-  await page.locator('.admin__locale').click();
+  await page.getByTestId('shell-locale-toggle').click();
   await page.getByText('Согласие отозвано.', { exact: true }).waitFor();
   assert.equal(await page.getByText('Consent withdrawn.', { exact: true }).count(), 0);
   await page.emulateMedia({ reducedMotion: 'reduce' });

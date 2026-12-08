@@ -27,7 +27,6 @@ const props = withDefaults(
     required: false,
     invalid: false,
     error: undefined,
-    size: 'l',
   },
 );
 const from = defineModel<string>('from', { default: '' });

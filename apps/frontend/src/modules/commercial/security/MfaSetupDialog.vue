@@ -128,6 +128,7 @@ function done(): void {
         {{ errorText }}
       </p>
       <AppButton
+        leading-icon="check"
         type="button"
         :loading="busy"
         @click="confirm"
@@ -154,6 +155,7 @@ function done(): void {
         {{ $t('common.loading') }}
       </p>
       <AppButton
+        leading-icon="restart"
         v-if="errorText"
         type="button"
         variant="secondary"

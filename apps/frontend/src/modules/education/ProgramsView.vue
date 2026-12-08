@@ -39,7 +39,6 @@ async function create(): Promise<void> {
   <AppCollectionPage
     class="edu-page-title"
     :title="t('education.programs')"
-    :description="t('education.catalogHistoryHint')"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
     :empty="data && !data.items.length ? t('education.noPrograms') : null"
@@ -55,6 +54,7 @@ async function create(): Promise<void> {
   >
     <template #header-actions>
       <AppButton
+        leading-icon="plus"
         type="button"
         :aria-expanded="creating"
         variant="primary"
@@ -98,6 +98,7 @@ async function create(): Promise<void> {
           </p>
           <div class="edu-form-actions">
             <AppButton
+              leading-icon="check"
               type="submit"
               :disabled="busy || uncertain"
               variant="primary"

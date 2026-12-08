@@ -39,7 +39,6 @@ const active = computed(() => {
     :active="active"
     :items="items"
     :label="$t('coreProfile.title')"
-    :heading-level="2"
   >
     <RouterView />
   </AppSettingsPage>

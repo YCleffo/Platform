@@ -3,13 +3,17 @@ import { ref } from 'vue';
 import { i18n } from '@/shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
+import { ApiError, NetworkError } from '@/shared/api/errors';
 import { studentSession } from './session';
 import { storageApi } from './storage';
 import StudentDocumentsView from './StudentDocumentsView.vue';
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
-vi.mock('../resources', () => ({ useEducationError: () => () => 'Request failed' }));
+vi.mock('../resources', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../resources')>()),
+  useEducationError: () => () => 'Request failed',
+}));
 vi.mock('./storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./storage')>()),
   storageApi: {
@@ -100,14 +104,30 @@ describe('student documents', () => {
     expect(storageApi.allFiles).toHaveBeenCalledTimes(1);
   });
   it('shows API failures and permits retry without displaying a previous student list', async () => {
-    vi.mocked(storageApi.allFiles).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(storageApi.allFiles).mockRejectedValueOnce(new NetworkError());
     wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
-    expect(wrapper.findComponent({ name: 'EducationState' }).attributes('error')).toBeDefined();
+    expect(wrapper.get('[role="alert"]').text()).toContain('Request failed');
     expect(wrapper.text()).not.toContain('projects');
-    await wrapper.get('button[aria-label="education.refresh"]').trigger('click');
+    await wrapper.get('[role="alert"] button').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('projects');
+  });
+  it('hides document data, actions and retry on 403 and opens a permitted scope', async () => {
+    wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
+    await flushPromises();
+    expect(wrapper.text()).toContain('projects');
+    vi.mocked(storageApi.space).mockRejectedValueOnce(new ApiError(403, 'forbidden', 'Forbidden'));
+    await wrapper.get('button[aria-label="education.refresh"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('Access denied');
+    expect(wrapper.text()).not.toContain('projects');
+    expect(wrapper.find('input[type=file]').exists()).toBe(false);
+    expect(wrapper.find('button').exists()).toBe(false);
+    studentSession.organizationId = 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find('input[type=file]').exists()).toBe(true);
   });
   it('retries a failed transfer with the original file and path without reopening the picker', async () => {
     vi.mocked(storageApi.uploadFile)

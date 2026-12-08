@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Appearance, Shadows } from '@/app/appearance';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
@@ -33,19 +34,22 @@ function shadowChange(value: string | string[]): void {
 
 <template>
   <AppSettingsSection :title="$t('appearance.motionShadows')">
-    <AppSwitch
-      id="appearance-animations"
-      :model-value="appearance.animations"
+    <AppSettingsRow
       :label="$t('appearance.animations')"
-      aria-describedby="appearance-motion-note"
-      @update:model-value="emit('update', { animations: $event })"
-    />
-    <p
-      id="appearance-motion-note"
-      class="appearance-view__note"
+      :help="systemReduced ? $t('appearance.systemReduced') : $t('appearance.motionNote')"
+      label-for="appearance-animations"
     >
-      {{ systemReduced ? $t('appearance.systemReduced') : $t('appearance.motionNote') }}
-    </p>
+      <template #default="{ describedBy }">
+        <AppSwitch
+          id="appearance-animations"
+          :model-value="appearance.animations"
+          :label="$t('appearance.animations')"
+          :show-label="false"
+          :aria-describedby="describedBy"
+          @update:model-value="emit('update', { animations: $event })"
+        />
+      </template>
+    </AppSettingsRow>
     <AppRange
       id="appearance-speed"
       :model-value="appearance.animationSpeed"
@@ -74,37 +78,18 @@ function shadowChange(value: string | string[]): void {
       @start="emit('beginEdit')"
       @end="emit('endEdit')"
     />
-    <label
-      for="appearance-shadows"
-      class="appearance-view__select-label"
-    >
-      {{ $t('appearance.shadows') }}
-    </label>
-    <AppDropdown
-      id="appearance-shadows"
-      :model-value="appearance.shadows"
+    <AppSettingsRow
       :label="$t('appearance.shadows')"
-      :options="shadowOptions"
-      @update:model-value="shadowChange"
-    />
+      label-for="appearance-shadows"
+      control-width="full"
+    >
+      <AppDropdown
+        id="appearance-shadows"
+        :model-value="appearance.shadows"
+        :label="$t('appearance.shadows')"
+        :options="shadowOptions"
+        @update:model-value="shadowChange"
+      />
+    </AppSettingsRow>
   </AppSettingsSection>
 </template>
-
-<style scoped>
-.appearance-view__note {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-.appearance-view__select-label {
-  display: block;
-  margin-bottom: var(--space-8);
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-</style>

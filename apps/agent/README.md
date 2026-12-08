@@ -32,7 +32,7 @@ The targeted lifecycle and IPC regressions use a controlled HTTP implementation.
 
 - `Platform.Agent`: session state machine, durable journal, manifests, HTTP/IPC contracts, native/test session adapters.
 - `Platform.Agent.Service`: LocalSystem SCM host and OS-authenticated named-pipe IPC; `--console` is available for safe development.
-- `Platform.Agent.Ui`: unprivileged Windows Forms UI and optional JSON `--console` status client. Enrollment requires an administrator; a managed student can request the end of their own session.
+- `Platform.Agent.Ui`: unprivileged Windows Forms UI and optional JSON `--console` status client. Both use the same named-pipe client for service identity and response validation. Enrollment requires an administrator; a managed student can request the end of their own session.
 - `Platform.CredentialProvider`: separate VM-only x64 COM logon tile. C++ v143/Windows SDK build and native VM validation are still required.
 - `Platform.Agent.Tests`, `Platform.Agent.RegressionTests`: targeted autonomous tests using isolated temporary Documents and a controlled HTTP double. The regression suite also rejects a second agent family or legacy solution/project files.
 - `Platform.Agent.StorageTests`: 260 MiB direct-stream upload, multipart/range resume, restart, expired-transfer and cross-tenant secret-leak checks against a controlled S3 HTTP double.

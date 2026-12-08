@@ -84,7 +84,7 @@ try {
   for (const width of [320, 393, 768, 1440]) { await page.setViewportSize({ width, height: 1000 }); await inspect('MFA enabled width ' + width); }
   await page.setViewportSize({ width: 393, height: 1000 }); await stableScreenshot(page, 'screenshots/core-security-mfa-mobile.png');
   await page.setViewportSize({ width: 1440, height: 1000 }); await page.getByRole('button', { name: 'Light theme', exact: true }).click();
-  await page.locator('.admin__locale').click(); await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByTestId('shell-locale-toggle').click(); await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const width of [320, 393, 1440]) { await page.setViewportSize({ width, height: 1000 }); await inspect('MFA RU light reduced motion width ' + width); }
   await page.setViewportSize({ width: 320, height: 1000 }); await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
   await inspect('MFA RU light 140% text width 320');
@@ -92,7 +92,7 @@ try {
   await navigateClientSide(page, '/admin/security/mfa'); await page.getByRole('button', { name: 'Новые коды восстановления', exact: true }).waitFor();
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1')); await page.setViewportSize({ width: 1440, height: 1000 });
   await stableScreenshot(page, 'screenshots/core-security-mfa-desktop-ru.png');
-  await page.locator('.admin__locale').click(); await page.getByRole('button', { name: 'Dark theme', exact: true }).click();
+  await page.getByTestId('shell-locale-toggle').click(); await page.getByRole('button', { name: 'Dark theme', exact: true }).click();
   await page.getByRole('button', { name: 'New recovery codes', exact: true }).click(); await page.locator('#core-mfa-code').fill('123456'); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByText('FIXTURE-ONLY-CODE-ONE', { exact: true }).waitFor(); await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
   await page.getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.locator('#core-mfa-code').fill('123456'); await page.getByRole('dialog').getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.getByText('Two-factor authentication disabled.', { exact: true }).waitFor();
   assert.deepEqual(mutations.find(item => item.method === 'DELETE' && item.path === '/api/auth/mfa/totp')?.body, { password: null, code: '123456' });

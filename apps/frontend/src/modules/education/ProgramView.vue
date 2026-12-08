@@ -205,6 +205,7 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
             maxlength="5000"
           />
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="busy || uncertain"
             variant="primary"
@@ -279,6 +280,7 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
             </label>
             <div class="edu-form-actions">
               <AppButton
+                leading-icon="check"
                 type="submit"
                 :disabled="busy || uncertain"
                 variant="soft"
@@ -343,6 +345,7 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
                 </label>
                 <div class="edu-form-actions">
                   <AppButton
+                    leading-icon="check"
                     type="submit"
                     :disabled="busy || uncertain"
                     variant="soft"
@@ -375,6 +378,7 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
             :maxlength="160"
           />
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="busy || uncertain"
             variant="soft"
@@ -405,6 +409,7 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
             :maxlength="5000"
           />
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="busy || uncertain"
             variant="primary"

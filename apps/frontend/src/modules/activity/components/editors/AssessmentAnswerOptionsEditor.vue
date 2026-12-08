@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import { AppIcon } from '@/shared/ui/icons';
+import { computed } from 'vue';
 import { useEducationI18n } from '@/modules/education/i18n';
 import type { QuestionEditorProps } from './assessmentEditorTypes';
 
-defineProps<QuestionEditorProps>();
+const props = defineProps<QuestionEditorProps>();
 
 const { t } = useEducationI18n();
+const selectedOptions = computed(() =>
+  Array.isArray(props.question.answerKey) ? props.question.answerKey : [],
+);
 </script>
 
 <template>
@@ -17,24 +21,27 @@ const { t } = useEducationI18n();
       :key="opt.id"
       class="edu-q-option-row"
     >
-      <input
+      <label
         v-if="question.type === 'single_choice'"
-        :model-value="question.answerKey as string"
-        type="radio"
-        :name="`ans-${question.id}`"
-        :value="opt.id"
-        :disabled="isReadOnly"
-        :aria-label="t('education.correctOption')"
-      />
-      <input
+        class="edu-q-option-radio"
+      >
+        <input
+          v-model="question.answerKey"
+          type="radio"
+          :name="`ans-${question.id}`"
+          :value="opt.id"
+          :disabled="isReadOnly"
+        />
+        <span class="visually-hidden">{{ `${t('education.correctOption')} ${oi + 1}` }}</span>
+      </label>
+      <AppCheckbox
         v-else
-        type="checkbox"
-        :checked="
-          Array.isArray(question.answerKey) && (question.answerKey as string[]).includes(opt.id)
-        "
-        :disabled="isReadOnly"
-        :aria-label="t('education.correctOption')"
-        @change="actions.toggleMultiOption(question, opt.id)"
+        :id="`asm-correct-${question.id}-${opt.id}`"
+        :label="`${t('education.correctOption')} ${oi + 1}`"
+        :model-value="selectedOptions.includes(opt.id)"
+        :disabled="isReadOnly || (selectedOptions.length === 1 && selectedOptions.includes(opt.id))"
+        hide-label
+        @update:model-value="actions.toggleMultiOption(question, opt.id)"
       />
       <AppInput
         :id="`asm-option-${question.id}-${opt.id}`"
@@ -45,19 +52,14 @@ const { t } = useEducationI18n();
         :placeholder="`${t('education.quizOptionPlaceholder')} ${oi + 1}`"
       />
       <AppButton
-        :label="t('education.removeOption')"
         v-if="!isReadOnly && (question.options?.length ?? 0) > 2"
+        :label="t('education.removeOption')"
+        icon="close"
         type="button"
         @click="actions.removeOption(question, oi)"
         variant="secondary"
         size="xs"
-        tooltip
-      >
-        <AppIcon
-          name="close"
-          :size="18"
-        />
-      </AppButton>
+      />
     </div>
     <AppButton
       v-if="!isReadOnly"
@@ -82,5 +84,12 @@ const { t } = useEducationI18n();
   display: flex;
   align-items: center;
   gap: var(--space-8);
+}
+
+.edu-q-option-radio {
+  display: grid;
+  flex: 0 0 var(--action-touch-min);
+  min-height: var(--action-touch-min);
+  place-items: center;
 }
 </style>

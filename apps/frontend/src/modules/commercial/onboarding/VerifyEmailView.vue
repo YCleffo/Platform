@@ -38,11 +38,11 @@ onMounted(async () => {
     <AppFormShell
       v-if="state === 'loading'"
       :title="$t('auth.verifyTitle')"
-      :subtitle="$t('auth.verifyIntro')"
       centered
       role="status"
       aria-live="polite"
     >
+      <p role="status">{{ $t('auth.verifyIntro') }}</p>
       <template #icon>
         <span class="verify-view__icon verify-view__icon--loading">
           <LoaderCircle
@@ -56,7 +56,6 @@ onMounted(async () => {
     <AppFormShell
       v-else-if="state === 'success'"
       :title="$t('auth.verifySuccess')"
-      :subtitle="$t('auth.verifySuccessText')"
       centered
     >
       <template #icon>
@@ -68,6 +67,7 @@ onMounted(async () => {
         </span>
       </template>
       <AppButton
+        leading-icon="login"
         block
         @click="router.push({ name: 'login' })"
       >

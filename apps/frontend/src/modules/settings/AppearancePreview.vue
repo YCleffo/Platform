@@ -67,14 +67,7 @@ const previewSelected = ref(true);
       v-model="dialogOpen"
       :title="$t('appearance.previewTitle')"
       :description="$t('appearance.previewDescription')"
-    >
-      <AppButton
-        block
-        @click="dialogOpen = false"
-      >
-        {{ $t('common.close') }}
-      </AppButton>
-    </AppDialog>
+    />
   </aside>
 </template>
 

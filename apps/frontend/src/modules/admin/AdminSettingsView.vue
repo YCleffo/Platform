@@ -61,7 +61,6 @@ function chooseTab(key: string): void {
     :active="tab"
     :items="tabs"
     :label="t('admin.settings')"
-    :heading-level="2"
     @update:active="chooseTab"
   >
     <BrandingSettingsPanel v-if="tab === 'branding'" />

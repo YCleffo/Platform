@@ -17,12 +17,26 @@ const actors=fixture('seed').accounts;const actor=actors.reset;const setup=fixtu
 const browser=await launchBrowser();const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1100}});
 await context.addInitScript(()=>{localStorage.setItem('platform.locale','en');localStorage.setItem('platform.theme','dark');});
 const page=await context.newPage();const errors=[];const states=[];let access;
+const diagnosticPath = (url) => new URL(url, env.CORE_API_URL).pathname
+  .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ':id');
 const pending=new Map();const network=[];
-page.on('request',request=>{const path=new URL(request.url()).pathname;if(path.includes('/privacy/'))pending.set(request,{path,started:Date.now()});});
+page.on('request',request=>{const path=diagnosticPath(request.url());if(path.includes('/privacy/'))pending.set(request,{path,started:Date.now()});});
 page.on('requestfinished',request=>{const item=pending.get(request);if(item){network.push({path:item.path,finished:true,ms:Date.now()-item.started});pending.delete(request);}});
 page.on('requestfailed',request=>{const item=pending.get(request);if(item){network.push({path:item.path,failure:request.failure()?.errorText,ms:Date.now()-item.started});pending.delete(request);}});
 page.on('pageerror',error=>errors.push(error.message));page.on('response',async response=>{if(/\/api\/auth\/(login|refresh)$/.test(new URL(response.url()).pathname)&&response.ok()){const body=await response.json().catch(()=>null);if(body?.data?.accessToken)access=body.data.accessToken;}});
-async function api(path,{method='GET',data,token=access,status=200}={}){const response=await context.request.fetch(env.CORE_API_URL+'/api'+path,{method,data,headers:token?{Authorization:`Bearer ${token}`}:{},timeout:10000});assert.equal(response.status(),status,path);return response;}
+async function api(path, { method = 'GET', data, token = access, status = 200 } = {}) {
+  let response;
+  try {
+    response = await context.request.fetch(env.CORE_API_URL + '/api' + path, {
+      method, data, headers: token ? { Authorization: `Bearer ${token}` } : {}, timeout: 10000,
+    });
+  } catch (error) {
+    const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timed out' : 'request failed';
+    throw new Error(`${method} ${diagnosticPath('/api' + path)}: ${reason}`);
+  }
+  assert.equal(response.status(), status, diagnosticPath(path));
+  return response;
+}
 async function loginApi(account){const response=await api('/auth/login',{method:'POST',data:{identifierType:'email',identifier:account.email,password:account.password},token:null});return(await response.json()).data;}
 const first=await loginApi(actors.operator);assert.equal(first.status,'mfa_required');const operator=(await(await api('/auth/mfa/verify',{method:'POST',data:{challengeToken:first.challengeToken,totpCode:null,recoveryCode:actors.operator.recoveryCode},token:null})).json()).data;
 const other=await loginApi(actors.reader);assert.equal(other.status,'authenticated');

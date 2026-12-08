@@ -583,87 +583,88 @@ onBeforeUnmount(() => {
           @update:search-query="searchQuery = $event"
         />
 
-        <div
-          ref="messagesBox"
-          class="uchat__messages"
-          role="log"
-          aria-live="polite"
-          aria-relevant="additions text"
-          :aria-label="chatT('messagesLog')"
-          tabindex="0"
-          @scroll="timeline.onMessagesScroll"
-          @wheel.passive="timeline.cancelJumpToBottom"
-          @touchstart.passive="timeline.cancelJumpToBottom"
-          @pointerdown.passive="timeline.cancelJumpToBottom"
-          @keydown="timeline.cancelJumpToBottom"
-        >
-          <AppButton
-            v-if="timeline.hasMoreMessages.value"
-            type="button"
-            class="uchat__load-older"
-            :disabled="timeline.loadingOlder.value"
-            @click="timeline.loadOlderMessages"
-            variant="secondary"
-            size="s"
-          >
-            {{ timeline.loadingOlder.value ? chatT('loadingOlder') : chatT('loadOlder') }}
-          </AppButton>
-
+        <div class="uchat__timeline">
           <div
-            ref="messagesContent"
-            class="uchat__message-list"
+            ref="messagesBox"
+            class="uchat__messages"
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions text"
+            :aria-label="chatT('messagesLog')"
+            tabindex="0"
+            @scroll="timeline.onMessagesScroll"
+            @wheel.passive="timeline.cancelJumpToBottom"
+            @touchstart.passive="timeline.cancelJumpToBottom"
+            @pointerdown.passive="timeline.cancelJumpToBottom"
+            @keydown="timeline.cancelJumpToBottom"
           >
-            <p
-              v-if="session.roomLoading.value"
-              class="uchat__empty"
-              role="status"
+            <AppButton
+              v-if="timeline.hasMoreMessages.value"
+              type="button"
+              class="uchat__load-older"
+              :disabled="timeline.loadingOlder.value"
+              @click="timeline.loadOlderMessages"
+              variant="secondary"
+              size="s"
             >
-              {{ chatT('loadingMessages') }}
-            </p>
-            <p
-              v-else-if="session.messagesError.value"
-              class="uchat__empty"
-              role="alert"
-            >
-              {{ session.messagesError.value }}
-            </p>
-            <p
-              v-else-if="messages.length === 0"
-              class="uchat__empty"
-            >
-              {{ chatT('emptyMessages') }}
-            </p>
+              {{ timeline.loadingOlder.value ? chatT('loadingOlder') : chatT('loadOlder') }}
+            </AppButton>
 
-            <template
-              v-for="message in messages"
-              :key="message.id"
+            <div
+              ref="messagesContent"
+              class="uchat__message-list"
             >
-              <div
-                v-if="presentation.metaFor(message).dayLabel"
-                class="uchat__day"
-                role="separator"
+              <p
+                v-if="session.roomLoading.value"
+                class="uchat__empty"
+                role="status"
               >
-                {{ presentation.metaFor(message).dayLabel }}
-              </div>
-              <ChatMessageItem
-                :message="message"
-                :current-person-id="currentPersonId"
-                :organization-id="organizationId"
-                :meta="presentation.metaFor(message)"
-                :highlighted="timeline.highlightedMessageId.value === message.id"
-                :attachment-files="presentation.attachmentFiles.value"
-                :attachment-file="presentation.attachmentsById.value.get(message.id)"
-                :can-retry="outbound.isQueued(message.clientKey)"
-                @reply="composer.replyingTo.value = message"
-                @react="(emoji) => session.onReact(message, emoji)"
-                @menu="(event) => messageMenu.openMessageMenu(message, event)"
-                @jump="(messageId) => jumpToMessage(activeRoomId, messageId)"
-                @retry="outbound.flushOfflineQueue"
-                @audio="presentation.activateMessageAudioQueue(message)"
-              />
-            </template>
-          </div>
+                {{ chatT('loadingMessages') }}
+              </p>
+              <p
+                v-else-if="session.messagesError.value"
+                class="uchat__empty"
+                role="alert"
+              >
+                {{ session.messagesError.value }}
+              </p>
+              <p
+                v-else-if="messages.length === 0"
+                class="uchat__empty"
+              >
+                {{ chatT('emptyMessages') }}
+              </p>
 
+              <template
+                v-for="message in messages"
+                :key="message.id"
+              >
+                <div
+                  v-if="presentation.metaFor(message).dayLabel"
+                  class="uchat__day"
+                  role="separator"
+                >
+                  {{ presentation.metaFor(message).dayLabel }}
+                </div>
+                <ChatMessageItem
+                  :message="message"
+                  :current-person-id="currentPersonId"
+                  :organization-id="organizationId"
+                  :meta="presentation.metaFor(message)"
+                  :highlighted="timeline.highlightedMessageId.value === message.id"
+                  :attachment-files="presentation.attachmentFiles.value"
+                  :attachment-file="presentation.attachmentsById.value.get(message.id)"
+                  :can-retry="outbound.isQueued(message.clientKey)"
+                  @reply="composer.replyingTo.value = message"
+                  @react="(emoji) => session.onReact(message, emoji)"
+                  @menu="(event) => messageMenu.openMessageMenu(message, event)"
+                  @jump="(messageId) => jumpToMessage(activeRoomId, messageId)"
+                  @retry="outbound.flushOfflineQueue"
+                  @audio="presentation.activateMessageAudioQueue(message)"
+                />
+              </template>
+            </div>
+          </div>
           <AppButton
             v-if="!timeline.stickToBottom.value"
             type="button"

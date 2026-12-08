@@ -1,17 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useI18n } from 'vue-i18n';
 import { LogIn, LogOut } from '@/shared/ui/icons';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import { useTheme } from '@/app/theme';
-import { setLocale } from '@/shared/i18n';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import { useMobileMenuLinks } from './appNavigationLinks';
+import { useShellPreferences } from './useShellPreferences';
 import AppMobileMenuAccount from './AppMobileMenuAccount.vue';
 import AppMobileMenuPreferences from './AppMobileMenuPreferences.vue';
 import AppMobileMenuSection from './AppMobileMenuSection.vue';
@@ -23,8 +21,7 @@ const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
 const route = useRoute();
 const router = useRouter();
-const { locale } = useI18n();
-const { isDark, toggleTheme } = useTheme();
+const { isDark, toggleTheme, localeLabel, toggleLocale } = useShellPreferences();
 const {
   accountId,
   detail,
@@ -41,7 +38,6 @@ let overlayActive = false;
 
 const currentRoute = computed(() => (typeof route.name === 'string' ? route.name : ''));
 const primaryRoute = computed(() => activeNavigationRoute(route));
-const localeLabel = computed(() => (locale.value === 'ru' ? 'RU' : 'EN'));
 
 function close(): void {
   open.value = false;
@@ -75,10 +71,6 @@ function onKeydown(event: KeyboardEvent): void {
     event.preventDefault();
     close();
   }
-}
-
-function toggleLocale(): void {
-  setLocale(locale.value === 'ru' ? 'en' : 'ru');
 }
 
 function openCommandPalette(): void {
@@ -263,7 +255,7 @@ onBeforeUnmount(deactivateOverlay);
   width: 100%;
   height: 100vh;
   height: 100dvh;
-  z-index: 850;
+  z-index: var(--z-shell-overlay);
   display: flex;
   justify-content: flex-end;
   background: rgba(0, 0, 0, 0.45);

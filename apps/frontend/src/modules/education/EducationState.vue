@@ -1,26 +1,27 @@
 <script setup lang="ts">
-import AppButton from '@/shared/ui/actions/AppButton.vue';
+import { computed } from 'vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppErrorState, { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import { useEducationI18n } from './i18n';
-import { useEducationError } from './resources';
-withDefaults(
+import { educationPageErrorKind, useEducationError } from './resources';
+const props = withDefaults(
   defineProps<{
     loading?: boolean;
     error?: unknown;
     empty?: string;
     variant?: 'card' | 'list' | 'table';
+    onRetry?: () => void;
   }>(),
   { loading: false, error: undefined, empty: undefined, variant: 'card' },
 );
-defineEmits<{ retry: [] }>();
 const { t } = useEducationI18n();
 const issue = useEducationError();
+const kind = computed(() => educationPageErrorKind(props.error));
 </script>
 <template>
   <div
-    v-if="loading"
+    v-if="loading && !isTerminalPageError(kind)"
     class="education-state"
     role="status"
     :aria-label="t('education.loading')"
@@ -30,16 +31,11 @@ const issue = useEducationError();
   <AppErrorState
     v-else-if="error"
     class="education-state"
+    :kind="kind"
     :message="issue(error)"
-  >
-    <AppButton
-      type="button"
-      @click="$emit('retry')"
-      variant="soft"
-    >
-      {{ t('education.retry') }}
-    </AppButton>
-  </AppErrorState>
+    :retry="Boolean(props.onRetry)"
+    @retry="props.onRetry?.()"
+  />
   <AppEmptyState
     v-else-if="empty"
     class="education-state"

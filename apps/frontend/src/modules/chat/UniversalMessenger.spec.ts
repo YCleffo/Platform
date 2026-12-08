@@ -434,6 +434,7 @@ describe('UniversalMessenger', () => {
       expect(wrapper.text()).toContain('New while reading history');
       expect(timeline.scrollTop).toBe(0);
       expect(wrapper.get('.uchat__jump').text()).toContain('1');
+      expect(wrapper.get('.uchat__jump').element.closest('.uchat__messages')).toBeNull();
       await wrapper.get('.uchat__jump').trigger('click');
       await nextTick();
       expect(timeline.scrollTop).toBe(geometry.bottom());

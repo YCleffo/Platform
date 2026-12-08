@@ -48,4 +48,32 @@ describe('AppCollectionPage', () => {
     await paged.get('button[aria-label="Next"]').trigger('click');
     expect(paged.emitted('next')).toHaveLength(1);
   });
+
+  it('removes stale rows and actions when access is lost, even if a request is still loading', async () => {
+    const wrapper = mountCollection(
+      { total: 100 },
+      { 'header-actions': '<button>Create</button>', toolbar: '<input />', default: '<p>Private rows</p>' },
+    );
+    const heading = wrapper.get('h1').element;
+    expect(wrapper.text()).toContain('Private rows');
+    await wrapper.setProps({ accessDenied: true, loading: true, accessDeniedMessage: 'No access' });
+    expect(wrapper.get('h1').element).toBe(heading);
+    expect(wrapper.get('[role="alert"]').text()).toContain('No access');
+    expect(wrapper.text()).not.toContain('Private rows');
+    expect(wrapper.find('input').exists()).toBe(false);
+    expect(wrapper.find('button').exists()).toBe(false);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  });
+
+  it('keeps creation overlays mounted when a collection is empty, but not on access denial', async () => {
+    const wrapper = mountCollection(
+      { empty: 'No records' },
+      { default: '<p>Rows</p>', overlays: '<dialog>New record</dialog>' },
+    );
+    expect(wrapper.text()).toContain('No records');
+    expect(wrapper.text()).not.toContain('Rows');
+    expect(wrapper.get('dialog').text()).toBe('New record');
+    await wrapper.setProps({ accessDenied: true });
+    expect(wrapper.find('dialog').exists()).toBe(false);
+  });
 });

@@ -19,6 +19,7 @@ defineProps<{
   loading: boolean;
   editingNewVersion: boolean;
   showBackButton: boolean;
+  headingLevel: 1 | 2;
 }>();
 
 const emit = defineEmits<{
@@ -36,7 +37,7 @@ const { t } = useEducationI18n();
   <AppPageHeader
     class="edu-editor-bar"
     :title="currentId ? t('education.editAssessment') : t('education.createAssessment')"
-    :heading-level="2"
+    :heading-level="headingLevel"
     size="m"
   >
     <template #status>

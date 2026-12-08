@@ -126,7 +126,6 @@ watch(
   <section class="audit">
     <AppPageSection
       :title="$t('audit.title')"
-      :description="$t('audit.subtitle')"
       title-class="audit__title"
     />
 
@@ -148,7 +147,12 @@ watch(
         </template>
         <template #actions>
           <div class="audit__filter-actions">
-            <AppButton @click="applyFilters">{{ $t('audit.apply') }}</AppButton>
+            <AppButton
+              leading-icon="check"
+              @click="applyFilters"
+            >
+              {{ $t('audit.apply') }}
+            </AppButton>
             <AppButton
               variant="secondary"
               @click="resetFilters"
@@ -170,6 +174,7 @@ watch(
       :message="errorMessage"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="load(true)"
       >

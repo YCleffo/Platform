@@ -8,8 +8,8 @@ import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
-import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
+import { educationPageErrorKind, useEducationError } from '../resources';
 import type { StorageFile } from './storage';
 import StudentDocumentList from './StudentDocumentList.vue';
 import StudentDocumentRenameDialog from './StudentDocumentRenameDialog.vue';
@@ -18,6 +18,7 @@ import StudentDocumentVersionsDialog from './StudentDocumentVersionsDialog.vue';
 import { useStudentDocuments } from './useStudentDocuments';
 
 const { t } = useEducationI18n();
+const issue = useEducationError();
 const {
   data,
   loading,
@@ -77,17 +78,26 @@ function restoreSelectedVersion(version: number): void {
 const downloadBusy = computed(() => downloading.value !== null);
 const renameOpen = computed(() => Boolean(renameTarget.value));
 const versionsOpen = computed(() => Boolean(versionFile.value));
+const errorKind = computed(() => educationPageErrorKind(error.value));
 </script>
 
 <template>
-  <AppPage>
-    <template #header>
+  <AppPage
+    :loading="loading"
+    :error="error ? issue(error) : null"
+    :error-kind="errorKind"
+    @retry="refresh"
+  >
+    <template #header="{ blocked }">
       <AppPageHeader
         class="edu-page-title"
         :title="t('education.documents')"
         :heading-level="2"
       >
-        <template #actions>
+        <template
+          v-if="!blocked && !error"
+          #actions
+        >
           <AppIconButton
             :label="t('education.refresh')"
             :disabled="loading || uploadBusy"
@@ -101,11 +111,6 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
         </template>
       </AppPageHeader>
     </template>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
     <p
       v-if="uploadError"
       class="edu-error"
@@ -114,6 +119,7 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
       {{ uploadError }}
     </p>
     <AppButton
+      leading-icon="restart"
       v-if="failedUpload"
       type="button"
       :disabled="uploadBusy || downloadBusy || (failedUpload.review && !data)"
@@ -193,8 +199,10 @@ const versionsOpen = computed(() => Boolean(versionFile.value));
         v-if="conflicts.length || conflictOffset || data.conflicts.nextOffset !== null"
         :title="t('education.storageConflicts')"
         :heading-level="3"
-        :description="t('education.conflictHint')"
       >
+        <p class="edu-notice edu-notice--warning">
+          {{ t('education.conflictHint') }}
+        </p>
         <ul class="edu-list">
           <li
             v-for="conflict in conflicts"

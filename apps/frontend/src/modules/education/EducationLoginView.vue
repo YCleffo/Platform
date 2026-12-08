@@ -106,7 +106,6 @@ onBeforeUnmount(() => {
             `education.${step === 'mfa_required' ? 'mfaTitle' : step === 'password_change_required' ? 'changePassword' : 'loginTitle'}`,
           )
         "
-        :subtitle="t('education.loginHint')"
         :error="error"
       >
         <form
@@ -168,6 +167,7 @@ onBeforeUnmount(() => {
             />
           </template>
           <AppButton
+            leading-icon="check"
             type="submit"
             :loading="busy"
           >

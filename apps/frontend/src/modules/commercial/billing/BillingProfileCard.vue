@@ -26,10 +26,7 @@ const postalCode = defineModel<string>('postalCode', { required: true });
 </script>
 
 <template>
-  <AppPageSection
-    :title="$t('billing.profileTitle')"
-    :description="$t('billing.profileHint')"
-  >
+  <AppPageSection :title="$t('billing.profileTitle')">
     <div class="billing__form-grid">
       <AppInput
         id="billing-legal-name"

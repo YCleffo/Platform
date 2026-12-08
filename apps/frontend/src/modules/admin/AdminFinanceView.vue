@@ -9,8 +9,6 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
     <AppPageHeader
       class="admin-finance__head"
       :title="$t('admin.finance')"
-      :description="$t('admin.financeSubtitle')"
-      :heading-level="2"
       size="m"
     />
     <AppCard>

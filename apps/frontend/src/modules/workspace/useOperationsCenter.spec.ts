@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { ApiError } from '@/shared/api/errors';
-import { mediaApi } from '@/shared/api/mediaApi';
 import { workspaceApi, type WorkspaceOperationsResponse } from '@/shared/api/workspaceApi';
 import { useOperationsCenter } from './useOperationsCenter';
 
@@ -19,12 +18,6 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
   };
 });
 
-vi.mock('@/shared/api/mediaApi', () => ({
-  mediaApi: {
-    cancelUpload: vi.fn(),
-  },
-}));
-
 describe('useOperationsCenter', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -32,31 +25,29 @@ describe('useOperationsCenter', () => {
     vi.mocked(workspaceApi.listOperations).mockReset();
   });
 
-  it('registers upload progress and cancels both AbortController and mediaApi.cancelUpload', async () => {
-    vi.mocked(mediaApi.cancelUpload).mockResolvedValueOnce({
-      asset: { id: 'media-1', status: 'cancelled' } as never,
-      cancelled: true,
-    });
-
+  it('projects the same progress into the tracker and requests cancellation only once', async () => {
     const store = useOperationsCenter();
     const controller = new AbortController();
+    const cancel = vi.fn();
+    controller.signal.addEventListener('abort', cancel);
     const tracker = store.registerUpload({
       label: 'lecture.mp4',
       total: 1000,
       organizationId: 'org-1',
       abortController: controller,
     });
-    tracker.setMediaId('media-1');
     tracker.updateProgress({ loaded: 400, total: 1000, lengthComputable: true });
 
     expect(store.runningUploads).toHaveLength(1);
     expect(store.runningUploads[0]?.percent).toBe(40);
+    expect(tracker.percent).toBe(40);
     expect(store.activeBadgeCount).toBe(1);
 
     const cancelled = await store.cancelUpload(tracker.id);
     expect(cancelled).toBe(true);
     expect(controller.signal.aborted).toBe(true);
-    expect(mediaApi.cancelUpload).toHaveBeenCalledWith('media-1', 'org-1');
+    expect(await store.cancelUpload(tracker.id)).toBe(false);
+    expect(cancel).toHaveBeenCalledOnce();
     expect(store.runningUploads).toHaveLength(0);
     expect(store.finishedUploads[0]?.status).toBe('cancelled');
   });

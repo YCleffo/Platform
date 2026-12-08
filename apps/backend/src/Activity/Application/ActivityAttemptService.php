@@ -335,8 +335,7 @@ final readonly class ActivityAttemptService
                 throw new HttpError(409, 'attempt_not_editable');
             }
             $this->access->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
-            if ($row['expires_at'] !== null && strtotime((string) $row['expires_at']) < time()) {
-                $this->rows->finalizeExpiredAttemptRow($attId, $personId, $row);
+            if ($this->rows->expireLockedAttemptIfOverdue($attId, $personId, $row)) {
                 return ['expired' => true, 'revision' => 0, 'remainingSeconds' => 0];
             }
             $currentRev = (int) $row['revision'];
@@ -354,7 +353,7 @@ final readonly class ActivityAttemptService
                     ':id' => $attId,
                 ],
             )->execute();
-            $remaining = $row['expires_at'] !== null ? max(0, (int) strtotime((string) $row['expires_at']) - time()) : null;
+            $remaining = (new ActivityAttemptDeadline($row['expires_at']))->remainingSeconds(time());
             return ['expired' => false, 'revision' => $newRev, 'remainingSeconds' => $remaining];
         });
 
@@ -496,7 +495,7 @@ final readonly class ActivityAttemptService
             if ($participantId === $personId) {
                 $this->access->assertAttemptAssignmentAccess($identity, $orgId, $assignmentId);
             }
-            if ($expiresAtStr !== null && strtotime($expiresAtStr) < time()
+            if ((new ActivityAttemptDeadline($expiresAtStr))->isOverdue(time())
                 && $this->rows->expireAttemptIfOverdue($orgId, $attId)) {
                 return $this->getAttempt($identity, $orgId, $attId);
             }
@@ -595,8 +594,7 @@ final readonly class ActivityAttemptService
         $nowTs = time();
         $row['serverNow'] = gmdate(DATE_ATOM, $nowTs);
         if ($expiresAtStr !== null && in_array($state, ['CREATED', 'IN_PROGRESS'], true)) {
-            $expTs = strtotime($expiresAtStr);
-            $row['remainingSeconds'] = $expTs !== false ? max(0, $expTs - $nowTs) : null;
+            $row['remainingSeconds'] = (new ActivityAttemptDeadline($expiresAtStr))->remainingSeconds($nowTs);
         } else {
             $row['remainingSeconds'] = $expiresAtStr !== null ? 0 : null;
         }

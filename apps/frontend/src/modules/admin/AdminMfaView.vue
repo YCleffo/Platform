@@ -167,6 +167,7 @@ onMounted(load);
       :message="error"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="load"
       >
@@ -176,7 +177,6 @@ onMounted(load);
     <AppCard v-else-if="status">
       <AppPageHeader
         :title="$t('security.mfaTitle')"
-        :description="$t('security.mfaDescription')"
         :heading-level="2"
         size="m"
       >
@@ -322,6 +322,7 @@ onMounted(load);
             required
           />
           <AppButton
+            leading-icon="check"
             type="submit"
             :variant="mode === 'disable' ? 'danger' : 'primary'"
             :loading="busy"
@@ -334,6 +335,7 @@ onMounted(load);
           :lines="3"
         />
         <AppButton
+          leading-icon="restart"
           v-else-if="!recentRequired"
           variant="secondary"
           @click="startSetup"

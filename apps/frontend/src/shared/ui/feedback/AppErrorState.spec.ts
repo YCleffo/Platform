@@ -25,5 +25,21 @@ describe('AppErrorState', () => {
     });
     expect(wrapper.text()).toContain('You are offline');
     expect(wrapper.text()).toContain('Check your connection');
+    expect(wrapper.attributes('role')).toBe('status');
+  });
+
+  it.each([
+    ['not-found', 'status'],
+    ['recoverable', 'alert'],
+    ['network', 'alert'],
+    ['validation', 'alert'],
+    ['unexpected', 'alert'],
+  ] as const)('announces %s using %s', (kind, role) => {
+    const wrapper = mount(AppErrorState, {
+      props: { kind, message: 'Details' },
+      global: { plugins: [i18n] },
+    });
+    expect(wrapper.attributes('role')).toBe(role);
+    expect(wrapper.text()).toContain('Details');
   });
 });

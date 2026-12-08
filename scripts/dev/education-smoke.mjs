@@ -205,7 +205,7 @@ try {
     });
     await inspect('accent-375', { axe: true });
     await page.evaluate(() => { document.documentElement.style.removeProperty('--color-primary-500'); document.documentElement.style.removeProperty('--color-link'); });
-    await page.locator('.edu-skip').focus(); await page.keyboard.press('Enter');
+    await page.locator('.app-skip-link[href="#education-main"]').focus(); await page.keyboard.press('Enter');
     assert.equal(await page.locator('#education-main').evaluate(element => element === document.activeElement), true);
     await goto('/groups/00000000-0000-7000-8000-000000000000');
     await page.getByRole('alert').waitFor(); await inspect('real-not-found-375');

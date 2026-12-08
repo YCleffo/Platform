@@ -180,6 +180,7 @@ watch(
           required
         />
         <AppButton
+          leading-icon="search"
           variant="primary"
           type="submit"
           :loading="loading"
@@ -296,15 +297,6 @@ watch(
           </p>
         </div>
       </template>
-
-      <div class="role-assign__footer">
-        <AppButton
-          variant="secondary"
-          @click="emit('close')"
-        >
-          {{ $t('common.close') }}
-        </AppButton>
-      </div>
     </div>
   </AppDialog>
 </template>
@@ -422,11 +414,5 @@ watch(
   font-weight: var(--type-body-small-weight);
   color: var(--text-2);
   margin: 0;
-}
-
-.role-assign__footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: var(--space-8);
 }
 </style>

@@ -71,6 +71,7 @@ function setTeacher(accountId: string, checked: boolean): void {
         @retry="refresh"
       />
       <AppButton
+        leading-icon="check"
         v-if="data.canAssign && !archived"
         type="submit"
         :disabled="busy || uncertain"

@@ -17,7 +17,7 @@ vi.mock('./workspace', () => ({ useEducationWorkspace: () => ({ organizationId: 
 vi.mock('./i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
-vi.mock('./resources', () => ({ useEducationError: () => () => 'Request failed' }));
+vi.mock('./resources', async (importOriginal) => ({ ...(await importOriginal<typeof import('./resources')>()), useEducationError: () => () => 'Request failed' }));
 vi.mock('./api', () => ({
   educationApi: {
     group: vi.fn(),

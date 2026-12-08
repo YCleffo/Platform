@@ -3,7 +3,7 @@ import { computed, getCurrentInstance, reactive, ref, watch } from 'vue';
 import { defineStore, getActivePinia } from 'pinia';
 import { i18n } from '@/shared/i18n';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
-import { mediaApi, type UploadProgressInfo } from '@/shared/api/mediaApi';
+import type { UploadProgressInfo } from '@/shared/api/mediaApi';
 import {
   isUndoWindowExpiredError,
   normalizeWorkspaceOperation,
@@ -19,7 +19,6 @@ export type ClientUploadStatus = 'preparing' | 'uploading' | 'completed' | 'canc
 
 export interface ClientUploadEntry {
   id: string;
-  mediaId?: string;
   organizationId?: string;
   label: string;
   loaded: number;
@@ -31,7 +30,6 @@ export interface ClientUploadEntry {
   createdAt: string;
   updatedAt: string;
   abortController?: AbortController;
-  onCancel?: () => void | Promise<void>;
 }
 
 export interface UndoToastEntry {
@@ -47,17 +45,15 @@ export interface UndoToastEntry {
 
 export interface RegisterUploadInput {
   id?: string;
-  mediaId?: string;
   organizationId?: string;
   label: string;
   total?: number;
   abortController?: AbortController;
-  onCancel?: () => void | Promise<void>;
 }
 
 export interface UploadTrackerHandle {
   id: string;
-  setMediaId: (mediaId: string) => void;
+  readonly percent: number | null;
   updateProgress: (info: Partial<UploadProgressInfo> & { loaded: number; total?: number }) => void;
   markCompleted: () => void;
   markCancelled: () => void;
@@ -259,7 +255,6 @@ function createOperationsCenterState() {
     const total = input.total ?? 0;
     const entry = reactive<ClientUploadEntry>({
       id,
-      mediaId: input.mediaId,
       organizationId: input.organizationId ?? organizationId.value ?? undefined,
       label: input.label,
       loaded: 0,
@@ -270,15 +265,13 @@ function createOperationsCenterState() {
       createdAt: now,
       updatedAt: now,
       abortController: input.abortController,
-      onCancel: input.onCancel,
     });
     clientUploads.value.unshift(entry);
 
     return {
       id,
-      setMediaId(mediaId: string) {
-        entry.mediaId = mediaId;
-        entry.updatedAt = new Date().toISOString();
+      get percent() {
+        return entry.percent;
       },
       updateProgress(info) {
         if (
@@ -336,30 +329,7 @@ function createOperationsCenterState() {
     entry.indeterminate = false;
     entry.updatedAt = new Date().toISOString();
 
-    try {
-      entry.abortController?.abort();
-    } catch {
-      // Ignore abort errors
-    }
-
-    if (entry.onCancel) {
-      try {
-        await entry.onCancel();
-      } catch {
-        // Best-effort custom cleanup
-      }
-    }
-
-    if (entry.mediaId) {
-      try {
-        await mediaApi.cancelUpload(
-          entry.mediaId,
-          entry.organizationId ?? organizationId.value ?? undefined,
-        );
-      } catch {
-        // Server cancel is best-effort if upload wasn't confirmed or already expired
-      }
-    }
+    entry.abortController?.abort();
     return true;
   }
 

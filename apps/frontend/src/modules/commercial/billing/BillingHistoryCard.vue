@@ -67,6 +67,7 @@ function pageTo(next: number): void {
             @update:model-value="emit('update:query', String($event))"
           />
           <AppButton
+            leading-icon="check"
             type="submit"
             variant="secondary"
             :loading="busy"

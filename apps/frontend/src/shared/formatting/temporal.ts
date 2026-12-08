@@ -1,4 +1,28 @@
 export type TemporalMode = 'date' | 'time' | 'datetime-local';
+
+export function maskTemporalDigits(
+  digits: string,
+  mode: TemporalMode,
+  locale: string,
+  seconds = false,
+): string {
+  const ru = locale.startsWith('ru');
+  const dateSeparator = ru ? '.' : '/';
+  const fields: Array<[number, string]> = [];
+  if (mode !== 'time') fields.push([2, ''], [2, dateSeparator], [4, dateSeparator]);
+  if (mode !== 'date') {
+    fields.push([2, mode === 'time' ? '' : ' '], [2, ':']);
+    if (seconds) fields.push([2, ':']);
+  }
+  let offset = 0;
+  return fields
+    .map(([length, prefix]) => {
+      const part = digits.slice(offset, offset + length);
+      offset += length;
+      return part ? prefix + part : '';
+    })
+    .join('');
+}
 export function validDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match || Number(match[1]) < 1) return false;

@@ -86,8 +86,7 @@ final readonly class ActivityGradingService
                 throw new HttpError(409, 'attempt_already_finalized');
             }
             $this->access->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
-            if ($row['expires_at'] !== null && strtotime((string) $row['expires_at']) < time()) {
-                $this->rows->finalizeExpiredAttemptRow($attId, $personId, $row);
+            if ($this->rows->expireLockedAttemptIfOverdue($attId, $personId, $row)) {
                 return 'expired';
             }
             $currentRev = (int) $row['revision'];

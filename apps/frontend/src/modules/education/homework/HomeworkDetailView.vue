@@ -8,14 +8,13 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { educationApi } from '../api';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
-import { useEducationError } from '../resources';
+import { educationPageErrorKind, useEducationError } from '../resources';
 import EducationState from '../EducationState.vue';
 import HomeworkForm from './HomeworkForm.vue';
 import HomeworkFiles from './HomeworkFiles.vue';
 import { homeworkApi } from './api';
 import { useHomeworkMutation, useHomeworkResource } from './resources';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
@@ -130,19 +129,16 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <AppPage width="wide">
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="data?.assignment.title ?? t('education.homework')"
-        :back-to="'/homework'"
-      />
-    </template>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
+  <AppEntityPage
+    class="edu-page-title"
+    width="wide"
+    :title="data?.assignment.title ?? t('education.homework')"
+    :back-to="'/homework'"
+    :loading="loading"
+    :error="error ? issue(error) : null"
+    :error-kind="educationPageErrorKind(error)"
+    @retry="refresh"
+  >
     <p
       v-if="actionError"
       class="edu-error"
@@ -208,6 +204,7 @@ async function reconcile(): Promise<void> {
           </RouterLink>
           <div class="edu-form-actions">
             <AppButton
+              leading-icon="pencil"
               v-if="['DRAFT', 'PUBLISHED'].includes(data.assignment.status)"
               variant="secondary"
               :disabled="busy || uncertain"
@@ -392,5 +389,5 @@ async function reconcile(): Promise<void> {
       :busy="busy"
       @confirm="lifecycle"
     />
-  </AppPage>
+  </AppEntityPage>
 </template>

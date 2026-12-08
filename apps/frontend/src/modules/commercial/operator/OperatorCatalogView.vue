@@ -12,6 +12,8 @@ import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { operatorHttp, operatorIdentity } from './session';
 
 interface CatalogPrice {
@@ -31,7 +33,7 @@ interface CatalogPlan {
 }
 interface PriceRow {
   currency: string;
-  amount_minor: string;
+  amount_minor: string | number;
   billing_period: string;
 }
 interface FeatureRow {
@@ -49,7 +51,10 @@ const selected = ref<CatalogPlan | null>(null);
 const creating = ref(false);
 const busy = ref(false);
 const loading = ref(false);
-const error = ref('');
+const loadError = ref('');
+const mutationError = ref('');
+const publishConfirmation = ref(false);
+let loadVersion = 0;
 const form = reactive({
   code: '',
   name: '',
@@ -98,7 +103,7 @@ function featureValue(value: string): unknown {
 
 function pricesPayload(): CatalogPrice[] {
   return form.prices.map((price) => {
-    if (price.amount_minor.trim() === '')
+    if (String(price.amount_minor).trim() === '')
       throw new Error(t('operator.catalogEditor.invalidAmount'));
     const amount = Number(price.amount_minor);
     if (!Number.isSafeInteger(amount) || amount < 0) {
@@ -123,32 +128,35 @@ function featuresPayload(): Record<string, unknown> {
 }
 
 async function load(): Promise<void> {
-  if (!operatorIdentity.value?.catalog) return;
+  const identity = operatorIdentity.value;
+  if (!identity?.catalog) return;
+  const version = ++loadVersion;
+  const isCurrent = () => version === loadVersion && operatorIdentity.value === identity;
   loading.value = true;
-  error.value = '';
+  loadError.value = '';
   try {
     const result = await operatorHttp.get<{ plans: CatalogPlan[] }>('/operator/catalog/plans', {
       retryTransient: false,
     });
-    plans.value = result.plans;
+    if (isCurrent()) plans.value = result.plans;
   } catch (e) {
-    error.value = resolveErrorMessage(e);
+    if (isCurrent()) loadError.value = resolveErrorMessage(e);
   } finally {
-    loading.value = false;
+    if (isCurrent()) loading.value = false;
   }
 }
 
 function startCreate(): void {
   selected.value = null;
   creating.value = true;
-  error.value = '';
+  mutationError.value = '';
   resetForm();
 }
 
 function startEdit(plan: CatalogPlan): void {
   selected.value = plan;
   creating.value = false;
-  error.value = '';
+  mutationError.value = '';
   form.code = plan.code;
   form.name = plan.name;
   form.prices = plan.prices.map((price) => ({
@@ -164,15 +172,21 @@ function startEdit(plan: CatalogPlan): void {
 
 async function save(): Promise<void> {
   if (!canEdit.value || busy.value) return;
-  busy.value = true;
-  error.value = '';
+  mutationError.value = '';
+  let payload: Omit<CatalogPlan, 'id' | 'status' | 'version'>;
   try {
-    const payload = {
+    payload = {
       code: form.code.trim().toLowerCase(),
       name: form.name.trim(),
       prices: pricesPayload(),
       features: featuresPayload(),
     };
+  } catch (e) {
+    mutationError.value = e instanceof Error ? e.message : resolveErrorMessage(e);
+    return;
+  }
+  busy.value = true;
+  try {
     const result =
       selected.value === null || creating.value
         ? await operatorHttp.post<{ plan: CatalogPlan }>('/operator/catalog/plans', payload, {
@@ -189,7 +203,7 @@ async function save(): Promise<void> {
     await load();
     startEdit(result.plan);
   } catch (e) {
-    error.value = resolveErrorMessage(e);
+    mutationError.value = resolveErrorMessage(e);
   } finally {
     busy.value = false;
   }
@@ -197,9 +211,8 @@ async function save(): Promise<void> {
 
 async function publish(): Promise<void> {
   if (!canPublish.value || busy.value || selected.value === null) return;
-  if (!window.confirm(t('operator.catalogEditor.publishConfirm'))) return;
   busy.value = true;
-  error.value = '';
+  mutationError.value = '';
   try {
     const result = await operatorHttp.post<{ plan: CatalogPlan }>(
       `/operator/catalog/plans/${selected.value.id}/publish`,
@@ -209,16 +222,17 @@ async function publish(): Promise<void> {
     await load();
     startEdit(result.plan);
   } catch (e) {
-    error.value = resolveErrorMessage(e);
+    mutationError.value = resolveErrorMessage(e);
   } finally {
     busy.value = false;
+    publishConfirmation.value = false;
   }
 }
 
 async function newVersion(): Promise<void> {
   if (selected.value === null || busy.value) return;
   busy.value = true;
-  error.value = '';
+  mutationError.value = '';
   try {
     const result = await operatorHttp.post<{ plan: CatalogPlan }>(
       `/operator/catalog/plans/${selected.value.id}/versions`,
@@ -228,7 +242,7 @@ async function newVersion(): Promise<void> {
     await load();
     startEdit(result.plan);
   } catch (e) {
-    error.value = resolveErrorMessage(e);
+    mutationError.value = resolveErrorMessage(e);
   } finally {
     busy.value = false;
   }
@@ -266,7 +280,6 @@ onMounted(load);
     <template #header>
       <AppPageHeader
         :title="$t('operator.catalogEditor.title')"
-        :description="$t('operator.catalogEditor.subtitle')"
         :back-to="{ name: 'operator-console' }"
         :back-label="$t('operator.catalogEditor.back')"
       >
@@ -290,6 +303,7 @@ onMounted(load);
         :description="$t('operator.catalogEditor.permissionText')"
       >
         <AppButton
+          leading-icon="login"
           variant="secondary"
           :to="{ name: 'operator-console' }"
         >
@@ -298,37 +312,20 @@ onMounted(load);
       </AppEmptyState>
     </AppPageSection>
 
-    <p
-      v-else-if="error"
-      class="catalog-editor__error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
-
     <div
       v-else
       class="catalog-editor__layout"
     >
       <AppPageSection :title="$t('operator.catalogEditor.plans')">
-        <p
-          v-if="loading"
-          class="catalog-editor__muted"
-        >
-          {{ $t('common.loading') }}
-        </p>
-        <p
-          v-else-if="plans.length === 0"
-          class="catalog-editor__muted"
-        >
-          {{ $t('operator.catalogEditor.empty') }}
-        </p>
         <AppDataTable
-          v-else
           :columns="planColumns"
           :rows="plans"
           :row-key="planRowKey"
           :label="$t('operator.catalogEditor.plans')"
+          :loading="loading"
+          :error="loadError"
+          :empty="$t('operator.catalogEditor.empty')"
+          @retry="load"
         >
           <template #cell-code="{ row }">
             <code>{{ row.code }}</code>
@@ -367,6 +364,11 @@ onMounted(load);
             : $t('operator.catalogEditor.editTitle')
         "
       >
+        <AppErrorState
+          v-if="mutationError"
+          :message="mutationError"
+          kind="validation"
+        />
         <p
           v-if="selected"
           class="catalog-editor__muted"
@@ -487,6 +489,7 @@ onMounted(load);
 
         <div class="catalog-editor__form-actions">
           <AppButton
+            leading-icon="check"
             v-if="canEdit"
             :loading="busy"
             @click="save"
@@ -497,7 +500,7 @@ onMounted(load);
             v-if="canPublish"
             :loading="busy"
             variant="secondary"
-            @click="publish"
+            @click="publishConfirmation = true"
           >
             {{ $t('operator.catalogEditor.publish') }}
           </AppButton>
@@ -512,6 +515,14 @@ onMounted(load);
         </div>
       </AppPageSection>
     </div>
+    <AppConfirmDialog
+      v-model="publishConfirmation"
+      :title="$t('operator.catalogEditor.publish')"
+      :description="$t('operator.catalogEditor.publishConfirm')"
+      :confirm-label="$t('operator.catalogEditor.publish')"
+      :busy="busy"
+      @confirm="publish"
+    />
   </AppPage>
 </template>
 
@@ -529,14 +540,6 @@ onMounted(load);
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
-}
-
-.catalog-editor__error {
-  margin: 0;
-  color: var(--danger-text);
-  font-size: var(--type-body-medium-size);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
 }
 
 .catalog-editor__fieldset {

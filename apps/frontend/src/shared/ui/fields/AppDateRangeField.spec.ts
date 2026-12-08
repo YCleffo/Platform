@@ -14,6 +14,7 @@ describe('AppDateRangeField', () => {
     await nextTick();
     expect(wrapper.get('#period-from').attributes('id')).toBe('period-from');
     expect(wrapper.get('#period-to').attributes('id')).toBe('period-to');
+    expect(wrapper.findAll('.app-input__control--m')).toHaveLength(2);
     expect((wrapper.get('#period-from').element as HTMLInputElement).value).toBe('01.11.2026');
     expect((wrapper.get('#period-to').element as HTMLInputElement).value).toBe('07.11.2026');
   });

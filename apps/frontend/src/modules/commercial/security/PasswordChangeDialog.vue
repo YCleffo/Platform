@@ -156,6 +156,7 @@ async function submit(): Promise<void> {
           {{ step === 1 ? $t('common.cancel') : $t('security.passwordBack') }}
         </AppButton>
         <AppButton
+          leading-icon="check"
           type="submit"
           :loading="submitting"
         >

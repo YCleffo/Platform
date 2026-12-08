@@ -107,10 +107,7 @@ watch(showSecretModal, (value) => {
 
 <template>
   <div class="dev-settings">
-    <AppSettingsSection
-      :title="t('developer.credentials')"
-      :description="t('developer.subtitle')"
-    >
+    <AppSettingsSection :title="t('developer.credentials')">
       <template #actions>
         <div class="dev-settings__actions">
           <AppButton

@@ -277,7 +277,6 @@ useDeviceRealtime({
       <AppPageHeader
         class="edu-page-title"
         :title="t('education.computers')"
-        :description="t('education.computersHint')"
       >
         <template #actions>
           <AppButton

@@ -3,6 +3,7 @@ import type { Component } from 'vue';
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 
 export interface BottomNavItem {
   label: string;
@@ -31,6 +32,13 @@ const sanitizedItems = computed(() =>
 const listRef = ref<HTMLElement | null>(null);
 const linkRefs = new Map<string, HTMLElement>();
 let resizeObserver: ResizeObserver | undefined;
+const fittedLabel = ref<{ routeName: string; width: number } | null>(null);
+
+function observeLink(el: HTMLElement, action: 'observe' | 'unobserve'): void {
+  resizeObserver?.[action](el);
+  const text = el.querySelector('.app-bottom-nav__label-text');
+  if (text) resizeObserver?.[action](text);
+}
 
 function setLinkRef(routeName: string, el: unknown): void {
   const previous = linkRefs.get(routeName);
@@ -39,13 +47,13 @@ function setLinkRef(routeName: string, el: unknown): void {
       '$el' in el && el.$el instanceof HTMLElement ? el.$el : el instanceof HTMLElement ? el : null;
     if (domEl) {
       if (domEl === previous) return;
-      if (previous) resizeObserver?.unobserve(previous);
+      if (previous) observeLink(previous, 'unobserve');
       linkRefs.set(routeName, domEl);
-      resizeObserver?.observe(domEl);
+      observeLink(domEl, 'observe');
       return;
     }
   }
-  if (previous) resizeObserver?.unobserve(previous);
+  if (previous) observeLink(previous, 'unobserve');
   linkRefs.delete(routeName);
 }
 
@@ -73,6 +81,38 @@ function updatePill(): void {
     pillWidth.value = targetRect.width;
     pillReady.value = true;
   } else pillReady.value = false;
+}
+
+function updateGeometry(): void {
+  const link = linkRefs.get(active.value);
+  const list = listRef.value;
+  const item = link?.parentElement;
+  const icon = link?.querySelector('.app-bottom-nav__icon');
+  const label = link?.querySelector('.app-bottom-nav__label-text');
+  let width = 0;
+  if (list?.clientWidth && link && item && icon && label) {
+    const minimum = parseFloat(getComputedStyle(item).minWidth);
+    const style = getComputedStyle(link);
+    const fullWidth = Math.ceil(
+      icon.getBoundingClientRect().width +
+        label.getBoundingClientRect().width +
+        parseFloat(style.paddingLeft) +
+        parseFloat(style.paddingRight),
+    );
+    if (list.clientWidth >= fullWidth + (sanitizedItems.value.length - 1) * minimum)
+      width = fullWidth;
+  }
+  const previous = fittedLabel.value;
+  if (width > 0) {
+    if (previous?.routeName !== active.value || previous.width !== width) {
+      fittedLabel.value = { routeName: active.value, width };
+      void nextTick(updatePill);
+    }
+  } else if (previous) {
+    fittedLabel.value = null;
+    void nextTick(updatePill);
+  }
+  updatePill();
 }
 
 function findTargetTab(offset: number): BottomNavItem | null {
@@ -262,32 +302,30 @@ function onLinkClick(event: MouseEvent): void {
 
 onMounted(() => {
   void nextTick(() => {
-    updatePill();
+    updateGeometry();
     if (typeof ResizeObserver !== 'undefined' && listRef.value) {
-      resizeObserver = new ResizeObserver(() => {
-        updatePill();
-      });
+      resizeObserver = new ResizeObserver(updateGeometry);
       resizeObserver.observe(listRef.value);
       for (const el of linkRefs.values()) {
-        resizeObserver.observe(el);
+        observeLink(el, 'observe');
       }
     }
   });
   if (typeof window !== 'undefined') {
-    window.addEventListener('resize', updatePill);
+    window.addEventListener('resize', updateGeometry);
   }
 });
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', updatePill);
+    window.removeEventListener('resize', updateGeometry);
     window.removeEventListener('mousemove', onWindowMouseMove);
     window.removeEventListener('mouseup', onWindowMouseUp);
   }
 });
 
-watch([active, sanitizedItems], updatePill, { flush: 'post' });
+watch([active, sanitizedItems], updateGeometry, { flush: 'post' });
 
 const pillStyle = computed(() => {
   if (!pillReady.value) {
@@ -337,13 +375,19 @@ const pillStyle = computed(() => {
           v-for="item in sanitizedItems"
           :key="item.routeName"
           class="app-bottom-nav__item"
-          :class="{ 'app-bottom-nav__item--active': active === item.routeName }"
+          :style="
+            fittedLabel?.routeName === item.routeName
+              ? { flexBasis: `${fittedLabel.width}px` }
+              : undefined
+          "
         >
           <RouterLink
             :ref="(el) => setLinkRef(item.routeName, el)"
+            v-tooltip="true"
             class="app-bottom-nav__link"
             :class="{ 'app-bottom-nav__link--active': active === item.routeName }"
             :to="item.to"
+            :aria-label="item.label"
             :aria-current="active === item.routeName ? 'page' : undefined"
             :draggable="false"
             active-class=""
@@ -366,7 +410,15 @@ const pillStyle = computed(() => {
                 {{ Math.min(item.badge, 99) }}
               </span>
             </span>
-            <span class="app-bottom-nav__label">{{ item.label }}</span>
+            <span
+              class="app-bottom-nav__label"
+              :class="{
+                'app-bottom-nav__label--visible': fittedLabel?.routeName === item.routeName,
+              }"
+              aria-hidden="true"
+            >
+              <span class="app-bottom-nav__label-text">{{ item.label }}</span>
+            </span>
           </RouterLink>
         </li>
       </ul>
@@ -452,16 +504,9 @@ const pillStyle = computed(() => {
   align-items: center;
   justify-content: center;
   flex: 1 1 0;
-  min-width: 44px;
+  min-width: var(--action-touch-min);
   height: 100%;
   cursor: pointer;
-  transition:
-    var(--theme-transition),
-    flex-grow var(--motion-control-duration) var(--motion-ease);
-}
-
-.app-bottom-nav__item--active {
-  flex-grow: 2.8;
 }
 
 .app-bottom-nav__link {
@@ -527,32 +572,26 @@ const pillStyle = computed(() => {
 }
 
 .app-bottom-nav__label {
-  display: inline-block;
-  max-width: 0;
-  opacity: 0;
-  white-space: nowrap;
+  display: inline-flex;
+  width: 0;
+  visibility: hidden;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.app-bottom-nav__label-text {
+  flex: none;
+  padding-inline-start: var(--space-6);
+  white-space: nowrap;
   font-size: var(--type-body-small-emphasis-size);
   font-weight: var(--type-body-small-emphasis-weight);
   line-height: var(--type-body-small-emphasis-line);
   letter-spacing: var(--type-body-small-emphasis-tracking);
   color: var(--accent-text);
-  margin-left: 0;
-  transition:
-    var(--theme-transition),
-    max-width var(--motion-control-duration) var(--motion-ease),
-    opacity var(--motion-fast-duration) var(--motion-ease),
-    margin var(--motion-control-duration) var(--motion-ease);
 }
 
-.app-bottom-nav__link--active .app-bottom-nav__label {
-  max-width: 140px;
-  opacity: 1;
-  margin-left: var(--space-8);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
+.app-bottom-nav__label--visible {
+  width: auto;
+  visibility: visible;
 }
 
 @media (min-width: 768px) {
@@ -565,21 +604,17 @@ const pillStyle = computed(() => {
   .app-bottom-nav__link {
     padding: 0;
   }
+}
 
-  .app-bottom-nav__link--active .app-bottom-nav__label {
-    margin-left: var(--space-4);
-  }
-
-  .app-bottom-nav__item--active {
-    flex-grow: 2.2;
+@media (max-width: 359px) {
+  .app-bottom-nav {
+    width: calc(100% - var(--space-16));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-bottom-nav__item,
   .app-bottom-nav__pill,
   .app-bottom-nav__icon,
-  .app-bottom-nav__label,
   .app-bottom-nav__link {
     transition: none;
   }

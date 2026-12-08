@@ -180,6 +180,7 @@ async function submit(): Promise<void> {
           {{ $t('common.cancel') }}
         </AppButton>
         <AppButton
+          leading-icon="check"
           type="submit"
           :loading="submitting"
         >

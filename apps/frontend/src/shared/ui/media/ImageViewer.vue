@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
+import { ChevronLeft, ChevronRight, RotateCw, ZoomIn, ZoomOut } from '@/shared/ui/icons';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import { imagePreviewUrl } from '@/shared/media/imagePreview';
 import { createFileSource, type ViewerFile } from '@/shared/media/fileViewer';
 import type { MediaSource } from '@/shared/media/types';
@@ -243,6 +244,61 @@ function rotate() {
   rotation.value = (rotation.value + 90) % 360;
   pan(0, 0);
 }
+
+const actions = computed<MenuItem[]>(() => {
+  const entries: MenuItem[] = [];
+  if (status.value === 'error') {
+    entries.push({ id: 'image:retry', label: t('media.retryPreview'), icon: RotateCw });
+  } else if (status.value === 'ready') {
+    entries.push(
+      {
+        id: 'image:scale',
+        label: t('media.scale', { percent: Math.round(zoom.value * 100) }),
+        icon: ZoomIn,
+        children: [
+          {
+            id: 'image:zoom-in',
+            label: t('media.zoomIn'),
+            icon: ZoomIn,
+            disabled: zoom.value >= 5,
+          },
+          {
+            id: 'image:zoom-out',
+            label: t('media.zoomOut'),
+            icon: ZoomOut,
+            disabled: zoom.value <= 1,
+          },
+          {
+            id: 'image:reset',
+            label: t('media.resetZoom'),
+            icon: RotateCw,
+            disabled: zoom.value === 1 && rotation.value === 0,
+          },
+        ],
+      },
+      { id: 'image:rotate', label: t('media.rotate'), icon: RotateCw },
+    );
+  }
+  if (props.items.length > 1) {
+    entries.push(
+      { id: 'image:previous', label: t('media.previous'), icon: ChevronLeft },
+      { id: 'image:next', label: t('media.next'), icon: ChevronRight },
+    );
+  }
+  return entries;
+});
+
+function action(id: string): void {
+  if (id === 'image:zoom-in') scale(zoom.value + 0.25);
+  else if (id === 'image:zoom-out') scale(zoom.value - 0.25);
+  else if (id === 'image:reset') reset();
+  else if (id === 'image:rotate') rotate();
+  else if (id === 'image:retry') retry.value++;
+  else if (id === 'image:previous') select(-1);
+  else if (id === 'image:next') select(1);
+}
+
+defineExpose({ actions, action });
 </script>
 
 <template>
@@ -250,46 +306,9 @@ function rotate() {
     class="app-image-viewer"
     @keydown="keydown"
   >
-    <div class="viewer-toolbar">
-      <AppButton
-        icon="zoom-out"
-        :label="t('media.zoomOut')"
-        @click="scale(zoom - 0.25)"
-      />
-      <output>{{ Math.round(zoom * 100) }}%</output>
-      <AppButton
-        icon="zoom-in"
-        :label="t('media.zoomIn')"
-        @click="scale(zoom + 0.25)"
-      />
-      <AppButton
-        tooltip
-        :aria-label="t('media.resetZoom')"
-        @click="reset"
-      >
-        1:1
-      </AppButton>
-      <AppButton
-        icon="restart"
-        :label="t('media.rotate')"
-        @click="rotate"
-      />
+    <div class="app-image-viewer__status">
       <span aria-live="polite">{{ index + 1 }} / {{ items.length }}</span>
-    </div>
-    <div
-      class="viewer-toolbar"
-      v-if="items.length > 1"
-    >
-      <AppButton
-        icon="chevron-left"
-        :label="t('media.previous')"
-        @click="select(-1)"
-      />
-      <AppButton
-        icon="chevron-right"
-        :label="t('media.next')"
-        @click="select(1)"
-      />
+      <output>{{ Math.round(zoom * 100) }}%</output>
     </div>
     <div
       ref="stage"
@@ -345,12 +364,6 @@ function rotate() {
         />
       </Transition>
     </div>
-    <AppButton
-      v-if="status === 'error'"
-      @click="retry++"
-    >
-      {{ t('media.retryPreview') }}
-    </AppButton>
     <div
       v-if="items.length > 1"
       class="app-image-viewer__thumbs"
@@ -382,11 +395,12 @@ function rotate() {
   display: grid;
   gap: var(--space-8);
 }
-.viewer-toolbar {
+.app-image-viewer__status {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: var(--space-8);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }
 .app-image-viewer__stage {
   position: relative;

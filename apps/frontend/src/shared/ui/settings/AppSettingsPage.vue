@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
@@ -14,7 +12,6 @@ export type AppSettingsSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 interface Props {
   title: string;
-  description?: string;
   active: string;
   items: readonly AppTabItem[];
   label: string;
@@ -23,17 +20,18 @@ interface Props {
   titleClass?: string;
   loading?: boolean;
   error?: string | null;
+  errorKind?: AppErrorKind;
   saveState?: AppSettingsSaveState;
   saveMessage?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  description: undefined,
   width: 'standard',
   headingLevel: 1,
   titleClass: undefined,
   loading: false,
   error: null,
+  errorKind: undefined,
   saveState: 'idle',
   saveMessage: undefined,
 });
@@ -54,75 +52,57 @@ const saveText = computed(() => {
   <AppPage
     class="app-settings-page"
     :width="props.width"
+    :loading="props.loading"
+    :loading-lines="5"
+    :error="props.error"
+    :error-kind="props.errorKind"
+    @retry="emit('retry')"
   >
-    <template #header>
+    <template #header="{ blocked }">
       <AppPageHeader
         :title="props.title"
-        :description="props.description"
         :heading-level="props.headingLevel"
         :title-class="props.titleClass"
       >
         <template
-          v-if="$slots.actions"
+          v-if="$slots.actions && !blocked"
           #actions
         >
           <slot name="actions" />
         </template>
         <template
-          v-if="$slots.status"
+          v-if="$slots.status && !blocked"
           #status
         >
           <slot name="status" />
         </template>
       </AppPageHeader>
     </template>
-    <AppTabs
-      v-if="props.items.length > 0"
-      :model-value="props.active"
-      :items="props.items"
-      :label="props.label"
-      class="app-settings-page__navigation"
-      @update:model-value="emit('update:active', $event)"
-    />
-    <p
-      v-if="props.saveState !== 'idle'"
-      class="app-settings-page__save"
-      :class="`app-settings-page__save--${props.saveState}`"
-      :role="props.saveState === 'error' ? 'alert' : 'status'"
+    <template
+      v-if="props.items.length || props.saveState !== 'idle'"
+      #navigation
     >
-      {{ saveText }}
-    </p>
-    <div
-      v-if="props.loading"
-      class="app-settings-page__state"
-      role="status"
-      :aria-label="t('common.loading')"
-    >
-      <AppSkeleton
-        variant="card"
-        :lines="5"
+      <AppTabs
+        v-if="props.items.length > 0"
+        :model-value="props.active"
+        :items="props.items"
+        :label="props.label"
+        @update:model-value="emit('update:active', $event)"
       />
-    </div>
-    <AppErrorState
-      v-else-if="props.error"
-      :message="props.error"
-    >
-      <AppButton
-        variant="secondary"
-        @click="emit('retry')"
+      <p
+        v-if="props.saveState !== 'idle'"
+        class="app-settings-page__save"
+        :class="`app-settings-page__save--${props.saveState}`"
+        :role="props.saveState === 'error' ? 'alert' : 'status'"
       >
-        {{ t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-    <slot v-else />
+        {{ saveText }}
+      </p>
+    </template>
+    <slot />
   </AppPage>
 </template>
 
 <style scoped>
-.app-settings-page__navigation {
-  min-width: 0;
-}
-
 .app-settings-page__save {
   margin: 0;
   font-size: var(--type-body-small-size);
@@ -139,9 +119,5 @@ const saveText = computed(() => {
 
 .app-settings-page__save--error {
   color: var(--danger-text);
-}
-
-.app-settings-page__state {
-  min-width: 0;
 }
 </style>

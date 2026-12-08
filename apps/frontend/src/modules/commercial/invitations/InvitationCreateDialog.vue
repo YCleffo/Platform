@@ -114,6 +114,7 @@ function submit(): void {
           {{ $t('common.cancel') }}
         </AppButton>
         <AppButton
+          leading-icon="check"
           type="submit"
           :loading="busy"
         >

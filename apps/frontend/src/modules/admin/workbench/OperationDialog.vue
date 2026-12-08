@@ -249,6 +249,7 @@ onBeforeUnmount(clear);
           :disabled="busy"
         />
         <AppButton
+          leading-icon="restart"
           v-if="unavailable && operation?.prepare"
           type="button"
           variant="secondary"
@@ -273,6 +274,7 @@ onBeforeUnmount(clear);
             {{ t('common.cancel') }}
           </AppButton>
           <AppButton
+            leading-icon="check"
             type="submit"
             :variant="operation?.danger ? 'danger' : 'primary'"
             :loading="busy"

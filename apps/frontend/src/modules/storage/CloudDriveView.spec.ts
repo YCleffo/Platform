@@ -7,21 +7,24 @@ import { mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 
-vi.mock('@/shared/api/mediaApi', () => ({
-  computeBlobSha256: vi.fn().mockResolvedValue('a'.repeat(64)),
-  mediaApi: {
-    listAssets: vi.fn(),
-    reserveUpload: vi.fn(),
-    uploadBinary: vi.fn(),
-    confirmUpload: vi.fn(),
-    cancelUpload: vi.fn(),
-    getPlaybackUrl: vi.fn(),
-    getDownloadUrl: vi.fn(),
-    renameAsset: vi.fn(),
-    moveAsset: vi.fn(),
-    copyAsset: vi.fn(),
-  },
-}));
+vi.mock('@/shared/api/mediaApi', async (importOriginal) => {
+  const { mediaApi: actual } = await importOriginal<typeof import('@/shared/api/mediaApi')>();
+  return {
+    mediaApi: {
+      ...actual,
+      listAssets: vi.fn(),
+      reserveUpload: vi.fn(),
+      uploadBinary: vi.fn(),
+      confirmUpload: vi.fn(),
+      cancelUpload: vi.fn().mockResolvedValue(undefined),
+      getPlaybackUrl: vi.fn(),
+      getDownloadUrl: vi.fn(),
+      renameAsset: vi.fn(),
+      moveAsset: vi.fn(),
+      copyAsset: vi.fn(),
+    },
+  };
+});
 
 vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/shared/api/workspaceApi')>();
@@ -81,6 +84,26 @@ describe('CloudDriveView (Universal File Manager)', () => {
       limit: 50,
       offset: 0,
     });
+  });
+
+  it('retries loading files and replaces the error with the file list', async () => {
+    vi.mocked(mediaApi.listAssets).mockRejectedValueOnce(new Error('Temporary read failure'));
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    await flushPromises();
+
+    const error = wrapper.get('.app-error');
+    expect(error.attributes('role')).toBe('alert');
+    expect(mediaApi.listAssets).toHaveBeenCalledTimes(1);
+    await error.get('button').trigger('click');
+    await flushPromises();
+
+    expect(mediaApi.listAssets).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('.app-error').exists()).toBe(false);
+    expect(wrapper.text()).toContain('financial_summary.pdf');
+    wrapper.unmount();
   });
 
   it('renders files, folders, and navigates into nested folder', async () => {
@@ -200,17 +223,48 @@ describe('CloudDriveView (Universal File Manager)', () => {
       value: [file],
     });
     await input.trigger('change');
-    await flushPromises();
-
-    expect(wrapper.get('[role="alert"]').text()).toContain('An unexpected error occurred.');
+    await vi.waitFor(() =>
+      expect(wrapper.get('[role="alert"]').text()).toContain('An unexpected error occurred.'),
+    );
     const retry = wrapper.get('.app-dropzone__retry');
     expect(retry.text()).toContain('Retry upload');
     await retry.trigger('click');
-    await flushPromises();
-
+    await vi.waitFor(() => expect(wrapper.text()).toContain('notes.txt'));
     expect(mediaApi.reserveUpload).toHaveBeenCalledTimes(2);
-    expect(wrapper.text()).toContain('notes.txt');
     expect(wrapper.find('.app-dropzone__retry').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('never publishes a late confirmation into the next organization', async () => {
+    let confirm!: (asset: MediaAsset) => void;
+    const pending = new Promise<MediaAsset>((resolve) => {
+      confirm = resolve;
+    });
+    vi.mocked(mediaApi.reserveUpload).mockResolvedValueOnce({
+      id: 'old-upload',
+      uploadUrl: '/upload',
+      expiresAt: '2099-01-01',
+    });
+    vi.mocked(mediaApi.confirmUpload).mockReturnValueOnce(pending);
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    await flushPromises();
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', {
+      configurable: true,
+      value: [new File(['old context'], 'old-context.txt', { type: 'text/plain' })],
+    });
+    await input.trigger('change');
+    await vi.waitFor(() => expect(mediaApi.confirmUpload).toHaveBeenCalledOnce());
+    await wrapper.setProps({ organizationId: 'org-2' });
+    confirm({ ...assetsData[0]!, id: 'old-upload', originalName: 'old-context.txt' });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('old-context.txt');
+    expect(mediaApi.cancelUpload).toHaveBeenCalledExactlyOnceWith('old-upload', 'org-1');
+    expect(wrapper.find('.app-dropzone__retry').exists()).toBe(false);
+    wrapper.unmount();
   });
 
   it('switches between list and grid layouts', async () => {

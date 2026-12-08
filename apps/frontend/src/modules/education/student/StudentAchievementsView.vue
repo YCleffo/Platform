@@ -19,7 +19,6 @@ const { data, loading, error, refresh } = useHomeworkResource(
       <AppPageHeader
         class="edu-page-title"
         :title="t('education.achievements')"
-        :description="t('education.achievementHint')"
         :heading-level="2"
       >
         <template #actions>

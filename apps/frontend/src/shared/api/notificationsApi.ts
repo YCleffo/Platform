@@ -238,10 +238,14 @@ export const notificationsApi = {
     return { archivedCount: res.archived, unreadCount: res.unreadCount, ids: res.ids };
   },
 
-  async getPreferences(organizationId: string): Promise<{ items: NotificationPreference[] }> {
+  async getPreferences(
+    organizationId: string,
+    signal?: AbortSignal,
+  ): Promise<{ items: NotificationPreference[] }> {
     return coreAdminHttp.request('/notifications/preferences', {
       method: 'GET',
       headers: orgHeaders(organizationId),
+      signal,
     });
   },
 

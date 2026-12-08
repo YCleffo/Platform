@@ -113,6 +113,7 @@ async function onSubmit(): Promise<void> {
           {{ $t('common.cancel') }}
         </AppButton>
         <AppButton
+          leading-icon="plus"
           type="submit"
           :loading="submitting"
         >

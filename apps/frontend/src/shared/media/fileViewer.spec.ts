@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { effectScope } from 'vue';
+import { effectScope, ref } from 'vue';
 import { coreAdminSession } from '@/core/admin/session';
-import { createFileSource, fileCapability, fileViewerSession, useFileViewer } from './fileViewer';
+import {
+  createFileSource,
+  fileCapability,
+  fileViewerSession,
+  useFileViewer,
+  useViewerDownload,
+  type ViewerFile,
+} from './fileViewer';
 import { PreviewLimitError, previewText, readPreviewBytes } from './documentBytes';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -69,6 +76,36 @@ describe('file viewer sources', () => {
     coreAdminSession.clear();
     expect(fileViewerSession.value).toBeNull();
     second.stop();
+  });
+
+  it('keeps a single download in flight and cancels it when the file context changes', async () => {
+    let firstSignal: AbortSignal | undefined;
+    let rejectFirst: (() => void) | undefined;
+    const first = vi.fn((signal: AbortSignal) => {
+      firstSignal = signal;
+      return new Promise<void>((_resolve, reject) => {
+        rejectFirst = () => reject(new Error('old request'));
+      });
+    });
+    const second = vi.fn(async (_signal: AbortSignal) => undefined);
+    const file = ref<ViewerFile>({ id: 'same', trackKey: 'first', name: 'a.zip', download: first });
+    const scope = effectScope();
+    const state = scope.run(() => useViewerDownload(() => file.value))!;
+    const pending = state.download();
+    await state.download();
+    expect(first).toHaveBeenCalledOnce();
+    expect(state.downloading.value).toBe(true);
+    file.value = { id: 'same', trackKey: 'second', name: 'b.zip', download: second };
+    expect(firstSignal?.aborted).toBe(true);
+    rejectFirst?.();
+    await pending;
+    expect(state.downloadError.value).toBe(false);
+    await state.download();
+    expect(second).toHaveBeenCalledOnce();
+    file.value = { ...file.value, downloadable: false };
+    await state.download();
+    expect(second).toHaveBeenCalledOnce();
+    scope.stop();
   });
 
   it('cancels a stream that exceeds the byte limit without trusting length', async () => {

@@ -6,7 +6,8 @@ import type { ActivityItem } from './activityApi';
 import { useAssessmentEditorModel } from './composables/useAssessmentEditorModel';
 import { useAssessmentQuestions } from './composables/useAssessmentQuestions';
 import { useAssessmentPersistence } from './composables/useAssessmentPersistence';
-import { useUnsavedChangesGuard } from './composables/useUnsavedChangesGuard';
+import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
+import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
 import AssessmentEditorHeader from './components/AssessmentEditorHeader.vue';
 import AssessmentPublishBanner from './components/AssessmentPublishBanner.vue';
 import AssessmentVersionPanel from './components/AssessmentVersionPanel.vue';
@@ -20,10 +21,12 @@ const props = withDefaults(
     assessmentId?: string;
     organizationId: string;
     showBackButton?: boolean;
+    headingLevel?: 1 | 2;
   }>(),
   {
     assessmentId: undefined,
     showBackButton: true,
+    headingLevel: 1,
   },
 );
 
@@ -45,11 +48,7 @@ const persistence = useAssessmentPersistence({
   emit,
   t,
 });
-const { handleCancel } = useUnsavedChangesGuard({
-  isDirty: model.isDirty,
-  t,
-  onCancel: () => emit('cancel'),
-});
+const { discardOpen, confirmDiscard } = useUnsavedChangesGuard(model.isDirty);
 
 const {
   currentId,
@@ -112,6 +111,7 @@ onMounted(() => {
 <template>
   <div class="edu-assessment-editor">
     <AssessmentEditorHeader
+      :heading-level="props.headingLevel"
       :current-id="currentId"
       :status="status"
       :version-number="versionNumber"
@@ -124,7 +124,7 @@ onMounted(() => {
       :loading="loading"
       :editing-new-version="editingNewVersion"
       :show-back-button="props.showBackButton"
-      @back="handleCancel"
+      @back="emit('cancel')"
       @toggle-preview="previewMode = !previewMode"
       @toggle-versions="toggleVersionHistory"
       @save-draft="saveDraft"
@@ -220,6 +220,10 @@ onMounted(() => {
       @select="importFromBank"
     />
   </div>
+  <AppUnsavedChangesDialog
+    v-model="discardOpen"
+    @discard="confirmDiscard"
+  />
 </template>
 
 <style scoped>

@@ -1,18 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AudioPlayer from '@/shared/ui/media/AudioPlayer.vue';
-import VoiceMessagePlayer from '@/shared/ui/media/VoiceMessagePlayer.vue';
-import VideoPlayer from '@/shared/ui/media/VideoPlayer.vue';
-import VideoNotePlayer from '@/shared/ui/media/VideoNotePlayer.vue';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import type { ViewerFile } from '@/shared/media/fileViewer';
 import type { ChatMessage } from './chatApi';
 import { chatT } from './chatI18n';
-import { chatMessageAssetId, chatMessagePlayback } from './chatMedia';
 import type { MessageMeta } from './chatTypes';
 import { kindLabel } from './chatLabels';
 
@@ -36,8 +30,6 @@ const emit = defineEmits<{
   audio: [];
 }>();
 
-const { t } = useI18n();
-
 const mine = computed(() => props.message.senderPersonId === props.currentPersonId);
 
 const quickReactions = [
@@ -60,12 +52,8 @@ function reactionAppearance(key: string) {
     : { icon: 'reaction', label: 'reactionOther' as const };
 }
 
-function assetId(): string | undefined {
-  return chatMessageAssetId(props.message);
-}
-
-function playback() {
-  return chatMessagePlayback(props.organizationId, props.message);
+function mediaStart(): void {
+  if (props.message.kind === 'voice' || props.message.kind === 'audio') emit('audio');
 }
 </script>
 
@@ -111,41 +99,12 @@ function playback() {
       {{ chatT('deletedPlaceholder') }}
     </div>
     <template v-else>
-      <VoiceMessagePlayer
-        v-if="message.kind === 'voice' && assetId()"
-        :track-key="playback().trackKey"
-        :resolve-source="playback().resolveSource"
-        :resolve-waveform="playback().resolveWaveform"
-        :duration-hint="message.media?.duration ?? undefined"
-        :title="message.media?.name"
-        @start="emit('audio')"
-      />
-      <AudioPlayer
-        v-else-if="message.kind === 'audio' && assetId()"
-        :track-key="playback().trackKey"
-        :resolve-source="playback().resolveSource"
-        :resolve-waveform="playback().resolveWaveform"
-        :duration-hint="message.media?.duration ?? undefined"
-        :title="message.media?.name || t('media.audio')"
-        :show-download="true"
-        @start="emit('audio')"
-      />
-      <VideoNotePlayer
-        v-else-if="message.kind === 'video_note' && assetId()"
-        :track-key="playback().trackKey"
-        :resolve-source="playback().resolveSource"
-      />
-      <VideoPlayer
-        v-else-if="message.kind === 'video' && assetId()"
-        :track-key="playback().trackKey"
-        :resolve-source="playback().resolveSource"
-        :title="message.media?.name || t('media.video')"
-      />
       <MediaPlayer
-        v-else-if="attachmentFile"
+        v-if="attachmentFile"
         :key="JSON.stringify([organizationId, currentPersonId, message.roomId, message.id])"
         :file="attachmentFile"
         :collection="attachmentFiles"
+        @start="mediaStart"
       />
       <div
         v-else-if="message.kind === 'activity_card'"

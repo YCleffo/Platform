@@ -15,7 +15,6 @@ const planTarget = usePlanTarget();
   <AppCollectionPage
     class="catalog"
     :title="$t('catalog.title')"
-    :description="$t('catalog.subtitle')"
     width="standard"
     :loading="loading"
     :error="errorMessage"

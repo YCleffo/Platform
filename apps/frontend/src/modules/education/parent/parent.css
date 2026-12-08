@@ -1,17 +1,7 @@
 .education-parent {
   display: block;
 }
-.edu-parent-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-16);
-  padding: calc(var(--space-16) + env(safe-area-inset-top)) var(--pad-page-mobile-horizontal)
-    var(--space-16);
-  border-bottom: 1px solid var(--border);
-}
-.edu-parent-topbar .edu-sidebar__brand {
+.education-parent .edu-sidebar__brand {
   padding: 0;
   margin: 0;
 }
@@ -67,22 +57,8 @@
   max-height: 360px;
   overflow: auto;
 }
-@media (min-width: 768px) {
-  .edu-parent-topbar {
-    padding-inline: var(--pad-page-tablet);
-  }
-}
-@media (min-width: 1280px) {
-  .edu-parent-topbar {
-    padding-inline: var(--pad-page-desktop);
-  }
-}
 @media (max-width: 767px) {
   .edu-parent-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .edu-parent-topbar {
-    padding: calc(var(--space-16) + env(safe-area-inset-top)) var(--pad-page-mobile-horizontal)
-      var(--space-16);
   }
 }

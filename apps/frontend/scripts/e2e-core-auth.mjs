@@ -199,10 +199,15 @@ try {
   await page.waitForURL(url => url.pathname === '/admin');
   // Client-side navigation retains the cache module in this browser document.
   await page.evaluate(() => { history.pushState({}, '', '/admin/persons'); dispatchEvent(new PopStateEvent('popstate')); });
-  await page.getByRole('status').filter({ hasText: 'No access to this section.' }).waitFor();
-  assert.equal(await page.locator('table tbody tr').count(), 0);
+  const deniedPage = page.getByRole('main');
+  await deniedPage.getByRole('alert').getByText('No access to this section.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Persons', level: 1, exact: true }).count(), 1);
+  assert.equal(await deniedPage.getByRole('table').count(), 0);
+  assert.equal(await deniedPage.getByRole('button', { name: /create|retry|refresh|details/i }).count(), 0);
   const denied = await context.request.get(`${API}/api/core/persons`, { headers: { Authorization: `Bearer ${(await loginApi(accounts.reader)).accessToken}` } });
   assert.equal(denied.status(), 403);
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/admin/login');
   states.push('limited identity: persons API 403, no former operator rows');
 
   for (const kind of ['forced', 'forcedMfa']) {

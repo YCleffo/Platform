@@ -41,7 +41,7 @@ const providerAction = useAsyncAction(async () => {
   const start = await coreAdminAuth.startExternalLogin(provider, providerController.signal);
   if (!active) return;
   const url = await prepareRecoveryRedirect(provider, start, 'login', {
-    returnTo: route.query.redirect,
+    destination: { value: route.query.redirect, router },
   });
   if (active) window.location.assign(url);
 });
@@ -90,7 +90,7 @@ const { submitting, message, error, run, clearError } = useAsyncAction(async () 
     login.values.password = '';
   }
   if (active && auth.isAuthenticated) {
-    await router.replace(safeCoreAdminRedirect(route.query.redirect));
+    await router.replace(safeCoreAdminRedirect(route.query.redirect, router));
   }
 });
 
@@ -190,15 +190,6 @@ async function signInWithPasskey(): Promise<void> {
             : 'admin.loginTitle',
       )
     "
-    :subtitle="
-      $t(
-        step === 'mfa_required'
-          ? 'admin.mfaSubtitle'
-          : step === 'password_change_required'
-            ? 'coreAuth.changeSubtitle'
-            : 'admin.loginSubtitle',
-      )
-    "
     :error="visibleError"
   >
     <form
@@ -208,6 +199,7 @@ async function signInWithPasskey(): Promise<void> {
     >
       <template v-if="step === 'login'">
         <AppButton
+          leading-icon="login"
           variant="secondary"
           block
           :loading="submitting && loginMethod === 'passkey'"
@@ -253,6 +245,7 @@ async function signInWithPasskey(): Promise<void> {
         </p>
         <AppInput
           id="admin-identifier"
+          :hint="$t('admin.loginSubtitle')"
           v-model="login.values.identifier"
           :label="$t('admin.email')"
           type="email"
@@ -348,6 +341,7 @@ async function signInWithPasskey(): Promise<void> {
         />
       </template>
       <AppButton
+        leading-icon="check"
         type="submit"
         block
         :loading="submitting"

@@ -245,6 +245,7 @@ onScopeDispose(() => {
                 "
               />
               <AppButton
+                leading-icon="check"
                 type="button"
                 :disabled="
                   busy ||
@@ -310,6 +311,7 @@ onScopeDispose(() => {
             >
               <p>{{ t('education.familyRevokeHint') }}</p>
               <AppButton
+                leading-icon="check"
                 type="button"
                 :disabled="busy"
                 @click="action(guardian.personId, 'revoke')"
@@ -367,6 +369,7 @@ onScopeDispose(() => {
               maxlength="120"
             />
             <AppButton
+              leading-icon="search"
               type="submit"
               :disabled="searching || busy"
               variant="soft"
@@ -396,6 +399,7 @@ onScopeDispose(() => {
           />
           <p class="edu-subtle">{{ t('education.familyPendingHint') }}</p>
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="!person || busy"
             variant="soft"

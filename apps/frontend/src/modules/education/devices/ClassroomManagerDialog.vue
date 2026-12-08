@@ -73,6 +73,7 @@ function formatDate(iso: string | null): string {
           required
         />
         <AppButton
+          leading-icon="check"
           type="submit"
           :disabled="busy"
           variant="primary"
@@ -123,6 +124,7 @@ function formatDate(iso: string | null): string {
               required
             />
             <AppButton
+              leading-icon="check"
               type="button"
               :disabled="busy"
               @click="emit('rename', classroom)"

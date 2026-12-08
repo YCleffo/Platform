@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const uid = useId();
 const { t } = useI18n();
+const labelId = `${uid}-label`;
 const helpId = `${uid}-help`;
 const errorId = `${uid}-error`;
 const describedBy = computed(
@@ -49,6 +50,7 @@ const describedBy = computed(
     <div class="app-settings-row__copy">
       <component
         :is="props.labelFor ? 'label' : 'span'"
+        :id="labelId"
         :for="props.labelFor"
         class="app-settings-row__label"
       >
@@ -96,6 +98,7 @@ const describedBy = computed(
     >
       <slot
         :help-id="helpId"
+        :label-id="labelId"
         :error-id="errorId"
         :described-by="describedBy"
       />

@@ -44,10 +44,10 @@ export const viewerFixtureData = {
   'gallery-b': [Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64'), 'image/png', 'Picture B.png'],
   'pdf': [samplePdf(), 'application/pdf', 'Range document.pdf'],
   'corrupt': [Buffer.from('<html><script>window.fileViewerScript = true</script></html>'), 'application/pdf', 'Damaged.pdf'],
-  'code': [Buffer.from('{"name":"<img src=x onerror=window.fileViewerScript=true>","count":42}'), 'application/json', 'Source.json'],
+  'code': [Buffer.from('{\n  "name":"<img src=x onerror=window.fileViewerScript=true>",\n  "count":42\n}'), 'application/json', 'Source.json'],
   'unsupported': [Buffer.from([1, 2, 3]), 'application/octet-stream', 'Unknown.bin'],
   'empty': [Buffer.alloc(0), 'text/plain', 'Empty.txt'],
-  'word': [await makeOffice({ 'word/document.xml': '<w:document xmlns:w="' + word + '"><w:body><w:p><w:r><w:t>Word preview</w:t></w:r></w:p></w:body></w:document>' }),
+  'word': [await makeOffice({ 'word/document.xml': '<w:document xmlns:w="' + word + '"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Word preview</w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Bold text</w:t></w:r><w:r><w:br/><w:t>Next line</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Word table cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>' }),
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Word.docx'],
   'sheet': [await makeOffice({
     'xl/workbook.xml': '<workbook xmlns="' + sheet + '"><sheets><sheet name="Example"/></sheets></workbook>',

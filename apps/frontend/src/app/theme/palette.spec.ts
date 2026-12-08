@@ -119,4 +119,79 @@ describe('palette WCAG contrast', () => {
     });
     expect(root.style.length).toBe(0);
   });
+
+  it('keeps monochrome background neutral while distinguishing green actions', () => {
+    const preset = PALETTE_PRESETS.find((entry) => entry.id === 'mono_forest')!;
+    const root = document.createElement('html');
+    for (const resolvedTheme of ['light', 'dark'] as const) {
+      applyPaletteToRoot(root, {
+        colorMode: preset.mode,
+        backgroundColor: '#F6F8FC',
+        accentColor: preset.accent,
+        resolvedTheme,
+      });
+      const color = (token: string) => root.style.getPropertyValue(token);
+      const background = color('--bg');
+      const channels = background
+        .slice(1)
+        .match(/../g)!
+        .map((part) => parseInt(part, 16));
+      expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(10);
+      expect(contrastRatio(color('--accent-text'), color('--surface'))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(color('--focus-border'), color('--surface-2'))).toBeGreaterThanOrEqual(
+        3,
+      );
+    }
+  });
+
+  it('keeps text and focus readable on hover, overlay and tinted surfaces in custom palettes', () => {
+    const root = document.createElement('html');
+    const color = (token: string) => root.style.getPropertyValue(token);
+    const page = [
+      '--bg',
+      '--surface',
+      '--surface-2',
+      '--surface-hover',
+      '--card',
+      '--overlay-surface',
+    ];
+    const interaction = [...page, '--accent-soft', '--accent-soft-2'];
+    for (const resolvedTheme of ['light', 'dark'] as const) {
+      for (const [accentColor, backgroundColor] of [
+        ['#FFFFFF', '#00FF00'],
+        ['#FFFFFF', '#FF0000'],
+        ['#000000', '#808080'],
+        ['#41FFFF', '#8041FF'],
+        ['#FF00BE', '#BEFF80'],
+        ['#FF4180', '#808080'],
+      ]) {
+        applyPaletteToRoot(root, {
+          colorMode: 'custom',
+          accentColor: accentColor!,
+          backgroundColor: backgroundColor!,
+          resolvedTheme,
+        });
+        for (const background of interaction) {
+          expect(
+            contrastRatio(color('--accent-text'), color(background)),
+            background,
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrastRatio(color('--focus-border'), color(background)),
+            background,
+          ).toBeGreaterThanOrEqual(3);
+        }
+        for (const background of page) {
+          expect(
+            contrastRatio(color('--link-hover'), color(background)),
+            background,
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrastRatio(color('--text-3'), color(background)),
+            background,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
 });

@@ -227,6 +227,8 @@ async function verifyNavigation() {
   try {
     await context.addInitScript(() => { localStorage.setItem('platform.locale', 'en'); });
     const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
     const cdp = await context.newCDPSession(page);
     async function swipe(x, y, targetX, targetY = y) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
@@ -268,7 +270,7 @@ async function verifyNavigation() {
 
     await page.locator('.app-bottom-nav a[href="/settings"]').tap();
     await page.waitForURL((url) => url.pathname === '/settings');
-    const slider = page.locator('input[type="range"]').first();
+    const slider = page.locator('#appearance-font-scale');
     await slider.scrollIntoViewIfNeeded();
     const { x, y, width, height } = await slider.boundingBox();
     await swipe(x + width * .25, y + height / 2, x + width * .75);
@@ -297,6 +299,7 @@ async function verifyNavigation() {
     await page.goBack({ waitUntil: 'domcontentloaded' });
     await page.waitForURL((url) => url.pathname === '/plans');
     await activeCatalog.waitFor();
+    if (pageErrors.length > 0) throw new Error(`Navigation runtime errors: ${pageErrors.join('; ')}`);
   } finally {
     await context.close();
   }

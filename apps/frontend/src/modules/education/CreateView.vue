@@ -227,7 +227,6 @@ async function submit(): Promise<void> {
   <AppFormPage
     class="edu-page-title"
     :title="title"
-    :description="t('education.createHint')"
     :back-to="listPath"
     :loading="loading"
     :error="error ? issue(error) : null"
@@ -245,6 +244,7 @@ async function submit(): Promise<void> {
         :title="t('education.noGroups')"
       >
         <AppButton
+          leading-icon="plus"
           to="/groups/new"
           variant="soft"
         >
@@ -272,39 +272,70 @@ async function submit(): Promise<void> {
             size="s"
             scrollable
             @update:model-value="(value) => (studentMode = value as 'new' | 'existing')"
-          />
-          <template v-if="studentMode === 'new'">
-            <AppInput
-              id="student-family-name"
-              v-model="familyName"
-              :label="t('education.familyName')"
-              :maxlength="160"
-              required
-              :disabled="busy || uncertain"
-            />
-            <AppInput
-              id="student-given-name"
-              v-model="givenName"
-              :label="t('education.givenName')"
-              :maxlength="160"
-              required
-              :disabled="busy || uncertain"
-            />
-            <AppInput
-              id="student-middle-name"
-              v-model="middleName"
-              :label="t('education.middleName')"
-              :maxlength="160"
-              :disabled="busy || uncertain"
-            />
-            <AppInput
-              id="student-birth-date"
-              v-model="birthDate"
-              type="date"
-              :label="t('education.birthDate')"
-              :disabled="busy || uncertain"
-            />
-          </template>
+          >
+            <template #panel="{ value }">
+              <div
+                v-if="value === 'new'"
+                class="edu-form"
+              >
+                <AppInput
+                  id="student-family-name"
+                  v-model="familyName"
+                  :label="t('education.familyName')"
+                  :maxlength="160"
+                  required
+                  :disabled="busy || uncertain"
+                />
+                <AppInput
+                  id="student-given-name"
+                  v-model="givenName"
+                  :label="t('education.givenName')"
+                  :maxlength="160"
+                  required
+                  :disabled="busy || uncertain"
+                />
+                <AppInput
+                  id="student-middle-name"
+                  v-model="middleName"
+                  :label="t('education.middleName')"
+                  :maxlength="160"
+                  :disabled="busy || uncertain"
+                />
+                <AppInput
+                  id="student-birth-date"
+                  v-model="birthDate"
+                  type="date"
+                  :label="t('education.birthDate')"
+                  :disabled="busy || uncertain"
+                />
+              </div>
+              <div v-else-if="data.candidates">
+                <EducationState
+                  v-if="!data.candidates.items.length"
+                  :empty="t('education.noCandidates')"
+                />
+                <AppDropdown
+                  id="education-create-person"
+                  v-model="personId"
+                  :label="t('education.choosePerson')"
+                  show-label
+                  :options="
+                    data.candidates.items.map((item) => ({ value: item.id, label: item.name }))
+                  "
+                  :disabled="busy || uncertain"
+                />
+                <button
+                  v-if="data.candidates.nextOffset !== null"
+                  type="button"
+                  class="edu-link"
+                  :disabled="moreBusy"
+                  @click="more('candidates')"
+                >
+                  {{ t('education.loadMore') }}
+                </button>
+              </div>
+            </template>
+          </AppTabs>
         </template>
         <div v-if="data.groups">
           <AppDropdown
@@ -322,29 +353,6 @@ async function submit(): Promise<void> {
             class="edu-link"
             :disabled="moreBusy"
             @click="more('groups')"
-          >
-            {{ t('education.loadMore') }}
-          </button>
-        </div>
-        <div v-if="data.candidates && studentMode === 'existing'">
-          <EducationState
-            v-if="!data.candidates.items.length"
-            :empty="t('education.noCandidates')"
-          />
-          <AppDropdown
-            id="education-create-person"
-            v-model="personId"
-            :label="t('education.choosePerson')"
-            show-label
-            :options="data.candidates.items.map((item) => ({ value: item.id, label: item.name }))"
-            :disabled="busy || uncertain"
-          />
-          <button
-            v-if="data.candidates.nextOffset !== null"
-            type="button"
-            class="edu-link"
-            :disabled="moreBusy"
-            @click="more('candidates')"
           >
             {{ t('education.loadMore') }}
           </button>

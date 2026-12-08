@@ -8,11 +8,8 @@ import { useAdminOperation } from './useAdminOperation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 
 const { t, locale } = useI18n();
 const reads = useAdminOperation();
@@ -84,135 +81,119 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="core-sessions">
-    <AppPageHeader
-      :title="$t('coreSecurity.sessionsTitle')"
-      :description="$t('coreSecurity.sessionsHint')"
-      :heading-level="2"
-      size="m"
-    >
-      <template #actions>
-        <div class="core-sessions__actions">
-          <AppButton
-            icon="restart"
-            :label="$t('coreSecurity.refreshSessions')"
-            variant="secondary"
-            :loading="loading"
-            :disabled="busy"
-            @click="load"
-          />
-          <AppButton
-            variant="secondary"
-            :disabled="loading || busy || others.length === 0"
-            @click="confirm('others')"
-          >
-            {{ $t('security.revokeOthers') }}
-          </AppButton>
-        </div>
-      </template>
-    </AppPageHeader>
-    <p
-      v-if="success"
-      role="status"
-    >
-      {{ success }}
-    </p>
-    <AppSkeleton
-      v-if="loading"
-      variant="card"
-      :lines="5"
-    />
-    <AppErrorState
-      v-else-if="error"
-      :message="error"
-    >
-      <AppButton
-        variant="secondary"
-        @click="load"
-      >
-        {{ $t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-    <AppEmptyState
-      v-else-if="sessions.length === 0"
-      :title="$t('security.noSession')"
-    />
-    <template v-else>
-      <AppCard
-        v-for="item in sessions"
-        :key="item.id"
-        class="core-sessions__item"
-        :data-session-id="item.id"
-      >
-        <div class="core-sessions__head">
-          <strong>{{ device(item) }}</strong>
-          <AppBadge
-            v-if="item.current"
-            variant="success"
-          >
-            {{ $t('security.currentSession') }}
-          </AppBadge>
-        </div>
-        <dl>
-          <div>
-            <dt>{{ $t('coreSecurity.ipAddress') }}</dt>
-            <dd>{{ item.ipAddress ?? '—' }}</dd>
-          </div>
-          <div>
-            <dt>{{ $t('coreSecurity.approximateLocation') }}</dt>
-            <dd>{{ location(item) }}</dd>
-          </div>
-          <div>
-            <dt>{{ $t('security.issuedAt') }}</dt>
-            <dd>{{ formatDateTime(item.createdAt, locale) }}</dd>
-          </div>
-          <div>
-            <dt>{{ $t('security.lastUsedAt') }}</dt>
-            <dd>{{ formatDateTime(item.lastSeenAt, locale) }}</dd>
-          </div>
-          <div>
-            <dt>{{ $t('security.expiresAt') }}</dt>
-            <dd>{{ formatDateTime(item.expiresAt, locale) }}</dd>
-          </div>
-        </dl>
+  <AppCollectionPage
+    class="core-sessions"
+    :title="$t('coreSecurity.sessionsTitle')"
+    :heading-level="2"
+    header-size="m"
+    :loading="loading"
+    loading-variant="card"
+    :error="error || null"
+    :empty="sessions.length === 0 ? $t('security.noSession') : null"
+    :show-pagination="false"
+    @retry="load"
+  >
+    <template #header-actions>
+      <div class="core-sessions__actions">
         <AppButton
-          v-if="!item.current"
-          variant="danger"
+          icon="restart"
+          :label="$t('coreSecurity.refreshSessions')"
+          variant="secondary"
+          :loading="loading"
           :disabled="busy"
-          @click="confirm(item)"
+          @click="load"
+        />
+        <AppButton
+          variant="secondary"
+          :disabled="loading || busy || others.length === 0"
+          @click="confirm('others')"
         >
-          {{ $t('security.revokeSession') }}
+          {{ $t('security.revokeOthers') }}
         </AppButton>
-      </AppCard>
+      </div>
     </template>
-    <AppConfirmDialog
-      :model-value="target !== null"
-      :title="
-        $t(target === 'others' ? 'security.revokeOthersTitle' : 'security.revokeSessionTitle')
-      "
-      :description="
-        target === 'others'
-          ? $t('security.revokeOthersText')
-          : $t('security.revokeSessionText', { device: target ? device(target) : '' })
-      "
-      :confirm-label="$t('security.revokeSession')"
-      :busy="busy"
-      danger
-      @update:model-value="
-        (value) => {
-          if (!value) target = null;
-        }
-      "
-      @confirm="revoke"
+    <template
+      v-if="success"
+      #toolbar
     >
-      <p
-        v-if="actionError"
-        role="alert"
+      <p role="status">{{ success }}</p>
+    </template>
+    <AppCard
+      v-for="item in sessions"
+      :key="item.id"
+      class="core-sessions__item"
+      :data-session-id="item.id"
+    >
+      <div class="core-sessions__head">
+        <strong>{{ device(item) }}</strong>
+        <AppBadge
+          v-if="item.current"
+          variant="success"
+        >
+          {{ $t('security.currentSession') }}
+        </AppBadge>
+      </div>
+      <dl>
+        <div>
+          <dt>{{ $t('coreSecurity.ipAddress') }}</dt>
+          <dd>{{ item.ipAddress ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>{{ $t('coreSecurity.approximateLocation') }}</dt>
+          <dd>{{ location(item) }}</dd>
+        </div>
+        <div>
+          <dt>{{ $t('security.issuedAt') }}</dt>
+          <dd>{{ formatDateTime(item.createdAt, locale) }}</dd>
+        </div>
+        <div>
+          <dt>{{ $t('security.lastUsedAt') }}</dt>
+          <dd>{{ formatDateTime(item.lastSeenAt, locale) }}</dd>
+        </div>
+        <div>
+          <dt>{{ $t('security.expiresAt') }}</dt>
+          <dd>{{ formatDateTime(item.expiresAt, locale) }}</dd>
+        </div>
+      </dl>
+      <AppButton
+        v-if="!item.current"
+        variant="danger"
+        :disabled="busy"
+        @click="confirm(item)"
       >
-        {{ actionError }}
-      </p>
-    </AppConfirmDialog>
-  </section>
+        {{ $t('security.revokeSession') }}
+      </AppButton>
+    </AppCard>
+    <template #overlays>
+      <AppConfirmDialog
+        :model-value="target !== null"
+        :title="
+          $t(target === 'others' ? 'security.revokeOthersTitle' : 'security.revokeSessionTitle')
+        "
+        :description="
+          target === 'others'
+            ? $t('security.revokeOthersText')
+            : $t('security.revokeSessionText', { device: target ? device(target) : '' })
+        "
+        :confirm-label="$t('security.revokeSession')"
+        :busy="busy"
+        danger
+        @update:model-value="
+          (value) => {
+            if (!value) target = null;
+          }
+        "
+        @confirm="revoke"
+      >
+        <p
+          v-if="actionError"
+          role="alert"
+        >
+          {{ actionError }}
+        </p>
+      </AppConfirmDialog>
+    </template>
+  </AppCollectionPage>
 </template>
 
 <style scoped>

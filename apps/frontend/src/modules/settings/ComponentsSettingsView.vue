@@ -98,7 +98,6 @@ const contextItems = computed<MenuItem[]>(() => [
   <div class="components-view">
     <AppPageHeader
       :title="$t('menus.demoTitle')"
-      :description="$t('menus.demoDescription')"
       :heading-level="2"
       size="m"
     />
@@ -406,22 +405,22 @@ const contextItems = computed<MenuItem[]>(() => [
       v-model="dialog"
       :title="$t('menus.dialogTitle')"
     >
-      <AppDropdown
-        id="demo-dialog"
-        v-model="dialogValue"
-        :label="$t('menus.language')"
-        :options="options"
-        searchable
-      />
-      <AppInput
-        id="demo-dialog-date"
-        v-model="dateTimeExample"
-        type="datetime-local"
-        :label="$t('picker.dateTime')"
-      />
-      <template #footer>
-        <AppButton @click="dialog = false">{{ $t('common.close') }}</AppButton>
-      </template>
+      <div class="components-view__dialog-fields">
+        <AppDropdown
+          id="demo-dialog"
+          v-model="dialogValue"
+          :label="$t('menus.language')"
+          :options="options"
+          searchable
+          show-label
+        />
+        <AppInput
+          id="demo-dialog-date"
+          v-model="dateTimeExample"
+          type="datetime-local"
+          :label="$t('picker.dateTime')"
+        />
+      </div>
     </AppDialog>
   </div>
 </template>
@@ -431,6 +430,10 @@ const contextItems = computed<MenuItem[]>(() => [
   display: grid;
   gap: var(--space-24);
   min-width: 0;
+}
+.components-view__dialog-fields {
+  display: grid;
+  gap: var(--space-12);
 }
 .components-view h3 {
   font-size: var(--type-h3-size);

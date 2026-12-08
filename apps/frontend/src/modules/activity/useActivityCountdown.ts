@@ -1,6 +1,15 @@
 import { computed, ref, type Ref } from 'vue';
 import type { ActivityAttempt } from './activityApi';
 
+export function isActiveAttempt({ state }: Pick<ActivityAttempt, 'state'>): boolean {
+  return state === 'CREATED' || state === 'IN_PROGRESS';
+}
+
+type DeadlineSnapshot = Pick<
+  ActivityAttempt,
+  'state' | 'remainingSeconds' | 'expiresAt' | 'serverNow'
+>;
+
 export function useActivityCountdown(options: {
   attempt: Ref<ActivityAttempt | null>;
   onExpire: (attemptId: string) => void;
@@ -19,13 +28,9 @@ export function useActivityCountdown(options: {
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   });
 
-  function syncMonotonicDeadline(
-    remainingSeconds?: number | null,
-    expiresAt?: string | null,
-    serverNow?: string,
-    state?: string,
-  ): void {
-    if (state && !['CREATED', 'IN_PROGRESS'].includes(state)) {
+  function syncMonotonicDeadline(snapshot: DeadlineSnapshot): void {
+    const { remainingSeconds, expiresAt, serverNow } = snapshot;
+    if (!isActiveAttempt(snapshot)) {
       serverDeadlinePerfMs = null;
       secondsLeft.value = expiresAt ? 0 : null;
       return;
@@ -48,11 +53,7 @@ export function useActivityCountdown(options: {
 
   function updateClock(): void {
     const attempt = options.attempt.value;
-    if (
-      !attempt ||
-      serverDeadlinePerfMs === null ||
-      !['CREATED', 'IN_PROGRESS'].includes(attempt.state)
-    ) {
+    if (!attempt || serverDeadlinePerfMs === null || !isActiveAttempt(attempt)) {
       if (attempt && !attempt.expiresAt) secondsLeft.value = null;
       return;
     }

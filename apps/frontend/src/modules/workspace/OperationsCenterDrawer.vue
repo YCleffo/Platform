@@ -160,7 +160,6 @@ onBeforeUnmount(() => {
         <header class="ops-drawer__header">
           <div class="ops-drawer__title-wrap">
             <h2 class="ops-drawer__title">{{ $t('workspace.operationsTitle') }}</h2>
-            <p class="ops-drawer__subtitle">{{ $t('workspace.operationsSubtitle') }}</p>
           </div>
           <div class="ops-drawer__header-actions">
             <AppIconButton
@@ -521,14 +520,6 @@ onBeforeUnmount(() => {
   font-size: var(--type-h3-size);
   line-height: var(--type-h3-line);
   font-weight: var(--type-h3-weight);
-}
-
-.ops-drawer__subtitle {
-  margin-top: var(--space-4);
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
 }
 
 .ops-drawer__header-actions {

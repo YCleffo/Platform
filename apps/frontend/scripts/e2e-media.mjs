@@ -372,6 +372,26 @@ try {
   const videoRow = page.getByRole('row', { name: /Storage clip/ });
   await videoRow.getByRole('button', { name: 'Preview' }).click();
   const dialog = page.getByRole('dialog');
+  const openActions = async (name = 'File actions') => {
+    const trigger = dialog.getByRole('button', { name, exact: true });
+    await trigger.click();
+    const menu = dialog.getByRole('menu', { name, exact: true });
+    await menu.waitFor();
+    return menu;
+  };
+  const useAction = async (name, role = 'menuitem') => {
+    const menu = await openActions();
+    await menu.getByRole(role, { name, exact: true }).click();
+    await menu.waitFor({ state: 'hidden' });
+  };
+  const useZoomAction = async (percent, name) => {
+    const menu = await openActions();
+    const zoomLabel = `Zoom (${percent}%)`;
+    await menu.getByRole('menuitem', { name: zoomLabel, exact: true }).click();
+    const zoom = dialog.getByRole('menu', { name: zoomLabel, exact: true });
+    await zoom.getByRole('menuitem', { name, exact: true }).click();
+    await zoom.waitFor({ state: 'hidden' });
+  };
   await dialog.getByRole('button', { name: 'Play', exact: true }).click();
   await dialog.locator('.app-global-media-video').waitFor();
   await page.waitForFunction(
@@ -429,11 +449,12 @@ try {
   await stage.focus();
   await page.keyboard.press('ArrowRight');
   await dialog.getByRole('heading', { name: 'Picture B.png' }).waitFor();
-  await dialog.getByRole('button', { name: 'Zoom in' }).click();
+  assert.equal(await dialog.getByRole('button', { name: 'Zoom in', exact: true }).count(), 0);
+  await useZoomAction(100, 'Zoom in');
   await dialog.getByText('125%', { exact: true }).waitFor();
-  await dialog.getByRole('button', { name: 'Rotate' }).click();
+  await useAction('Rotate');
   assert.match(await stage.getByRole('img').getAttribute('style'), /rotate\(90deg\)/);
-  await dialog.getByRole('button', { name: 'Reset zoom' }).click();
+  await useZoomAction(125, 'Reset zoom');
   const touch = await page.context().newCDPSession(page);
   const position = await stage.boundingBox();
   assert.ok(position);
@@ -464,6 +485,8 @@ try {
   await page.getByRole('link', { name: 'Storage' }).click();
   await page.getByTestId('drive-view-list').click();
 
+  const viewerViewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: viewerViewport.height });
   const openFile = async (name) => {
     await page
       .getByRole('row', { name: new RegExp(name, 'i') })
@@ -471,7 +494,13 @@ try {
       .click();
     await dialog.getByRole('heading', { name }).waitFor();
   };
-  const choose = (id) => dialog.getByRole('combobox', { name: 'File' }).selectOption(id);
+  const choose = async (id) => {
+    const menu = await openActions();
+    await menu.getByRole('menuitem', { name: 'File', exact: true }).click();
+    const files = dialog.getByRole('menu', { name: 'File', exact: true });
+    await files.getByRole('menuitemradio', { name: viewerFixtureData[id][2], exact: true }).click();
+    await files.waitFor({ state: 'hidden' });
+  };
   await openFile('Range document.pdf');
   await dialog
     .locator('canvas')
@@ -485,14 +514,26 @@ try {
       });
       throw error;
     });
-  await dialog.getByText('1 / 2', { exact: true }).waitFor();
-  await dialog.getByRole('searchbox').fill('independent search phrase');
-  await dialog.getByRole('button', { name: 'Find text' }).click();
-  await dialog.getByText('2 / 2', { exact: true }).waitFor();
-  await dialog.getByRole('button', { name: 'Copy text' }).waitFor();
+  await dialog.getByText('Page 1 of 2', { exact: true }).waitFor();
+  const headerActions = dialog.getByRole('button', { name: 'File actions', exact: true });
+  const beforeReading = await headerActions.boundingBox();
+  assert.equal(await dialog.getByRole('button').count(), 2, 'Only the overflow menu and close button stay visible');
+  await useAction('Find text', 'menuitemcheckbox');
+  const field = dialog.getByRole('searchbox');
+  await field.fill('independent search phrase');
+  assert.equal((await headerActions.boundingBox()).y, beforeReading.y, 'Opening search keeps the actions in place');
+  await field.press('Enter');
+  await dialog.getByText('Page 2 of 2', { exact: true }).waitFor();
+  await dialog.getByText('Match 1 of 1', { exact: true }).waitFor();
+  await field.press('Escape');
+  assert.ok(await dialog.isVisible());
+  assert.ok(await headerActions.evaluate(el => el === document.activeElement));
+  const afterReading = await headerActions.boundingBox();
+  assert.equal(afterReading.x, beforeReading.x);
+  assert.equal(afterReading.y, beforeReading.y);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await dialog.getByRole('button', { name: 'Copy text' }).click();
-  await dialog.getByText('Text copied', { exact: true }).waitFor();
+  await useAction('Copy text');
+  await dialog.getByText('Text copied', { exact: true }).waitFor({ state: 'attached' });
   assert.match(
     await page.evaluate(() => navigator.clipboard.readText()),
     /Independent search phrase/,
@@ -500,13 +541,28 @@ try {
   assert.equal(tickets.get('pdf'), 2);
   assert.ok(pdfRanges.length >= 3 && pdfRanges.every((value) => value?.startsWith('bytes=')));
   const pdfDownload = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+  await useAction('Download');
   assert.ok((await pdfDownload).suggestedFilename());
+  const pagesMenu = await openActions();
+  await pagesMenu.getByRole('menuitem', { name: 'Pages', exact: true }).click();
+  await dialog.getByRole('menu', { name: 'Pages', exact: true }).getByRole('menuitem', { name: 'Go to page', exact: true }).click();
+  const pageField = dialog.getByRole('spinbutton', { name: 'Go to page', exact: true });
+  await pageField.fill('1');
+  await pageField.press('Enter');
+  await dialog.getByText('Page 1 of 2', { exact: true }).waitFor();
+  await useZoomAction(100, 'Zoom in');
+  await dialog.getByText('125%', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1), false);
   await mkdir('screenshots/file-viewer-e2e', { recursive: true });
   await page.screenshot({ path: 'screenshots/file-viewer-e2e/pdf-mobile.png' });
+  await openActions();
+  await page.screenshot({ path: 'screenshots/file-viewer-e2e/pdf-actions-mobile.png' });
+  await page.keyboard.press('Escape');
 
   await choose('word');
-  await dialog.getByText('Word preview', { exact: true }).waitFor();
+  await dialog.getByRole('heading', { name: 'Word preview', exact: true }).waitFor();
+  await dialog.locator('.document-office__bold').filter({ hasText: 'Bold text' }).waitFor();
+  await dialog.getByRole('cell', { name: 'Word table cell' }).waitFor();
   await choose('sheet');
   await dialog.getByRole('cell', { name: 'Safe sheet cell' }).waitFor();
   const sharedCells = dialog.getByRole('cell', { name: 'Shared sheet cell' });
@@ -519,6 +575,10 @@ try {
   await dialog.getByText(/<img src=x onerror=/).waitFor();
   assert.equal(await dialog.locator('iframe, .document-code img').count(), 0);
   assert.ok((await dialog.locator('.document-code .literal').count()) > 0);
+  assert.equal(await dialog.locator('.document-code__line').count(), 4);
+  await useAction('Wrap lines', 'menuitemcheckbox');
+  assert.ok(await dialog.locator('.document-code--wrap').count());
+  assert.equal(await dialog.locator('.document-code').evaluate((el) => el.scrollWidth > el.clientWidth + 1), false);
   await choose('unsupported');
   await dialog
     .getByText('Preview is not available for this file type. You can download it to view.', {
@@ -536,6 +596,7 @@ try {
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   assert.equal(await page.evaluate(() => window.fileViewerScript), undefined);
   assert.deepEqual(foreignRequests, []);
+  await page.setViewportSize(viewerViewport);
 
   await page.getByRole('link', { name: 'Activity' }).click();
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -551,7 +612,9 @@ try {
     .getByRole('row', { name: /Source.json/ })
     .getByRole('button', { name: 'Просмотр' })
     .click();
-  await dialog.getByRole('button', { name: 'Копировать текст' }).waitFor();
+  const ruActions = await openActions('Действия с файлом');
+  await ruActions.getByRole('menuitem', { name: 'Копировать текст', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
   await page.screenshot({ path: 'screenshots/file-viewer-e2e/dark-ru.png' });
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });

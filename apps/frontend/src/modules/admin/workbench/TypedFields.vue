@@ -98,6 +98,7 @@ function add(field: Field): void {
             @keydown.enter.prevent="add(field)"
           />
           <AppButton
+            leading-icon="plus"
             type="button"
             variant="secondary"
             @click="add(field)"

@@ -53,7 +53,6 @@ async function onSubmit(): Promise<void> {
 <template>
   <AppFormShell
     :title="$t(accepted ? 'coreAuth.requestAcceptedTitle' : `coreAuth.${kind}RequestTitle`)"
-    :subtitle="$t(accepted ? 'coreAuth.requestAccepted' : `coreAuth.${kind}RequestSubtitle`)"
     :error="message"
   >
     <form
@@ -73,6 +72,7 @@ async function onSubmit(): Promise<void> {
         :disabled="submitting"
       />
       <AppButton
+        leading-icon="mail"
         type="submit"
         block
         :loading="submitting"
@@ -85,6 +85,7 @@ async function onSubmit(): Promise<void> {
       class="core-auth-notice"
       role="status"
     >
+      {{ $t('coreAuth.requestAccepted') }}
       {{ $t('coreAuth.checkSpam') }}
     </p>
     <p class="core-auth-links">

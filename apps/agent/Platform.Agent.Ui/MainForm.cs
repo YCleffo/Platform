@@ -1,9 +1,7 @@
 using System.Drawing;
-using System.IO.Pipes;
 using System.Text.Json;
 using System.Windows.Forms;
 using Platform.Agent;
-using System.Security.Principal;
 
 namespace Platform.Agent.Ui;
 
@@ -202,34 +200,13 @@ public sealed class MainForm : Form
         await QueryServiceStatusAsync();
     }
 
-    private static async Task<AgentIpcResponse> SendAsync(string command, string? code = null, string? sessionId = null)
-    {
-        await using var pipe = new NamedPipeClientStream(".", AgentIdentity.PipeName, PipeDirection.InOut,
-            PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        await pipe.ConnectAsync(timeout.Token);
-        AgentPipeIdentity.VerifyServer(pipe,
-            Environment.GetEnvironmentVariable("PLATFORM_AGENT_ALLOW_CONSOLE_IPC") == "1");
-        using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-        using var reader = new StreamReader(pipe, leaveOpen: true);
-        var request = new AgentIpcRequest(1, Guid.NewGuid().ToString(), command, code, sessionId);
-        await writer.WriteLineAsync(JsonSerializer.Serialize(request, AgentIpcHandler.JsonOptions).AsMemory(), timeout.Token);
-        var line = await reader.ReadLineAsync(timeout.Token);
-        if (line is null || line.Length > 16384) throw new IOException("Некорректный ответ службы.");
-        var response = JsonSerializer.Deserialize<AgentIpcResponse>(line, AgentIpcHandler.JsonOptions)
-            ?? throw new IOException("Пустой ответ службы.");
-        if (response.Version != 1 || response.RequestId != request.RequestId)
-            throw new IOException("Идентификатор ответа службы не совпадает.");
-        return response;
-    }
-
     private async Task QueryServiceStatusAsync()
     {
         if (_querying || _actionPending || IsDisposed) return;
         _querying = true;
         try
         {
-            var response = await SendAsync("status");
+            var response = await AgentUiPipeClient.SendAsync("status");
             if (!response.Ok || response.State is null) throw new IOException("Статус недоступен.");
             ApplyStatus(response.State);
             _serviceStatusLabel.Text = response.State.ServerConnected ? "Служба работает · сервер доступен" : "Служба работает · нет связи с сервером";
@@ -295,7 +272,7 @@ public sealed class MainForm : Form
         _endSessionButton.Enabled = _enrollButton.Enabled = false;
         try
         {
-            var response = await SendAsync(command, code, _lastStatus?.SessionId);
+            var response = await AgentUiPipeClient.SendAsync(command, code, _lastStatus?.SessionId);
             if (response.State is { } state) ApplyStatus(state);
             if (!response.Ok) MessageBox.Show(this, ErrorText(response.Error ?? ""), "Действие не выполнено", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             else _footerStatus.Text = command == "enroll" ? "Регистрация подтверждена сервером" : "Запрос завершения принят сервером";

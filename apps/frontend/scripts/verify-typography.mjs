@@ -797,13 +797,70 @@ async function educationMatrix(label) {
           state.theme === 'dark' &&
           state.language === 'ru' &&
           !state.custom
-        )
+        ) {
+          const actions = page.locator('.edu-next__actions a');
+          assert.equal(await actions.count(), 3, 'Next lesson should show all three actions');
+          const labels = page.locator('.edu-next__actions a, .edu-timeline__status');
+          const splitWords = await labels.evaluateAll((elements) => elements.flatMap((element) => {
+            const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+            const broken = [];
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              for (const word of node.textContent.matchAll(/\S+/gu)) {
+                const range = document.createRange();
+                range.setStart(node, word.index);
+                range.setEnd(node, word.index + word[0].length);
+                if (new Set([...range.getClientRects()].map((rect) => rect.top)).size > 1) broken.push(word[0]);
+              }
+            }
+            return broken;
+          }));
+          assert.deepEqual(splitWords, [], 'Today actions and statuses must not break inside words');
           await stableScreenshot(page, 'screenshots/typography-education-mobile-ru-140.png');
+        }
       }
     }
   }
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
   await setAppearance('dark', 'en', base);
+}
+
+async function verifyNarrowCalendar() {
+  await page.setViewportSize({ width: 280, height: 900 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+  await openStyleRoute('/today', '.edu-week [data-day]');
+  const week = page.locator('.edu-week');
+  const activeDay = week.locator('[aria-selected="true"] button');
+  const original = await activeDay.getAttribute('data-day');
+  const dates = await week.locator('[data-day]').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { top, width, height } = button.getBoundingClientRect();
+      return { top, width, height };
+    }),
+  );
+  assert.equal(dates.length, 7);
+  assert.ok(dates.every((date) =>
+    date.top === dates[0].top && date.width >= 24 && date.height >= 44
+  ));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await activeDay.press('ArrowLeft');
+  const focused = week.locator('[data-day]:focus');
+  const day = await focused.getAttribute('data-day');
+  assert.notEqual(original, day);
+  await focused.press('Enter');
+  const calendarLink = week.getByRole('link', { name: 'Calendar', exact: true });
+  await week.locator(`[aria-selected="true"] button[data-day="${day}"]`).waitFor();
+  assert.equal(await calendarLink.getAttribute('href'), `/calendar?date=${day}`);
+  await calendarLink.click();
+  await page.waitForURL((url) => url.pathname === '/calendar' && url.searchParams.get('date') === day);
+  const calendarTab = page.locator('.app-bottom-nav a[href="/calendar"][aria-current="page"]');
+  await calendarTab.waitFor();
+  await calendarTab.locator('.app-bottom-nav__label').waitFor({ state: 'hidden' });
+  assert.equal(await calendarTab.getAttribute('aria-label'), 'Calendar');
+  await page.getByRole('tab', { name: 'Month', exact: true }).click();
+  await page.locator('.edu-month [data-day]').first().waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
+  await page.setViewportSize({ width: 393, height: 900 });
 }
 
 const coreRoutes = [
@@ -830,6 +887,7 @@ const coreRoutes = [
   ['/admin/finance', '.admin-finance'],
   ['/admin/superadmin', '.superadmin'],
   ['/workspace', '.ws-dashboard'],
+  ['/drive', '.cloud-drive'],
   ['/search', '.ws-search'],
   ['/trash', '.ws-trash'],
   ['/chat', '.uchat-page'],
@@ -846,7 +904,6 @@ const commercialRoutes = [
   ['/settings/security', '.security-view'],
   ['/settings/privacy', '.privacy'],
   ['/settings/developer', '.dev-settings'],
-  ['/drive', '.cloud-drive'],
   [`/accounts/${account.id}`, '.overview'],
   [`/accounts/${account.id}/members`, '.members'],
   [`/accounts/${account.id}/billing`, '.billing'],
@@ -884,7 +941,42 @@ const educationRoutes = [
   ['/calendar', '.edu-time-grid'],
   ['/people', '.edu-list'],
   ['/people?tab=groups', '.edu-people-grid'],
+  ['/more', 'main h1'],
+  ['/notifications', 'main h1'],
+  ['/attention', 'main h1'],
+  ['/calendar/new', 'main h1'],
+  ['/lessons/new', 'main h1'],
+  ['/groups/new', 'main h1'],
+  ['/students/new', 'main h1'],
+  ['/materials', 'main h1'],
+  ['/materials/upload', 'main h1'],
+  ['/programs', 'main h1'],
+  ['/homework', 'main h1'],
+  ['/homework/new', 'main h1'],
+  ['/messages', '.uchat-page'],
+  ['/assessments', 'main h1'],
+  ['/assessments/new', 'main h1'],
+  ['/devices', 'main h1'],
 ];
+
+async function openStyleRoute(path, selector) {
+  await navigateClientSide(page, path);
+  const expected = new URL(path, base);
+  try {
+    // URL changes before lazy route components have loaded.
+    await page.waitForFunction((target) => {
+      const app = document.querySelector('#app')?.__vue_app__;
+      return app?.config.globalProperties.$router.currentRoute.value.fullPath === target
+        && !document.querySelector('.app-layout__page--transitioning');
+    }, expected.pathname + expected.search);
+    await page.locator(selector).first().waitFor();
+    await page.waitForFunction(
+      () => !document.querySelector('main .app-skeleton,main [aria-busy=true]'),
+    );
+  } catch (cause) {
+    throw new Error(`Style route ${path} did not render ${selector} at ${new URL(page.url()).pathname}`, { cause });
+  }
+}
 mkdirSync('screenshots', { recursive: true });
 try {
   await page.goto(base + '/', { waitUntil: 'networkidle' });
@@ -935,21 +1027,14 @@ try {
   );
   await coreLogin();
   for (const [path, selector] of coreRoutes) {
-    await navigateClientSide(page, path);
-    await page.locator(selector).waitFor();
-    await page.waitForFunction(
-      () => !document.querySelector('main .app-skeleton,main [aria-busy=true]'),
-    );
+    await openStyleRoute(path, selector);
     await matrix(path);
     if (path === '/admin')
       await stableScreenshot(page, 'screenshots/typography-dashboard-desktop.png');
   }
   for (const [path, selector] of (educationEnabled ? educationRoutes : [])) {
-    await navigateClientSide(page, path);
-    await page.locator(selector).first().waitFor();
-    await page.waitForFunction(
-      () => !document.querySelector('main .app-skeleton,main [aria-busy=true]'),
-    );
+    await openStyleRoute(path, selector);
+    if (path === '/more') await page.locator('main .app-radio-group--cards input[value="system"]').waitFor();
     await educationMatrix(path);
     if (path === '/today')
       await stableScreenshot(page, 'screenshots/typography-education-desktop.png');
@@ -966,9 +1051,23 @@ try {
     await navigateClientSide(page, '/today');
     await page.locator('.edu-next').waitFor();
     await assertTouchTargets(
-      ['.edu-next__actions .edu-button', '.edu-attention__item', '.app-bottom-nav__link'],
+      ['.edu-next__actions a', '.edu-attention__item', '.app-bottom-nav__link'],
       '/today',
     );
+    await verifyNarrowCalendar();
+    await openStyleRoute('/assessments/new', '#asm-title');
+    const assessmentTitle = page.locator('#asm-title');
+    const back = page.getByRole('button', { name: 'Back to assessments', exact: true });
+    const discard = page.getByRole('dialog', { name: 'Unsaved changes' });
+    await assessmentTitle.fill('Unsaved assessment draft');
+    await back.click();
+    await discard.waitFor({ timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await discard.waitFor({ state: 'hidden' });
+    assert.equal(await assessmentTitle.inputValue(), 'Unsaved assessment draft');
+    await back.click();
+    await discard.getByRole('button', { name: 'Discard changes' }).click();
+    await page.waitForURL((url) => url.pathname === '/assessments');
   }
   await setTouchEmulation(false);
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -983,11 +1082,7 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await commercialLogin();
   for (const [path, selector] of commercialRoutes) {
-    await navigateClientSide(page, path);
-    await page.locator(selector).waitFor();
-    await page.waitForFunction(
-      () => !document.querySelector('main .app-skeleton,main [aria-busy=true]'),
-    );
+    await openStyleRoute(path, selector);
     await matrix(path);
   }
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();

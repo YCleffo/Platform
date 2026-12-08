@@ -152,12 +152,15 @@ function readStored(): Appearance {
 
 const state = reactive<Appearance>(readStored());
 const systemReduced = ref(false);
-let accountInterfacePolicy: { animations: boolean; transparency: boolean } | null = null;
+const accountInterfacePolicy = ref<{ animations: boolean; transparency: boolean } | null>(null);
+const reducedMotion = computed(
+  () => !state.animations || systemReduced.value || accountInterfacePolicy.value?.animations === false,
+);
 /** Session-only policy; never writes account data into browser appearance preferences. */
 export function setAccountInterfacePolicy(
   policy: { animations: boolean; transparency: boolean } | null,
 ): void {
-  accountInterfacePolicy = policy;
+  accountInterfacePolicy.value = policy;
   apply();
 }
 let stop: (() => void) | undefined;
@@ -181,10 +184,9 @@ function apply(): void {
   const root = document.documentElement;
   root.dataset.density = state.density;
   root.dataset.shadows = state.shadows;
-  const reduced =
-    !state.animations || systemReduced.value || accountInterfacePolicy?.animations === false;
+  const reduced = reducedMotion.value;
   root.dataset.motion = reduced ? 'reduced' : 'full';
-  if (accountInterfacePolicy?.transparency === false) root.dataset.transparency = 'opaque';
+  if (accountInterfacePolicy.value?.transparency === false) root.dataset.transparency = 'opaque';
   else delete root.dataset.transparency;
   const values: Record<string, string> = {
     '--ui-density-scale': String({ compact: 0.85, comfortable: 1, spacious: 1.15 }[state.density]),
@@ -282,6 +284,7 @@ export function useAppearance() {
   return {
     appearance: readonly(state),
     systemReduced: readonly(systemReduced),
+    reducedMotion,
     storageAvailable: readonly(storageAvailable),
     updateAppearance,
     beginEdit,

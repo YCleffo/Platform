@@ -120,16 +120,19 @@ async function auditWorkspace() {
   await observeAuthenticated(page);
   const sidebar = page.locator('.admin__sidebar nav');
   const sidebarLink = (path) => sidebar.locator(`a[href="${path}"]`);
-  const heading = page.locator('.admin__topbar').getByRole('heading', { level: 1 });
+  const main = page.getByRole('main');
+  const heading = main.getByRole('heading', { level: 1 });
   const sections = ['/admin', '/admin/organizations', '/admin/persons', '/admin/accounts', '/admin/rbac', '/admin/modules', '/admin/settings', '/admin/profile', '/admin/security', '/admin/privacy', '/admin/audit'];
-  const language = page.locator('.admin__topbar-actions button').filter({ has: page.locator('.admin__locale') });
+  const language = page.getByTestId('shell-locale-toggle');
   const theme = page.locator('.admin__topbar-actions').getByRole('button', {
     name: /^(?:Light theme|Dark theme|Светлая тема|Тёмная тема)$/,
   });
   async function check(path, link) {
     await page.waitForURL((url) => url.pathname === path);
-    await page.getByRole('main').waitFor();
+    await main.waitFor();
     await link.and(page.locator('[aria-current="page"]')).waitFor();
+    await heading.waitFor();
+    assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, `Duplicate page title for ${path}`);
     assert.ok((await heading.innerText()).trim(), `Missing heading for ${path}`);
   }
   async function setLanguage(value) {
@@ -161,15 +164,16 @@ async function auditWorkspace() {
   const sessions = '/admin/security/sessions';
   const mfa = '/admin/security/mfa';
   const securityLink = sidebarLink('/admin/security');
+  const securityTab = (path) => main.getByRole('link').and(page.locator(`a[href="${path}"]`));
   await sidebarLink('/admin/security').click();
-  await page.locator(`.core-security .app-tabs__tab[href="${sessions}"]`).click();
+  await securityTab(sessions).click();
   await check(sessions, securityLink);
-  await page.locator(`.core-security .app-tabs__tab[href="${mfa}"]`).press('Enter');
+  await securityTab(mfa).press('Enter');
   await check(mfa, securityLink);
-  await page.locator(`.core-security .app-tabs__tab[href="${mfa}"][aria-current="page"]`).waitFor();
+  await securityTab(mfa).and(page.locator('[aria-current="page"]')).waitFor();
   await page.goBack();
   await check(sessions, securityLink);
-  await page.locator(`.core-security .app-tabs__tab[href="${sessions}"][aria-current="page"]`).waitFor();
+  await securityTab(sessions).and(page.locator('[aria-current="page"]')).waitFor();
   await page.goForward();
   await check(mfa, securityLink);
   await page.goBack();
@@ -229,6 +233,10 @@ async function auditWorkspace() {
   }
 }
 const prefix = 'test.configuration.browser.';
+async function openConfigurationTab(name) {
+  await page.getByRole('tab', { name, exact: true }).click();
+  await page.getByRole('tab', { name, exact: true, selected: true }).waitFor();
+}
 mkdirSync('screenshots', { recursive: true });
 try {
   await page.goto(env.APP_URL + '/admin/settings');
@@ -244,7 +252,7 @@ try {
   assert.equal(rows.find((r) => r.key === prefix + 'public').is_public, true);
   assert.equal(rows.find((r) => r.key === prefix + 'private').is_public, false);
   states.push('MFA operator login and typed public/private settings persist in PostgreSQL');
-  await button('Public configuration').click();
+  await openConfigurationTab('Public configuration');
   await page.getByRole('heading', { name: prefix + 'public', exact: true }).waitFor();
   assert.equal(await page.getByText('Internal marker', { exact: true }).count(), 0);
   const publicReply = (await (await api('/public/config', { token: null })).json()).data.settings;
@@ -276,7 +284,7 @@ try {
   );
   await stableScreenshot(page, 'screenshots/core-config-real-module.png');
   await navigateClientSide(page, '/admin/settings');
-  await button('Feature flags').click();
+  await openConfigurationTab('Feature flags');
   await button('Add feature flag').click();
   await page.locator('#config-flag-code').fill(prefix + 'flag');
   await selectDropdown(page, 'config-flag-module', moduleCode);
@@ -356,7 +364,7 @@ try {
   await button('Delete', true).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   assert.equal(state().flags.length, 0);
-  await button('System settings').click();
+  await openConfigurationTab('System settings');
   for (const key of [prefix + 'public', prefix + 'private']) {
     await page
       .locator('.config-card')

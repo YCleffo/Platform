@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
 import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
@@ -16,14 +16,15 @@ import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
 
 interface Props {
   title: string;
-  description?: string;
   width?: AppPageWidth;
   icon?: string;
   headingLevel?: 1 | 2;
   backTo?: RouteLocationRaw;
+  backLabel?: string;
   breadcrumbs?: readonly Breadcrumb[];
   loading?: boolean;
   error?: string | null;
+  errorKind?: AppErrorKind;
   notFound?: boolean;
   notFoundMessage?: string;
   accessDenied?: boolean;
@@ -37,14 +38,15 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  description: undefined,
   width: 'standard',
   icon: undefined,
   headingLevel: 1,
   backTo: undefined,
+  backLabel: undefined,
   breadcrumbs: undefined,
   loading: false,
   error: null,
+  errorKind: undefined,
   notFound: false,
   notFoundMessage: undefined,
   accessDenied: false,
@@ -59,43 +61,58 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{ retry: [] }>();
 const { t } = useI18n();
+const errorKind = computed(() =>
+  props.accessDenied ? 'access-denied' : props.notFound ? 'not-found' : props.errorKind,
+);
+const message = computed(() =>
+  props.accessDenied
+    ? props.accessDeniedMessage
+    : props.notFound
+      ? props.notFoundMessage
+      : props.error,
+);
 </script>
 
 <template>
   <AppPage
     class="app-entity-page"
     :width="props.width"
+    :loading="props.loading"
+    :loading-lines="4"
+    :error="message"
+    :error-kind="errorKind"
+    @retry="emit('retry')"
   >
-    <template #header>
+    <template #header="{ blocked }">
       <AppPageHeader
         :title="props.title"
-        :description="props.description"
         :icon="props.icon"
         :heading-level="props.headingLevel"
         :back-to="props.backTo"
+        :back-label="props.backLabel"
         :breadcrumbs="props.breadcrumbs"
         :title-class="props.titleClass"
       >
         <template
-          v-if="$slots.status"
+          v-if="$slots.status && !blocked"
           #status
         >
           <slot name="status" />
         </template>
         <template
-          v-if="$slots.meta"
+          v-if="$slots.meta && !blocked"
           #meta
         >
           <slot name="meta" />
         </template>
         <template
-          v-if="$slots.actions"
+          v-if="$slots.actions && !blocked"
           #actions
         >
           <slot name="actions" />
         </template>
         <template
-          v-if="$slots.menu"
+          v-if="$slots.menu && !blocked"
           #menu
         >
           <slot name="menu" />
@@ -103,64 +120,42 @@ const { t } = useI18n();
       </AppPageHeader>
     </template>
 
-    <AppTabs
-      v-if="props.tabs && props.tabs.length > 0"
-      :model-value="props.activeTab"
-      :items="props.tabs"
-      :label="props.tabsLabel ?? props.title"
-      class="app-entity-page__tabs"
-    />
-    <slot
-      v-else-if="$slots.tabs"
-      name="tabs"
-    />
-
-    <div
-      v-if="props.loading"
-      class="app-entity-page__state"
-      role="status"
-      :aria-label="t('common.loading')"
+    <template
+      v-if="props.tabs?.length || $slots.tabs"
+      #navigation
     >
-      <slot name="loading">
-        <AppSkeleton
-          variant="card"
-          :lines="4"
-        />
+      <AppTabs
+        v-if="props.tabs?.length"
+        :model-value="props.activeTab"
+        :items="props.tabs"
+        :label="props.tabsLabel ?? props.title"
+      />
+      <slot
+        v-else
+        name="tabs"
+      />
+    </template>
+    <template
+      v-if="$slots.loading"
+      #loading
+    >
+      <slot name="loading" />
+    </template>
+    <template
+      v-if="errorKind === 'not-found' && ($slots['not-found-action'] || props.backTo)"
+      #error
+    >
+      <slot name="not-found-action">
+        <AppButton
+          v-if="props.backTo"
+          variant="secondary"
+          :to="props.backTo"
+        >
+          {{ props.backLabel ?? t('common.back') }}
+        </AppButton>
       </slot>
-    </div>
-    <AppErrorState
-      v-else-if="props.notFound"
-      :title="t('common.notFoundTitle')"
-      :message="props.notFoundMessage"
-    >
-      <AppButton
-        v-if="props.backTo"
-        variant="secondary"
-        :to="props.backTo"
-      >
-        {{ t('common.back') }}
-      </AppButton>
-    </AppErrorState>
-    <AppErrorState
-      v-else-if="props.accessDenied"
-      :title="t('common.accessDeniedTitle')"
-      :message="props.accessDeniedMessage"
-    />
-    <AppErrorState
-      v-else-if="props.error"
-      :message="props.error"
-    >
-      <AppButton
-        variant="secondary"
-        @click="emit('retry')"
-      >
-        {{ t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-    <div
-      v-else
-      class="app-entity-page__layout"
-    >
+    </template>
+    <div class="app-entity-page__layout">
       <div class="app-entity-page__main">
         <AppPageSection
           v-if="props.metadata && props.metadata.length > 0"
@@ -181,14 +176,6 @@ const { t } = useI18n();
 </template>
 
 <style scoped>
-.app-entity-page__tabs {
-  min-width: 0;
-}
-
-.app-entity-page__state {
-  min-width: 0;
-}
-
 .app-entity-page__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

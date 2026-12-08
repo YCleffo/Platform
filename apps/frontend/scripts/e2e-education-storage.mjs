@@ -13,15 +13,25 @@ const completeRoute = '**/api/storage/transfers/*/complete';
 async function holdTransfer(page, method) {
   const entered = Promise.withResolvers();
   const released = Promise.withResolvers();
+  let intercepted = false;
   const handler = async (route) => {
     if (route.request().method() !== method) return route.fallback();
+    intercepted = true;
     entered.resolve();
     await released.promise;
     await route.abort('failed').catch(() => {});
   };
   await page.route(signed, handler);
+  const reserved = page.waitForResponse((response) =>
+    response.request().method() === 'POST'
+    && new URL(response.url()).pathname === '/api/storage/transfers',
+  );
+  // Teardown must preserve the original failure if the browser closes before reservation.
+  reserved.catch(() => {});
   return {
     async wait() {
+      const response = await reserved;
+      assert.equal(response.status(), 200, `Storage reservation failed before signed ${method}`);
       let timer;
       try {
         await Promise.race([
@@ -34,55 +44,53 @@ async function holdTransfer(page, method) {
     },
     async release() {
       released.resolve();
-      await page.unroute(signed, handler);
+      // On a reservation failure or late reply the route stays fail-closed until teardown.
+      if (intercepted) await page.unroute(signed, handler);
     },
   };
 }
 
-async function withObjectStoreOffline(check) {
+async function withObjectStoreOffline(check, verifyWritable) {
   const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 }).trim();
-  const labels = (container) => JSON.parse(docker('inspect', '--type', 'container', '--format', '{{json .Config.Labels}}', container));
+  const inspect = (container, format) => JSON.parse(docker('inspect', '--type', 'container', '--format', format, container));
   const core = process.env.CORE_TEST_CONTAINER;
   const storage = process.env.E2E_STORAGE_TEST_CONTAINER;
-  assert.ok(core && storage && !storage.startsWith('-'), 'The isolated SeaweedFS test container must be specified');
-  const coreLabels = labels(core);
-  const storageLabels = labels(storage);
+  assert.ok(core && storage && !core.startsWith('-') && !storage.startsWith('-'), 'The isolated Core and SeaweedFS test containers must be specified');
+  const coreLabels = inspect(core, '{{json .Config.Labels}}');
+  const storageLabels = inspect(storage, '{{json .Config.Labels}}');
   const project = coreLabels['com.docker.compose.project'];
-  assert.ok(project && storageLabels['com.docker.compose.project'] === project);
+  assert.ok(project && project !== 'platform' && project === process.env.COMPOSE_PROJECT_NAME
+    && storageLabels['com.docker.compose.project'] === project);
   assert.equal(coreLabels['com.docker.compose.service'], 'backend-test');
   assert.equal(storageLabels['com.docker.compose.service'], 'seaweedfs-test');
+  const networkId = (container) => inspect(container, '{{json .NetworkSettings.Networks}}')[`${project}_test_net`]?.NetworkID;
+  const network = networkId(core);
+  assert.ok(network && networkId(storage) === network, 'Storage must belong to the isolated Core network');
+  const ports = inspect(storage, '{{json .NetworkSettings.Ports}}')['8333/tcp'];
+  assert.ok(ports?.length === 1 && ports[0].HostIp === '127.0.0.1', 'Expected one loopback S3 publication');
+  const objectOrigin = `http://127.0.0.1:${ports[0].HostPort}`;
   const health = () => docker('inspect', '--type', 'container', '--format', '{{.State.Health.Status}}', storage);
   assert.equal(health(), 'healthy');
+  let outageFailure;
   try {
     docker('stop', '--time', '3', storage);
-    return await check();
-  } finally {
+    await check();
+  } catch (failure) {
+    outageFailure = failure;
+  }
+  try {
     docker('start', storage);
     const deadline = Date.now() + 45000;
     while (Date.now() < deadline && health() !== 'healthy') await delay(500);
     assert.equal(health(), 'healthy', 'SeaweedFS test service did not recover');
-    // Bucket reads can recover before the restarted volume server can accept writes.
-    const endpoint = new URL('/health/storage', process.env.CORE_API_URL);
-    const storageDeadline = Date.now() + 45000;
-    let ready = false;
-    while (!ready && Date.now() < storageDeadline) {
-      let volumeRegistered = false;
-      try {
-        const status = JSON.parse(docker('exec', storage, 'wget', '-q', '-O', '-', 'http://127.0.0.1:9333/dir/status'));
-        volumeRegistered = status.Topology?.DataCenters?.some(({ Racks }) =>
-          Racks?.some(({ DataNodes }) => DataNodes?.length > 0)) === true;
-      } catch {
-        // The master can be temporarily unavailable while it elects a leader.
-      }
-      if (volumeRegistered) {
-        const response = await fetch(endpoint, { signal: AbortSignal.timeout(3000) }).catch(() => null);
-        ready = response?.status === 200;
-        await response?.body?.cancel();
-      }
-      if (!ready) await delay(500);
+    await verifyWritable(objectOrigin);
+  } catch (recoveryFailure) {
+    if (outageFailure) {
+      throw new AggregateError([outageFailure, recoveryFailure], 'Storage outage and recovery both failed');
     }
-    assert.ok(ready, 'Core S3 readiness and volume-server registration did not recover after SeaweedFS restart');
+    throw recoveryFailure;
   }
+  if (outageFailure) throw outageFailure;
 }
 
 function signatureDeadline(url) {
@@ -118,15 +126,61 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
     assert.deepEqual(bytes, expected);
     assert.equal(digest(bytes), digest(expected));
   }
+  async function publish(name, trigger) {
+    const [complete] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.request().method() === 'POST'
+        && /^\/api\/storage\/transfers\/[^/]+\/complete$/.test(new URL(response.url()).pathname)),
+      trigger(),
+    ]);
+    assert.equal(complete.status(), 200, 'Core did not acknowledge the file publication');
+    assert.equal((await complete.json()).data.status, 'confirmed');
+    await row(name).waitFor();
+  }
   const name = 'frontend07-recovery.bin';
   const original = Buffer.from([0, 1, 127, 255, 9, 0]);
   const replacement = Buffer.from('confirmed replacement');
   const stale = Buffer.from('stale writing client');
 
+  async function verifyWritable(objectOrigin) {
+    const path = 'object-store-write-probe.bin';
+    const bytes = Buffer.from('isolated Storage readiness probe');
+    const ticket = await api('/tickets', {
+      resource, method: 'POST', status: 201,
+      body: { path, purpose: 'upload', expectedSize: bytes.length, expectedSha256: digest(bytes) },
+    });
+    const transfer = await api('/transfers', {
+      resource, method: 'POST', body: { ticketId: ticket.id, token: ticket.token },
+    });
+    const abort = () => api(`/transfers/${transfer.id}/abort`, { resource, method: 'POST', body: {} });
+    try {
+      const put = transfer.request;
+      assert.equal(put?.method, 'PUT');
+      assert.ok(new URL(put.url).origin === objectOrigin && signed(new URL(put.url)), 'Probe must use the isolated signed Storage endpoint');
+      const deadline = Date.now() + 45000;
+      let lastStatus;
+      do {
+        const response = await fetch(put.url, {
+          method: 'PUT', headers: put.headers, body: bytes,
+          redirect: 'manual', signal: AbortSignal.timeout(3000),
+        }).catch(() => null);
+        lastStatus = response?.status;
+        await response?.body?.cancel();
+        if (response?.ok) break;
+        assert.ok(lastStatus === undefined || lastStatus >= 500, `Signed write readiness probe was rejected: HTTP ${lastStatus}`);
+        await delay(500);
+      } while (Date.now() < deadline);
+      assert.ok(lastStatus >= 200 && lastStatus < 300, 'SeaweedFS did not accept a signed write through Core Storage');
+      assert.ok(!(await files()).some((file) => file.path === path), 'A staging write must not publish a file');
+    } finally {
+      assert.equal((await abort()).status, 'aborted');
+      assert.equal((await abort()).status, 'aborted');
+    }
+  }
+
   await selectOrganization(page, organizationId);
-  await chooseFile(name, original);
   try {
-    await row(name).waitFor();
+    await publish(name, () => chooseFile(name, original));
   } catch (error) {
     const message = await page.locator('main .edu-error[role="alert"]').first().textContent({ timeout: 1500 }).catch(() => '');
     throw new Error(`Initial signed upload did not publish${message ? ` (${message})` : ''}.`, { cause: error });
@@ -186,8 +240,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   } finally {
     await page.unroute(signed, networkFailure);
   }
-  await retry(networkName).click();
-  await row(networkName).waitFor();
+  await publish(networkName, () => retry(networkName).click());
   assert.equal((await versions(networkName))[0].sha256, digest(original));
   console.log('Storage A–D verified against Core and SeaweedFS, including all four viewports.');
 
@@ -197,14 +250,15 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
     await retry(outageName).waitFor();
     assert.ok(!(await files()).some((file) => file.path === outageName));
     assert.equal((await files()).find((file) => file.path === name).sha256, digest(original));
-  });
-  await retry(outageName).click();
-  await row(outageName).waitFor().catch(async (error) => {
+  }, verifyWritable);
+  await download(name, original);
+  await publish(outageName, () => retry(outageName).click()).catch(async (error) => {
     const message = await page.locator('main .edu-error[role="alert"]').first()
       .textContent({ timeout: 1500 }).catch(() => '');
     throw new Error(`Upload did not recover after the S3 restart${message ? ` (${message})` : ''}.`, { cause: error });
   });
   await download(outageName, replacement);
+  assert.deepEqual((await versions(outageName)).map((version) => version.sha256), [digest(replacement)]);
 
   const space = await api('/space', { resource });
   assert.equal(setQuota(space.totalBytes).updated, true);
@@ -369,8 +423,7 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   } finally {
     await interrupted.release();
   }
-  await chooseFile(reloadName, replacement);
-  await row(reloadName).waitFor();
+  await publish(reloadName, () => chooseFile(reloadName, replacement));
   await download(reloadName, replacement);
   mkdirSync('screenshots/education-real', { recursive: true });
   await page.screenshot({ path: 'screenshots/education-real/storage-recovery.png', animations: 'disabled' });

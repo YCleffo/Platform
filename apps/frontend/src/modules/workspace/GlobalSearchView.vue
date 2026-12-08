@@ -287,7 +287,6 @@ onBeforeUnmount(() => {
   <AppCollectionPage
     class="ws-search"
     :title="$t('workspace.searchTitle')"
-    :description="$t('workspace.searchSubtitle')"
     :loading="loading"
     :error="error || null"
     :empty="
@@ -342,6 +341,7 @@ onBeforeUnmount(() => {
               @keydown="onSearchKeydown"
             />
             <AppButton
+              leading-icon="search"
               type="submit"
               variant="primary"
             >

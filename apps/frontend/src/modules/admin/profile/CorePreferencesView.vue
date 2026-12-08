@@ -15,6 +15,7 @@ import {
   type ProfileSettings,
 } from './profileSettings';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
@@ -201,7 +202,6 @@ onMounted(() => {
   <section class="core-preferences">
     <AppSettingsSection
       :title="$t('coreProfile.languageTime')"
-      :description="$t('coreProfile.languageHint')"
       :heading-level="3"
     >
       <AppSkeleton
@@ -213,6 +213,7 @@ onMounted(() => {
         :message="prefError"
       >
         <AppButton
+          leading-icon="restart"
           variant="secondary"
           @click="loadPreferences"
         >
@@ -225,8 +226,11 @@ onMounted(() => {
         @submit.prevent="savePreferences"
       >
         <div class="core-preferences__fields">
-          <div>
-            <label for="core-profile-locale">{{ $t('coreProfile.language') }}</label>
+          <AppSettingsRow
+            :label="$t('coreProfile.language')"
+            label-for="core-profile-locale"
+            control-width="full"
+          >
             <AppDropdown
               id="core-profile-locale"
               v-model="localeValue"
@@ -234,9 +238,12 @@ onMounted(() => {
               :options="localeOptions"
               :disabled="prefSaving"
             />
-          </div>
-          <div>
-            <label for="core-profile-timezone">{{ $t('coreProfile.timezone') }}</label>
+          </AppSettingsRow>
+          <AppSettingsRow
+            :label="$t('coreProfile.timezone')"
+            label-for="core-profile-timezone"
+            control-width="full"
+          >
             <AppDropdown
               id="core-profile-timezone"
               v-model="timezoneValue"
@@ -245,7 +252,7 @@ onMounted(() => {
               searchable
               :disabled="prefSaving"
             />
-          </div>
+          </AppSettingsRow>
         </div>
         <AppButton
           variant="secondary"
@@ -256,6 +263,7 @@ onMounted(() => {
         </AppButton>
         <div class="core-preferences__actions">
           <AppButton
+            leading-icon="check"
             type="submit"
             :loading="prefSaving"
             :disabled="!prefDirty"
@@ -294,6 +302,7 @@ onMounted(() => {
       :message="settingsError"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="loadSettings"
       >
@@ -308,56 +317,78 @@ onMounted(() => {
       <div class="core-preferences__grid">
         <AppSettingsSection
           :title="$t('coreProfile.interface')"
-          :description="$t('coreProfile.interfaceHint')"
           :heading-level="3"
         >
-          <AppSwitch
-            id="core-profile-animations"
-            v-model="form.interface.animations"
+          <AppSettingsRow
             :label="$t('coreProfile.animations')"
-            :disabled="settingsSaving"
-          />
-          <AppSwitch
-            id="core-profile-transparency"
-            v-model="form.interface.transparency"
+            label-for="core-profile-animations"
+          >
+            <AppSwitch
+              id="core-profile-animations"
+              v-model="form.interface.animations"
+              :label="$t('coreProfile.animations')"
+              :show-label="false"
+              :disabled="settingsSaving"
+            />
+          </AppSettingsRow>
+          <AppSettingsRow
             :label="$t('coreProfile.transparency')"
-            :disabled="settingsSaving"
-          />
+            label-for="core-profile-transparency"
+          >
+            <AppSwitch
+              id="core-profile-transparency"
+              v-model="form.interface.transparency"
+              :label="$t('coreProfile.transparency')"
+              :show-label="false"
+              :disabled="settingsSaving"
+            />
+          </AppSettingsRow>
           <RouterLink :to="{ name: 'settings' }">
             {{ $t('coreProfile.browserAppearance') }}
           </RouterLink>
         </AppSettingsSection>
         <AppSettingsSection
           :title="$t('coreProfile.notifications')"
-          :description="$t('coreProfile.notificationsHint')"
           :heading-level="3"
         >
-          <AppSwitch
+          <AppSettingsRow
             v-for="key in ['browser', 'sound', 'email'] as const"
-            :id="`core-profile-${key}`"
             :key="key"
-            v-model="form.notifications[key]"
             :label="$t(`coreProfile.channel_${key}`)"
-            :disabled="settingsSaving"
-          />
+            :label-for="`core-profile-${key}`"
+          >
+            <AppSwitch
+              :id="`core-profile-${key}`"
+              v-model="form.notifications[key]"
+              :label="$t(`coreProfile.channel_${key}`)"
+              :show-label="false"
+              :disabled="settingsSaving"
+            />
+          </AppSettingsRow>
         </AppSettingsSection>
         <AppSettingsSection
           :title="$t('coreProfile.privacy')"
-          :description="$t('coreProfile.privacyHint')"
           :heading-level="3"
         >
           <p role="status">{{ $t(`corePresence.${presence.state}`) }}</p>
-          <AppSwitch
-            id="core-profile-online"
-            v-model="form.privacy.show_online_status"
+          <AppSettingsRow
             :label="$t('coreProfile.showOnline')"
-            :disabled="settingsSaving"
-          />
+            label-for="core-profile-online"
+          >
+            <AppSwitch
+              id="core-profile-online"
+              v-model="form.privacy.show_online_status"
+              :label="$t('coreProfile.showOnline')"
+              :show-label="false"
+              :disabled="settingsSaving"
+            />
+          </AppSettingsRow>
         </AppSettingsSection>
       </div>
       <AppSettingsSection class="core-preferences__save">
         <div class="core-preferences__actions">
           <AppButton
+            leading-icon="check"
             type="submit"
             :loading="settingsSaving"
             :disabled="!settingsDirty"
@@ -417,10 +448,6 @@ onMounted(() => {
   display: grid;
   gap: var(--space-16);
 }
-.core-preferences .app-card {
-  display: grid;
-  gap: var(--space-12);
-}
 .core-preferences p {
   color: var(--text-2);
   font-size: var(--type-body-medium-size);
@@ -436,21 +463,6 @@ onMounted(() => {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: var(--space-16);
   width: 100%;
-}
-.core-preferences__fields > div {
-  display: grid;
-  gap: var(--space-8);
-  min-width: 0;
-}
-.core-preferences__fields label {
-  color: var(--text-2);
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-.core-preferences__grid .app-card {
-  align-content: start;
 }
 .core-preferences__actions {
   display: flex;

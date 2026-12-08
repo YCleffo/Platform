@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { i18n } from '@/shared/i18n';
+import AppDropdown from './AppDropdown.vue';
 import AppTemporalPicker from './AppTemporalPicker.vue';
 
 async function openPicker(wrapper: ReturnType<typeof mount>): Promise<HTMLElement> {
@@ -95,6 +96,75 @@ describe('AppTemporalPicker', () => {
     } finally {
       wrapper.unmount();
       i18n.global.locale.value = 'ru';
+    }
+  });
+
+  it('only offers months and years within the allowed period', async () => {
+    const wrapper = mount(AppTemporalPicker, {
+      props: {
+        mode: 'date',
+        input: null,
+        modelValue: '2026-11-05',
+        min: '2026-11-04',
+        max: '2027-02-06',
+      },
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    });
+    try {
+      const panel = await openPicker(wrapper);
+      panel
+        .querySelector<HTMLButtonElement>('.app-temporal__navigation button[aria-expanded]')!
+        .click();
+      await nextTick();
+      const [month, year] = wrapper.findAllComponents(AppDropdown);
+      const dropdownProps = (dropdown: typeof month) =>
+        dropdown?.props() as { options: { value: string }[]; modelValue: string } | undefined;
+      expect(dropdownProps(month)?.options.map((option) => option.value)).toEqual(['11', '12']);
+      expect(dropdownProps(year)?.options.map((option) => option.value)).toEqual(['2026', '2027']);
+      year!.vm.$emit('update:modelValue', '2027');
+      await nextTick();
+      expect(dropdownProps(month)?.options.map((option) => option.value)).toEqual(['1', '2']);
+      expect(dropdownProps(month)?.modelValue).toBe('2');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('explains why a wheel selection cannot be confirmed and accepts the next valid value', async () => {
+    const wrapper = mount(AppTemporalPicker, {
+      props: {
+        mode: 'time',
+        input: null,
+        modelValue: '10:00',
+        min: '10:00',
+        max: '10:15',
+        step: 900,
+      },
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    });
+    try {
+      const panel = await openPicker(wrapper);
+      const minutes = panel.querySelectorAll('[role="listbox"]')[1]!;
+      const choose = (value: string) =>
+        Array.from(minutes.querySelectorAll<HTMLElement>('[role="option"]'))
+          .find((day) => day.textContent?.trim() === value)!
+          .click();
+      choose('14');
+      await nextTick();
+      const apply = panel.querySelector<HTMLButtonElement>('.app-button')!;
+      const issue = panel.querySelector('[role="status"]')!;
+      expect(issue.textContent?.trim()).toBe(i18n.global.t('common.timeStep'));
+      expect(apply.disabled).toBe(true);
+      expect(apply.getAttribute('aria-describedby')).toBe(issue.id);
+      choose('15');
+      await nextTick();
+      expect(apply.disabled).toBe(false);
+      apply.click();
+      expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['10:15']);
+    } finally {
+      wrapper.unmount();
     }
   });
 

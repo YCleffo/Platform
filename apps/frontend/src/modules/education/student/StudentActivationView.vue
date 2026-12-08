@@ -60,7 +60,6 @@ async function activate(): Promise<void> {
         <AppPageHeader
           class="edu-page-title"
           :title="t('education.activateStudentAccount')"
-          :description="t('education.studentActivationHint')"
         />
       </template>
       <AppPageSection padding="large">
@@ -70,6 +69,7 @@ async function activate(): Promise<void> {
         >
           <AppInput
             id="education-student-invite"
+            :hint="t('education.studentActivationHint')"
             v-model="code"
             :label="t('education.inviteCode')"
             maxlength="64"
@@ -86,6 +86,7 @@ async function activate(): Promise<void> {
           </p>
           <div class="edu-form-actions">
             <AppButton
+              leading-icon="check"
               type="submit"
               :disabled="busy"
               variant="primary"

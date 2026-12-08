@@ -2,23 +2,23 @@
 import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { AppPageWidth } from '@/shared/ui/pages/AppPage.vue';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
 
 interface Props {
-  title: string;
-  description?: string;
+  title?: string;
   width?: AppPageWidth;
   backTo?: RouteLocationRaw;
   breadcrumbs?: readonly Breadcrumb[];
   loading?: boolean;
   error?: string | null;
+  errorKind?: AppErrorKind;
   actionError?: string | null;
   submitting?: boolean;
+  submitDisabled?: boolean;
   unsaved?: boolean;
   submitLabel?: string;
   cancelLabel?: string;
@@ -28,14 +28,16 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  description: undefined,
+  title: undefined,
   width: 'narrow',
   backTo: undefined,
   breadcrumbs: undefined,
   loading: false,
   error: null,
+  errorKind: undefined,
   actionError: null,
   submitting: false,
+  submitDisabled: false,
   unsaved: false,
   submitLabel: undefined,
   cancelLabel: undefined,
@@ -52,28 +54,35 @@ const { t } = useI18n();
   <AppPage
     class="app-form-page"
     :width="props.width"
+    :loading="props.loading"
+    :loading-lines="5"
+    :error="props.error"
+    :error-kind="props.errorKind"
+    @retry="emit('retry')"
   >
-    <template #header>
+    <template
+      v-if="props.title"
+      #header="{ blocked }"
+    >
       <AppPageHeader
         :title="props.title"
-        :description="props.description"
         :back-to="props.backTo"
         :breadcrumbs="props.breadcrumbs"
       >
         <template
-          v-if="$slots.status"
+          v-if="$slots.status && !blocked"
           #status
         >
           <slot name="status" />
         </template>
         <template
-          v-if="$slots.meta"
+          v-if="$slots.meta && !blocked"
           #meta
         >
           <slot name="meta" />
         </template>
         <template
-          v-if="$slots['header-actions']"
+          v-if="$slots['header-actions'] && !blocked"
           #actions
         >
           <slot name="header-actions" />
@@ -81,34 +90,16 @@ const { t } = useI18n();
       </AppPageHeader>
     </template>
 
-    <div
-      v-if="props.loading"
-      class="app-form-page__state"
-      role="status"
-      :aria-label="t('common.loading')"
+    <template
+      v-if="$slots.loading"
+      #loading
     >
-      <slot name="loading">
-        <AppSkeleton
-          variant="card"
-          :lines="5"
-        />
-      </slot>
-    </div>
-    <AppErrorState
-      v-else-if="props.error"
-      :message="props.error"
-    >
-      <AppButton
-        variant="secondary"
-        @click="emit('retry')"
-      >
-        {{ t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
+      <slot name="loading" />
+    </template>
     <form
-      v-else
       class="app-form-page__form"
-      @submit.prevent="emit('submit')"
+      :aria-busy="props.submitting || undefined"
+      @submit.prevent="!props.submitting && !props.submitDisabled && emit('submit')"
     >
       <p
         v-if="props.unsaved"
@@ -149,8 +140,9 @@ const { t } = useI18n();
           </AppButton>
           <AppButton
             type="submit"
+            leading-icon="check"
             :loading="props.submitting"
-            :disabled="props.submitting"
+            :disabled="props.submitting || props.submitDisabled"
           >
             {{ props.submitLabel ?? t('common.save') }}
           </AppButton>
@@ -161,7 +153,6 @@ const { t } = useI18n();
 </template>
 
 <style scoped>
-.app-form-page__state,
 .app-form-page__form,
 .app-form-page__content {
   min-width: 0;

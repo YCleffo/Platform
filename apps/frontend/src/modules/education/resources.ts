@@ -2,13 +2,27 @@ import { onScopeDispose, shallowRef, ref, watch, type WatchSource } from 'vue';
 import {
   ApiError,
   ApiResponseError,
+  NetworkError,
   RequestAbortedError,
   SupersededOperationError,
 } from '@/shared/api/errors';
+import type { AppErrorKind } from '@/shared/ui/feedback/AppErrorState.vue';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { educationMeasurements } from './cache';
 import { useEducationWorkspace } from './workspace';
 import { useEducationI18n } from './i18n';
+
+export function educationPageErrorKind(error: unknown): AppErrorKind | undefined {
+  if (!error) return undefined;
+  if (error instanceof NetworkError) return navigator.onLine === false ? 'offline' : 'network';
+  if (error instanceof ApiError) {
+    if (error.status === 403) return 'access-denied';
+    if (error.status === 404) return 'not-found';
+    if (error.status === 400 || error.status === 422) return 'validation';
+    return 'recoverable';
+  }
+  return 'unexpected';
+}
 
 export function useEducationError() {
   const { t } = useEducationI18n();

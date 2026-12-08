@@ -202,6 +202,7 @@ const when = (value: string) =>
             required
           />
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="invalidPeriod || loading"
             variant="soft"

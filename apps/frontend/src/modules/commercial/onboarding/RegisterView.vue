@@ -68,9 +68,9 @@ async function resend(): Promise<void> {
   <AppFormShell
     v-if="registered"
     :title="$t('auth.checkEmail')"
-    :subtitle="$t('auth.registerSuccess')"
     centered
   >
+    <p role="status">{{ $t('auth.registerSuccess') }}</p>
     <template #icon>
       <span
         class="register__icon"
@@ -82,6 +82,7 @@ async function resend(): Promise<void> {
     <div class="register__resend">
       <p class="register__hint">{{ $t('auth.resendTitle') }}</p>
       <AppButton
+        leading-icon="mail"
         variant="secondary"
         :loading="resending"
         :disabled="form.values.email === ''"
@@ -102,7 +103,6 @@ async function resend(): Promise<void> {
   <AppFormShell
     v-else
     :title="$t('auth.signUp')"
-    :subtitle="$t('auth.signUpSubtitle')"
     :error="message"
   >
     <form
@@ -129,6 +129,7 @@ async function resend(): Promise<void> {
         required
       />
       <AppButton
+        leading-icon="check"
         type="submit"
         :loading="submitting"
         block

@@ -1,15 +1,35 @@
+<script lang="ts">
+export type AppErrorKind =
+  | 'error'
+  | 'recoverable'
+  | 'network'
+  | 'offline'
+  | 'access-denied'
+  | 'not-found'
+  | 'validation'
+  | 'unexpected';
+
+function isRetryableError(kind: AppErrorKind): boolean {
+  return kind === 'error' || kind === 'recoverable' || kind === 'network' || kind === 'offline';
+}
+
+export function isTerminalPageError(kind: AppErrorKind | undefined): boolean {
+  return kind === 'access-denied' || kind === 'not-found';
+}
+</script>
+
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { CircleAlert } from '@/shared/ui/icons';
 
-type ErrorKind = 'error' | 'offline' | 'access-denied' | 'not-found';
-
 interface Props {
-  kind?: ErrorKind;
+  kind?: AppErrorKind;
   title?: string;
   message?: string;
   headingLevel?: 1 | 2 | 3;
+  retry?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -17,10 +37,14 @@ const props = withDefaults(defineProps<Props>(), {
   title: undefined,
   message: undefined,
   headingLevel: undefined,
+  retry: false,
 });
 
-defineEmits<{ retry: [] }>();
+const emit = defineEmits<{ retry: [] }>();
 const { t } = useI18n();
+const announcementRole = computed(() =>
+  props.kind === 'offline' || props.kind === 'not-found' ? 'status' : 'alert',
+);
 
 const effectiveTitle = computed(() => {
   if (props.title) return props.title;
@@ -39,7 +63,7 @@ const effectiveMessage = computed(() => {
 <template>
   <div
     class="app-error"
-    role="alert"
+    :role="announcementRole"
   >
     <div class="app-error__icon">
       <CircleAlert
@@ -60,7 +84,16 @@ const effectiveMessage = computed(() => {
     >
       {{ effectiveMessage }}
     </p>
-    <slot />
+    <slot>
+      <AppButton
+        v-if="props.retry && isRetryableError(props.kind)"
+        type="button"
+        variant="secondary"
+        @click="emit('retry')"
+      >
+        {{ t('common.retry') }}
+      </AppButton>
+    </slot>
   </div>
 </template>
 

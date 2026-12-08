@@ -58,7 +58,6 @@ async function onSubmit(): Promise<void> {
 <template>
   <AppFormShell
     :title="$t('auth.signIn')"
-    :subtitle="$t('auth.signInSubtitle')"
     :error="message"
   >
     <form
@@ -92,6 +91,7 @@ async function onSubmit(): Promise<void> {
         required
       />
       <AppButton
+        leading-icon="login"
         type="submit"
         :loading="submitting"
         block

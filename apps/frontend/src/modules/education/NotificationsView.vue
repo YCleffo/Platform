@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useHomeworkResource } from './homework/resources';
@@ -30,12 +31,15 @@ const { data, loading, error, refresh } = useHomeworkResource(
 
 <template>
   <AppCollectionPage
-    class="edu-page-title"
+    v-if="attention || !organizationId || !personId"
     :title="t(attention ? 'education.attention' : 'education.notifications')"
     :loading="attention && loading"
     :error="attention && error ? issue(error) : null"
     :empty="attention && data && !data.items.length ? t('education.noNotifications') : null"
     :show-pagination="false"
+    :heading-level="student ? 2 : 1"
+    :access-denied="!attention && (!organizationId || !personId)"
+    :access-denied-message="t('workspace.notificationsNoScope')"
     @retry="refresh"
   >
     <template #header-actions>
@@ -62,13 +66,17 @@ const { data, loading, error, refresh } = useHomeworkResource(
         </li>
       </ul>
     </template>
+  </AppCollectionPage>
+  <AppPage v-else>
     <NotificationsCenterView
-      v-else-if="organizationId && personId"
       :organization-id="organizationId"
       :person-id="personId"
       education
       :student="student"
       :timezone="timezone"
+      :heading-level="student ? 2 : 1"
+      :back-to="student ? '/student/home' : '/today'"
+      :back-label="t('education.today')"
     />
-  </AppCollectionPage>
+  </AppPage>
 </template>

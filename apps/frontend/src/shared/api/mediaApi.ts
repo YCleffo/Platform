@@ -1,6 +1,13 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
-import { ApiError, NetworkError } from '@/shared/api/errors';
-import { coreAdminSession } from '@/core/admin/session';
+import { watch } from 'vue';
+import {
+  ApiError,
+  ApiResponseError,
+  NetworkError,
+  SupersededOperationError,
+} from '@/shared/api/errors';
+import { hashBlobSha256, sendBinary } from './binaryTransfer';
+import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { coreClientHeaders } from '@/core/admin/clientInstance';
 
 export interface ReservedMediaUpload {
@@ -74,27 +81,6 @@ export interface UploadProgressInfo {
   percent: number | null;
 }
 
-export interface UploadBinaryOptions {
-  headers?: Record<string, string>;
-  signal?: AbortSignal;
-  onProgress?: (info: UploadProgressInfo) => void;
-  method?: 'POST' | 'PUT';
-}
-
-function createAbortError(): DOMException {
-  return new DOMException('The operation was aborted.', 'AbortError');
-}
-
-function isSameOriginApiUrl(url: string): boolean {
-  if (url.startsWith('/')) return true;
-  try {
-    const parsed = new URL(url, window.location.origin);
-    return parsed.origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
-
 function parseXhrResponse(raw: string): unknown {
   if (!raw) return undefined;
   try {
@@ -138,136 +124,57 @@ function parseXhrError(status: number, raw: string): ApiError {
   return new ApiError(status, 'upload_failed', 'Upload failed.');
 }
 
-/**
- * Uploads binary payload with real XHR upload.onprogress events and AbortSignal cancellation.
- * Falls back cleanly to fetch if XMLHttpRequest is unavailable.
- */
-export async function uploadBinaryWithProgress<T = UploadedMediaResult>(
-  url: string,
-  fileOrBlob: Blob,
-  options: UploadBinaryOptions = {},
-): Promise<T> {
-  if (options.signal?.aborted) {
-    throw createAbortError();
-  }
-
-  const headers: Record<string, string> = { ...(options.headers ?? {}) };
-  if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
-    headers['Content-Type'] = fileOrBlob.type || 'application/octet-stream';
-  }
-  if (isSameOriginApiUrl(url)) {
-    const token = coreAdminSession.accessToken();
-    if (token && !Object.keys(headers).some((k) => k.toLowerCase() === 'authorization')) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    for (const [key, value] of Object.entries(coreClientHeaders())) {
-      if (!Object.keys(headers).some((k) => k.toLowerCase() === key.toLowerCase())) {
-        headers[key] = value;
-      }
-    }
-  }
-
-  const method = options.method ?? 'POST';
-
-  if (typeof XMLHttpRequest === 'undefined') {
-    const response = await fetch(url, {
-      method,
-      body: fileOrBlob,
-      headers,
-      signal: options.signal,
-      credentials: isSameOriginApiUrl(url) ? 'same-origin' : 'omit',
-    });
-    const text = await response.text();
-    if (!response.ok) {
-      throw parseXhrError(response.status, text);
-    }
+async function uploadMediaBinary(
+  assetId: string,
+  blob: Blob,
+  headers: Record<string, string>,
+  options: { signal?: AbortSignal; onProgress?: (info: UploadProgressInfo) => void },
+): Promise<UploadedMediaResult> {
+  options.signal?.throwIfAborted();
+  const url = '/api/media/upload/' + encodeURIComponent(assetId);
+  const token = coreAdminSession.accessToken();
+  const requestHeaders = {
+    ...coreClientHeaders(),
+    ...headers,
+    ...(token ? { Authorization: 'Bearer ' + token } : {}),
+  };
+  const onProgress = ({
+    loaded,
+    total,
+    lengthComputable,
+  }: Pick<ProgressEvent, 'loaded' | 'total' | 'lengthComputable'>) => {
+    const size = lengthComputable ? total : blob.size;
     options.onProgress?.({
-      loaded: fileOrBlob.size,
-      total: fileOrBlob.size,
-      lengthComputable: true,
-      percent: 100,
+      loaded,
+      total: size,
+      lengthComputable: lengthComputable || size > 0,
+      percent: size > 0 ? Math.max(0, Math.min(100, Math.round((loaded / size) * 100))) : null,
     });
-    return parseXhrResponse(text) as T;
+  };
+  let response: { status: number; text: string };
+  if (typeof XMLHttpRequest === 'undefined') {
+    const result = await fetch(url, {
+      method: 'POST',
+      body: blob,
+      headers: requestHeaders,
+      signal: options.signal,
+      credentials: 'same-origin',
+    });
+    response = { status: result.status, text: await result.text() };
+    if (result.ok) onProgress({ loaded: blob.size, total: blob.size, lengthComputable: true });
+  } else {
+    response = await sendBinary(blob, {
+      url,
+      method: 'POST',
+      headers: requestHeaders,
+      signal: options.signal,
+      authenticated: true,
+      onProgress,
+    });
   }
-
-  return new Promise<T>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    let settled = false;
-
-    const cleanup = () => {
-      options.signal?.removeEventListener('abort', onAbort);
-    };
-
-    const fail = (err: unknown) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(err);
-    };
-
-    const onAbort = () => {
-      xhr.abort();
-      fail(createAbortError());
-    };
-
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-
-    xhr.open(method, url, true);
-    xhr.withCredentials = isSameOriginApiUrl(url);
-
-    for (const [name, value] of Object.entries(headers)) {
-      if (!/^(host|content-length|user-agent)$/i.test(name)) {
-        xhr.setRequestHeader(name, value);
-      }
-    }
-
-    if (xhr.upload) {
-      xhr.upload.onprogress = (event) => {
-        if (options.signal?.aborted) return;
-        const knownTotal = event.lengthComputable
-          ? event.total
-          : fileOrBlob.size > 0
-            ? fileOrBlob.size
-            : 0;
-        const percent =
-          knownTotal > 0
-            ? Math.max(0, Math.min(100, Math.round((event.loaded / knownTotal) * 100)))
-            : null;
-        options.onProgress?.({
-          loaded: event.loaded,
-          total: knownTotal,
-          lengthComputable: event.lengthComputable || knownTotal > 0,
-          percent,
-        });
-      };
-    }
-
-    xhr.onabort = () => fail(createAbortError());
-    xhr.onerror = () => fail(new NetworkError());
-    xhr.onload = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(parseXhrResponse(xhr.responseText) as T);
-      } else {
-        reject(parseXhrError(xhr.status, xhr.responseText));
-      }
-    };
-
-    try {
-      xhr.send(fileOrBlob);
-    } catch (err) {
-      fail(err);
-    }
-  });
-}
-
-export async function computeBlobSha256(blob: Blob): Promise<string> {
-  const buffer = await blob.arrayBuffer();
-  const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (response.status < 200 || response.status >= 300)
+    throw parseXhrError(response.status, response.text);
+  return parseXhrResponse(response.text) as UploadedMediaResult;
 }
 
 export const mediaApi = {
@@ -295,30 +202,23 @@ export const mediaApi = {
     sha256: string,
     options?: { signal?: AbortSignal; onProgress?: (info: UploadProgressInfo) => void },
   ): Promise<UploadedMediaResult> {
-    if (options?.signal || options?.onProgress) {
-      return uploadBinaryWithProgress<UploadedMediaResult>(
-        `/api/media/upload/${encodeURIComponent(assetId)}`,
-        blob,
-        {
-          headers: {
-            'X-Education-Organization': organizationId,
-            'Content-Type': blob.type || 'application/octet-stream',
-            'X-Content-Sha256': sha256,
-          },
-          signal: options.signal,
-          onProgress: options.onProgress,
-        },
-      );
+    const headers = {
+      'X-Education-Organization': organizationId,
+      'Content-Type': blob.type || 'application/octet-stream',
+      'X-Content-Sha256': sha256,
+    };
+    if (options?.onProgress) {
+      return uploadMediaBinary(assetId, blob, headers, options);
     }
-    return coreAdminHttp.request<UploadedMediaResult>(`/media/upload/${assetId}`, {
-      method: 'POST',
-      body: blob,
-      headers: {
-        'X-Education-Organization': organizationId,
-        'Content-Type': blob.type || 'application/octet-stream',
-        'X-Content-Sha256': sha256,
+    return coreAdminHttp.request<UploadedMediaResult>(
+      '/media/upload/' + encodeURIComponent(assetId),
+      {
+        method: 'POST',
+        body: blob,
+        headers,
+        signal: options?.signal,
       },
-    });
+    );
   },
 
   async cancelUpload(
@@ -339,11 +239,13 @@ export const mediaApi = {
     organizationId: string,
     assetId: string,
     metadata?: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<MediaAsset> {
     return coreAdminHttp.request<MediaAsset>(`/media/${assetId}/confirm`, {
       method: 'POST',
       body: { metadata },
       headers: { 'X-Education-Organization': organizationId },
+      signal,
     });
   },
 
@@ -365,10 +267,15 @@ export const mediaApi = {
     });
   },
 
-  async getAsset(organizationId: string, assetId: string): Promise<MediaAsset> {
+  async getAsset(
+    organizationId: string,
+    assetId: string,
+    signal?: AbortSignal,
+  ): Promise<MediaAsset> {
     return coreAdminHttp.request<MediaAsset>(`/media/${assetId}`, {
       method: 'GET',
       headers: { 'X-Education-Organization': organizationId },
+      signal,
     });
   },
 
@@ -456,15 +363,26 @@ export const mediaApi = {
       kind: 'voice' | 'video_note' | 'audio' | 'video' | 'image' | 'document';
       name: string;
       durationSeconds?: number;
+      filePlacement?: { folderPath: string };
     },
     options?: {
       signal?: AbortSignal;
       onProgress?: (info: UploadProgressInfo) => void;
       onReserved?: (reservation: ReservedMediaUpload) => void;
     },
-  ): Promise<string> {
-    const sha256 = await computeBlobSha256(blob);
-    options?.signal?.throwIfAborted();
+  ): Promise<{ id: string; asset: MediaAsset | null }> {
+    const epoch = coreAdminSession.epoch();
+    const sessionAbort = new AbortController();
+    const stopWatching = watch(
+      coreAdminSessionEpoch,
+      () => {
+        sessionAbort.abort(new SupersededOperationError());
+      },
+      { flush: 'sync' },
+    );
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, sessionAbort.signal])
+      : sessionAbort.signal;
     const mime =
       blob.type ||
       (input.kind === 'voice'
@@ -472,33 +390,74 @@ export const mediaApi = {
         : input.kind === 'video_note'
           ? 'video/webm'
           : 'application/octet-stream');
-    const reserved = await this.reserveUpload(organizationId, {
-      kind: input.kind,
-      name: input.name,
-      mime,
-      sizeBytes: blob.size,
-      sha256,
-    });
-    options?.onReserved?.(reserved);
+    let reserved: ReservedMediaUpload | undefined;
     try {
-      options?.signal?.throwIfAborted();
+      const sha256 = await hashBlobSha256(blob, signal);
+      signal.throwIfAborted();
+      reserved = await this.reserveUpload(organizationId, {
+        kind: input.kind,
+        name: input.name,
+        mime,
+        sizeBytes: blob.size,
+        sha256,
+      });
+      signal.throwIfAborted();
+      options?.onReserved?.(reserved);
+      signal.throwIfAborted();
       await this.uploadBinary(organizationId, reserved.id, blob, sha256, {
-        signal: options?.signal,
+        signal,
         onProgress: options?.onProgress,
       });
-      options?.signal?.throwIfAborted();
-      if (input.durationSeconds !== undefined) {
-        await this.confirmUpload(organizationId, reserved.id, {
-          durationSeconds: input.durationSeconds,
-        });
+      signal.throwIfAborted();
+      const metadata = input.filePlacement
+        ? {
+            mimeType: mime,
+            sizeBytes: blob.size,
+            sha256,
+            ...(input.filePlacement.folderPath
+              ? { folderPath: input.filePlacement.folderPath }
+              : {}),
+          }
+        : input.durationSeconds !== undefined
+          ? { durationSeconds: input.durationSeconds }
+          : null;
+      let asset: MediaAsset | null = null;
+      if (metadata) {
+        try {
+          asset = await this.confirmUpload(organizationId, reserved.id, metadata, signal);
+        } catch (error) {
+          signal.throwIfAborted();
+          if (!(
+            error instanceof NetworkError ||
+            error instanceof ApiResponseError ||
+            (error instanceof ApiError && error.status >= 500)
+          )) {
+            throw error;
+          }
+          // The server may have already committed the asset even though the response was lost.
+          const confirmed = await this.getAsset(organizationId, reserved.id, signal).catch(
+            () => null,
+          );
+          if (
+            confirmed?.status !== 'READY' ||
+            confirmed.sha256 !== sha256 ||
+            confirmed.sizeBytes !== blob.size
+          ) {
+            throw error;
+          }
+          asset = confirmed;
+        }
       }
-      options?.signal?.throwIfAborted();
-      return reserved.id;
+      signal.throwIfAborted();
+      return { id: reserved.id, asset };
     } catch (error) {
-      if (options?.signal?.aborted) {
+      if (reserved && signal.aborted && coreAdminSession.epoch() === epoch) {
         await this.cancelUpload(reserved.id, organizationId).catch(() => undefined);
       }
+      signal.throwIfAborted();
       throw error;
+    } finally {
+      stopWatching();
     }
   },
 
@@ -530,13 +489,17 @@ export const mediaApi = {
         : blob.type.includes('webm') || kind === 'voice' || kind === 'video_note'
           ? 'webm'
           : 'bin';
-    const id = await this.uploadAsset(
+    const epoch = coreAdminSession.epoch();
+    const { id } = await this.uploadAsset(
       organizationId,
       blob,
       { kind, name: `${kind}_${Date.now()}.${ext}`, durationSeconds },
       options,
     );
-    const playback = await this.getPlaybackUrl(organizationId, id);
+    if (coreAdminSession.epoch() !== epoch) throw new SupersededOperationError();
+    const playback = await this.getPlaybackUrl(organizationId, id, undefined, options?.signal);
+    if (coreAdminSession.epoch() !== epoch) throw new SupersededOperationError();
+    options?.signal?.throwIfAborted();
 
     return {
       id: id,

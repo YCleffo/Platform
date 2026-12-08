@@ -282,7 +282,6 @@ function exportGradebookCsv(): void {
       <AppPageHeader
         class="edu-page-title"
         :title="`${data?.group.name ?? t('education.journal')} · ${t('education.journal')}`"
-        :description="t('education.journalDescription')"
         :back-to="`/groups/${id}`"
       >
         <template
@@ -346,6 +345,7 @@ function exportGradebookCsv(): void {
             ]"
           />
           <AppButton
+            leading-icon="restart"
             type="submit"
             :disabled="periodInvalid"
             variant="soft"

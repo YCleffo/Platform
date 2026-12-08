@@ -102,6 +102,44 @@ describe('parent child navigation', () => {
     );
     expect(wrapper.find('router-view-stub').exists()).toBe(true);
   });
+  it('keeps the mounted child view during an unchanged background context refresh', async () => {
+    const wrapper = open();
+    await flushPromises();
+    const workspace = useParentWorkspace();
+    const routeView = wrapper.get('router-view-stub').element;
+    const revision = workspace.revision;
+    let resolveContext!: (value: ParentContext) => void;
+    vi.mocked(parentApi.context).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveContext = resolve;
+        }),
+    );
+
+    const refresh = workspace.loadContext(parentChildKey(second));
+    await flushPromises();
+    expect(wrapper.get('router-view-stub').element).toBe(routeView);
+    expect(workspace.child?.id).toBe(second.id);
+    resolveContext({ ...context, children: [first, { ...second, name: 'Updated child name' }] });
+    await refresh;
+    await flushPromises();
+    expect(workspace.child?.name).toBe('Updated child name');
+    expect(workspace.revision).toBe(revision);
+    expect(wrapper.get('router-view-stub').element).toBe(routeView);
+  });
+  it('removes the mounted child view if background revalidation denies the context', async () => {
+    const wrapper = open();
+    await flushPromises();
+    expect(wrapper.find('router-view-stub').exists()).toBe(true);
+    const workspace = useParentWorkspace();
+    vi.mocked(parentApi.context).mockRejectedValueOnce(new Error('Access denied'));
+
+    await workspace.loadContext(parentChildKey(second));
+    await flushPromises();
+    expect(workspace.child).toBeNull();
+    expect(workspace.context).toBeNull();
+    expect(wrapper.find('router-view-stub').exists()).toBe(false);
+  });
   it('keeps the newer authorized child route when an older context request completes', async () => {
     const route = state.route as { query: { child: string; organization: string } };
     route.query = { child: first.id, organization: first.organizationId };

@@ -4,7 +4,7 @@ import { AppIcon } from '@/shared/ui/icons';
 import { ref } from 'vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAccount } from '@/shared/api/core/account';
-import { useTheme } from '@/app/theme';
+import ThemePreferenceField from '@/app/appearance/ThemePreferenceField.vue';
 import { applyAccountLocale, setLocale } from '@/shared/i18n';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -22,7 +22,6 @@ const workspace = useEducationWorkspace();
 const auth = useAdminAuthStore();
 const { t } = useEducationI18n();
 const issue = useEducationError();
-const { theme, setTheme } = useTheme();
 const name = ref(workspace.header!.displayName ?? '');
 const avatar = ref(workspace.header!.avatarFileId);
 const removeAvatar = ref(false);
@@ -101,7 +100,6 @@ async function reconcile(): Promise<void> {
       <AppPageHeader
         class="edu-page-title"
         :title="t('education.more')"
-        :description="t('education.settingsDescription')"
       >
         <template #actions>
           <AppButton
@@ -143,6 +141,7 @@ async function reconcile(): Promise<void> {
         {{ t('education.materials') }}
       </AppButton>
       <AppButton
+        leading-icon="search"
         to="/search"
         variant="soft"
       >
@@ -206,10 +205,7 @@ async function reconcile(): Promise<void> {
     >
       {{ t('education.saved') }}
     </p>
-    <AppPageSection
-      :title="t('education.profile')"
-      :description="t('education.profileDescription')"
-    >
+    <AppPageSection :title="t('education.profile')">
       <form
         class="edu-form"
         @submit.prevent="save"
@@ -240,6 +236,7 @@ async function reconcile(): Promise<void> {
         />
         <div class="edu-form-actions">
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="busy || uncertain"
             variant="primary"
@@ -249,10 +246,7 @@ async function reconcile(): Promise<void> {
         </div>
       </form>
     </AppPageSection>
-    <AppPageSection
-      :title="t('education.language')"
-      :description="t('education.languageDescription')"
-    >
+    <AppPageSection :title="t('education.language')">
       <form
         class="edu-form"
         @submit.prevent="savePreferences"
@@ -277,6 +271,7 @@ async function reconcile(): Promise<void> {
         />
         <div class="edu-form-actions">
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="busy || uncertain"
             variant="primary"
@@ -286,28 +281,8 @@ async function reconcile(): Promise<void> {
         </div>
       </form>
     </AppPageSection>
-    <AppPageSection
-      :title="t('education.appearance')"
-      :description="t('education.appearanceDescription')"
-    >
-      <div class="edu-toolbar">
-        <AppButton
-          type="button"
-          :aria-pressed="theme === 'light'"
-          variant="soft"
-          @click="setTheme('light')"
-        >
-          {{ t('education.light') }}
-        </AppButton>
-        <AppButton
-          type="button"
-          :aria-pressed="theme === 'dark'"
-          variant="soft"
-          @click="setTheme('dark')"
-        >
-          {{ t('education.dark') }}
-        </AppButton>
-      </div>
+    <AppPageSection :title="t('education.appearance')">
+      <ThemePreferenceField />
     </AppPageSection>
   </AppPage>
 </template>

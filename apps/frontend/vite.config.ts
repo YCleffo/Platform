@@ -24,6 +24,12 @@ export default defineConfig(({ mode }) => {
       }
     });
   };
+  const coreProxy: ProxyOptions = {
+    target: coreTarget,
+    changeOrigin: true,
+    agent: proxyAgent,
+    configure: configureProxy,
+  };
 
   return {
     plugins: [vue()],
@@ -58,12 +64,8 @@ export default defineConfig(({ mode }) => {
           agent: proxyAgent,
           configure: configureProxy,
         },
-        '/api': {
-          target: coreTarget,
-          changeOrigin: true,
-          agent: proxyAgent,
-          configure: configureProxy,
-        },
+        '/api': { ...coreProxy },
+        '^/health/(live|ready|storage)(\\?|$)': { ...coreProxy },
       },
     },
   };

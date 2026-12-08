@@ -4,19 +4,25 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
-import { onBeforeRouteLeave, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
+import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { formatCalendarDate, formatZonedTime } from '@/shared/formatting/calendar';
 import { educationApi, type Lesson, type ResultStatus } from './api';
 import { curriculumSnapshotLabel } from './curriculum';
 import { useEducationWorkspace } from './workspace';
-import { useEducationMutation, useEducationResource, useEducationError } from './resources';
+import {
+  educationPageErrorKind,
+  useEducationMutation,
+  useEducationResource,
+  useEducationError,
+} from './resources';
 import { useEducationI18n } from './i18n';
 import { resultStatusKey } from './journal';
 import { lessonDisplayStatus, lessonStarted } from './status';
@@ -172,12 +178,9 @@ const dirtyResults = reactive(new Set<string>());
 const dirtyReport = ref(false);
 const draftKey = (lessonId: string, studentId: string) => `${lessonId}:${studentId}`;
 
-onBeforeRouteLeave(() => {
-  if (dirtyReport.value || dirtyResults.size > 0) {
-    return window.confirm(t('education.unsavedChangesConfirm'));
-  }
-  return true;
-});
+const { discardOpen, confirmDiscard } = useUnsavedChangesGuard(
+  computed(() => dirtyReport.value || dirtyResults.size > 0),
+);
 
 watch(
   () => [data.value?.lesson?.id, data.value?.results] as const,
@@ -239,61 +242,59 @@ async function saveResult(studentId: string): Promise<void> {
 }
 </script>
 <template>
-  <AppPage width="wide">
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="data?.lesson?.title ?? t('education.openLesson')"
-        :back-to="'/calendar'"
+  <AppEntityPage
+    width="wide"
+    class="edu-page-title"
+    :title="data?.lesson?.title ?? t('education.openLesson')"
+    :back-to="'/calendar'"
+    :loading="loading"
+    :error="error ? issue(error) : null"
+    :error-kind="educationPageErrorKind(error)"
+    @retry="refresh"
+  >
+    <template
+      v-if="data?.lesson"
+      #actions
+    >
+      <AppButton
+        :to="`/homework/new?lessonId=${data.lesson.id}&groupId=${data.lesson.groupId}`"
+        variant="soft"
       >
-        <template
-          v-if="data?.lesson"
-          #actions
-        >
-          <AppButton
-            :to="`/homework/new?lessonId=${data.lesson.id}&groupId=${data.lesson.groupId}`"
-            variant="soft"
-          >
-            {{ t('education.homeworkCreateFromLesson') }}
-          </AppButton>
-          <AppButton
-            v-if="data.lesson.status === 'scheduled'"
-            :to="`/lessons/${data.lesson.id}/edit`"
-            variant="soft"
-          >
-            {{ t('education.editLesson') }}
-          </AppButton>
-          <AppButton
-            v-if="data.lesson.status === 'scheduled'"
-            type="button"
-            :disabled="busy || uncertain"
-            variant="primary"
-            @click="ask('complete')"
-          >
-            {{ t('education.completeLesson') }}
-          </AppButton>
-          <AppButton
-            v-if="data.lesson.status === 'scheduled'"
-            type="button"
-            :disabled="busy || uncertain"
-            variant="soft"
-            @click="ask('cancel')"
-          >
-            {{ t('education.cancelLesson') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+        {{ t('education.homeworkCreateFromLesson') }}
+      </AppButton>
+      <AppButton
+        v-if="data.lesson.status === 'scheduled'"
+        :to="`/lessons/${data.lesson.id}/edit`"
+        variant="soft"
+      >
+        {{ t('education.editLesson') }}
+      </AppButton>
+      <AppButton
+        v-if="data.lesson.status === 'scheduled'"
+        type="button"
+        :disabled="busy || uncertain"
+        variant="primary"
+        @click="ask('complete')"
+      >
+        {{ t('education.completeLesson') }}
+      </AppButton>
+      <AppButton
+        v-if="data.lesson.status === 'scheduled'"
+        type="button"
+        :disabled="busy || uncertain"
+        variant="soft"
+        @click="ask('cancel')"
+      >
+        {{ t('education.cancelLesson') }}
+      </AppButton>
     </template>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
+
     <AppEmptyState
       v-if="data && !data.lesson"
       :title="t('education.noCurrent')"
     >
       <AppButton
+        leading-icon="plus"
         to="/lessons/new"
         variant="soft"
       >
@@ -478,6 +479,7 @@ async function saveResult(studentId: string): Promise<void> {
               />
               <div class="edu-form-actions">
                 <AppButton
+                  leading-icon="check"
                   type="submit"
                   :disabled="busy || uncertain"
                   variant="primary"
@@ -648,5 +650,9 @@ async function saveResult(studentId: string): Promise<void> {
         {{ uncertain ? t('education.uncertain') : issue(actionError) }}
       </p>
     </AppConfirmDialog>
-  </AppPage>
+  </AppEntityPage>
+  <AppUnsavedChangesDialog
+    v-model="discardOpen"
+    @discard="confirmDiscard"
+  />
 </template>

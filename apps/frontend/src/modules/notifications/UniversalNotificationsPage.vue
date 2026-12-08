@@ -78,6 +78,7 @@ watch(
       v-if="activeOrg && personId && canUse"
       :organization-id="activeOrg"
       :person-id="personId"
+      :heading-level="1"
     />
     <AppEmptyState
       v-else

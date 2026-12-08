@@ -115,6 +115,7 @@ async function upload(): Promise<void> {
         :disabled="busy || !canManage"
       />
       <AppButton
+        leading-icon="check"
         type="submit"
         :loading="busy"
         :disabled="!canManage || !name.trim() || name.trim() === platformBranding.name"

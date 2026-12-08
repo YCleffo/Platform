@@ -20,6 +20,7 @@ const props = withDefaults(
     title?: string;
     autoplay?: boolean;
     muted?: boolean;
+    durationHint?: number;
     policy?: MediaSessionPolicy;
   }>(),
   {
@@ -82,7 +83,7 @@ const {
   elementRef: videoRef,
   videoSlot,
   policy: props.policy,
-  durationHint: () => props.asset?.durationSeconds ?? null,
+  durationHint: () => props.durationHint ?? props.asset?.durationSeconds ?? null,
   getTrack: () => ({
     kind: 'video',
     trackKey: props.trackKey ?? (props.asset?.id ? 'asset:' + props.asset.id : undefined),
@@ -90,7 +91,7 @@ const {
     src: effectiveSrc.value,
     title: displayTitle.value,
     artwork: props.poster,
-    durationHint: props.asset?.durationSeconds ?? undefined,
+    durationHint: props.durationHint ?? props.asset?.durationSeconds ?? undefined,
     asset: props.asset,
   }),
   beforePlay: () => emit('start'),

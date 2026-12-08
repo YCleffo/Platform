@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import type { Component } from 'vue';
+
 export interface RadioOption {
   value: string;
   label: string;
   disabled?: boolean;
+  icon?: Component;
 }
 
 withDefaults(
@@ -14,11 +17,13 @@ withDefaults(
     disabled?: boolean;
     hideLabel?: boolean;
     inline?: boolean;
+    variant?: 'standard' | 'cards';
   }>(),
   {
     disabled: false,
     hideLabel: false,
     inline: false,
+    variant: 'standard',
   },
 );
 
@@ -34,7 +39,7 @@ function change(event: Event): void {
 <template>
   <fieldset
     class="app-radio-group"
-    :class="{ 'app-radio-group--inline': inline }"
+    :class="{ 'app-radio-group--inline': inline, 'app-radio-group--cards': variant === 'cards' }"
   >
     <legend :class="{ 'visually-hidden': hideLabel }">{{ label }}</legend>
     <label
@@ -52,7 +57,14 @@ function change(event: Event): void {
         @change="change"
       />
       <span
+        v-if="variant === 'standard'"
         class="app-radio__control"
+        aria-hidden="true"
+      />
+      <component
+        v-if="option.icon"
+        :is="option.icon"
+        :size="20"
         aria-hidden="true"
       />
       <span class="app-radio__label">{{ option.label }}</span>
@@ -153,6 +165,66 @@ function change(event: Event): void {
 .app-radio--disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.app-radio-group--cards {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, calc(88px * var(--ui-font-scale))), 1fr)
+  );
+  gap: var(--gap-s);
+}
+
+.app-radio-group--cards.app-radio-group--inline {
+  display: flex;
+}
+
+.app-radio-group--cards legend {
+  margin-bottom: var(--space-12);
+  color: var(--text-1);
+}
+
+.app-radio-group--cards .app-radio {
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--action-touch-min);
+  padding: var(--space-12) var(--space-8);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control-m);
+  color: var(--text-2);
+  text-align: center;
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
+  letter-spacing: var(--type-body-small-tracking);
+}
+
+.app-radio-group--cards.app-radio-group--inline .app-radio {
+  flex: 1 1 max-content;
+}
+
+.app-radio-group--cards .app-radio input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  pointer-events: auto;
+  cursor: inherit;
+}
+
+.app-radio-group--cards .app-radio:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  transition: var(--theme-transition);
+}
+
+.app-radio-group--cards .app-radio:has(:focus-visible) {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 
 @media (pointer: coarse) {

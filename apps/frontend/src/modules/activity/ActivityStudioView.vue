@@ -136,6 +136,7 @@ onMounted(() => void loadData());
       v-if="selectedPlugin === 'platform-assessment' && orgId"
       :assessment-id="props.activityId"
       :organization-id="orgId"
+      :heading-level="2"
       :show-back-button="false"
       @saved="onAssessmentSaved"
       @published="onAssessmentSaved"

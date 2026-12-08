@@ -1,40 +1,26 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
+import AppHeader from '@/shared/ui/navigation/AppHeader.vue';
+import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import { LogOut, Moon, Sun } from '@/shared/ui/icons';
+import { LogOut } from '@/shared/ui/icons';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
 
-const props = defineProps<{
+defineProps<{
   menuOpen: boolean;
-  isDark: boolean;
-  localeLabel: string;
   identityTitle?: string;
   identityText: string;
   crumbs: Breadcrumb[];
-  currentLabel: string;
 }>();
 
 const emit = defineEmits<{
   'menu-open': [];
-  'toggle-theme': [];
-  'toggle-locale': [];
   logout: [];
 }>();
 
-const heading = computed(() => props.crumbs.at(-1)?.label || props.currentLabel);
-
 function onMenuOpen(): void {
   emit('menu-open');
-}
-
-function onToggleTheme(): void {
-  emit('toggle-theme');
-}
-
-function onToggleLocale(): void {
-  emit('toggle-locale');
 }
 
 function onLogout(): void {
@@ -43,8 +29,11 @@ function onLogout(): void {
 </script>
 
 <template>
-  <header class="admin__topbar">
-    <div class="admin__topbar-start">
+  <AppHeader
+    class="admin__topbar"
+    wrap-actions
+  >
+    <template #leading>
       <AppIconButton
         class="admin__menu-button"
         :label="$t('nav.menu')"
@@ -62,88 +51,48 @@ function onLogout(): void {
           <span />
         </span>
       </AppIconButton>
-      <h1 class="visually-hidden">{{ heading }}</h1>
+    </template>
+    <template #center>
       <AppBreadcrumbs
         class="admin__breadcrumbs"
         :items="crumbs"
       />
-    </div>
-    <div class="admin__topbar-actions">
-      <WorkspaceShellControls
-        :show-search-link="true"
-        :show-notifications="true"
-        :show-back="true"
-        compact
-      />
-      <span
-        class="admin__identity"
-        :title="identityTitle"
-      >
-        {{ identityText }}
-      </span>
-      <AppIconButton
-        :label="isDark ? $t('theme.light') : $t('theme.dark')"
-        @click="onToggleTheme"
-      >
-        <Sun
-          v-if="isDark"
-          :size="20"
-          aria-hidden="true"
+    </template>
+    <template #actions>
+      <div class="admin__topbar-actions">
+        <WorkspaceShellControls
+          :show-search-link="true"
+          :show-notifications="true"
+          :show-back="true"
+          compact
         />
-        <Moon
-          v-else
-          :size="20"
-          aria-hidden="true"
-        />
-      </AppIconButton>
-      <AppIconButton
-        :label="`${localeLabel}: ${$t('theme.locale')}`"
-        @click="onToggleLocale"
-      >
-        <span class="admin__locale">{{ localeLabel }}</span>
-      </AppIconButton>
-      <AppIconButton
-        :label="$t('nav.logout')"
-        data-testid="logout"
-        @click="onLogout"
-      >
-        <LogOut
-          :size="20"
-          aria-hidden="true"
-        />
-      </AppIconButton>
-    </div>
-  </header>
+        <span
+          class="admin__identity"
+          :title="identityTitle"
+        >
+          {{ identityText }}
+        </span>
+        <AppShellPreferences />
+        <AppIconButton
+          :label="$t('nav.logout')"
+          data-testid="logout"
+          @click="onLogout"
+        >
+          <LogOut
+            :size="20"
+            aria-hidden="true"
+          />
+        </AppIconButton>
+      </div>
+    </template>
+  </AppHeader>
 </template>
 
 <style scoped>
-.admin__topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  min-height: 68px;
-  padding: calc(var(--space-8) + env(safe-area-inset-top)) var(--space-20) var(--space-8);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-}
-.admin__topbar-start {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-width: 0;
-  flex: 1;
-}
-.admin__breadcrumbs {
-  flex: 1;
-  width: auto;
-}
 .admin__topbar-actions {
-  flex: none;
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: var(--space-6);
 }
@@ -157,12 +106,6 @@ function onLogout(): void {
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
   color: var(--text-2);
-}
-.admin__locale {
-  font-size: var(--type-body-small-emphasis-size);
-  letter-spacing: var(--type-body-small-emphasis-tracking);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
 }
 .admin__menu-button {
   flex: none;
@@ -183,16 +126,6 @@ function onLogout(): void {
 @media (max-width: 960px) {
   .admin__identity {
     display: none;
-  }
-}
-@media (max-width: 600px) {
-  .admin__topbar {
-    gap: var(--space-8);
-    padding-inline: var(--space-10);
-  }
-  .admin__topbar-start,
-  .admin__topbar-actions {
-    gap: var(--space-4);
   }
 }
 @media (min-width: 961px) {

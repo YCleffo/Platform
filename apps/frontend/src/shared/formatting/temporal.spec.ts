@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   displayTemporal,
+  maskTemporalDigits,
   normalizeTemporal,
   shiftDay,
   temporalStep,
@@ -8,6 +9,12 @@ import {
   withinTemporal,
 } from './temporal';
 describe('temporal field contracts', () => {
+  it('inserts the locale separators while keeping partial numeric entry editable', () => {
+    expect(maskTemporalDigits('051', 'date', 'ru')).toBe('05.1');
+    expect(maskTemporalDigits('1105202613', 'datetime-local', 'en')).toBe('11/05/2026 13');
+    expect(maskTemporalDigits('194', 'time', 'ru')).toBe('19:4');
+    expect(maskTemporalDigits('194530', 'time', 'en', true)).toBe('19:45:30');
+  });
   it('rejects impossible calendar dates instead of normalizing them into another month', () => {
     expect(validDate('2024-02-29')).toBe(true);
     expect(validDate('2026-02-29')).toBe(false);

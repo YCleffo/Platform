@@ -323,6 +323,7 @@ onBeforeUnmount(() => {
           />
         </template>
         <AppButton
+          leading-icon="login"
           type="submit"
           :loading="busy"
         >

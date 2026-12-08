@@ -7,6 +7,8 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { Calendar, Home, People, Message, LayoutGrid, Book } from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppBottomNav from '@/shared/ui/navigation/AppBottomNav.vue';
+import AppSkipLink from '@/shared/ui/navigation/AppSkipLink.vue';
+import AppHeader from '@/shared/ui/navigation/AppHeader.vue';
 import { useEducationWorkspace } from './workspace';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useEducationI18n } from './i18n';
@@ -135,12 +137,7 @@ onBeforeUnmount(() => {
     class="education-shell"
     :class="{ 'education-shell--student': studentPortal }"
   >
-    <a
-      class="edu-skip"
-      href="#education-main"
-    >
-      {{ t('education.skipToContent') }}
-    </a>
+    <AppSkipLink target="education-main" />
     <aside
       v-if="!studentPortal"
       class="edu-sidebar"
@@ -255,40 +252,46 @@ onBeforeUnmount(() => {
       </div>
     </aside>
     <div class="edu-workspace">
-      <header
+      <AppHeader
         v-if="!studentPortal"
-        class="edu-topbar"
+        sticky="desktop"
+        wrap-actions
       >
-        <div class="edu-topbar__context">
-          <RouterLink
-            to="/education/contexts"
-            class="edu-link"
+        <template #center>
+          <div class="edu-topbar__context">
+            <RouterLink
+              to="/education/contexts"
+              class="edu-link"
+            >
+              {{ t('education.changeContext') }}
+            </RouterLink>
+            <strong>{{ sectionLabel }}</strong>
+          </div>
+        </template>
+        <template #actions>
+          <AppDropdown
+            class="edu-topbar__picker"
+            v-if="workspaceOrganizations.length > 1"
+            id="education-organization"
+            :label="t('education.organization')"
+            :model-value="workspace.organizationId"
+            :options="workspaceOrganizations.map((item) => ({ value: item.id, label: item.name }))"
+            @update:model-value="(value) => workspace.chooseOrganization(String(value))"
+          />
+          <span
+            v-else
+            class="edu-topbar__organization"
           >
-            {{ t('education.changeContext') }}
-          </RouterLink>
-          <strong>{{ sectionLabel }}</strong>
-        </div>
-        <AppDropdown
-          v-if="workspaceOrganizations.length > 1"
-          id="education-organization"
-          :label="t('education.organization')"
-          :model-value="workspace.organizationId"
-          :options="workspaceOrganizations.map((item) => ({ value: item.id, label: item.name }))"
-          @update:model-value="(value) => workspace.chooseOrganization(String(value))"
-        />
-        <span
-          v-else
-          class="edu-topbar__organization"
-        >
-          {{ currentOrganization?.name }}
-        </span>
-        <WorkspaceShellControls
-          show-notifications
-          :show-search-link="true"
-          :show-back="true"
-          compact
-        />
-      </header>
+            {{ currentOrganization?.name }}
+          </span>
+          <WorkspaceShellControls
+            show-notifications
+            :show-search-link="true"
+            :show-back="true"
+            compact
+          />
+        </template>
+      </AppHeader>
       <main
         id="education-main"
         class="edu-main"

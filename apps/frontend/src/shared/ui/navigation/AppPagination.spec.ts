@@ -52,4 +52,26 @@ describe('AppPagination', () => {
     const pageSize = wrapper.find('.app-pagination__page-size');
     expect(pageSize.exists()).toBe(true);
   });
+
+  it('shows only the continuation action for cursor-backed results', async () => {
+    const wrapper = mountPagination({
+      mode: 'cursor',
+      hasMore: true,
+      nextLabel: 'Load more',
+      pageSize: 25,
+      pageSizeOptions: [25, 50],
+    });
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Load more']);
+    await wrapper.get('button').trigger('click');
+    expect(wrapper.emitted('next')).toHaveLength(1);
+    await wrapper.setProps({ loading: true });
+    expect(wrapper.get('button').attributes('disabled')).toBeDefined();
+    await wrapper.setProps({ loading: false, hasMore: false });
+    expect(wrapper.find('nav').exists()).toBe(false);
+  });
+
+  it('omits page-size controls that cannot change the visible results', () => {
+    const wrapper = mountPagination({ total: 10, pageSize: 25, pageSizeOptions: [10, 25, 50] });
+    expect(wrapper.find('nav').exists()).toBe(false);
+  });
 });

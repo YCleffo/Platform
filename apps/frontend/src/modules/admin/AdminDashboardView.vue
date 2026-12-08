@@ -164,7 +164,6 @@ onMounted(load);
     <template #header>
       <AppPageHeader
         :title="$t('admin.dashboardTitle')"
-        :description="$t('admin.dashboardSubtitle')"
         title-class="admin-dashboard__title"
       >
         <template #status>

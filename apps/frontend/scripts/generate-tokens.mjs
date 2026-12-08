@@ -234,8 +234,8 @@ export function buildTokensCss() {
   const typeVars = (name, style, indent) => {
     const key = kebab(name);
     w(`${indent}--type-${key}-family: ${JSON.stringify(style.fontFamily)};`);
-    w(`${indent}--type-${key}-size: calc(${style.fontSize}px * var(--ui-font-scale, 1));`);
-    w(`${indent}--type-${key}-line: calc(${style.lineHeight}px * var(--ui-font-scale, 1));`);
+    w(`${indent}--type-${key}-size: calc(${style.fontSize}px * var(--effective-font-scale, 1));`);
+    w(`${indent}--type-${key}-line: calc(${style.lineHeight}px * var(--effective-font-scale, 1));`);
     w(`${indent}--type-${key}-weight: ${FONT_WEIGHTS[style.fontWeight] ?? 400};`);
     w(`${indent}--type-${key}-tracking: ${trackingToEm(style.letterSpacing)};`);
   };

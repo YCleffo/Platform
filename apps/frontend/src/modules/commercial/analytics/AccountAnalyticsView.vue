@@ -121,7 +121,6 @@ watch(
   <section class="analytics">
     <AppPageSection
       :title="$t('analytics.title')"
-      :description="$t('analytics.subtitle')"
       title-class="analytics__title"
     >
       <template #actions>
@@ -145,6 +144,7 @@ watch(
       :message="errorMessage"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="load"
       >

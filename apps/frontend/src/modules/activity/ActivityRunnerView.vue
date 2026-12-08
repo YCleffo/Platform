@@ -14,7 +14,7 @@ import { activityApi, type ActivityAttempt, type ActivityFinishedResult } from '
 import { actT } from './activityI18n';
 import { loadLocalDraft, removeLocalDraft, saveLocalDraft } from './draftStorage';
 import ActivityRunnerStage from './ActivityRunnerStage.vue';
-import { useActivityCountdown } from './useActivityCountdown';
+import { isActiveAttempt, useActivityCountdown } from './useActivityCountdown';
 
 const props = defineProps<{
   activityId?: string;
@@ -73,10 +73,6 @@ const resolvedAttemptId = computed<string | undefined>(() => {
   return typeof q === 'string' && q !== '' ? q : undefined;
 });
 
-function isActive(attempt: ActivityAttempt): boolean {
-  return attempt.state === 'CREATED' || attempt.state === 'IN_PROGRESS';
-}
-
 function isAnswerMap(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -107,7 +103,7 @@ const countdown = useActivityCountdown({
 const { secondsLeft, formattedTimeLeft, isDeadlineReached } = countdown;
 
 const isReadonly = computed(
-  () => attempt.value !== null && (!isActive(attempt.value) || isDeadlineReached.value),
+  () => attempt.value !== null && (!isActiveAttempt(attempt.value) || isDeadlineReached.value),
 );
 
 function activeSessionKey(oid: string, pid: string, aid: string, asgnId?: string): string {
@@ -205,14 +201,9 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
   )
     return;
   attempt.value = fresh;
-  countdown.syncMonotonicDeadline(
-    fresh.remainingSeconds,
-    fresh.expiresAt,
-    fresh.serverNow,
-    fresh.state,
-  );
+  countdown.syncMonotonicDeadline(fresh);
   restoreSubmission(fresh);
-  if (!isActive(fresh) && personId.value) {
+  if (!isActiveAttempt(fresh) && personId.value) {
     clearStoredAttemptId(
       orgId.value,
       personId.value,
@@ -274,7 +265,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
       if (storedId) {
         try {
           const stored = await activityApi.getAttempt(organization, storedId);
-          if (isActive(stored)) current = stored;
+          if (isActiveAttempt(stored)) current = stored;
         } catch (error) {
           if (operation !== generation) return;
           if (!(error instanceof ApiError && error.status === 404)) throw error;
@@ -300,7 +291,9 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
       throw new Error(actT('loadError'));
     }
     const local =
-      person && isActive(current) ? await loadLocalDraft(organization, person, current.id) : null;
+      person && isActiveAttempt(current)
+        ? await loadLocalDraft(organization, person, current.id)
+        : null;
     if (operation !== generation) return;
 
     orgId.value = organization;
@@ -310,16 +303,11 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
       current,
       local && local.revision >= current.revision ? local.answers : undefined,
     );
-    countdown.syncMonotonicDeadline(
-      current.remainingSeconds,
-      current.expiresAt,
-      current.serverNow,
-      current.state,
-    );
+    countdown.syncMonotonicDeadline(current);
     setupTabChannel(current.id);
 
     if (person) {
-      if (isActive(current)) {
+      if (isActiveAttempt(current)) {
         storeActiveAttemptId(
           organization,
           person,
@@ -350,7 +338,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
       });
     }
 
-    if (!selectedAttemptId && isActive(current)) {
+    if (!selectedAttemptId && isActiveAttempt(current)) {
       emit('started', current.id);
       if (!props.embedded && router && route && route.query.attemptId !== current.id) {
         void router.replace({ query: { ...route.query, attemptId: current.id } });
@@ -444,12 +432,12 @@ async function saveDraftNow(): Promise<void> {
 
       attempt.value.revision = response.revision;
       if (response.remainingSeconds !== undefined || response.serverNow) {
-        countdown.syncMonotonicDeadline(
-          response.remainingSeconds,
-          attempt.value.expiresAt,
-          response.serverNow,
-          attempt.value.state,
-        );
+        countdown.syncMonotonicDeadline({
+          state: attempt.value.state,
+          expiresAt: attempt.value.expiresAt,
+          remainingSeconds: response.remainingSeconds,
+          serverNow: response.serverNow,
+        });
       }
       if (draftDirty && personId.value) {
         void saveLocalDraft(
@@ -533,12 +521,7 @@ async function submitNow(
     if (!current || submitted.revision < current.revision) return;
     attempt.value = submitted;
     restoreSubmission(submitted);
-    countdown.syncMonotonicDeadline(
-      attempt.value.remainingSeconds,
-      attempt.value.expiresAt,
-      attempt.value.serverNow,
-      attempt.value.state,
-    );
+    countdown.syncMonotonicDeadline(attempt.value);
     tabChannel?.postMessage({ type: 'attempt_submitted', tabId });
     if (personId.value) {
       clearStoredAttemptId(

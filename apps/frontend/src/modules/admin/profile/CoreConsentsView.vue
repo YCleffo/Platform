@@ -134,7 +134,6 @@ onMounted(load);
   <section class="core-consents">
     <AppPageHeader
       :title="$t('coreProfile.consents')"
-      :description="$t('coreProfile.consentsHint')"
       :heading-level="2"
       size="m"
     />
@@ -160,6 +159,7 @@ onMounted(load);
       :message="error"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="load"
       >

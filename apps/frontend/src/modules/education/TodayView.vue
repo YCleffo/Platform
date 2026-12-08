@@ -4,10 +4,9 @@ import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { computed, ref, useId, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   AppIcon,
-  Bell,
   Calendar,
   ChevronRight,
   Clock,
@@ -18,7 +17,12 @@ import {
   Upload,
   Message,
 } from '@/shared/ui/icons';
-import { calendarWeek, formatCalendarDate, formatZonedTime } from '@/shared/formatting/calendar';
+import {
+  calendarWeek,
+  formatCalendarDate,
+  formatZonedTime,
+  monthKey,
+} from '@/shared/formatting/calendar';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { useEducationWorkspace } from './workspace';
 import { educationApi, type Lesson } from './api';
@@ -29,6 +33,8 @@ import EducationAvatar from './EducationAvatar.vue';
 import EducationState from './EducationState.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppCalendarGrid from '@/shared/ui/fields/AppCalendarGrid.vue';
 
 interface DashboardGroupItem {
   id: string;
@@ -74,8 +80,6 @@ interface DashboardUpcomingLesson {
 const workspace = useEducationWorkspace();
 const { t, locale, students } = useEducationI18n();
 const selected = ref(workspace.header!.date);
-const week = computed(() => calendarWeek(selected.value));
-const weekId = useId();
 watch(
   () => workspace.header?.date,
   (date, before) => {
@@ -139,10 +143,9 @@ function status(lesson: Lesson): string {
   return lessonDisplayStatus(lesson, workspace.header!.now);
 }
 const dateLine = computed(() =>
-  formatCalendarDate(workspace.header!.date, locale.value, {
-    weekday: 'long',
+  formatCalendarDate(selected.value, locale.value, {
     day: 'numeric',
-    month: 'long',
+    month: 'short',
     year: 'numeric',
   }),
 );
@@ -156,71 +159,39 @@ const dateLine = computed(() =>
       <AppPageHeader
         class="edu-page-title edu-greeting"
         :title="`${t(`education.${workspace.header!.greeting}`)}${workspace.header!.displayName ? `, ${workspace.header!.displayName}` : ''}!`"
-        :description="dateLine"
       >
         <template #actions>
-          <AppIconButton
-            to="/notifications"
-            :label="`${t('education.notifications')}: ${workspace.header!.unreadCount}`"
-            variant="secondary"
-            size="m"
-          >
-            <Bell
-              :size="22"
-              aria-hidden="true"
-            />
-            <span
-              v-if="workspace.header!.unreadCount"
-              class="edu-dot"
-              aria-hidden="true"
-            >
-              {{ Math.min(workspace.header!.unreadCount, 99) }}
-            </span>
-          </AppIconButton>
           <EducationAvatar />
         </template>
       </AppPageHeader>
     </template>
-    <div
+    <AppPageSection
       class="edu-week"
-      role="group"
-      :aria-label="t('education.week')"
+      :title="dateLine"
+      padding="compact"
     >
-      <template
-        v-for="day in week"
-        :key="day"
-      >
-        <button
-          type="button"
-          class="edu-week__day"
-          :class="{ 'edu-week__day--selected': selected === day }"
-          :aria-pressed="selected === day"
-          :aria-describedby="`${weekId}-${day}`"
-          @click="selected = day"
+      <template #actions>
+        <AppIconButton
+          :to="`/calendar?date=${selected}`"
+          :label="t('education.calendar')"
+          variant="secondary"
         >
-          <span>{{ formatCalendarDate(day, locale, { weekday: 'short' }) }}</span>
-          <strong>{{ Number(day.slice(8)) }}</strong>
-        </button>
-        <span
-          :id="`${weekId}-${day}`"
-          hidden
-        >
-          {{ formatCalendarDate(day, locale, { dateStyle: 'full' }) }}
-        </span>
+          <Calendar
+            :size="20"
+            aria-hidden="true"
+          />
+        </AppIconButton>
       </template>
-      <AppIconButton
-        :to="`/calendar?date=${selected}`"
-        class="edu-week__calendar"
-        :label="t('education.calendar')"
-        variant="secondary"
-        size="m"
-      >
-        <Calendar
-          :size="19"
-          aria-hidden="true"
-        />
-      </AppIconButton>
-    </div>
+      <AppCalendarGrid
+        :month="monthKey(selected)"
+        :week-of="selected"
+        :selected="selected"
+        :today="workspace.header!.date"
+        :locale="locale"
+        :label="t('education.week')"
+        @select="selected = $event"
+      />
+    </AppPageSection>
     <EducationState
       v-if="(loading && !data) || error"
       :loading="loading"
@@ -326,34 +297,24 @@ const dateLine = computed(() =>
             <div class="edu-next__actions">
               <AppButton
                 :to="`/lessons/${data.next.id}`"
+                class="edu-next__open"
                 variant="primary"
-                size="s"
+                leading-icon="chevron-right"
               >
-                <ChevronRight
-                  :size="13"
-                  aria-hidden="true"
-                />
                 {{ t('education.openLesson') }}
               </AppButton>
               <AppButton
                 :to="`/lessons/${data.next.id}/participants`"
                 variant="soft"
-                size="s"
+                leading-icon="people"
               >
-                <People
-                  :size="14"
-                  aria-hidden="true"
-                />
                 {{ t('education.participants') }}
               </AppButton>
               <AppButton
                 :to="`/lessons/${data.next.id}/materials`"
                 variant="soft"
+                leading-icon="book"
               >
-                <Book
-                  :size="14"
-                  aria-hidden="true"
-                />
                 {{ t('education.materials') }}
               </AppButton>
             </div>
@@ -418,7 +379,7 @@ const dateLine = computed(() =>
                   "
                   class="edu-timeline__card"
                 >
-                  <div>
+                  <div class="edu-timeline__text">
                     <strong>{{ item.title }}</strong>
                     <p>
                       {{
@@ -430,6 +391,7 @@ const dateLine = computed(() =>
                   </div>
                   <EducationStatusBadge
                     v-if="item.kind === 'lesson'"
+                    class="edu-timeline__status"
                     :status="status(item)"
                   >
                     {{ t(`education.${status(item)}`) }}

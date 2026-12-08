@@ -36,7 +36,7 @@ async function overflow(page, label) {
   check(!bad, `${label}: horizontal overflow`);
 }
 async function wholeLabels(page, label) {
-  const split = await page.locator('.appearance-choice span').evaluateAll(spans => spans.flatMap(span => {
+  const split = await page.locator('.app-radio-group--cards .app-radio__label').evaluateAll(spans => spans.flatMap(span => {
     const range = document.createRange();
     range.selectNodeContents(span);
     return range.getClientRects().length > 1 ? [span.textContent?.trim() ?? ''] : [];

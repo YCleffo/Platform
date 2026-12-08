@@ -31,6 +31,7 @@ const emit = defineEmits<{ submit: [] }>();
           {{ $t('common.cancel') }}
         </AppButton>
         <AppButton
+          leading-icon="check"
           variant="primary"
           type="submit"
           :disabled="busy || !name.trim()"

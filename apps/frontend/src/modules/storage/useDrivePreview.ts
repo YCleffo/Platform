@@ -18,6 +18,7 @@ export function useDrivePreview(context: DrivePreviewContext) {
       name: asset.originalName,
       mime: asset.verifiedMime || asset.originalMime,
       sizeBytes: asset.sizeBytes,
+      durationHint: asset.durationSeconds ?? undefined,
       kind: isPlayableMedia(asset.kind) ? asset.kind : undefined,
       ...assetPlayback(org, asset.id),
       previewSource: asset.kind === 'image' ? assetImagePreview(org, asset.id) : undefined,

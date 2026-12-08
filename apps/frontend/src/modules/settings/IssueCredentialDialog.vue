@@ -121,6 +121,7 @@ watch(
           {{ t('common.cancel') }}
         </AppButton>
         <AppButton
+          leading-icon="plus"
           variant="primary"
           type="submit"
           :loading="busy"

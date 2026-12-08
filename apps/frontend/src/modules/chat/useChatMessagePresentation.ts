@@ -1,7 +1,7 @@
 import { computed, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaController } from '@/shared/media/mediaController';
-import { assetImagePreview } from '@/shared/media/assetPlayback';
+import { assetImagePreview, isPlayableMedia } from '@/shared/media/assetPlayback';
 import type { MediaQueueItem } from '@/shared/media/types';
 import type { ViewerFile } from '@/shared/media/fileViewer';
 import type { ChatMessage } from './chatApi';
@@ -110,12 +110,21 @@ export function useChatMessagePresentation(options: {
 
   function messageViewer(message: ChatMessage): ViewerFile {
     const assetId = chatMessageAssetId(message);
+    const kind = message.kind;
+    const playable = isPlayableMedia(kind);
     return {
       id: message.id,
-      name: message.media?.name || t('media.preview'),
+      name:
+        message.media?.name ||
+        (kind === 'voice'
+          ? chatT('voiceMessage')
+          : playable
+            ? t(`media.${kind === 'video_note' ? 'videoNote' : kind}`)
+            : t('media.preview')),
       mime: message.media?.mime,
       sizeBytes: message.media?.size,
-      kind: message.kind === 'image' ? 'image' : undefined,
+      durationHint: message.media?.duration ?? undefined,
+      kind: kind === 'image' ? 'image' : isPlayableMedia(kind) ? kind : undefined,
       ...chatMessagePlayback(options.organizationId.value, message),
       previewSource:
         message.kind === 'image' && assetId
@@ -124,40 +133,45 @@ export function useChatMessagePresentation(options: {
     };
   }
 
-  const attachmentFiles = computed(() =>
-    options.messages.value
-      .filter(
-        (message) =>
-          !message.deletedAt &&
-          ['image', 'file', 'document'].includes(message.kind) &&
-          chatMessageAssetId(message) &&
-          (!message.media?.status || message.media.status === 'READY'),
+  const mediaFiles = computed(() =>
+    options.messages.value.flatMap((message) => {
+      const playable = isPlayableMedia(message.kind);
+      if (
+        message.deletedAt ||
+        !chatMessageAssetId(message) ||
+        (!playable && !['image', 'file', 'document'].includes(message.kind)) ||
+        (message.media?.status && message.media.status !== 'READY')
       )
-      .map(messageViewer),
+        return [];
+      return [{ file: messageViewer(message), inGallery: !playable, sender: message.senderName }];
+    }),
+  );
+  const attachmentFiles = computed(() =>
+    mediaFiles.value.filter(({ inGallery }) => inGallery).map(({ file }) => file),
   );
   const attachmentsById = computed(
-    () => new Map(attachmentFiles.value.map((file) => [file.id, file])),
+    () => new Map(mediaFiles.value.map(({ file }) => [file.id, file])),
   );
 
   function activateMessageAudioQueue(message: ChatMessage): void {
-    const playable = options.messages.value.filter(
-      (item) =>
-        !item.deletedAt &&
-        (item.kind === 'voice' || item.kind === 'audio') &&
-        Boolean(chatMessageAssetId(item)),
-    );
-    if (playable.length === 0) return;
-    const items: MediaQueueItem[] = playable.map((item) => ({
-      id: `chat-msg-${item.id}`,
-      ...chatMessagePlayback(options.organizationId.value, item),
-      kind: item.kind === 'voice' ? 'voice' : 'audio',
-      src: '',
-      title: item.media?.name || (item.kind === 'voice' ? chatT('voiceMessage') : t('media.audio')),
-      artist: item.senderName || undefined,
-      durationHint: item.media?.duration ?? undefined,
-    }));
-    const startIndex = playable.findIndex((item) => item.id === message.id);
-    mediaController.setQueue(items, startIndex >= 0 ? startIndex : 0);
+    const items: MediaQueueItem[] = mediaFiles.value.flatMap(({ file, sender }) => {
+      if (file.kind !== 'voice' && file.kind !== 'audio') return [];
+      return [
+        {
+          id: `chat-msg-${file.id}`,
+          trackKey: file.trackKey,
+          resolveSource: file.resolveSource,
+          resolveWaveform: file.resolveWaveform,
+          kind: file.kind,
+          src: file.src ?? '',
+          title: file.name,
+          artist: sender || undefined,
+          durationHint: file.durationHint,
+        },
+      ];
+    });
+    const startIndex = items.findIndex((item) => item.id === `chat-msg-${message.id}`);
+    if (startIndex >= 0) mediaController.setQueue(items, startIndex);
   }
 
   return {

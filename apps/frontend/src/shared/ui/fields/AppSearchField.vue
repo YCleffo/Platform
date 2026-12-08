@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppInput from './AppInput.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -16,7 +17,6 @@ withDefaults(
   }>(),
   {
     placeholder: undefined,
-    size: 'm',
     disabled: false,
     loading: false,
   },
@@ -29,12 +29,14 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const field = ref<InstanceType<typeof AppInput> | null>(null);
 
 function onInput(value: string | number): void {
   emit('update:modelValue', value === undefined || value === null ? '' : String(value));
 }
 
 function clear(): void {
+  field.value?.focus({ preventScroll: true });
   emit('update:modelValue', '');
   emit('clear');
 }
@@ -42,6 +44,7 @@ function clear(): void {
 
 <template>
   <AppInput
+    ref="field"
     :id="id"
     :model-value="modelValue"
     :label="label"
@@ -59,11 +62,9 @@ function clear(): void {
         aria-hidden="true"
       />
     </template>
-    <template
-      v-if="modelValue && !disabled && !loading"
-      #trailing
-    >
+    <template #trailing>
       <AppIconButton
+        v-if="modelValue && !disabled && !loading"
         :label="t('common.clear')"
         size="s"
         @click.stop="clear"

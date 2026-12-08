@@ -53,7 +53,6 @@ async function submit(): Promise<void> {
   <section class="admin-security">
     <AppPageHeader
       :title="$t('security.passwordTitle')"
-      :description="$t('admin.securityHint')"
       :heading-level="2"
       size="m"
     />
@@ -98,6 +97,7 @@ async function submit(): Promise<void> {
           {{ success }}
         </p>
         <AppButton
+          leading-icon="check"
           type="submit"
           :loading="busy"
         >

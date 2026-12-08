@@ -19,7 +19,9 @@ import RecordView from './RecordView.vue';
 import { rowsFrom, serialize, type Operation, type FormData, type Field } from './form';
 import TypedFields from './TypedFields.vue';
 import { coreOperations, type Resource } from './catalog';
-const props = defineProps<{ config: Resource }>();
+const props = withDefaults(defineProps<{ config: Resource; headingLevel?: 1 | 2 }>(), {
+  headingLevel: 1,
+});
 const auth = useAdminAuthStore();
 const { t, te } = useI18n();
 const items = ref<Record<string, unknown>[]>([]);
@@ -113,7 +115,6 @@ const tableColumns = computed<AppDataTableColumn<Record<string, unknown>>[]>(() 
     value: (row) => cell(row[column]),
   })),
 );
-const displayError = computed(() => (!canRead.value ? t('workbench.noAccess') : error.value));
 const rowKey = (row: Record<string, unknown>): string => String(row.id ?? '');
 async function load(): Promise<void> {
   controller?.abort();
@@ -218,11 +219,14 @@ onBeforeUnmount(() => {
   <AppCollectionPage
     class="admin-resource"
     :title="config.title"
+    :heading-level="headingLevel"
     :loading="loading"
     :loading-variant="'table'"
-    :error="displayError || null"
+    :error="error || null"
+    :access-denied="!canRead"
+    :access-denied-message="t('workbench.noAccess')"
     :empty="shown.length === 0 ? t('workbench.noRecords') : null"
-    :search-active="Boolean(query)"
+    :search-active="Boolean(query) && shown.length === 0"
     :search-empty="t('workbench.noMatches')"
     :offset="offset"
     :limit="Number(pageSize)"
@@ -251,6 +255,7 @@ onBeforeUnmount(() => {
             {{ t(op.label) }}
           </AppButton>
           <AppButton
+            leading-icon="plus"
             v-if="create"
             :disabled="!!error || refreshing"
             @click="start(create)"
@@ -291,6 +296,7 @@ onBeforeUnmount(() => {
           {{ filterError }}
         </p>
         <AppButton
+          leading-icon="check"
           type="submit"
           :disabled="loading || refreshing"
         >
@@ -304,16 +310,6 @@ onBeforeUnmount(() => {
         :label="t('workbench.searchPage')"
         size="m"
       />
-    </template>
-
-    <template #error>
-      <AppButton
-        v-if="canRead && error"
-        variant="secondary"
-        @click="load"
-      >
-        {{ t('common.retry') }}
-      </AppButton>
     </template>
 
     <AppDataTable
@@ -351,20 +347,22 @@ onBeforeUnmount(() => {
       </template>
     </AppDataTable>
 
-    <OperationDialog
-      v-model="open"
-      :operation="selected"
-      :row="target"
-      :session-key="epoch"
-      @done="load"
-    />
-    <AppDialog
-      v-model="detailOpen"
-      :title="t('admin.details')"
-      size="full"
-    >
-      <RecordView :data="detail" />
-    </AppDialog>
+    <template #overlays>
+      <OperationDialog
+        v-model="open"
+        :operation="selected"
+        :row="target"
+        :session-key="epoch"
+        @done="load"
+      />
+      <AppDialog
+        v-model="detailOpen"
+        :title="t('admin.details')"
+        size="full"
+      >
+        <RecordView :data="detail" />
+      </AppDialog>
+    </template>
   </AppCollectionPage>
 </template>
 <style scoped>

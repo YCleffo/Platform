@@ -80,6 +80,27 @@ describe('RbacMatrixView', () => {
     expect(wrapper.text()).toContain('Manage Cloud Drive Files');
   });
 
+  it('retries a failed read and restores the keyboard-scrollable matrix', async () => {
+    vi.mocked(coreRbacApi.listRoles).mockRejectedValueOnce(new Error('Temporary read failure'));
+    const wrapper = mount(RbacMatrixView, {
+      global: { plugins: [i18n] },
+    });
+    await flushPromises();
+
+    const error = wrapper.get('.app-error');
+    expect(error.attributes('role')).toBe('alert');
+    await error.get('button').trigger('click');
+    await flushPromises();
+
+    expect(coreRbacApi.listRoles).toHaveBeenCalledTimes(2);
+    expect(coreRbacApi.listPermissions).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('.app-error').exists()).toBe(false);
+    const region = wrapper.get('[role="region"][tabindex="0"]');
+    expect(region.attributes('aria-label')).toBe(i18n.global.t('admin.rbacMatrixTitle'));
+    expect(region.get('table').text()).toContain('Platform Developer');
+    wrapper.unmount();
+  });
+
   it('disables checkbox for system roles', async () => {
     const wrapper = mount(RbacMatrixView, {
       global: { plugins: [i18n] },

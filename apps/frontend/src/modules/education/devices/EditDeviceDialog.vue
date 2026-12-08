@@ -59,6 +59,7 @@ const classroomId = defineModel<string>('classroomId', { required: true });
       />
       <div class="edu-form-actions">
         <AppButton
+          leading-icon="check"
           type="submit"
           :disabled="busy || loading || !canEdit"
           variant="primary"

@@ -41,14 +41,6 @@ const { t } = useI18n();
           {{ t('developer.copySecret') }}
         </AppButton>
       </div>
-      <div class="dev-settings__form-actions">
-        <AppButton
-          variant="secondary"
-          @click="open = false"
-        >
-          {{ t('common.close') }}
-        </AppButton>
-      </div>
     </div>
   </AppDialog>
 </template>
@@ -95,12 +87,5 @@ const { t } = useI18n();
   font-weight: var(--type-body-medium-weight);
   word-break: break-all;
   color: var(--accent);
-}
-
-.dev-settings__form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-12);
-  margin-top: var(--space-8);
 }
 </style>

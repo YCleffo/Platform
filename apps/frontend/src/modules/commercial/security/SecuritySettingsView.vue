@@ -210,6 +210,7 @@ function revokeOtherSessions(): void {
         :message="statusError"
       >
         <AppButton
+          leading-icon="restart"
           variant="secondary"
           @click="loadStatus"
         >
@@ -257,10 +258,7 @@ function revokeOtherSessions(): void {
       </template>
     </AppSettingsSection>
 
-    <AppSettingsSection
-      :title="$t('security.passwordTitle')"
-      :description="$t('security.passwordHint')"
-    >
+    <AppSettingsSection :title="$t('security.passwordTitle')">
       <template #actions>
         <AppButton
           variant="secondary"
@@ -271,10 +269,7 @@ function revokeOtherSessions(): void {
       </template>
     </AppSettingsSection>
 
-    <AppSettingsSection
-      :title="$t('security.sessionsTitle')"
-      :description="$t('security.sessionsDescription')"
-    >
+    <AppSettingsSection :title="$t('security.sessionsTitle')">
       <template
         v-if="otherSessions.length > 0"
         #actions
@@ -298,6 +293,7 @@ function revokeOtherSessions(): void {
         :message="sessionsError"
       >
         <AppButton
+          leading-icon="restart"
           variant="secondary"
           @click="loadSessions"
         >
@@ -387,7 +383,6 @@ function revokeOtherSessions(): void {
           <code>{{ code }}</code>
         </li>
       </ol>
-      <AppButton @click="codesOpen = false">{{ $t('common.close') }}</AppButton>
     </AppDialog>
   </div>
 </template>

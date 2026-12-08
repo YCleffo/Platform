@@ -28,6 +28,25 @@ function key(key: string) {
 }
 
 describe('shared menus', () => {
+  it('returns focus to the dropdown trigger after clearing the selection', async () => {
+    const wrapper = mount(AppDropdown, {
+      attachTo: document.body,
+      props: { id: 'clear-unit', label: 'Choice', modelValue: 'one', options, clearable: true },
+      global,
+    });
+    try {
+      const clear = wrapper.get<HTMLButtonElement>('.app-dropdown__clear');
+      clear.element.focus();
+      await clear.trigger('click');
+      expect(wrapper.emitted('update:modelValue')).toEqual([['']]);
+      await wrapper.setProps({ modelValue: '' });
+      expect(wrapper.find('.app-dropdown__clear').exists()).toBe(false);
+      expect(document.activeElement).toBe(wrapper.get('#clear-unit').element);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('emits a mobile selection after returning from the menu history entry', async () => {
     vi.stubGlobal('innerWidth', 393);
     const wrapper = mount(AppDropdown, {

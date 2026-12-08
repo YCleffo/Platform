@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { Component } from 'vue';
+import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppErrorState, {
+  isTerminalPageError,
+  type AppErrorKind,
+} from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 
 export type AppPageWidth = 'standard' | 'wide' | 'narrow' | 'full';
@@ -17,6 +19,7 @@ interface Props {
   loadingRows?: number;
   loadingColumns?: number;
   error?: string | null;
+  errorKind?: AppErrorKind;
   errorTitle?: string;
   empty?: string | null;
   emptyDescription?: string;
@@ -32,6 +35,7 @@ const props = withDefaults(defineProps<Props>(), {
   loadingRows: 4,
   loadingColumns: 4,
   error: null,
+  errorKind: undefined,
   errorTitle: undefined,
   empty: null,
   emptyDescription: undefined,
@@ -40,6 +44,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{ retry: [] }>();
 const { t } = useI18n();
+const blocked = computed(() => isTerminalPageError(props.errorKind));
 </script>
 
 <template>
@@ -52,16 +57,23 @@ const { t } = useI18n();
       v-if="$slots.header"
       class="app-page__header"
     >
-      <slot name="header" />
+      <slot
+        name="header"
+        :blocked="blocked"
+      />
     </div>
+    <slot
+      v-if="!blocked"
+      name="navigation"
+    />
     <div
-      v-if="$slots.toolbar"
+      v-if="$slots.toolbar && !blocked"
       class="app-page__toolbar"
     >
       <slot name="toolbar" />
     </div>
     <div
-      v-if="props.loading"
+      v-if="props.loading && !blocked"
       class="app-page__state"
       role="status"
       :aria-label="t('common.loading')"
@@ -76,18 +88,17 @@ const { t } = useI18n();
       </slot>
     </div>
     <AppErrorState
-      v-else-if="props.error"
+      v-else-if="props.error || props.errorKind"
+      :kind="props.errorKind"
       :title="props.errorTitle"
-      :message="props.error"
+      :message="props.error ?? undefined"
+      retry
+      @retry="emit('retry')"
     >
-      <slot name="error">
-        <AppButton
-          variant="secondary"
-          @click="emit('retry')"
-        >
-          {{ t('common.retry') }}
-        </AppButton>
-      </slot>
+      <slot
+        v-if="props.errorKind !== 'access-denied'"
+        name="error"
+      />
     </AppErrorState>
     <slot
       v-else-if="$slots.empty && props.empty"
@@ -102,8 +113,12 @@ const { t } = useI18n();
       <slot name="empty-action" />
     </AppEmptyState>
     <slot v-else />
+    <slot
+      v-if="!blocked"
+      name="overlays"
+    />
     <footer
-      v-if="$slots.footer"
+      v-if="$slots.footer && !blocked"
       class="app-page__footer"
     >
       <slot name="footer" />
@@ -147,6 +162,10 @@ const { t } = useI18n();
 
 .app-page__state {
   margin-block: var(--space-8);
+}
+
+.app-page__footer:empty {
+  display: none;
 }
 
 @media (min-width: 768px) {

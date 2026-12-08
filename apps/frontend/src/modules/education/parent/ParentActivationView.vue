@@ -85,7 +85,6 @@ onScopeDispose(() => {
         <AppPageHeader
           class="edu-page-title"
           :title="t('education.activateParentInvitation')"
-          :description="t('education.parentActivationHint')"
         />
       </template>
       <AppPageSection padding="large">
@@ -113,6 +112,7 @@ onScopeDispose(() => {
         >
           <AppInput
             id="parent-invite-code"
+            :hint="t('education.parentActivationHint')"
             v-model="code"
             :label="t('education.inviteCode')"
             maxlength="128"
@@ -156,6 +156,7 @@ onScopeDispose(() => {
             {{ error }}
           </p>
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="busy"
             variant="primary"

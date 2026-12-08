@@ -4,6 +4,11 @@ import { AppIcon } from '@/shared/ui/icons';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatMediaTime } from '@/shared/media/mediaElement';
+import {
+  canDownloadViewerFile,
+  useViewerDownload,
+  type ViewerFile,
+} from '@/shared/media/fileViewer';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
 import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
 import AudioWaveform from './AudioWaveform.vue';
@@ -20,6 +25,7 @@ const props = withDefaults(
     waveformOnMount?: boolean;
     autoplay?: boolean;
     showDownload?: boolean;
+    downloadFile?: ViewerFile['download'];
     showVolume?: boolean;
     compact?: boolean;
     durationHint?: number;
@@ -54,12 +60,9 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const audioRef = ref<HTMLAudioElement | null>(null);
-const downloadBusy = ref(false);
-const downloadError = ref(false);
 const waveformData = ref<number[] | null>(null);
 const waveformKey = ref('');
 const waveformLoadingKey = ref('');
-let downloadRequest: AbortController | null = null;
 let waveformRequest: AbortController | null = null;
 
 const displayBars = computed(() => {
@@ -105,39 +108,22 @@ watch(
   { immediate: true },
 );
 
-async function download(): Promise<void> {
-  const resolveSource = props.resolveSource;
-  if (!resolveSource || downloadRequest) return;
-  const request = new AbortController();
-  downloadRequest = request;
-  downloadBusy.value = true;
-  downloadError.value = false;
-  try {
-    const source = await resolveSource(request.signal);
-    if (request.signal.aborted) {
-      source.release?.();
-      return;
-    }
-    const link = document.createElement('a');
-    link.href = source.url;
-    link.download = props.title || props.asset?.originalName || '';
-    link.click();
-    if (source.release) setTimeout(source.release, 1000);
-  } catch {
-    if (!request.signal.aborted) downloadError.value = true;
-  } finally {
-    downloadBusy.value = false;
-    downloadRequest = null;
-  }
-}
-
 onBeforeUnmount(() => {
-  downloadRequest?.abort();
   waveformRequest?.abort();
 });
 
 const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
 const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
+const file = computed<ViewerFile>(() => ({
+  id: props.asset?.id || effectiveSrc.value,
+  trackKey: props.trackKey,
+  name: props.title || props.asset?.originalName || t('media.audio'),
+  src: effectiveSrc.value,
+  resolveSource: props.resolveSource,
+  downloadable: props.showDownload,
+  download: props.downloadFile,
+}));
+const { downloading: downloadBusy, downloadError, download } = useViewerDownload(() => file.value);
 
 const {
   hosted,
@@ -311,31 +297,19 @@ onMounted(() => {
 
     <button
       v-tooltip="true"
-      v-if="showDownload && resolveSource"
+      v-if="canDownloadViewerFile(file)"
       type="button"
       class="app-audio-player__download-btn"
       :aria-label="t('media.download')"
       :disabled="downloadBusy"
+      :aria-busy="downloadBusy || undefined"
       @click="void download()"
     >
       <AppIcon
-        name="download"
+        :name="downloadBusy ? 'spinner' : 'download'"
         :size="18"
       />
     </button>
-    <a
-      v-tooltip="true"
-      v-else-if="showDownload && effectiveSrc"
-      :href="effectiveSrc"
-      download
-      class="app-audio-player__download-btn"
-      :aria-label="t('media.download')"
-    >
-      <AppIcon
-        name="download"
-        :size="18"
-      />
-    </a>
     <span
       v-if="downloadError"
       role="alert"

@@ -1,11 +1,31 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { PlatformSuspiciousSession } from '@/shared/api/core/platformAdmin';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import AppTable from '@/shared/ui/data/AppTable.vue';
 
-defineProps<{ sessions: PlatformSuspiciousSession[]; saving: boolean }>();
-defineEmits<{ revoke: [session: PlatformSuspiciousSession] }>();
+defineProps<{
+  sessions: PlatformSuspiciousSession[];
+  saving: boolean;
+  loading?: boolean;
+  error?: string | null;
+}>();
+defineEmits<{ revoke: [session: PlatformSuspiciousSession]; retry: [] }>();
+
+const { t } = useI18n();
+const columns = computed<AppDataTableColumn<PlatformSuspiciousSession>[]>(() => [
+  { key: 'accountEmail', label: t('platformAdmin.sessionUser') },
+  { key: 'location', label: t('platformAdmin.sessionLocation') },
+  { key: 'userAgent', label: t('platformAdmin.sessionAgent'), cellClass: 'superadmin__muted-cell' },
+  { key: 'riskScore', label: t('platformAdmin.riskScore') },
+  {
+    key: 'suspiciousReason',
+    label: t('platformAdmin.reason'),
+    cellClass: 'superadmin__muted-cell',
+  },
+]);
 
 function riskVariant(
   risk: PlatformSuspiciousSession['riskScore'],
@@ -15,66 +35,47 @@ function riskVariant(
 </script>
 
 <template>
-  <AppTable
+  <AppDataTable
     framed
-    class="superadmin__table-wrapper superadmin__table"
+    row-key="id"
+    :rows="sessions"
+    :columns="columns"
     :label="$t('platformAdmin.suspiciousSessions')"
+    :loading="loading"
+    :error="error"
+    :empty="$t('platformAdmin.noSuspiciousSessions')"
+    @retry="$emit('retry')"
   >
-    <thead>
-      <tr>
-        <th>{{ $t('platformAdmin.sessionUser') }}</th>
-        <th>{{ $t('platformAdmin.sessionLocation') }}</th>
-        <th>{{ $t('platformAdmin.sessionAgent') }}</th>
-        <th>{{ $t('platformAdmin.riskScore') }}</th>
-        <th>{{ $t('platformAdmin.reason') }}</th>
-        <th class="superadmin__align-right">
-          {{ $t('admin.actions') }}
-        </th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr
-        v-for="sess in sessions"
-        :key="sess.id"
+    <template #cell-accountEmail="{ row }">
+      <strong>{{ row.accountEmail }}</strong>
+    </template>
+    <template #cell-location="{ row }">
+      <code class="superadmin__code">{{ row.ipAddress }}</code>
+      <span class="superadmin__muted-cell">({{ row.location }})</span>
+    </template>
+    <template #cell-riskScore="{ row }">
+      <AppBadge
+        :variant="riskVariant(row.riskScore)"
+        size="s"
       >
-        <td>
-          <strong>{{ sess.accountEmail }}</strong>
-        </td>
-        <td>
-          <code class="superadmin__code">{{ sess.ipAddress }}</code>
-          <span class="superadmin__muted-cell">({{ sess.location }})</span>
-        </td>
-        <td class="superadmin__muted-cell">
-          {{ sess.userAgent }}
-        </td>
-        <td>
-          <AppBadge
-            :variant="riskVariant(sess.riskScore)"
-            size="s"
-          >
-            {{
-              sess.riskScore === 'high'
-                ? $t('platformAdmin.riskHigh')
-                : sess.riskScore === 'medium'
-                  ? $t('platformAdmin.riskMedium')
-                  : $t('platformAdmin.riskLow')
-            }}
-          </AppBadge>
-        </td>
-        <td class="superadmin__muted-cell">
-          {{ sess.suspiciousReason }}
-        </td>
-        <td class="superadmin__align-right">
-          <AppButton
-            variant="danger"
-            size="s"
-            :loading="saving"
-            @click="$emit('revoke', sess)"
-          >
-            {{ $t('platformAdmin.revokeSession') }}
-          </AppButton>
-        </td>
-      </tr>
-    </tbody>
-  </AppTable>
+        {{
+          row.riskScore === 'high'
+            ? $t('platformAdmin.riskHigh')
+            : row.riskScore === 'medium'
+              ? $t('platformAdmin.riskMedium')
+              : $t('platformAdmin.riskLow')
+        }}
+      </AppBadge>
+    </template>
+    <template #actions="{ row }">
+      <AppButton
+        variant="danger"
+        size="s"
+        :loading="saving"
+        @click="$emit('revoke', row)"
+      >
+        {{ $t('platformAdmin.revokeSession') }}
+      </AppButton>
+    </template>
+  </AppDataTable>
 </template>

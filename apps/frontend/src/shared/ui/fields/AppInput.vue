@@ -45,7 +45,7 @@ const props = withDefaults(defineProps<Props>(), {
   invalid: false,
   required: false,
   disabled: false,
-  size: 'l',
+  size: 'm',
   multiline: false,
   rows: 3,
   autoGrow: false,
@@ -132,14 +132,54 @@ const ariaDescribedBy = computed(() => {
   return ids.length > 0 ? ids.join(' ') : undefined;
 });
 
-function focusInput(): void {
-  if (!props.disabled) controlEl.value?.focus();
+function focusInput(options?: FocusOptions): void {
+  if (!props.disabled) controlEl.value?.focus(options);
+}
+
+defineExpose({ focus: focusInput });
+
+function handleControlClick(event: MouseEvent): void {
+  const interactive =
+    event.target instanceof Element
+      ? event.target.closest('input, textarea, button, a, [tabindex], [contenteditable]')
+      : null;
+  if (
+    event.defaultPrevented ||
+    (event.currentTarget instanceof Element &&
+      interactive &&
+      event.currentTarget.contains(interactive))
+  )
+    return;
+  focusInput();
 }
 
 function nativeAttrs(): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(attrs).filter(([key]) => !['class', 'style'].includes(key)),
   );
+}
+
+function separateTemporalDigits(event: InputEvent): void {
+  const input = inputEl.value;
+  const format = picker.value?.mask;
+  if (
+    !input ||
+    !format ||
+    event.isComposing ||
+    event.inputType !== 'insertText' ||
+    !event.data ||
+    !/^\d$/.test(event.data) ||
+    input.selectionStart !== input.value.length ||
+    input.selectionEnd !== input.value.length
+  )
+    return;
+  const digits = input.value.replace(/\D/g, '');
+  if (format(digits) !== input.value) return;
+  const next = format(digits + event.data);
+  if (next !== input.value + event.data) {
+    event.preventDefault();
+    inputModel.value = next;
+  }
 }
 
 function onReset(): void {
@@ -189,7 +229,7 @@ onBeforeUnmount(() => {
     </label>
     <div
       class="app-input__control"
-      @click="focusInput"
+      @click="handleControlClick"
       :class="[
         `app-input__control--${size}`,
         {
@@ -216,11 +256,12 @@ onBeforeUnmount(() => {
         :type="temporal ? 'text' : type"
         :placeholder="placeholder ?? picker?.placeholder"
         :autocomplete="autocomplete"
-        :inputmode="inputmode"
+        :inputmode="inputmode ?? (temporal ? 'numeric' : undefined)"
         :required="required"
         :disabled="disabled"
         :aria-invalid="controlInvalid ? 'true' : 'false'"
         :aria-describedby="ariaDescribedBy"
+        @beforeinput="separateTemporalDigits"
         @focus="
           editText = picker?.formatted ?? String(model);
           focused = true;
@@ -310,6 +351,7 @@ onBeforeUnmount(() => {
   display: flex;
   cursor: text;
   align-items: center;
+  min-width: 0;
   gap: var(--gap-s);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control-m);
@@ -327,10 +369,10 @@ onBeforeUnmount(() => {
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
-  height: var(--control-h-s);
   box-sizing: border-box;
-  min-height: var(--control-h-s);
-  padding: var(--pad-input-s-vertical) var(--pad-input-s-horizontal);
+  --app-input-padding-block: var(--pad-input-s-vertical);
+  min-height: var(--field-height-s);
+  padding-inline: var(--pad-input-s-horizontal);
 }
 
 .app-input__control--m {
@@ -338,23 +380,26 @@ onBeforeUnmount(() => {
   font-weight: var(--type-body-medium-weight);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
-  height: var(--button-height-m);
   box-sizing: border-box;
-  min-height: var(--button-height-m);
-  padding: var(--pad-input-m-vertical) var(--pad-input-m-horizontal);
+  --app-input-padding-block: var(--pad-input-m-vertical);
+  min-height: var(--field-height-m);
+  padding-inline: var(--pad-input-m-horizontal);
 }
 
 .app-input__control--l {
-  height: var(--control-h-l);
   box-sizing: border-box;
-  min-height: var(--control-h-l);
-  padding: var(--pad-input-l-vertical) var(--pad-input-l-horizontal);
+  --app-input-padding-block: var(--pad-input-l-vertical);
+  min-height: var(--field-height-l);
+  padding-inline: var(--pad-input-l-horizontal);
 }
 
-.app-input__control:focus-within {
+.app-input__control:not(.app-input__control--error):has(> .app-input__native:focus) {
   border-color: var(--focus-border);
-  box-shadow: none;
-  transition: var(--theme-transition);
+}
+
+.app-input__control:has(> .app-input__native:focus-visible) {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 
 .app-input__control--error {
@@ -365,6 +410,7 @@ onBeforeUnmount(() => {
 .app-input__control--multiline {
   height: auto;
   align-items: stretch;
+  padding-block: var(--app-input-padding-block);
 }
 
 .app-input__control--autogrow {
@@ -400,6 +446,15 @@ onBeforeUnmount(() => {
   transition: var(--theme-transition);
 }
 
+input.app-input__native {
+  padding: var(--app-input-padding-block) 0;
+}
+
+.app-input__control:has(> .app-input__affix--trailing)
+  > input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
+
 .app-input__native::placeholder {
   color: var(--text-3);
   transition: var(--theme-transition);
@@ -427,6 +482,10 @@ onBeforeUnmount(() => {
   align-items: center;
   color: var(--text-3);
   transition: var(--theme-transition);
+}
+
+.app-input__affix:empty {
+  display: none;
 }
 
 .app-input__message {

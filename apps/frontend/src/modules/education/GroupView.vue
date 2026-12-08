@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -9,14 +10,18 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { educationApi, type Student } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationError, useEducationMutation, useEducationResource } from './resources';
+import {
+  educationPageErrorKind,
+  useEducationError,
+  useEducationMutation,
+  useEducationResource,
+} from './resources';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
 import EducationActionError from './EducationActionError.vue';
 import GroupCurriculumPanel from './GroupCurriculumPanel.vue';
 import GroupTeachersPanel from './GroupTeachersPanel.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 const route = useRoute();
@@ -128,68 +133,65 @@ async function reconcile(): Promise<void> {
 }
 </script>
 <template>
-  <AppPage width="wide">
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="data?.group.name ?? t('education.group')"
-        :back-to="'/people?tab=groups'"
+  <AppEntityPage
+    width="wide"
+    class="edu-page-title"
+    :title="data?.group.name ?? t('education.group')"
+    :back-to="'/people?tab=groups'"
+    :loading="loading"
+    :error="error ? issue(error) : null"
+    :error-kind="educationPageErrorKind(error)"
+    @retry="refresh"
+  >
+    <template
+      v-if="data"
+      #status
+    >
+      <span>{{ students(data.group.studentCount ?? data.roster.items.length) }}</span>
+      <EducationStatusBadge
+        v-if="archived"
+        status="cancelled"
       >
-        <template
-          v-if="data"
-          #status
-        >
-          <span>{{ students(data.group.studentCount ?? data.roster.items.length) }}</span>
-          <EducationStatusBadge
-            v-if="archived"
-            status="cancelled"
-          >
-            {{ t('education.archived') }}
-          </EducationStatusBadge>
-        </template>
-        <template
-          v-if="data"
-          #actions
-        >
-          <AppButton
-            :to="`/groups/${data.group.id}/attendance`"
-            variant="soft"
-          >
-            {{ t('education.attendance') }}
-          </AppButton>
-          <AppButton
-            :to="`/groups/${data.group.id}/journal`"
-            variant="soft"
-          >
-            {{ t('education.openJournal') }}
-          </AppButton>
-          <AppButton
-            :to="`/groups/${data.group.id}/activities`"
-            variant="soft"
-          >
-            {{ t('education.activities') }}
-          </AppButton>
-          <AppButton
-            :to="`/homework?groupId=${data.group.id}`"
-            variant="soft"
-          >
-            {{ t('education.homework') }}
-          </AppButton>
-          <AppButton
-            v-if="!archived"
-            :to="`/students/new?group=${data.group.id}`"
-            variant="primary"
-          >
-            {{ t('education.addStudentToGroup') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+        {{ t('education.archived') }}
+      </EducationStatusBadge>
     </template>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
+    <template
+      v-if="data"
+      #actions
+    >
+      <AppButton
+        :to="`/groups/${data.group.id}/attendance`"
+        variant="soft"
+      >
+        {{ t('education.attendance') }}
+      </AppButton>
+      <AppButton
+        :to="`/groups/${data.group.id}/journal`"
+        variant="soft"
+      >
+        {{ t('education.openJournal') }}
+      </AppButton>
+      <AppButton
+        :to="`/groups/${data.group.id}/activities`"
+        variant="soft"
+      >
+        {{ t('education.activities') }}
+      </AppButton>
+      <AppButton
+        :to="`/homework?groupId=${data.group.id}`"
+        variant="soft"
+      >
+        {{ t('education.homework') }}
+      </AppButton>
+      <AppButton
+        v-if="!archived"
+        :to="`/students/new?group=${data.group.id}`"
+        variant="primary"
+      >
+        {{ t('education.addStudentToGroup') }}
+      </AppButton>
+    </template>
+
     <template v-if="data">
       <p
         v-if="archived"
@@ -200,7 +202,6 @@ async function reconcile(): Promise<void> {
       <AppPageSection
         v-if="!archived"
         :title="t('education.renameGroup')"
-        :description="t('education.groupNameHint')"
       >
         <form
           class="edu-form"
@@ -208,6 +209,7 @@ async function reconcile(): Promise<void> {
         >
           <AppInput
             id="education-group-name"
+            :hint="t('education.groupNameHint')"
             v-model="name"
             :label="t('education.groupName')"
             :maxlength="160"
@@ -216,6 +218,7 @@ async function reconcile(): Promise<void> {
           />
           <div class="edu-form-actions">
             <AppButton
+              leading-icon="check"
               type="submit"
               :disabled="busy || uncertain"
               variant="primary"
@@ -243,10 +246,12 @@ async function reconcile(): Promise<void> {
           :archived="archived"
         />
       </div>
-      <AppPageSection
-        :title="t('education.groupStudents')"
-        :description="t('education.resultsCount', { count: data.roster.items.length })"
-      >
+      <AppPageSection :title="t('education.groupStudents')">
+        <template #actions>
+          <AppBadge>
+            {{ t('education.resultsCount', { count: data.roster.items.length }) }}
+          </AppBadge>
+        </template>
         <EducationActionError
           v-if="!removeOpen && !transferOpen"
           :error="actionError"
@@ -389,5 +394,5 @@ async function reconcile(): Promise<void> {
         </div>
       </template>
     </AppDialog>
-  </AppPage>
+  </AppEntityPage>
 </template>

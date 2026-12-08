@@ -3,7 +3,6 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 
 interface Props {
   title?: string;
-  description?: string;
   headingLevel?: 2 | 3 | 4;
   titleClass?: string;
   padding?: 'compact' | 'default' | 'large';
@@ -11,7 +10,6 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   title: undefined,
-  description: undefined,
   headingLevel: 2,
   titleClass: undefined,
   padding: 'default',
@@ -25,25 +23,17 @@ const props = withDefaults(defineProps<Props>(), {
     class="app-page-section"
   >
     <header
-      v-if="props.title || props.description || $slots.actions"
+      v-if="props.title || $slots.actions"
       class="app-page-section__header"
     >
-      <div class="app-page-section__copy">
-        <component
-          :is="`h${props.headingLevel}`"
-          v-if="props.title"
-          class="app-page-section__title"
-          :class="props.titleClass"
-        >
-          {{ props.title }}
-        </component>
-        <p
-          v-if="props.description"
-          class="app-page-section__description"
-        >
-          {{ props.description }}
-        </p>
-      </div>
+      <component
+        :is="`h${props.headingLevel}`"
+        v-if="props.title"
+        class="app-page-section__title"
+        :class="props.titleClass"
+      >
+        {{ props.title }}
+      </component>
       <div
         v-if="$slots.actions"
         class="app-page-section__actions"
@@ -80,14 +70,8 @@ const props = withDefaults(defineProps<Props>(), {
   min-width: 0;
 }
 
-.app-page-section__copy {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-  flex: 1 1 240px;
-}
-
 .app-page-section__title {
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text-1);
@@ -95,17 +79,6 @@ const props = withDefaults(defineProps<Props>(), {
   letter-spacing: var(--type-h3-tracking);
   line-height: var(--type-h3-line);
   font-weight: var(--type-h3-weight);
-  transition: var(--theme-transition);
-}
-
-.app-page-section__description {
-  max-width: 72ch;
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  overflow-wrap: anywhere;
   transition: var(--theme-transition);
 }
 

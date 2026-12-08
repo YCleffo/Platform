@@ -169,6 +169,7 @@ async function reconcile(): Promise<void> {
           </p>
           <div class="edu-form-actions">
             <AppButton
+              leading-icon="check"
               type="submit"
               :disabled="busy || uncertain"
             >

@@ -105,6 +105,7 @@ async function assign(): Promise<void> {
           :disabled="busy || uncertain"
         />
         <AppButton
+          leading-icon="check"
           type="submit"
           :disabled="!programId || busy || uncertain"
           variant="soft"
@@ -113,6 +114,7 @@ async function assign(): Promise<void> {
         </AppButton>
       </form>
       <AppButton
+        leading-icon="plus"
         v-else-if="!archived"
         to="/programs"
         variant="soft"
@@ -120,6 +122,7 @@ async function assign(): Promise<void> {
         {{ t('education.createProgram') }}
       </AppButton>
       <AppButton
+        leading-icon="plus"
         v-if="!archived && data.assigned.items.length"
         :to="`/lessons/new?group=${groupId}`"
         class="edu-module"

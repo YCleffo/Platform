@@ -284,6 +284,7 @@ function submit() {
             {{ resolveErrorMessage(contactError) }}
           </p>
           <AppButton
+            leading-icon="restart"
             v-if="contactError"
             variant="secondary"
             :disabled="contactsLoading"
@@ -423,6 +424,7 @@ function submit() {
       </p>
       <div class="core-privacy__actions">
         <AppButton
+          leading-icon="check"
           type="submit"
           :variant="['terminate', 'release', 'block'].includes(kind) ? 'danger' : 'primary'"
           :loading="busy"

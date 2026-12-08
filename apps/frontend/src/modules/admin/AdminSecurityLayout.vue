@@ -46,7 +46,6 @@ const active = computed(() => String(route.name ?? 'admin-security'));
     :active="active"
     :items="items"
     :label="$t('admin.security')"
-    :heading-level="2"
   >
     <RouterView />
   </AppSettingsPage>

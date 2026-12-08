@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError, SupersededOperationError } from '@/shared/api/errors';
-import { educationDownload, uploadSigned, type SignedRequest } from './fileTransfer';
+import type { SignedObjectRequest as SignedRequest } from '@/shared/api/signedObjectRequest';
+import { educationDownload, uploadSigned } from './fileTransfer';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: { request: vi.fn() } }));
 
@@ -35,6 +36,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   coreAdminSession.clear();
 });
@@ -108,5 +110,46 @@ describe('private education objects', () => {
       'Content-Type',
       'application/octet-stream',
     );
+  });
+
+  it('aborts a stalled PUT as unavailable, but gives a progressing upload more time', async () => {
+    vi.useFakeTimers();
+    class ObjectRequest {
+      static sent: ObjectRequest;
+      status = 0;
+      upload: { onprogress?: (event: { loaded: number }) => void } = {};
+      onabort?: () => void;
+      onload?: () => void;
+      open = vi.fn();
+      setRequestHeader = vi.fn();
+      send = vi.fn(() => {
+        ObjectRequest.sent = this;
+      });
+      abort = vi.fn(() => this.onabort?.());
+    }
+    vi.stubGlobal('XMLHttpRequest', ObjectRequest);
+    const request: SignedRequest = {
+      url: 'http://localhost:18338/bucket/staging',
+      method: 'PUT',
+      expiresAt,
+      headers: {},
+    };
+    const pending = uploadSigned(request, new Blob(['hello']));
+    const result = expect(pending).rejects.toMatchObject({
+      status: 503,
+      code: 'storage.unavailable',
+    });
+    const xhr = ObjectRequest.sent;
+    await vi.advanceTimersByTimeAsync(10_000);
+    xhr.upload.onprogress?.({ loaded: 3 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(xhr.abort).not.toHaveBeenCalled();
+    xhr.upload.onprogress?.({ loaded: 3 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await result;
+    expect(xhr.abort).toHaveBeenCalledOnce();
+    xhr.status = 200;
+    xhr.onload?.();
+    await result;
   });
 });

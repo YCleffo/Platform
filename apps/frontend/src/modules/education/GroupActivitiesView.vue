@@ -255,6 +255,7 @@ function applyPeriod(): void {
           />
           <div class="edu-form-actions">
             <AppButton
+              leading-icon="check"
               type="submit"
               :disabled="busy || uncertain"
               variant="primary"
@@ -325,6 +326,7 @@ function applyPeriod(): void {
           />
           <div class="edu-form-actions">
             <AppButton
+              leading-icon="check"
               type="submit"
               :disabled="!periodValid"
               variant="soft"

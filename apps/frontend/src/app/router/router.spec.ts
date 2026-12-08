@@ -37,6 +37,48 @@ describe('router account guard', () => {
     expect(router.currentRoute.value.params.accountId).toBe(accountId);
   });
 
+  it('requires the Core session for Drive and returns to the requested workspace page after login', async () => {
+    beginSession({ access_token: 'commercial-access', refresh_token: 'commercial-refresh' });
+    const commercial = useAuthStore();
+    commercial.status = 'authenticated';
+    const router = createAppRouter(createMemoryHistory(), false);
+    for (const path of [
+      '/drive',
+      '/workspace',
+      '/search',
+      '/trash',
+      '/activities/attempts/example',
+    ]) {
+      await router.push(path);
+      expect(router.currentRoute.value.name).toBe('admin-login');
+      expect(router.currentRoute.value.query.redirect).toBe(path);
+    }
+
+    endSession();
+    commercial.status = 'anonymous';
+    const core = useAdminAuthStore();
+    core.status = 'authenticated';
+    core.identity = {
+      account: { id: accountId, personId: accountId },
+      roles: [],
+      permissions: [],
+      locale: 'en-US',
+      timezone: 'UTC',
+      sessionId: 'core-session',
+    };
+    for (const path of [
+      '/drive',
+      '/workspace',
+      '/search',
+      '/trash',
+      '/activities/attempts/example',
+    ]) {
+      await router.push({ name: 'admin-login', query: { redirect: path } });
+      expect(router.currentRoute.value.fullPath).toBe(path);
+    }
+    expect(commercial.isAuthenticated).toBe(false);
+  });
+
   it('exposes public plan comparison and detail routes', async () => {
     const router = createAppRouter(createMemoryHistory());
 

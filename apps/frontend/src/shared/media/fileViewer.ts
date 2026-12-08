@@ -1,4 +1,4 @@
-import { onScopeDispose, shallowReadonly, shallowRef, watch } from 'vue';
+import { onScopeDispose, ref, shallowReadonly, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import type { MediaKind } from '@/shared/ui/media/types';
 import type { MediaSource, ResolveMediaSource } from './types';
@@ -8,6 +8,7 @@ export interface ViewerFile {
   name: string;
   mime?: string;
   sizeBytes?: number;
+  durationHint?: number;
   kind?: MediaKind;
   src?: string;
   trackKey?: string;
@@ -17,6 +18,61 @@ export interface ViewerFile {
   download?: (signal: AbortSignal) => Promise<void>;
   downloadable?: boolean;
   onStart?: () => void;
+}
+
+export function hasViewerSource(file: ViewerFile): boolean {
+  return Boolean(file.src || file.resolveSource);
+}
+
+export function canDownloadViewerFile(file: ViewerFile): boolean {
+  return file.downloadable !== false && (hasViewerSource(file) || Boolean(file.download));
+}
+
+export function useViewerDownload(current: () => ViewerFile | undefined) {
+  const downloading = ref(false);
+  const downloadError = ref(false);
+  let request: AbortController | undefined;
+
+  function cancel(): void {
+    request?.abort();
+    request = undefined;
+    downloading.value = false;
+    downloadError.value = false;
+  }
+
+  watch(
+    [
+      () => current()?.id,
+      () => current()?.trackKey,
+      () => current()?.src,
+      () => current()?.downloadable,
+      coreAdminSessionEpoch,
+    ],
+    cancel,
+    { flush: 'sync' },
+  );
+  onScopeDispose(cancel);
+
+  async function download(): Promise<void> {
+    const file = current();
+    if (!file || request || !canDownloadViewerFile(file)) return;
+    const controller = new AbortController();
+    request = controller;
+    downloading.value = true;
+    downloadError.value = false;
+    try {
+      await downloadViewerFile(file, controller.signal);
+    } catch {
+      if (!controller.signal.aborted) downloadError.value = true;
+    } finally {
+      if (request === controller) {
+        request = undefined;
+        downloading.value = false;
+      }
+    }
+  }
+
+  return { downloading, downloadError, download, cancel };
 }
 
 const session = shallowRef<{ files: ViewerFile[]; index: number } | null>(null);
@@ -177,12 +233,13 @@ export function createFileSource(file: ViewerFile, signal: AbortSignal) {
 }
 
 export async function downloadViewerFile(file: ViewerFile, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  if (!canDownloadViewerFile(file)) throw new Error('File is not downloadable');
   if (file.download) return file.download(signal);
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener('abort', abort, { once: true });
   try {
-    signal.throwIfAborted();
     const source = await createFileSource(file, controller.signal).resolve();
     const url = safeFileUrl(source);
     if (source.headers && Object.keys(source.headers).length)

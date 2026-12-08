@@ -192,14 +192,9 @@ const showTable = computed(() => !props.loading && !props.error && props.rows.le
     <AppErrorState
       v-else-if="props.error"
       :message="props.error"
-    >
-      <AppButton
-        variant="secondary"
-        @click="emit('retry')"
-      >
-        {{ t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
+      retry
+      @retry="emit('retry')"
+    />
     <AppEmptyState
       v-else-if="emptyTitle"
       :title="emptyTitle"

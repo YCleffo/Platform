@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import en from '@/shared/i18n/messages/en';
+import AppEntityPage from './AppEntityPage.vue';
+import AppFormPage from './AppFormPage.vue';
 import AppPage from './AppPage.vue';
+import AppSettingsPage from '@/shared/ui/settings/AppSettingsPage.vue';
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 
@@ -47,5 +50,85 @@ describe('AppPage', () => {
     const wrapper = mountPage({ empty: 'Nothing' }, { empty: '<p>Custom empty</p>' });
     expect(wrapper.text()).toContain('Custom empty');
     expect(wrapper.text()).not.toContain('Nothing');
+  });
+});
+
+describe('shared page states', () => {
+  it('prioritizes a denied context over loading and suppresses every resource region', async () => {
+    const page = mountPage(
+      {},
+      {
+        header: '<h1>Documents</h1><a href="/home">Back to workspace</a>',
+        navigation: '<nav>Private navigation</nav>',
+        toolbar: '<button>Private filter</button>',
+        default: '<article>Private body</article>',
+        error: '<button>Private retry</button>',
+        overlays: '<dialog open>Private dialog</dialog>',
+        footer: '<button>Private pager</button>',
+      },
+    );
+    const header = page.get('h1').element;
+    await page.setProps({ loading: true, errorKind: 'access-denied' });
+    expect(page.get('[role="alert"]').text()).toBe('Access denied');
+    expect(page.get('a').attributes('href')).toBe('/home');
+    expect(page.get('h1').element).toBe(header);
+    expect(page.find('[role="status"]').exists()).toBe(false);
+    expect(page.text()).not.toContain('Private');
+  });
+
+  it.each([
+    [AppFormPage, { title: 'Edit' }],
+    [AppSettingsPage, { title: 'Settings', active: 'account', items: [], label: 'Settings' }],
+  ] as const)('removes form and settings actions in a terminal state', async (component, props) => {
+    const page = mount(component, {
+      props: { ...props, errorKind: 'access-denied', description: 'Private description' },
+      slots: {
+        actions: '<button>Private action</button>',
+        'header-actions': '<button>Private header action</button>',
+        status: '<span>Private status</span>',
+        default: '<input aria-label="Private data">',
+      },
+      global: { plugins: [i18n] },
+    });
+    expect(page.get('[role="alert"]').text()).toBe('Access denied');
+    expect(page.find('input, button').exists()).toBe(false);
+    expect(page.text()).not.toContain('Private');
+  });
+
+  it('updates page content without remounting the header and navigation', async () => {
+    const page = mount(AppPage, {
+      props: { loading: true },
+      slots: { header: '<span>Always visible</span>', navigation: '<nav>Links</nav>', default: '<article>Data</article>' },
+      global: { plugins: [i18n] },
+    });
+    const navigation = page.get('nav').element;
+    expect(page.get('[role="status"]').attributes('aria-label')).toBe('Loading…');
+    expect(page.find('article').exists()).toBe(false);
+    await page.setProps({ loading: false, error: 'Could not load', errorKind: 'network' });
+    expect(page.get('[role="alert"]').text()).toContain('Could not load');
+    await page.get('button').trigger('click');
+    expect(page.emitted('retry')).toHaveLength(1);
+    await page.setProps({ error: null, errorKind: undefined, empty: 'No entries' });
+    expect(page.text()).toContain('No entries');
+    await page.setProps({ empty: null });
+    expect(page.get('article').text()).toBe('Data');
+    expect(page.get('nav').element).toBe(navigation);
+  });
+
+  it('removes entity data and controls in terminal states', async () => {
+    const entity = mount(AppEntityPage, {
+      props: { title: 'Organization' },
+      slots: { actions: '<button>Edit</button>', meta: '<span>Private code</span>', default: '<p>Private contact</p>', aside: '<p>Private history</p>' },
+      global: { plugins: [i18n] },
+    });
+    const heading = entity.get('h1').element;
+    expect(entity.get('aside').text()).toBe('Private history');
+    await entity.setProps({ accessDenied: true, loading: true });
+    expect(entity.get('[role="alert"]').text()).toBe('Access denied');
+    expect(entity.text()).not.toContain('Private');
+    expect(entity.find('button').exists()).toBe(false);
+    expect(entity.get('h1').element).toBe(heading);
+    await entity.setProps({ accessDenied: false, notFound: true });
+    expect(entity.get('[role="status"]').text()).toBe('Not found');
   });
 });

@@ -243,7 +243,7 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelectorAll('.app-menu').length === 0);
   const native = await page
-    .locator('.brand')
+    .locator('.app-brand-link')
     .evaluate(
       (el) => !el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
     );

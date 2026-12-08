@@ -51,7 +51,6 @@ function detailTarget(plan: Plan) {
   <AppCollectionPage
     class="plans"
     :title="$t('plans.compareTitle')"
-    :description="$t('plans.compareSubtitle')"
     width="wide"
     title-class="plans__title"
     :loading="loading"

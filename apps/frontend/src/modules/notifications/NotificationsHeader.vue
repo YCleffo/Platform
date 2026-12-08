@@ -1,10 +1,19 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { chatT } from '@/modules/chat/chatI18n';
 
-withDefaults(defineProps<{ unreadCount: number; headingLevel?: 1 | 2 }>(), { headingLevel: 2 });
+withDefaults(
+  defineProps<{
+    unreadCount: number;
+    headingLevel?: 1 | 2;
+    backTo?: RouteLocationRaw;
+    backLabel?: string;
+  }>(),
+  { headingLevel: 2 },
+);
 
 const emit = defineEmits<{
   'mark-all-read': [];
@@ -18,6 +27,8 @@ const emit = defineEmits<{
     :title="chatT('notifTitle')"
     title-class="unotif__title"
     :heading-level="headingLevel"
+    :back-to="backTo"
+    :back-label="backLabel"
     size="m"
   >
     <template #status>

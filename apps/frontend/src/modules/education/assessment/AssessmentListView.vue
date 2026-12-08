@@ -203,7 +203,6 @@ onMounted(() => {
   <AppCollectionPage
     class="edu-assessment-list-view edu-page-title"
     :title="t('education.assessments')"
-    :description="t('education.assessmentStudio')"
     :loading="loading"
     :error="error || null"
     :empty="
@@ -358,59 +357,61 @@ onMounted(() => {
     </div>
 
     <!-- Assign Modal -->
-    <AppDialog
-      v-model="showAssignModal"
-      :title="actT('assignAssessment')"
-      :description="assignAssessment?.title"
-    >
-      <div class="edu-assign-form">
-        <AppDropdown
-          id="assessment-assign-target-type"
-          v-model="assignTargetType"
-          :label="actT('assignTargetType')"
-          :options="assignTargetTypeOptions"
-          show-label
-          @update:model-value="setAssignTargetType"
-        />
-        <AppDropdown
-          id="assessment-assign-target"
-          v-model="assignTargetId"
-          :label="actT('assignTarget')"
-          :options="assignTargetOptions"
-          show-label
-        />
-        <div class="edu-grid-2">
-          <AppInput
-            id="assessment-assign-opens-at"
-            v-model="assignOpensAt"
-            :label="actT('opensAtLabel')"
-            type="datetime-local"
+    <template #overlays>
+      <AppDialog
+        v-model="showAssignModal"
+        :title="actT('assignAssessment')"
+        :description="assignAssessment?.title"
+      >
+        <div class="edu-assign-form">
+          <AppDropdown
+            id="assessment-assign-target-type"
+            v-model="assignTargetType"
+            :label="actT('assignTargetType')"
+            :options="assignTargetTypeOptions"
+            show-label
+            @update:model-value="setAssignTargetType"
           />
-          <AppInput
-            id="assessment-assign-due-at"
-            v-model="assignDueAt"
-            :label="actT('dueAtLabel')"
-            type="datetime-local"
+          <AppDropdown
+            id="assessment-assign-target"
+            v-model="assignTargetId"
+            :label="actT('assignTarget')"
+            :options="assignTargetOptions"
+            show-label
           />
+          <div class="edu-grid-2">
+            <AppInput
+              id="assessment-assign-opens-at"
+              v-model="assignOpensAt"
+              :label="actT('opensAtLabel')"
+              type="datetime-local"
+            />
+            <AppInput
+              id="assessment-assign-due-at"
+              v-model="assignDueAt"
+              :label="actT('dueAtLabel')"
+              type="datetime-local"
+            />
+          </div>
+          <AppCheckbox
+            id="assessment-assign-allow-late"
+            v-model="assignAllowLate"
+            :label="actT('allowLateLabel')"
+          />
+          <p v-if="assignMessage">{{ assignMessage }}</p>
+          <div class="edu-review-form__actions">
+            <AppButton
+              type="button"
+              :disabled="assigning || !assignTargetId"
+              @click="submitAssign"
+              variant="primary"
+            >
+              {{ actT('assignSubmit') }}
+            </AppButton>
+          </div>
         </div>
-        <AppCheckbox
-          id="assessment-assign-allow-late"
-          v-model="assignAllowLate"
-          :label="actT('allowLateLabel')"
-        />
-        <p v-if="assignMessage">{{ assignMessage }}</p>
-        <div class="edu-review-form__actions">
-          <AppButton
-            type="button"
-            :disabled="assigning || !assignTargetId"
-            @click="submitAssign"
-            variant="primary"
-          >
-            {{ actT('assignSubmit') }}
-          </AppButton>
-        </div>
-      </div>
-    </AppDialog>
+      </AppDialog>
+    </template>
   </AppCollectionPage>
 </template>
 

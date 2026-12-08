@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminResourceConfigs } from './adminConfigs';
-import AdminResourceView from './AdminResourceView.vue';
+import ResourceTable from './workbench/ResourceTable.vue';
 import RbacMatrixView from './rbac/RbacMatrixView.vue';
 import AccountRoleAssignmentDialog from './rbac/AccountRoleAssignmentDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -49,11 +49,11 @@ function selectTab(value: string): void {
     </div>
 
     <RbacMatrixView v-if="tab === 'matrix'" />
-    <AdminResourceView
+    <ResourceTable
       v-else-if="tab === 'roles'"
       :config="rolesConfig"
     />
-    <AdminResourceView
+    <ResourceTable
       v-else
       :config="permissionsConfig"
     />

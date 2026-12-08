@@ -2,23 +2,15 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import {
-  Building2,
-  Inbox,
-  Layers,
-  LayoutGrid,
-  LogIn,
-  LogOut,
-  Moon,
-  Settings,
-  Sun,
-} from '@/shared/ui/icons';
+import { Building2, Inbox, LayoutGrid, LogIn, LogOut, Settings } from '@/shared/ui/icons';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
-import { useTheme } from '@/app/theme';
-import { setLocale } from '@/shared/i18n';
+import { useAppearance } from '@/app/appearance';
 import AppHeader from '@/shared/ui/navigation/AppHeader.vue';
+import AppSkipLink from '@/shared/ui/navigation/AppSkipLink.vue';
+import AppBrandLink from './AppBrandLink.vue';
+import AppShellPreferences from './AppShellPreferences.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
@@ -33,8 +25,8 @@ const auth = useAuthStore();
 const adminAuth = useAdminAuthStore();
 const router = useRouter();
 const route = useRoute();
-const { t, locale } = useI18n();
-const { isDark, toggleTheme } = useTheme();
+const { t } = useI18n();
+const { reducedMotion } = useAppearance();
 const menuOpen = ref(false);
 const headerCrumbs = computed(() => breadcrumbs(route.name, route.params, (key) => t(key)));
 
@@ -137,12 +129,6 @@ function onPageClick(event: MouseEvent): void {
   }
 }
 
-const localeLabel = computed(() => (locale.value === 'ru' ? 'RU' : 'EN'));
-
-function toggleLocale(): void {
-  setLocale(locale.value === 'ru' ? 'en' : 'ru');
-}
-
 async function logout(): Promise<void> {
   await auth.logout();
   await router.push({ name: 'login' });
@@ -151,27 +137,10 @@ async function logout(): Promise<void> {
 
 <template>
   <div class="app-layout">
-    <a
-      class="app-layout__skip"
-      href="#main-content"
-    >
-      {{ $t('nav.skipToContent') }}
-    </a>
+    <AppSkipLink target="main-content" />
     <AppHeader>
       <template #leading>
-        <RouterLink
-          class="brand"
-          :to="{ name: 'catalog' }"
-          :aria-label="$t('app.name')"
-        >
-          <span
-            class="brand__mark"
-            aria-hidden="true"
-          >
-            <Layers :size="22" />
-          </span>
-          <span class="brand__name">{{ $t('app.name') }}</span>
-        </RouterLink>
+        <AppBrandLink />
       </template>
 
       <template #center>
@@ -209,29 +178,7 @@ async function logout(): Promise<void> {
           :show-back="true"
           compact
         />
-        <AppIconButton
-          class="app-layout__desktop-action"
-          :label="isDark ? $t('theme.light') : $t('theme.dark')"
-          @click="toggleTheme"
-        >
-          <Sun
-            v-if="isDark"
-            :size="20"
-            aria-hidden="true"
-          />
-          <Moon
-            v-else
-            :size="20"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-        <AppIconButton
-          class="app-layout__desktop-action"
-          :label="`${localeLabel}: ${$t('theme.locale')}`"
-          @click="toggleLocale"
-        >
-          <span class="app-layout__locale">{{ localeLabel }}</span>
-        </AppIconButton>
+        <AppShellPreferences class="app-layout__desktop-action" />
         <AppIconButton
           v-if="auth.isAuthenticated"
           class="app-layout__desktop-action"
@@ -294,11 +241,11 @@ async function logout(): Promise<void> {
         >
           <RouterView v-slot="{ Component }">
             <Transition
-              :name="pageTransition"
+              :name="reducedMotion ? 'page-static' : pageTransition"
               mode="out-in"
-              @before-enter="pageTransitioning = true"
+              @before-enter="pageTransitioning = !reducedMotion"
               @after-enter="pageTransitioning = false"
-              @before-leave="pageTransitioning = true"
+              @before-leave="pageTransitioning = !reducedMotion"
             >
               <component
                 :is="Component"
@@ -325,56 +272,14 @@ async function logout(): Promise<void> {
   flex-direction: column;
 }
 
-.app-layout__skip {
-  position: fixed;
-  top: calc(var(--space-8) + env(safe-area-inset-top));
-  left: var(--space-8);
-  z-index: 1200;
-  padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-control-m);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--type-body-medium-emphasis-size);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  line-height: var(--type-body-medium-emphasis-line);
-  text-decoration: none;
-  transform: translateY(-200%);
-  transition:
-    var(--theme-transition),
-    transform var(--motion-fast-duration) var(--motion-ease);
-}
-
-.app-layout__skip:focus-visible {
-  transform: translateY(0);
-  outline: 2px solid var(--focus-border);
-  outline-offset: 2px;
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-s);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.brand__mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-control-m);
-  background: var(--accent);
-  color: var(--on-accent);
-  transition: var(--theme-transition);
-}
-
-.brand__name {
-  font-size: var(--type-h3-size);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
+@media (max-width: 767px) {
+  /* Keep automatic scrolling and focused controls clear of both pinned bars. */
+  :global(html:has(.app-layout)) {
+    scroll-padding-block-start: calc(
+      var(--action-height-m) + var(--space-24) + env(safe-area-inset-top)
+    );
+    scroll-padding-block-end: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
+  }
 }
 
 .app-layout__mobile-title {
@@ -393,13 +298,6 @@ async function logout(): Promise<void> {
 
 .app-layout__nav {
   display: none;
-}
-
-.app-layout__locale {
-  font-size: var(--type-body-small-emphasis-size);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  letter-spacing: 0.02em;
 }
 
 .app-layout__desktop-action {
@@ -517,15 +415,6 @@ async function logout(): Promise<void> {
   transform: translateX(64px);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .page-slide-left-enter-active,
-  .page-slide-left-leave-active,
-  .page-slide-right-enter-active,
-  .page-slide-right-leave-active {
-    transition: none;
-  }
-}
-
 @media (min-width: 768px) {
   .app-layout__mobile-title {
     display: none;
@@ -572,12 +461,6 @@ async function logout(): Promise<void> {
 
   .app-layout__main {
     padding: var(--space-24) var(--pad-page-desktop) var(--space-40);
-  }
-}
-
-@media (max-width: 479px) {
-  .brand__name {
-    display: none;
   }
 }
 </style>

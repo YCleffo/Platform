@@ -160,6 +160,41 @@ describe('Media UI Kit', () => {
     expect(speedBtn.text()).toBe('1x');
   });
 
+  it('keeps a signed playback descriptor and its start callback in the common player', () => {
+    const resolveSource = vi.fn();
+    const resolveWaveform = vi.fn();
+    const onStart = vi.fn();
+    const wrapper = mount(MediaPlayer, {
+      props: {
+        presentation: 'viewer',
+        file: {
+          id: 'voice-signed',
+          name: 'Voice',
+          kind: 'voice',
+          trackKey: 'voice-key',
+          resolveSource,
+          resolveWaveform,
+          durationHint: 9,
+          onStart,
+        },
+      },
+    });
+    const player = wrapper.getComponent(AudioPlayer);
+    expect(player.props()).toMatchObject({
+      trackKey: 'voice-key',
+      resolveSource,
+      resolveWaveform,
+      durationHint: 9,
+      title: 'Voice',
+      showDownload: false,
+    });
+    expect(resolveSource).not.toHaveBeenCalled();
+    player.vm.$emit('start');
+    expect(onStart).toHaveBeenCalledOnce();
+    expect(wrapper.emitted('start')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('renders VideoNoteRecorder and handles cancel', async () => {
     const wrapper = mount(VideoNoteRecorder, {
       props: { size: 240 },
@@ -204,7 +239,7 @@ describe('Media UI Kit', () => {
     expect(wrapper.text()).toContain('2 / 2');
     expect(wrapper.get('.app-image-viewer__stage img').attributes('src')).toMatch(/img2.png$/);
 
-    await wrapper.get('[aria-label="media.zoomIn"]').trigger('click');
+    await wrapper.get('.app-image-viewer__stage').trigger('keydown', { key: '+' });
     expect(wrapper.text()).toContain('125%');
     wrapper.unmount();
   });
@@ -215,6 +250,17 @@ describe('Media UI Kit', () => {
     expect(fileViewerSession.value?.files[0]?.name).toBe('report.pdf');
     wrapper.unmount();
     expect(fileViewerSession.value).toBeNull();
+  });
+
+  it('shows download-only attachments without offering an unavailable preview', async () => {
+    const download = vi.fn(async (_signal: AbortSignal) => undefined);
+    const wrapper = mount(FileAttachment, {
+      props: { file: { id: 'archive', name: 'archive.zip', download } },
+    });
+    expect(wrapper.find('[aria-label="media.preview archive.zip"]').exists()).toBe(false);
+    await wrapper.get('[aria-label="media.download archive.zip"]').trigger('click');
+    expect(download).toHaveBeenCalledOnce();
+    wrapper.unmount();
   });
 
   it('renders the unsupported state without embedding a native document frame', () => {

@@ -124,7 +124,6 @@ function date(value: string): string {
   <AppCollectionPage
     class="edu-page-title"
     :title="t(student ? 'education.myHomework' : 'education.homework')"
-    :description="t('education.homeworkDescription')"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
     :empty="data && !data.items.length && !hasFilters ? t('education.noHomeworkAtAll') : null"
@@ -226,6 +225,7 @@ function date(value: string): string {
         />
         <div class="edu-form-actions">
           <AppButton
+            leading-icon="check"
             type="submit"
             :disabled="loading"
           >

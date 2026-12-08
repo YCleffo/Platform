@@ -2,16 +2,18 @@ import { watch } from 'vue';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError, ApiResponseError, NetworkError } from '@/shared/api/errors';
+import {
+  isSignedObjectRequest,
+  type SignedObjectRequest as SignedRequest,
+} from '@/shared/api/signedObjectRequest';
 import type { Page } from '../../education/api';
 import {
   assertTransferCurrent,
   hashBlob,
   uploadSigned,
   downloadStorageObject,
-  signedRequestGuard,
   signedRequestRejected,
   signedPreviewSource,
-  type SignedRequest,
   type TransferOptions,
 } from '../fileTransfer';
 
@@ -189,7 +191,7 @@ const objectTransferGuard: Guard<ObjectTransfer> = (value): value is ObjectTrans
   text(value.status) &&
   integer(value.expectedSize) &&
   text(value.expectedSha256) &&
-  (value.request === null || signedRequestGuard(value.request)) &&
+  (value.request === null || isSignedObjectRequest(value.request)) &&
   Array.isArray(value.completedParts) &&
   value.completedParts.every(
     (part) => record(part) && integer(part.partNumber) && integer(part.sizeBytes),
@@ -358,7 +360,7 @@ export async function uploadStorageFile(
               !record(value) ||
               !Array.isArray(value.items) ||
               !record(value.items[0]) ||
-              !signedRequestGuard(value.items[0].request)
+              !isSignedObjectRequest(value.items[0].request)
             )
               throw new ApiResponseError(metadata);
             return value.items[0].request;

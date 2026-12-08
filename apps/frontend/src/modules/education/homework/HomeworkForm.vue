@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -218,10 +218,21 @@ async function save(): Promise<void> {
 }
 </script>
 <template>
-  <AppCard
-    class="edu-form"
-    @submit.prevent="save"
-    as="form"
+  <AppFormPage
+    :title="assignment ? undefined : t('education.createHomework')"
+    :back-to="assignment ? undefined : '/homework'"
+    :width="assignment ? 'full' : 'standard'"
+    :action-error="
+      uncertain
+        ? t('education.homeworkUncertain')
+        : localError || (actionError ? issue(actionError) : null)
+    "
+    :submitting="busy"
+    :submit-disabled="uncertain"
+    :submit-label="t('education.save')"
+    :cancel-label="t('education.back')"
+    @submit="save"
+    @cancel="emit('cancel')"
   >
     <AppInput
       id="homework-title"
@@ -431,35 +442,5 @@ async function save(): Promise<void> {
         :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
       />
     </fieldset>
-    <p
-      v-if="localError || actionError"
-      class="edu-error"
-      role="alert"
-    >
-      {{ localError || issue(actionError) }}
-    </p>
-    <p
-      v-if="uncertain"
-      class="edu-error"
-      role="alert"
-    >
-      {{ t('education.homeworkUncertain') }}
-    </p>
-    <div class="edu-form-actions">
-      <AppButton
-        type="submit"
-        :loading="busy"
-        :disabled="uncertain"
-      >
-        {{ t('education.save') }}
-      </AppButton>
-      <AppButton
-        variant="secondary"
-        :disabled="busy"
-        @click="emit('cancel')"
-      >
-        {{ t('education.back') }}
-      </AppButton>
-    </div>
-  </AppCard>
+  </AppFormPage>
 </template>

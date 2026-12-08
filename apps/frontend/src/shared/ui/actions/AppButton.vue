@@ -12,6 +12,7 @@ interface Props {
   disabled?: boolean;
   block?: boolean;
   icon?: string;
+  leadingIcon?: string;
   label?: string;
   tooltip?: boolean;
   to?: RouteLocationRaw;
@@ -34,6 +35,7 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const isDisabled = computed(() => props.disabled || props.loading);
+const iconSize = computed(() => ({ xs: 16, s: 18, m: 20, l: 22 })[props.size]);
 const rootTag = computed(() => {
   if (props.to !== undefined) return RouterLink;
   if (props.href !== undefined) return 'a';
@@ -79,9 +81,17 @@ function onClick(event: MouseEvent): void {
       <AppIcon
         v-if="icon"
         :name="icon"
-        :size="18"
+        :size="iconSize"
       />
-      <slot v-else />
+      <template v-else>
+        <AppIcon
+          v-if="leadingIcon"
+          class="app-button__leading"
+          :name="leadingIcon"
+          :size="iconSize"
+        />
+        <slot />
+      </template>
     </span>
     <span
       v-if="loading"
@@ -107,6 +117,7 @@ function onClick(event: MouseEvent): void {
   cursor: pointer;
   user-select: none;
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: center;
   text-decoration: none;
   transition: var(--theme-transition);
@@ -123,6 +134,10 @@ function onClick(event: MouseEvent): void {
 
 .app-button[aria-busy='true'] .app-button__content {
   opacity: 0;
+}
+
+.app-button__leading {
+  flex: none;
 }
 
 .app-button__loader {
@@ -154,7 +169,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-button--m {
-  --app-button-height: var(--button-height-m);
+  --app-button-height: var(--action-height-m);
   min-height: var(--app-button-height);
   padding: var(--pad-button-m-vertical) var(--pad-button-m-horizontal);
   font-size: var(--type-button-m-size);
@@ -164,7 +179,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-button--l {
-  --app-button-height: var(--control-h-l);
+  --app-button-height: var(--action-height-l);
   min-height: var(--app-button-height);
   padding: var(--pad-button-l-vertical) var(--pad-button-l-horizontal);
   font-size: var(--type-button-l-size);
@@ -174,19 +189,13 @@ function onClick(event: MouseEvent): void {
 }
 @media (max-width: 767px) {
   .app-button--m {
-    --app-button-height: var(--control-h-m);
-    padding: var(--pad-button-s-vertical) var(--pad-button-s-horizontal);
-  }
-}
-@media (max-width: 767px) and (pointer: coarse) {
-  .app-button--m {
-    --app-button-height: var(--button-height-m);
+    padding-inline: var(--pad-button-s-horizontal);
   }
 }
 @media (pointer: coarse) {
   .app-button--xs,
   .app-button--s {
-    --app-button-height: var(--button-height-m);
+    --app-button-height: max(var(--control-h-s), var(--action-touch-min));
     padding: var(--pad-button-s-vertical) var(--pad-button-s-horizontal);
   }
 }
@@ -286,7 +295,12 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-button:focus-visible {
-  outline: 1.5px solid var(--focus-border);
-  outline-offset: 2px;
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
+}
+
+.app-button--primary:focus-visible,
+.app-button--danger:focus-visible {
+  outline-color: currentColor;
 }
 </style>

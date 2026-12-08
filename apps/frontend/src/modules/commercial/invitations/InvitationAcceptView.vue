@@ -231,7 +231,12 @@ function statusVariant(status: string): 'neutral' | 'primary' | 'success' | 'war
         <template v-else>
           <p class="invitation-accept__intro">{{ $t('invitations.signInToAccept') }}</p>
           <div class="invitation-accept__actions">
-            <AppButton @click="goToLogin">{{ $t('nav.login') }}</AppButton>
+            <AppButton
+              leading-icon="login"
+              @click="goToLogin"
+            >
+              {{ $t('nav.login') }}
+            </AppButton>
             <RouterLink
               class="invitation-accept__link"
               :to="{ name: 'register', query: { redirect: '/invitation' } }"

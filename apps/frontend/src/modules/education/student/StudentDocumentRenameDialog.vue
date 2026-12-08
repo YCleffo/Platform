@@ -37,6 +37,7 @@ const { t } = useEducationI18n();
       />
       <div class="edu-form-actions">
         <AppButton
+          leading-icon="check"
           type="submit"
           :disabled="busy"
           variant="primary"

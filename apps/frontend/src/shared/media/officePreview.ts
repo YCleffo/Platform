@@ -4,9 +4,18 @@ import { fileExtension, normalizeMime, type ViewerFile } from './fileViewer';
 
 export interface OfficeSection {
   label: string;
-  paragraphs?: string[];
-  rows?: string[][];
+  blocks: OfficeBlock[];
 }
+
+interface OfficeRun {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+}
+
+type OfficeBlock =
+  { kind: 'paragraph'; heading: number; runs: OfficeRun[] } | { kind: 'table'; rows: string[][] };
 
 const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const sheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -95,6 +104,66 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
     if (list.length > max) truncated = true;
     return list.slice(0, max);
   };
+
+  function wordBlocks(doc: Document): OfficeBlock[] {
+    const body = values(doc, word, 'body')[0];
+    if (!body) throw new Error('Missing Word body');
+    if (values(body, word, 'drawing').length || values(body, word, 'pict').length) truncated = true;
+    const direct = (node: Element, key: string) =>
+      Array.from(node.children).filter(
+        (child) => child.namespaceURI === word && child.localName === key,
+      );
+    const blocks: OfficeBlock[] = [];
+    for (const node of subset(Array.from(body.children), 1000)) {
+      if (node.namespaceURI !== word) continue;
+      if (node.localName === 'p') {
+        const properties = direct(node, 'pPr')[0];
+        const style = properties && direct(properties, 'pStyle')[0]?.getAttributeNS(word, 'val');
+        const level = /^(?:heading|h)([1-9])$/i.exec(style ?? '')?.[1];
+        const heading = style === 'Title' ? 1 : Number(level ?? 0);
+        let remaining = maxSectionText;
+        const runs: OfficeRun[] = [];
+        for (const run of subset(values(node, word, 'r'), 200)) {
+          const style = direct(run, 'rPr')[0];
+          const flag = (name: string) => {
+            const property = style && direct(style, name)[0];
+            return (
+              !!property &&
+              !/^(?:0|false|off|none)$/i.test(property.getAttributeNS(word, 'val') ?? '')
+            );
+          };
+          const text = Array.from(run.children)
+            .map((child) => {
+              if (child.namespaceURI !== word) return '';
+              if (child.localName === 'tab') return '\t';
+              if (child.localName === 'br' || child.localName === 'cr') return '\n';
+              return child.localName === 't' ? (child.textContent ?? '') : '';
+            })
+            .join('');
+          if (text.length > remaining) truncated = true;
+          const value = cap(text.slice(0, remaining));
+          remaining -= value.length;
+          if (value)
+            runs.push({ text: value, bold: flag('b'), italic: flag('i'), underline: flag('u') });
+        }
+        blocks.push({ kind: 'paragraph', heading, runs });
+      } else if (node.localName === 'tbl') {
+        const rows = subset(direct(node, 'tr'), 200).map((row) =>
+          subset(direct(row, 'tc'), 40).map((cell) =>
+            cap(
+              subset(values(cell, word, 'p'), 80)
+                .map((paragraph) => content(paragraph, word, 't'))
+                .join('\n'),
+            ),
+          ),
+        );
+        blocks.push({ kind: 'table', rows });
+      } else if (node.localName !== 'sectPr') {
+        truncated = true;
+      }
+    }
+    return blocks;
+  }
   async function orderedParts(
     folder: string,
     document: string,
@@ -143,9 +212,7 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
       const doc = await xml('word/document.xml', word, 'document');
       sections.push({
         label: '',
-        paragraphs: subset(values(doc, word, 'p'), 1000).map((paragraph) =>
-          cap(content(paragraph, word, 't')),
-        ),
+        blocks: wordBlocks(doc),
       });
     } else if (format === 'xlsx') {
       const book = await xml('xl/workbook.xml', sheet, 'workbook');
@@ -182,7 +249,7 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
           }
           return Array.from(cells, (value) => value ?? '');
         });
-        sections.push({ label: label.slice(0, 128), rows });
+        sections.push({ label: label.slice(0, 128), blocks: [{ kind: 'table', rows }] });
       }
     } else if (format === 'pptx') {
       const pattern = /^ppt\/slides\/slide\d+\.xml$/;
@@ -202,9 +269,22 @@ export async function readOffice(file: ViewerFile, bytes: Uint8Array, signal: Ab
         const doc = await xml(path, presentation, 'sld');
         sections.push({
           label,
-          paragraphs: subset(values(doc, drawing, 'p'), 200).map((paragraph) =>
-            cap(content(paragraph, drawing, 't')),
-          ),
+          blocks: subset(values(doc, drawing, 'p'), 200).map((paragraph) => {
+            const shape = paragraph.parentElement?.parentElement;
+            const placeholder = shape && values(shape, presentation, 'ph')[0]?.getAttribute('type');
+            return {
+              kind: 'paragraph',
+              heading: placeholder === 'title' || placeholder === 'ctrTitle' ? 1 : 0,
+              runs: [
+                {
+                  text: cap(content(paragraph, drawing, 't')),
+                  bold: false,
+                  italic: false,
+                  underline: false,
+                },
+              ],
+            };
+          }),
         });
       }
     } else throw new Error('Unsupported Office type');

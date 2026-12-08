@@ -33,6 +33,20 @@ function matching(root, pattern) {
   return hits;
 }
 
+test('browser upload progress, abort and idle handling have one transport owner', () => {
+  assert.deepEqual(
+    matching('apps/frontend/src', /new\s+(?:(?:window|globalThis)\.)?XMLHttpRequest\s*\(/),
+    ['apps/frontend/src/shared/api/binaryTransfer.ts'],
+  );
+});
+
+test('notification preference reads stay with the scoped notification store', () => {
+  assert.deepEqual(
+    matching('apps/frontend/src/modules', /notificationsApi\.(?:getPreferences|deliverySettings)\s*\(/),
+    ['apps/frontend/src/modules/notifications/useNotifications.ts'],
+  );
+});
+
 test('removed assessment and runtime facades do not reappear', () => {
   for (const path of [
     'apps/backend/src/Education/Application/AssessmentService.php',
@@ -122,4 +136,34 @@ test('shared UI primitives keep one canonical implementation', () => {
     matching('apps/frontend/src', /\.account-layout__tabs|\.settings-layout__tabs|\.core-security__tabs/),
     [],
   );
+});
+
+test('appearance choices use shared radio fields and Education uses the same theme picker', () => {
+  assert.deepEqual(
+    matching('apps/frontend/src/modules/settings', /<input\b[^>]*\btype=["']radio["']/).filter((file) => file.endsWith('.vue')),
+    [],
+  );
+  for (const path of [
+    'apps/frontend/src/modules/settings/AppearanceThemeSection.vue',
+    'apps/frontend/src/modules/education/MoreView.vue',
+  ]) {
+    assert.match(text(join(repo, path)), /<ThemePreferenceField\b/);
+  }
+});
+
+test('Superadmin links to the canonical account and organization workbench', () => {
+  const view = text(join(repo, 'apps/frontend/src/modules/admin/superadmin/PlatformSuperadminView.vue'));
+  for (const route of ['admin-accounts', 'admin-organizations']) assert.ok(view.includes(route));
+  assert.deepEqual(
+    matching('apps/frontend/src/modules/admin/superadmin', /\/core\/(?:accounts|organizations)\b/),
+    [],
+  );
+  assert.doesNotMatch(
+    text(join(repo, 'apps/frontend/src/shared/api/core/platformAdmin.ts')),
+    /\/core\/(?:accounts|organizations)\b/,
+  );
+});
+
+test('forms use Platform dialogs for in-app confirmations', () => {
+  assert.deepEqual(matching('apps/frontend/src/modules', /\b(?:globalThis|window)\.confirm\s*\(/), []);
 });

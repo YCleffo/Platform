@@ -1,3 +1,5 @@
+import { hashBlobSha256, sendBinary } from '@/shared/api/binaryTransfer';
+import { isSignedObjectRequest, type SignedObjectRequest } from '@/shared/api/signedObjectRequest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
 import { applyPlatformBranding } from '@/shared/branding';
@@ -6,7 +8,7 @@ import { coreAdminSession } from '@/core/admin/session';
 const MAX_ICON_BYTES = 524288;
 interface IconUpload {
   id: string;
-  request: { url: string; method: 'PUT'; headers: Record<string, string>; expiresAt: string };
+  request: SignedObjectRequest;
 }
 
 class SignedIconRequestRejected extends Error {}
@@ -17,68 +19,35 @@ function uploadSession(value: unknown): IconUpload {
   if (
     typeof item.id !== 'string' ||
     !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(item.id) ||
-    typeof item.request?.url !== 'string' ||
-    item.request.method !== 'PUT' ||
-    typeof item.request.expiresAt !== 'string' ||
-    !Number.isFinite(Date.parse(item.request.expiresAt)) ||
-    typeof item.request.headers !== 'object' ||
-    item.request.headers === null ||
-    Array.isArray(item.request.headers) ||
-    Object.entries(item.request.headers).some(
-      ([name, value]) =>
-        typeof value !== 'string' || /^(authorization|cookie|proxy-authorization)$/i.test(name),
-    )
-  ) {
-    throw new ApiResponseError('/branding/favicon');
-  }
-  const url = new URL(item.request.url);
-  if (
-    url.username ||
-    url.password ||
-    url.hash ||
-    (url.protocol !== 'https:' &&
-      !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
+    !isSignedObjectRequest(item.request) ||
+    item.request.method !== 'PUT'
   ) {
     throw new ApiResponseError('/branding/favicon');
   }
   return item as IconUpload;
 }
 
-function putIcon(
+async function putIcon(
   session: IconUpload,
   file: File,
   signal: AbortSignal,
   progress: (value: number) => void,
 ): Promise<void> {
   if (Date.parse(session.request.expiresAt) <= Date.now()) {
-    return Promise.reject(new SignedIconRequestRejected('The upload link expired.'));
+    throw new SignedIconRequestRejected('The upload link expired.');
   }
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    const abort = () => xhr.abort();
-    xhr.open('PUT', session.request.url);
-    xhr.timeout = 60000;
-    for (const [name, value] of Object.entries(session.request.headers))
-      xhr.setRequestHeader(name, value);
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) progress(Math.round((event.loaded / event.total) * 100));
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else if (xhr.status === 403)
-        reject(new SignedIconRequestRejected('The upload link was rejected.'));
-      else reject(new Error('Icon transfer failed'));
-    };
-    xhr.onerror = xhr.ontimeout = () => reject(new Error('Icon transfer failed'));
-    xhr.onabort = () => reject(new DOMException('Cancelled', 'AbortError'));
-    xhr.onloadend = () => signal.removeEventListener('abort', abort);
-    signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) {
-      reject(new DOMException('Cancelled', 'AbortError'));
-      return;
-    }
-    xhr.send(file);
+  const { status } = await sendBinary(file, {
+    url: session.request.url,
+    method: 'PUT',
+    headers: session.request.headers,
+    signal,
+    timeoutMs: 60_000,
+    onProgress: ({ lengthComputable, loaded, total }) => {
+      if (lengthComputable && total > 0) progress(Math.round((loaded / total) * 100));
+    },
   });
+  if (status === 403) throw new SignedIconRequestRejected('The upload link was rejected.');
+  if (status < 200 || status >= 300) throw new Error('Icon transfer failed');
 }
 
 export const brandingApi = {
@@ -97,11 +66,7 @@ export const brandingApi = {
       if (epoch !== coreAdminSession.epoch()) throw new SupersededOperationError();
       signal.throwIfAborted();
     };
-    const bytes = await file.arrayBuffer();
-    const digest = await crypto.subtle.digest('SHA-256', bytes);
-    const sha256 = [...new Uint8Array(digest)]
-      .map((value) => value.toString(16).padStart(2, '0'))
-      .join('');
+    const sha256 = await hashBlobSha256(file, signal);
     ensureCurrent();
     const session = uploadSession(
       await coreAdminHttp.post('/branding/favicon', { sizeBytes: file.size, sha256 }, signal),

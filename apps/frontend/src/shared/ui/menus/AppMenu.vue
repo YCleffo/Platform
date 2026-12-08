@@ -45,6 +45,7 @@ const query = ref('');
 const path = ref<MenuItem[]>([]);
 const viewport = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
 const panelWidth = ref(280);
+const panelMaxHeight = ref<number>();
 const positions = ref<{ left: number; top: number }[]>([]);
 const drill = computed(() => viewport.value < 768);
 const levels = computed(() => {
@@ -85,10 +86,24 @@ function panels(): HTMLElement[] {
 function buttons(panel?: HTMLElement): HTMLButtonElement[] {
   return Array.from(panel?.querySelectorAll<HTMLButtonElement>('[data-menu-id]') ?? []);
 }
+function focusMenuItem(item: HTMLButtonElement | undefined | null): void {
+  if (!item) return;
+  item.focus({ preventScroll: true });
+  revealMenuItem(item);
+}
+function revealMenuItem(item: HTMLButtonElement): void {
+  const list = item.closest<HTMLElement>('.app-menu__list');
+  if (!list) return;
+  const row = item.getBoundingClientRect();
+  const top = list.getBoundingClientRect().top + list.clientTop;
+  const bottom = top + list.clientHeight;
+  if (row.top < top) list.scrollTop += row.top - top;
+  else if (row.bottom > bottom) list.scrollTop += row.bottom - bottom;
+}
 function focusItem(panelIndex: number, last = false): void {
   const panel = panels()[panelIndex];
   const items = buttons(panel);
-  (last ? items.at(-1) : items[0])?.focus({ preventScroll: true });
+  focusMenuItem(last ? items.at(-1) : items[0]);
   if (!items.length)
     panel?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
 }
@@ -196,7 +211,7 @@ async function back(depth: number): Promise<void> {
   await nextTick();
   layout();
   await nextTick();
-  if (parent) row(parent.id)?.focus({ preventScroll: true });
+  if (parent) focusMenuItem(row(parent.id));
 }
 async function enter(item: MenuItem, depth: number, focus: boolean): Promise<void> {
   if (item.disabled) return;
@@ -243,6 +258,9 @@ function layout(): void {
   const height = visual?.height ?? window.innerHeight;
   const margin = 12;
   const gap = 8;
+  const maxHeight = Math.max(1, height - 2 * margin);
+  const heightChanged = panelMaxHeight.value !== maxHeight;
+  panelMaxHeight.value = maxHeight;
   viewport.value = width;
   const rect = props.anchor?.getBoundingClientRect();
   const anchorWidth = rect?.width ?? 0;
@@ -268,6 +286,7 @@ function layout(): void {
   const down = props.point?.y ?? rect?.bottom ?? viewportTop + margin;
   let top = down + (props.point ? 0 : 6);
   positions.value = elements.map((panel, index) => {
+    const panelHeight = Math.min(panel.offsetHeight, maxHeight);
     if (index > 0) {
       const parent = path.value[index - 1];
       const parentRow = parent ? row(parent.id) : undefined;
@@ -279,17 +298,23 @@ function layout(): void {
     } else if (
       !props.point &&
       rect &&
-      top + panel.offsetHeight > viewportTop + height - margin &&
-      rect.top - panel.offsetHeight - 6 >= viewportTop + margin
+      top + panelHeight > viewportTop + height - margin &&
+      rect.top - panelHeight - 6 >= viewportTop + margin
     ) {
-      top = rect.top - panel.offsetHeight - 6;
+      top = rect.top - panelHeight - 6;
     }
     top = Math.max(
       viewportTop + margin,
-      Math.min(top, viewportTop + height - panel.offsetHeight - margin),
+      Math.min(top, viewportTop + height - panelHeight - margin),
     );
     return { left: origin + (right || !left ? index : -index) * (w + gap), top };
   });
+  if (heightChanged)
+    void nextTick(() => {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLButtonElement && layer.value?.contains(focused))
+        revealMenuItem(focused);
+    });
 }
 function scheduleLayout(event?: Event): void {
   if (disposed || !open.value) return;
@@ -403,8 +428,7 @@ function onKeydown(event: KeyboardEvent): void {
         );
   }
   event.preventDefault();
-  items[index]?.focus({ preventScroll: true });
-  items[index]?.scrollIntoView({ block: 'nearest' });
+  focusMenuItem(items[index]);
 }
 function clearCloseTimer(): void {
   if (closeTimer !== undefined) {
@@ -496,7 +520,7 @@ watch(
         props.initialFocus === 'selected'
           ? panels()[0]?.querySelector<HTMLButtonElement>('[aria-checked="true"]')
           : null;
-      if (selected) selected.focus({ preventScroll: true });
+      if (selected) focusMenuItem(selected);
       else focusItem(0, props.initialFocus === 'last');
     }
     document.addEventListener('pointerdown', outside, true);
@@ -530,7 +554,7 @@ watch(levels, async () => {
   panels().forEach((panel) => observer?.observe(panel));
   if (keyboardNavigation && !layer.value?.contains(document.activeElement)) {
     const item = focusedItemId ? row(focusedItemId) : undefined;
-    if (item) item.focus({ preventScroll: true });
+    if (item) focusMenuItem(item);
     else focusItem(panels().length - 1);
   }
 });
@@ -598,6 +622,7 @@ onBeforeUnmount(() => {
         :data-menu-depth="level.depth"
         :style="{
           width: `${panelWidth}px`,
+          maxHeight: panelMaxHeight === undefined ? undefined : `${panelMaxHeight}px`,
           left: `${positions[index]?.left ?? 12}px`,
           top: `${positions[index]?.top ?? 12}px`,
         }"

@@ -53,8 +53,10 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   };
   await page.waitForURL((url) => url.pathname === groupPath);
   await enroll();
-  await page.locator('#student-family-name').fill(familyName);
-  await page.locator('#student-given-name').fill(givenName);
+  const newStudentForm = page.getByRole('tabpanel', { name: 'Новый ученик', exact: true });
+  const familyField = { name: 'Фамилия', exact: true };
+  await newStudentForm.getByRole('textbox', familyField).fill(familyName);
+  await newStudentForm.getByRole('textbox', { name: 'Имя', exact: true }).fill(givenName);
   await page.locator('#student-birth-date').fill('2013-04-12');
   const [createdResponse] = await Promise.all([
     waitForWrite(page, 'POST', '/students/new'),
@@ -78,7 +80,13 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   assert.deepEqual(card.groups.map(({ id }) => id), [group.id]);
 
   await enroll();
-  await page.getByRole('button', { name: 'Выбрать существующего', exact: true }).click();
+  const existingMode = 'Выбрать существующего';
+  await page.getByRole('tab', { name: 'Новый ученик', exact: true, selected: true }).press('End');
+  await page.getByRole('tab', { name: existingMode, exact: true, selected: true }).waitFor();
+  await page.getByRole('tabpanel', { name: existingMode, exact: true }).getByRole('button', {
+    name: /^Выберите участника организации/,
+  }).waitFor();
+  assert.equal(await page.getByRole('textbox', familyField).count(), 0);
   await selectDropdown(page, 'education-create-person', student.personId);
   const [enrolledResponse] = await Promise.all([
     waitForWrite(page, 'POST', '/students'),

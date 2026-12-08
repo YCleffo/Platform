@@ -2,15 +2,19 @@ import { createSHA256 } from 'hash-wasm';
 import { watch } from 'vue';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
-import { ApiError, ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
+import {
+  ApiError,
+  ApiResponseError,
+  NetworkError,
+  SupersededOperationError,
+} from '@/shared/api/errors';
+import { hashBlobSha256, sendBinary } from '@/shared/api/binaryTransfer';
+import {
+  isSignedObjectRequest,
+  type SignedObjectRequest as SignedRequest,
+} from '@/shared/api/signedObjectRequest';
 import type { MediaSource, ResolveMediaSource } from '@/shared/media/types';
 
-export interface SignedRequest {
-  url: string;
-  method: 'GET' | 'PUT';
-  headers: Record<string, string>;
-  expiresAt: string;
-}
 export interface TransferProgress {
   loaded: number;
   total: number;
@@ -23,19 +27,10 @@ export interface TransferOptions {
 export const educationFileAccept =
   '.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.json,.csv,.tsv,.log,.js,.ts,.jsx,.tsx,.vue,.css,.html,.xml,.py,.php,.sql,.sh,.yaml,.yml,.java,.c,.cpp,.cs,.go,.rs,.rb,.kt,.swift,.ps1,.toml,.ini,.mp3,.wav,.ogg,.m4a,.mp4,.webm';
 export const educationFileLimit = 10 * 1024 * 1024;
+// Stop a stalled object request without limiting the duration of an upload that is making progress.
+const objectUploadIdleMs = 15_000;
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-export function signedRequestGuard(value: unknown): value is SignedRequest {
-  return (
-    record(value) &&
-    typeof value.url === 'string' &&
-    ['GET', 'PUT'].includes(String(value.method)) &&
-    typeof value.expiresAt === 'string' &&
-    Number.isFinite(Date.parse(value.expiresAt)) &&
-    record(value.headers) &&
-    Object.values(value.headers).every((header) => typeof header === 'string')
-  );
-}
 export function assertTransferCurrent(epoch: number, signal?: AbortSignal): void {
   if (epoch !== coreAdminSession.epoch()) throw new SupersededOperationError();
   signal?.throwIfAborted();
@@ -65,23 +60,7 @@ function signedResponseError(status: number): ApiError {
   return new ApiError(503, 'storage.unavailable', 'Object storage is unavailable.');
 }
 function safeRequest(request: SignedRequest, method: 'GET' | 'PUT'): void {
-  let url: URL;
-  try {
-    url = new URL(request.url);
-  } catch {
-    throw new ApiResponseError('Object transfer');
-  }
-  if (
-    request.method !== method ||
-    url.username ||
-    url.password ||
-    url.hash ||
-    (url.protocol !== 'https:' &&
-      !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) ||
-    Object.keys(request.headers).some((name) =>
-      /^(authorization|cookie|proxy-authorization)$/i.test(name),
-    )
-  ) {
+  if (request.method !== method || !isSignedObjectRequest(request)) {
     throw new ApiResponseError('Object transfer');
   }
 }
@@ -96,28 +75,25 @@ export function signedPreviewSource(request: SignedRequest): MediaSource {
   };
 }
 
-/** Hashing retains one four-MiB chunk regardless of the source file size. */
 export async function hashBlob(blob: Blob, options: TransferOptions = {}): Promise<string> {
   const epoch = coreAdminSession.epoch();
-  const hash = await createSHA256();
-  hash.init();
-  for (let offset = 0; offset < blob.size; offset += 4 * 1024 * 1024) {
-    assertTransferCurrent(epoch, options.signal);
-    const chunk = await blob.slice(offset, offset + 4 * 1024 * 1024).arrayBuffer();
-    assertTransferCurrent(epoch, options.signal);
-    hash.update(new Uint8Array(chunk));
-    options.progress?.({
-      loaded: Math.min(offset + chunk.byteLength, blob.size),
-      total: blob.size,
-      phase: 'hashing',
-    });
-  }
   assertTransferCurrent(epoch, options.signal);
-  return hash.digest('hex');
+  const controller = new AbortController();
+  const unobserve = observeTransferAbort(options.signal, () => controller.abort());
+  try {
+    return await hashBlobSha256(blob, controller.signal, (loaded) =>
+      options.progress?.({ loaded, total: blob.size, phase: 'hashing' }),
+    );
+  } catch (error) {
+    assertTransferCurrent(epoch, options.signal);
+    throw error;
+  } finally {
+    unobserve();
+  }
 }
 
-/** The object request carries only the signed S3 headers and never the Core access token. */
-export function uploadSigned(
+/** The object request carries only the signed headers, never a Core access token. */
+export async function uploadSigned(
   request: SignedRequest,
   blob: Blob,
   options: TransferOptions = {},
@@ -125,41 +101,28 @@ export function uploadSigned(
   safeRequest(request, 'PUT');
   const epoch = coreAdminSession.epoch();
   assertTransferCurrent(epoch, options.signal);
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', request.url);
-    xhr.withCredentials = false;
-    for (const [name, value] of Object.entries(request.headers)) {
-      if (!/^(host|content-length|user-agent)$/i.test(name)) xhr.setRequestHeader(name, value);
-    }
-    xhr.upload.onprogress = (event) => {
-      if (!options.signal?.aborted && epoch === coreAdminSession.epoch()) {
-        options.progress?.({ loaded: event.loaded, total: blob.size, phase: 'uploading' });
-      }
-    };
-    const unobserve = observeTransferAbort(options.signal, () => xhr.abort());
-    const finish = (failure?: unknown) => {
-      unobserve();
-      try {
-        assertTransferCurrent(epoch, options.signal);
-        if (failure) reject(failure);
-        else resolve();
-      } catch (error) {
-        reject(error);
-      }
-    };
-    xhr.onload = () =>
-      finish(xhr.status >= 200 && xhr.status < 300 ? undefined : signedResponseError(xhr.status));
-    xhr.onerror = () => finish(signedResponseError(0));
-    xhr.onabort = () => finish(new DOMException('Aborted', 'AbortError'));
-    try {
-      xhr.send(blob);
-    } catch (error) {
-      finish(error);
-    }
-  });
+  const controller = new AbortController();
+  const unobserve = observeTransferAbort(options.signal, () => controller.abort());
+  try {
+    const { status } = await sendBinary(blob, {
+      url: request.url,
+      method: 'PUT',
+      headers: request.headers,
+      signal: controller.signal,
+      idleTimeoutMs: objectUploadIdleMs,
+      onProgress: ({ loaded }) =>
+        options.progress?.({ loaded, total: blob.size, phase: 'uploading' }),
+    });
+    assertTransferCurrent(epoch, options.signal);
+    if (status < 200 || status >= 300) throw signedResponseError(status);
+  } catch (error) {
+    assertTransferCurrent(epoch, options.signal);
+    if (error instanceof NetworkError) throw signedResponseError(0);
+    throw error;
+  } finally {
+    unobserve();
+  }
 }
-
 export async function downloadVerified(
   request: SignedRequest,
   size: number,
@@ -298,7 +261,7 @@ function educationTransferGuard(value: unknown): value is EducationTransfer {
     typeof value.status === 'string' &&
     typeof value.expectedSize === 'number' &&
     typeof value.expectedSha256 === 'string' &&
-    (value.request === null || signedRequestGuard(value.request)) &&
+    (value.request === null || isSignedObjectRequest(value.request)) &&
     (value.result === null || record(value.result))
   );
 }
@@ -373,7 +336,7 @@ export async function educationDownloadRequest(org: string, path: string, signal
     typeof result.sizeBytes !== 'number' ||
     typeof result.sha256 !== 'string' ||
     typeof result.mime !== 'string' ||
-    !signedRequestGuard(result.request)
+    !isSignedObjectRequest(result.request)
   )
     throw new ApiResponseError(path);
   return {

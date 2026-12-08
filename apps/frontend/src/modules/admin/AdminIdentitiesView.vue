@@ -149,7 +149,6 @@ onMounted(load);
   <section class="core-credentials">
     <AppPageHeader
       :title="$t('coreCredentials.identitiesTitle')"
-      :description="$t('coreCredentials.identitiesHint')"
       :heading-level="2"
       size="m"
     >

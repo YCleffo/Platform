@@ -2,9 +2,15 @@ import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launchBrowser } from './e2e-support.mjs';
+import { chromium, firefox, webkit } from 'playwright';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
-const browser = await launchBrowser();
+const requestedEngine = process.env.PLAYWRIGHT_BROWSER;
+const engines = { chromium, firefox, webkit };
+if (requestedEngine && !Object.hasOwn(engines, requestedEngine)) {
+  throw new Error(`Unsupported Playwright browser: ${requestedEngine}`);
+}
+const browser = requestedEngine ? await engines[requestedEngine].launch() : await launchBrowser();
 const results = [];
 const settingsRangeChecks = [];
 const settingsVariants = [
@@ -81,6 +87,143 @@ async function verifySettingsRanges() {
   }
 }
 
+async function verifySettingsNavigation() {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    await context.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
+    const page = await context.newPage();
+    await page.goto(base + '/settings');
+    const navigation = page.getByRole('navigation', { name: 'Settings', exact: true });
+    const heading = page.getByRole('main').getByRole('heading', { level: 1 });
+    const link = (path) => navigation.getByRole('link').and(page.locator(`a[href="${path}"]`));
+    await navigation.waitFor();
+    const originalNavigation = await navigation.elementHandle();
+    const originalHeading = await heading.elementHandle();
+    await link('/settings/components').click();
+    await page.waitForURL((url) => url.pathname === '/settings/components');
+    await link('/settings/components').and(page.locator('[aria-current="page"]')).waitFor();
+    assert.equal(await page.getByRole('tablist', { name: 'Settings', exact: true }).count(), 0);
+    assert.ok(await heading.evaluate((element, original) => element === original, originalHeading));
+    assert.ok(await navigation.evaluate((element, original) => element === original, originalNavigation));
+    await page.goBack();
+    await link('/settings').and(page.locator('[aria-current="page"]')).waitFor();
+    assert.ok(await heading.evaluate((element, original) => element === original, originalHeading));
+    assert.ok(await navigation.evaluate((element, original) => element === original, originalNavigation));
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifySettingsAtLargeText() {
+  for (const [index, width] of [320, 390, 768, 1024, 1440, 1920].entries()) {
+    const context = await browser.newContext({ viewport: { width, height: 850 }, reducedMotion: 'reduce' });
+    try {
+      await context.addInitScript(({ locale, theme, colorMode }) => {
+        localStorage.setItem('platform.locale', locale);
+        localStorage.setItem('platform.theme', theme);
+        localStorage.setItem('platform.appearance.v1', JSON.stringify({
+          fontScale: 1.4, animations: false, colorMode, accentColor: '#366051', backgroundColor: '#E7E1D1',
+        }));
+      }, {
+        locale: index % 2 === 0 ? 'ru' : 'en',
+        theme: index % 2 === 0 ? 'light' : 'dark',
+        colorMode: index % 3 === 0 ? 'custom' : 'default',
+      });
+      const page = await context.newPage();
+      await page.goto(base + '/settings');
+      await page.getByRole('main').getByRole('heading', { level: 1 }).waitFor();
+      assert.deepEqual(await page.evaluate(() => {
+        const root = document.documentElement;
+        return {
+          fontScale: getComputedStyle(root).getPropertyValue('--ui-font-scale').trim(),
+          overflow: root.scrollWidth > root.clientWidth + 1,
+        };
+      }), { fontScale: '1.4', overflow: false }, `Settings at ${width}px and 140% text`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+async function verifyFormControls() {
+  const cases = [
+    { width: 320, height: 740, theme: 'dark', fontScale: 1.4, colorMode: 'custom', animations: false, reducedMotion: 'no-preference' },
+    { width: 393, height: 852, theme: 'light', fontScale: 1.4, colorMode: 'default', animations: true, reducedMotion: 'reduce' },
+    { width: 1440, height: 900, theme: 'light', fontScale: 1, colorMode: 'default', animations: true, reducedMotion: 'no-preference' },
+  ];
+  for (const { width, height, reducedMotion, ...appearance } of cases) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 768, reducedMotion });
+    try {
+      await context.addInitScript(({ theme, ...options }) => {
+        localStorage.setItem('platform.locale', 'en');
+        localStorage.setItem('platform.theme', theme);
+        localStorage.setItem('platform.appearance.v1', JSON.stringify({ ...options, accentColor: '#366051', backgroundColor: '#E7E1D1' }));
+      }, appearance);
+      const page = await context.newPage();
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+      const visibleRing = (control) => control.evaluate((element) => {
+        const { outlineWidth, outlineStyle, outlineOffset } = getComputedStyle(element);
+        return outlineStyle === 'solid' && parseFloat(outlineWidth) >= 2 && parseFloat(outlineOffset) < 0;
+      });
+      await page.goto(base + '/login');
+      const email = page.locator('#login-email');
+      const password = page.locator('#login-password');
+      await email.focus();
+      await page.keyboard.press('Tab');
+      assert.ok(await password.evaluate((input) => input === document.activeElement), 'Tab reaches password');
+      const passwordBox = password.locator('..');
+      assert.ok(await visibleRing(passwordBox), 'Password focus is drawn inside the field');
+      await page.keyboard.press('Tab');
+      const toggle = passwordBox.getByRole('button', { name: 'Show password' });
+      assert.ok(await toggle.evaluate((button) => button === document.activeElement), 'Tab reaches password visibility independently');
+      assert.ok(await visibleRing(toggle), 'Password toggle has a separate inner focus indicator');
+      assert.equal(await visibleRing(passwordBox), false, 'Toggle focus does not also outline the surrounding field');
+      await page.keyboard.press('Enter');
+      assert.equal(await password.getAttribute('type'), 'text');
+      assert.equal(await passwordBox.getByRole('button', { name: 'Hide password' }).evaluate((button) => button === document.activeElement), true, 'Enter does not move focus back into the password');
+      const submit = page.locator('form button[type="submit"]');
+      assert.equal(await submit.locator('svg use[href$="#login"]').count(), 1, 'Login button has a Solar icon and keeps its text');
+      assert.match((await submit.innerText()).trim(), /sign in/i);
+      assert.ok((await submit.boundingBox()).height >= 44, 'Primary action fits a touch target');
+      assert.equal(await overflow(), false, `No horizontal overflow on /login at ${width}px`);
+      const moving = await submit.evaluate((el) => getComputedStyle(el).transitionDuration.split(',').some((part) => parseFloat(part) > 0));
+      assert.equal(moving, appearance.animations && reducedMotion !== 'reduce', 'Both sources of reduced motion are honored');
+      await page.keyboard.press('Tab');
+      assert.ok(await submit.evaluate((element) => element === document.activeElement), 'Tab reaches the submit button');
+      await page.keyboard.press('Enter');
+      await page.locator('#login-email[aria-invalid="true"]').waitFor();
+      assert.ok(await email.evaluate((input) => input === document.activeElement), 'Invalid submission focuses the first error');
+      assert.ok(await visibleRing(email.locator('..')), 'The focus ring remains visible on an invalid field');
+      assert.ok(await email.evaluate((input) => {
+        const { borderTopColor, outlineColor } = getComputedStyle(input.parentElement);
+        return borderTopColor !== outlineColor && Boolean(document.getElementById(input.getAttribute('aria-describedby')));
+      }), 'The error border and focus ring stay distinct, and the field references its error text');
+
+      await page.goto(base + '/settings/components');
+      await page.locator('#demo-dialog-open').click();
+      const dialog = page.getByRole('dialog');
+      const dropdown = dialog.locator('#demo-dialog');
+      const fieldHeights = await dialog.evaluate(el => [
+        el.querySelector('#demo-dialog').getBoundingClientRect().height,
+        el.querySelector('#demo-dialog-date').parentElement.getBoundingClientRect().height,
+      ]);
+      assert.ok(Math.abs(fieldHeights[0] - fieldHeights[1]) <= 1, `Matching field sizing at ${width}px and font scale ${appearance.fontScale}: ${fieldHeights}`);
+      await dropdown.focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('menu').waitFor();
+      await page.keyboard.press('Escape');
+      assert.ok(await dropdown.evaluate((element) => element === document.activeElement), 'Escape returns focus to the dropdown');
+      assert.ok(await visibleRing(dropdown), 'Dropdown ring is visible inside the dialog scroll container');
+      assert.equal(await overflow(), false, `No document overflow in the dialog at ${width}px`);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      assert.ok(await page.locator('#demo-dialog-open').evaluate((element) => element === document.activeElement), 'Dialog restores focus to its opener');
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function scan(page, label) {
   const invalidReferences = await page.locator('[aria-controls], [aria-labelledby], [aria-describedby], [aria-owns]').evaluateAll(elements => elements.flatMap(element =>
     ['aria-controls', 'aria-labelledby', 'aria-describedby', 'aria-owns'].flatMap(attribute => (element.getAttribute(attribute)?.split(/\s+/) ?? []).filter(id => id && !document.getElementById(id)).map(id => `${attribute}: ${id}`))));
@@ -90,7 +233,10 @@ async function scan(page, label) {
     nodes: item.nodes.map(node => ({ target: node.target, summary: node.failureSummary })) })), incomplete: result.incomplete.map(item => ({ id: item.id, count: item.nodes.length })) });
 }
 try {
+  await verifySettingsNavigation();
+  await verifySettingsAtLargeText();
   await verifySettingsRanges();
+  await verifyFormControls();
   for (const theme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     await context.addInitScript(theme => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', theme); }, theme);
@@ -134,5 +280,5 @@ try {
   writeFileSync('screenshots/accessibility.json', JSON.stringify({ engine: 'axe-core 4.14', tags: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'], results, settingsRangeChecks }, null, 2));
   const bad = results.filter(result => result.violations.length);
   if (bad.length) { console.error(JSON.stringify(bad, null, 2)); throw new Error(`Accessibility violations in ${bad.length} states`); }
-  console.log(`ACCESSIBILITY CHECKS PASSED: ${results.length} axe states and ${settingsRangeChecks.length} Settings range name/contrast cases. Manual screen-reader review remains open.`);
+  console.log(`ACCESSIBILITY CHECKS PASSED: ${results.length} axe states, ${settingsRangeChecks.length} range cases, form focus, reduced motion and six widths at 140% text. Manual screen-reader review remains open.`);
 } finally { await browser.close(); }

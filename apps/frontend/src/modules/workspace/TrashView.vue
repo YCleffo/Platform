@@ -204,7 +204,6 @@ onBeforeUnmount(() => {
   <AppCollectionPage
     class="ws-trash"
     :title="$t('workspace.trashTitle')"
-    :description="$t('workspace.trashSubtitle')"
     :loading="loading"
     :error="error || null"
     :empty="items.length === 0 ? $t('workspace.trashEmptyState') : null"
@@ -305,47 +304,49 @@ onBeforeUnmount(() => {
       </AppCard>
     </div>
 
-    <!-- Restore Conflict Dialog -->
-    <div data-testid="trash-conflict-dialog">
+    <template #overlays>
+      <!-- Restore Conflict Dialog -->
+      <div data-testid="trash-conflict-dialog">
+        <AppConfirmDialog
+          v-model="conflictOpen"
+          :title="$t('workspace.trashConflictTitle')"
+          :description="
+            conflictDetails?.suggestedName
+              ? $t('workspace.trashConflictDesc', { suggested: conflictDetails.suggestedName })
+              : conflictDetails?.message
+          "
+          :confirm-label="
+            conflictDetails?.suggestedName
+              ? $t('workspace.trashConflictRename', { suggested: conflictDetails.suggestedName })
+              : $t('workspace.trashRestore')
+          "
+          :busy="conflictBusy"
+          @confirm="confirmConflictRename"
+        />
+      </div>
+
+      <!-- Purge Single Confirmation -->
       <AppConfirmDialog
-        v-model="conflictOpen"
-        :title="$t('workspace.trashConflictTitle')"
-        :description="
-          conflictDetails?.suggestedName
-            ? $t('workspace.trashConflictDesc', { suggested: conflictDetails.suggestedName })
-            : conflictDetails?.message
-        "
-        :confirm-label="
-          conflictDetails?.suggestedName
-            ? $t('workspace.trashConflictRename', { suggested: conflictDetails.suggestedName })
-            : $t('workspace.trashRestore')
-        "
-        :busy="conflictBusy"
-        @confirm="confirmConflictRename"
+        v-model="purgeOpen"
+        :title="$t('workspace.trashPurgeConfirmTitle')"
+        :description="$t('workspace.trashPurgeConfirmDesc', { name: purgeTarget?.title ?? '' })"
+        :confirm-label="$t('workspace.trashPurge')"
+        :busy="purgeBusy"
+        danger
+        @confirm="confirmPurge"
       />
-    </div>
 
-    <!-- Purge Single Confirmation -->
-    <AppConfirmDialog
-      v-model="purgeOpen"
-      :title="$t('workspace.trashPurgeConfirmTitle')"
-      :description="$t('workspace.trashPurgeConfirmDesc', { name: purgeTarget?.title ?? '' })"
-      :confirm-label="$t('workspace.trashPurge')"
-      :busy="purgeBusy"
-      danger
-      @confirm="confirmPurge"
-    />
-
-    <!-- Empty Trash Confirmation -->
-    <AppConfirmDialog
-      v-model="emptyOpen"
-      :title="$t('workspace.trashEmptyConfirmTitle')"
-      :description="$t('workspace.trashEmptyConfirmDesc')"
-      :confirm-label="$t('workspace.trashEmptyAction')"
-      :busy="emptyBusy"
-      danger
-      @confirm="confirmEmptyTrash"
-    />
+      <!-- Empty Trash Confirmation -->
+      <AppConfirmDialog
+        v-model="emptyOpen"
+        :title="$t('workspace.trashEmptyConfirmTitle')"
+        :description="$t('workspace.trashEmptyConfirmDesc')"
+        :confirm-label="$t('workspace.trashEmptyAction')"
+        :busy="emptyBusy"
+        danger
+        @confirm="confirmEmptyTrash"
+      />
+    </template>
   </AppCollectionPage>
 </template>
 

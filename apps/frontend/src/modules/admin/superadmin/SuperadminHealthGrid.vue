@@ -6,44 +6,43 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 
 defineProps<{ items: ServiceHealthItem[] }>();
 
-function statusVariant(status: ServiceHealthItem['status']): 'success' | 'warning' | 'danger' {
-  return status === 'healthy' ? 'success' : status === 'degraded' ? 'warning' : 'danger';
-}
+const checkLabels = {
+  live: 'platformAdmin.healthLive',
+  ready: 'platformAdmin.healthReady',
+  storage: 'platformAdmin.healthStorage',
+} as const;
+
+const statusPresentation = {
+  healthy: { label: 'platformAdmin.healthy', variant: 'success' },
+  unhealthy: { label: 'platformAdmin.unhealthy', variant: 'danger' },
+  unknown: { label: 'platformAdmin.healthUnknown', variant: 'neutral' },
+} as const;
 </script>
 
 <template>
   <div class="superadmin__health-grid">
     <AppCard
       v-for="svc in items"
-      :key="svc.name"
+      :key="svc.check"
       class="superadmin__health-card"
     >
       <div class="superadmin__health-header">
         <h3 class="superadmin__health-title">
-          {{ svc.name }}
+          {{ $t(checkLabels[svc.check]) }}
         </h3>
         <AppBadge
-          :variant="statusVariant(svc.status)"
+          :variant="statusPresentation[svc.status].variant"
           size="s"
         >
-          {{
-            svc.status === 'healthy'
-              ? $t('platformAdmin.healthy')
-              : svc.status === 'degraded'
-                ? $t('platformAdmin.degraded')
-                : $t('platformAdmin.unhealthy')
-          }}
+          {{ $t(statusPresentation[svc.status].label) }}
         </AppBadge>
       </div>
-      <p
-        v-if="svc.details"
-        class="superadmin__health-desc"
-      >
-        {{ svc.details }}
-      </p>
       <div class="superadmin__health-footer">
-        <span class="superadmin__latency-tag">
-          {{ $t('platformAdmin.latency', { ms: svc.latencyMs }) }}
+        <span
+          v-if="svc.latencyMs !== null"
+          class="superadmin__latency-tag"
+        >
+          {{ $t('platformAdmin.latency', { ms: $n(svc.latencyMs) }) }}
         </span>
         <span class="superadmin__muted-cell">
           {{ $t('platformAdmin.checkedAt', { date: formatDateTime(svc.lastCheckedAt) }) }}

@@ -370,6 +370,7 @@ watch(
             {{ $t('common.cancel') }}
           </AppButton>
           <AppButton
+            leading-icon="check"
             v-if="canManage"
             type="submit"
             :variant="deleting ? 'danger' : 'primary'"

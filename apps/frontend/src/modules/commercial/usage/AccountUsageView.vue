@@ -74,7 +74,6 @@ watch(accountId, load);
   <section class="usage">
     <AppPageSection
       :title="$t('usage.title')"
-      :description="$t('usage.subtitle')"
       title-class="usage__title"
     />
 
@@ -88,6 +87,7 @@ watch(accountId, load);
       :message="errorMessage"
     >
       <AppButton
+        leading-icon="restart"
         variant="secondary"
         @click="load"
       >

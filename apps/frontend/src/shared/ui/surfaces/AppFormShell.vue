@@ -1,13 +1,11 @@
 <script setup lang="ts">
 interface Props {
   title: string;
-  subtitle?: string;
   error?: string | null;
   centered?: boolean;
 }
 
 withDefaults(defineProps<Props>(), {
-  subtitle: undefined,
   error: null,
   centered: false,
 });
@@ -25,12 +23,6 @@ withDefaults(defineProps<Props>(), {
       <slot name="icon" />
     </div>
     <h1 class="app-form-shell__title">{{ title }}</h1>
-    <p
-      v-if="subtitle"
-      class="app-form-shell__subtitle"
-    >
-      {{ subtitle }}
-    </p>
     <p
       v-if="error"
       class="app-form-shell__error"
@@ -68,15 +60,6 @@ withDefaults(defineProps<Props>(), {
   font-weight: var(--type-h1-weight);
   letter-spacing: var(--type-h1-tracking);
   color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.app-form-shell__subtitle {
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  color: var(--text-2);
   transition: var(--theme-transition);
 }
 

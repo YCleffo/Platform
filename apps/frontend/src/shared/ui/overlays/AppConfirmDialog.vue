@@ -48,6 +48,7 @@ const emit = defineEmits<{ confirm: [] }>();
         </AppButton>
         <AppButton
           :variant="danger ? 'danger' : 'primary'"
+          leading-icon="check"
           :loading="busy"
           @click="emit('confirm')"
         >

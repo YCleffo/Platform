@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   DEFAULT_APPEARANCE,
@@ -12,12 +12,13 @@ import { setLocale } from '@/shared/i18n';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
+import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
 import AppearanceThemeSection from './AppearanceThemeSection.vue';
 import AppearanceColorSection from './AppearanceColorSection.vue';
 import AppearanceMotionSection from './AppearanceMotionSection.vue';
 import AppearancePreview from './AppearancePreview.vue';
 
-const { locale } = useI18n();
+const { t, locale } = useI18n();
 const {
   appearance,
   updateAppearance,
@@ -27,8 +28,15 @@ const {
   beginEdit,
   endEdit,
 } = useAppearance();
-const { theme, resolved, setTheme } = useTheme();
+const { resolved } = useTheme();
 const densities: Density[] = ['compact', 'comfortable', 'spacious'];
+const densityOptions = computed(() =>
+  densities.map((density) => ({ value: density, label: t(`appearance.density_${density}`) })),
+);
+function selectDensity(value: string): void {
+  const density = densities.find((option) => option === value);
+  if (density) updateAppearance({ density });
+}
 const presets: AppearancePreset[] = ['default', 'compact', 'reading'];
 const advancedOpen = ref(true);
 const numeric = [
@@ -44,9 +52,7 @@ const numeric = [
   <div class="appearance-view">
     <div class="appearance-view__controls">
       <AppearanceThemeSection
-        :theme="theme"
         :locale="locale"
-        @update:theme="setTheme"
         @update:locale="setLocale"
       />
 
@@ -77,26 +83,15 @@ const numeric = [
             <span>{{ $t(`appearance.preset_${preset}_hint`) }}</span>
           </button>
         </div>
-        <fieldset class="appearance-view__fieldset">
-          <legend>{{ $t('appearance.density') }}</legend>
-          <div class="appearance-view__choices">
-            <label
-              v-for="density in densities"
-              :key="density"
-              class="appearance-choice"
-              :class="{ 'appearance-choice--selected': appearance.density === density }"
-            >
-              <input
-                type="radio"
-                name="appearance-density"
-                :value="density"
-                :checked="appearance.density === density"
-                @change="updateAppearance({ density })"
-              />
-              <span>{{ $t(`appearance.density_${density}`) }}</span>
-            </label>
-          </div>
-        </fieldset>
+        <AppRadioGroup
+          class="appearance-view__density"
+          name="appearance-density"
+          variant="cards"
+          :label="$t('appearance.density')"
+          :model-value="appearance.density"
+          :options="densityOptions"
+          @update:model-value="selectDensity"
+        />
         <AppRange
           v-for="control in numeric.slice(0, 1)"
           :id="`appearance-${control.id}`"
@@ -230,67 +225,8 @@ const numeric = [
   color: var(--accent-text);
   transition: var(--theme-transition);
 }
-.appearance-view__fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0 0 var(--space-20);
-  min-width: 0;
-}
-.appearance-view__fieldset legend {
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  margin-bottom: var(--space-12);
-}
-.appearance-view__choices {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(88px * var(--ui-font-scale))), 1fr)
-  );
-  gap: var(--gap-s);
-}
-.appearance-choice {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gap-s);
-  padding: var(--space-12) var(--space-8);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control-m);
-  cursor: pointer;
-  color: var(--text-2);
-  min-width: 0;
-  text-align: center;
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  overflow-wrap: normal;
-  hyphens: none;
-  transition: var(--theme-transition);
-}
-.appearance-choice input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
-.appearance-choice:has(:focus-visible) {
-  border-color: var(--focus-border);
-  transition: var(--theme-transition);
-}
-.appearance-choice--selected {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  transition: var(--theme-transition);
+.appearance-view__density {
+  margin-block-end: var(--space-20);
 }
 .appearance-view__note {
   font-size: var(--type-body-small-size);

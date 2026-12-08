@@ -26,7 +26,9 @@ const props = defineProps<{
   file?: ViewerFile;
   collection?: ViewerFile[];
   expandable?: boolean;
+  presentation?: 'inline' | 'viewer';
 }>();
+const emit = defineEmits<{ start: [] }>();
 
 const viewer = useFileViewer();
 const { t } = useI18n();
@@ -41,6 +43,7 @@ const descriptor = computed<ViewerFile>(
       mime: props.mime || props.asset?.verifiedMime || props.asset?.originalMime,
       name: props.name || props.asset?.originalName || t('media.preview'),
       sizeBytes: props.sizeBytes ?? props.asset?.sizeBytes,
+      durationHint: props.asset?.durationSeconds ?? undefined,
       downloadable: !props.expandable,
     },
 );
@@ -49,6 +52,11 @@ const resolvedSrc = computed(() => descriptor.value.src || '');
 const resolvedName = computed(() => descriptor.value.name);
 function openPreview() {
   viewer.open(descriptor.value, props.collection);
+}
+
+function start(): void {
+  descriptor.value.onStart?.();
+  emit('start');
 }
 
 watch([root, descriptor], ([element, file], _old, cleanup) => {
@@ -90,25 +98,44 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
   <div
     ref="root"
     class="app-media-player"
+    :class="{ 'app-media-player--viewer': presentation === 'viewer' }"
   >
     <VoiceMessagePlayer
       v-if="resolvedKind === 'voice'"
       :asset="asset"
       :src="resolvedSrc"
+      :track-key="descriptor.trackKey"
+      :resolve-source="descriptor.resolveSource"
+      :resolve-waveform="descriptor.resolveWaveform"
+      :duration-hint="descriptor.durationHint"
+      :title="resolvedName"
+      @start="start"
     />
 
     <AudioPlayer
       v-else-if="resolvedKind === 'audio'"
       :asset="asset"
       :src="resolvedSrc"
+      :track-key="descriptor.trackKey"
+      :resolve-source="descriptor.resolveSource"
+      :resolve-waveform="descriptor.resolveWaveform"
+      :duration-hint="descriptor.durationHint"
       :title="resolvedName"
-      :show-download="true"
+      :waveform-on-mount="presentation === 'viewer'"
+      :show-download="presentation !== 'viewer' && descriptor.downloadable !== false"
+      :download-file="descriptor.download"
+      @start="start"
     />
 
     <VideoNotePlayer
       v-else-if="resolvedKind === 'video_note'"
       :asset="asset"
       :src="resolvedSrc"
+      :track-key="descriptor.trackKey"
+      :resolve-source="descriptor.resolveSource"
+      :duration-hint="descriptor.durationHint"
+      :title="resolvedName"
+      @start="start"
     />
 
     <button
@@ -137,7 +164,11 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
       <VideoPlayer
         :asset="asset"
         :src="resolvedSrc"
+        :track-key="descriptor.trackKey"
+        :resolve-source="descriptor.resolveSource"
+        :duration-hint="descriptor.durationHint"
         :title="resolvedName"
+        @start="start"
       />
     </div>
 
@@ -166,6 +197,10 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
   max-width: 100%;
 }
 
+.app-media-player--viewer {
+  display: block;
+}
+
 .app-media-player__image-wrapper {
   max-width: min(320px, 100%);
   max-height: 240px;
@@ -186,5 +221,9 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
 
 .app-media-player__video-wrapper {
   max-width: min(420px, 100%);
+}
+
+.app-media-player--viewer .app-media-player__video-wrapper {
+  max-width: 100%;
 }
 </style>

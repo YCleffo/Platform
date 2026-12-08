@@ -190,10 +190,7 @@ async function confirmRemove(): Promise<void> {
       <RouterLink :to="{ name: 'security' }">{{ $t('security.goToSecurity') }}</RouterLink>
     </div>
 
-    <AppPageSection
-      :title="$t('account.membersTitle')"
-      :description="$t('account.membersSubtitle')"
-    >
+    <AppPageSection :title="$t('account.membersTitle')">
       <template
         v-if="permissions?.manage_members || permissions?.manage_ownership"
         #actions
@@ -224,6 +221,7 @@ async function confirmRemove(): Promise<void> {
         :message="errorMessage"
       >
         <AppButton
+          leading-icon="restart"
           variant="secondary"
           @click="loadPage(offset)"
         >
@@ -293,6 +291,7 @@ async function confirmRemove(): Promise<void> {
           {{ addValidation || actionErrorText }}
         </p>
         <AppButton
+          leading-icon="plus"
           type="submit"
           :loading="busy"
           :disabled="!addAck"

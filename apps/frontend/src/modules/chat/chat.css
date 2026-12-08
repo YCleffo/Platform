@@ -223,6 +223,13 @@
   cursor: pointer;
 }
 
+.uchat__timeline {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+}
+
 .uchat__messages {
   flex: 1;
   overflow-y: auto;
@@ -428,10 +435,12 @@
 }
 
 .uchat__jump {
-  position: sticky;
-  bottom: var(--space-4);
-  align-self: center;
-  margin-top: var(--space-8);
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: var(--space-4);
+  margin-inline: auto;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 2 * var(--space-4));
   z-index: 1;
   box-shadow: var(--shadow-soft);
 }

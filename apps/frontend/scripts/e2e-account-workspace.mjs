@@ -157,7 +157,7 @@ async function main() {
     await captureAuthenticated(page, { ...accountCapture, screen: 'overview' });
 
     // Members (read-only).
-    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Members' }).first().click();
+    await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Members', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/members`, { timeout: 20_000 });
     await page.waitForSelector('.member__email', { timeout: 20_000 });
     await assertAccountNavigation(page, `/accounts/${accountA}/members`);
@@ -176,7 +176,7 @@ async function main() {
     await assertNoOverflow(page, 'invitations 393');
 
     // Billing and usage pages are backed by the Commercial API.
-    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Billing' }).first().click();
+    await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Billing', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/billing`, { timeout: 20_000 });
     await page.waitForSelector('.billing__title', { timeout: 20_000 });
     await assertAccountNavigation(page, billingPath);
@@ -205,7 +205,7 @@ async function main() {
     await page.setViewportSize({ width: 393, height: 852 });
     verified.push('Billing nested subscription/invoice/profile sections and Security Center link with Back');
 
-    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Usage' }).first().click();
+    await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Usage', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/usage`, { timeout: 20_000 });
     await page.waitForSelector('.usage__title', { timeout: 20_000 });
     await assertAccountNavigation(page, `/accounts/${accountA}/usage`);
@@ -213,7 +213,7 @@ async function main() {
     await assertNoOverflow(page, 'usage 393');
     await stableScreenshot(page, join(outDir, 'frontend05-usage-393-light.png'));
 
-    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Analytics' }).first().click();
+    await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Analytics', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/analytics`, { timeout: 20_000 });
     await page.waitForSelector('.analytics__title', { timeout: 20_000 });
     await page.locator('.analytics__bar').first().waitFor({ state: 'visible', timeout: 20_000 });
@@ -223,7 +223,7 @@ async function main() {
     await assertNoOverflow(page, 'analytics 393');
     await stableScreenshot(page, join(outDir, 'frontend05-analytics-393-light.png'));
 
-    await page.locator('.account-layout > .app-tabs .app-tabs__tab', { hasText: 'Audit log' }).first().click();
+    await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Audit log', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/audit`, { timeout: 20_000 });
     await page.waitForSelector('.audit__title', { timeout: 20_000 });
     await page.locator('.audit__event').first().waitFor({ state: 'visible', timeout: 20_000 });

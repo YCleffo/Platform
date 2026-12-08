@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import { AppIcon } from '@/shared/ui/icons';
+
+defineOptions({ inheritAttrs: false });
 
 export interface AppTabItem {
   value: string;
@@ -28,6 +30,15 @@ const emit = defineEmits<{
 }>();
 
 const listEl = ref<HTMLElement | null>(null);
+const id = useId();
+
+function tabId(value: string): string {
+  return `${id}-tab-${encodeURIComponent(value)}`;
+}
+
+function panelId(value: string): string {
+  return `${id}-panel-${encodeURIComponent(value)}`;
+}
 
 const isNavigation = computed(
   () => props.items.length > 0 && props.items.every((item) => item.to !== undefined),
@@ -37,24 +48,21 @@ const selectedValue = computed(() => {
   if (props.items.some((item) => item.value === props.modelValue && !item.disabled)) {
     return props.modelValue;
   }
-  return props.items.find((item) => !item.disabled)?.value ?? '';
+  return isNavigation.value ? '' : (props.items.find((item) => !item.disabled)?.value ?? '');
 });
 
 function tabbable(item: AppTabItem): boolean {
   return !item.disabled && item.value === selectedValue.value;
 }
 
-function select(item: AppTabItem, event?: MouseEvent): void {
-  if (item.disabled) {
-    event?.preventDefault();
-    return;
-  }
-  if (item.to !== undefined || item.value === props.modelValue) return;
+function select(item: AppTabItem): void {
+  if (isNavigation.value || item.disabled || item.value === props.modelValue) return;
   emit('update:modelValue', item.value);
 }
 
 function onKeydown(event: KeyboardEvent): void {
   if (isNavigation.value) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   const buttons = Array.from(
     listEl.value?.querySelectorAll<HTMLButtonElement>(
@@ -62,7 +70,8 @@ function onKeydown(event: KeyboardEvent): void {
     ) ?? [],
   );
   if (buttons.length === 0) return;
-  const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const current = buttons.indexOf(event.target as HTMLButtonElement);
+  if (current < 0) return;
   const last = buttons.length - 1;
   let target = current;
   if (event.key === 'Home') target = 0;
@@ -73,12 +82,9 @@ function onKeydown(event: KeyboardEvent): void {
   const button = buttons[target];
   if (button === undefined) return;
   button.focus();
-  if (button.dataset.tabLink === 'true') {
-    button.click();
-    return;
-  }
   const value = button.dataset.tabValue;
-  if (value !== undefined) emit('update:modelValue', value);
+  const item = props.items.find((candidate) => candidate.value === value);
+  if (item) select(item);
 }
 
 watch(
@@ -86,14 +92,18 @@ watch(
   async () => {
     if (!props.scrollable) return;
     await nextTick();
-    const active = listEl.value?.querySelector<HTMLElement>(
+    const list = listEl.value;
+    if (!list || list.scrollWidth <= list.clientWidth) return;
+    const active = list.querySelector<HTMLElement>(
       '[role="tab"][aria-selected="true"], a[aria-current="page"]',
     );
-    if (active && typeof active.scrollIntoView === 'function') {
-      active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
+    if (!active) return;
+    const edge = list.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < edge.left) list.scrollLeft += tab.left - edge.left;
+    else if (tab.right > edge.right) list.scrollLeft += tab.right - edge.right;
   },
-  { flush: 'post' },
+  { flush: 'post', immediate: true },
 );
 </script>
 
@@ -101,6 +111,7 @@ watch(
   <component
     :is="isNavigation ? 'nav' : 'div'"
     ref="listEl"
+    v-bind="$attrs"
     class="app-tabs"
     :class="[`app-tabs--${size}`, { 'app-tabs--scrollable': scrollable }]"
     :role="isNavigation ? undefined : 'tablist'"
@@ -108,22 +119,23 @@ watch(
     @keydown="onKeydown"
   >
     <component
-      :is="item.to !== undefined ? RouterLink : 'button'"
+      :is="isNavigation ? (item.disabled ? 'span' : RouterLink) : 'button'"
       v-for="item in items"
       :key="item.value"
-      :to="item.to"
-      :type="item.to === undefined ? 'button' : undefined"
-      :role="isNavigation ? undefined : 'tab'"
+      :id="!isNavigation && $slots.panel ? tabId(item.value) : undefined"
+      :to="isNavigation && !item.disabled ? item.to : undefined"
+      :type="!isNavigation ? 'button' : undefined"
+      :role="isNavigation ? (item.disabled ? 'link' : undefined) : 'tab'"
       class="app-tabs__tab"
       :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
       :data-tab-value="item.value"
-      :data-tab-link="item.to !== undefined ? 'true' : undefined"
       :aria-selected="isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'"
-      :aria-current="item.value === selectedValue ? 'page' : undefined"
-      :disabled="item.to === undefined ? item.disabled : undefined"
-      :aria-disabled="item.to !== undefined && item.disabled ? 'true' : undefined"
+      :aria-controls="!isNavigation && $slots.panel ? panelId(item.value) : undefined"
+      :aria-current="isNavigation && item.value === selectedValue ? 'page' : undefined"
+      :disabled="!isNavigation ? item.disabled : undefined"
+      :aria-disabled="isNavigation && item.disabled ? 'true' : undefined"
       :tabindex="isNavigation ? undefined : tabbable(item) ? 0 : -1"
-      @click="select(item, $event)"
+      @click="select(item)"
     >
       <AppIcon
         v-if="item.icon"
@@ -139,6 +151,22 @@ watch(
       </span>
     </component>
   </component>
+  <template v-if="!isNavigation && $slots.panel">
+    <div
+      v-for="item in items"
+      :id="panelId(item.value)"
+      :key="item.value"
+      role="tabpanel"
+      :aria-labelledby="tabId(item.value)"
+      :hidden="selectedValue !== item.value"
+    >
+      <slot
+        v-if="selectedValue === item.value"
+        name="panel"
+        :value="item.value"
+      />
+    </div>
+  </template>
 </template>
 
 <style scoped>
@@ -191,7 +219,7 @@ watch(
   overflow-wrap: anywhere;
 }
 
-.app-tabs__tab:hover:not(:disabled) {
+.app-tabs__tab:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--surface-hover);
   color: var(--text-1);
 }
@@ -201,19 +229,19 @@ watch(
   color: var(--accent-text);
 }
 
-.app-tabs__tab--active:hover:not(:disabled) {
+.app-tabs__tab--active:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--accent-soft);
   color: var(--accent-text);
 }
 
-.app-tabs__tab:disabled {
+.app-tabs__tab:is(:disabled, [aria-disabled='true']) {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
 .app-tabs__tab:focus-visible {
-  outline: 1.5px solid var(--focus-border);
-  outline-offset: -1px;
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 
 .app-tabs__count {

@@ -24,7 +24,6 @@ withDefaults(defineProps<Props>(), {
   hint: undefined,
   required: false,
   disabled: false,
-  size: 'l',
 });
 
 const model = defineModel<string>({ default: '' });

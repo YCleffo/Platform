@@ -1,49 +1,31 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
-import { ref, watch, onScopeDispose } from 'vue';
-import { parentApi, type HomeworkMaterial, type ParentHomework } from './api';
+import { computed } from 'vue';
+import { parentApi, type ParentHomework } from './api';
 import { useParentWorkspace } from './workspace';
 import { useEducationI18n } from '../i18n';
-import { downloadViewerFile, useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
-import { blobPlayback } from '@/shared/media/assetPlayback';
+import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
+import { educationViewerFile } from '../downloads';
 import EducationState from '../EducationState.vue';
 const props = defineProps<{ items: ParentHomework[]; timezone: string; compact?: boolean }>();
 const workspace = useParentWorkspace();
 const { t, locale } = useEducationI18n();
-const downloadingId = ref<string | null>(null);
-const viewer = useFileViewer();
-let downloadRequest: AbortController | undefined;
-const downloadError = ref(false);
-
-function describe(child: NonNullable<typeof workspace.child>, item: HomeworkMaterial): ViewerFile {
-  return {
-    ...item,
-    trackKey: JSON.stringify([child.organizationId, child.id, 'homework', item.id]),
-    resolveSource: blobPlayback((signal) =>
-      parentApi.downloadHomeworkMaterial(child, item.id, signal),
-    ),
-  };
-}
-
-function openMaterial(item: HomeworkMaterial, items: HomeworkMaterial[]) {
+const materialsByAssignment = computed(() => {
   const child = workspace.child;
-  if (child)
-    viewer.open(
-      describe(child, item),
-      items.map((entry) => describe(child, entry)),
-    );
-}
-
-function reset() {
-  viewer.close();
-  downloadRequest?.abort();
-  downloadRequest = undefined;
-  downloadingId.value = null;
-  downloadError.value = false;
-}
-
-watch(() => workspace.selectedKey, reset, { flush: 'sync' });
-onScopeDispose(reset);
+  if (!child) return new Map();
+  return new Map(
+    props.items.map((assignment) => [
+      assignment.id,
+      assignment.materials?.map((item) =>
+        educationViewerFile(
+          item,
+          [child.organizationId, child.id, 'parent-homework', assignment.id],
+          (signal) => parentApi.downloadHomeworkMaterial(child, item.id, signal),
+        ),
+      ) ?? [],
+    ]),
+  );
+});
 
 const when = (value: string) =>
   new Intl.DateTimeFormat(locale.value, {
@@ -51,25 +33,6 @@ const when = (value: string) =>
     timeStyle: 'short',
     timeZone: props.timezone,
   }).format(new Date(value));
-
-async function downloadMaterial(material: HomeworkMaterial): Promise<void> {
-  const child = workspace.child;
-  if (!child || downloadingId.value) return;
-  const request = new AbortController();
-  downloadRequest = request;
-  downloadingId.value = material.id;
-  downloadError.value = false;
-  try {
-    await downloadViewerFile(describe(child, material), request.signal);
-  } catch {
-    if (!request.signal.aborted) downloadError.value = true;
-  } finally {
-    if (downloadRequest === request) {
-      downloadRequest = undefined;
-      downloadingId.value = null;
-    }
-  }
-}
 </script>
 <template>
   <EducationState
@@ -128,31 +91,20 @@ async function downloadMaterial(material: HomeworkMaterial): Promise<void> {
             {{ assignment.review.comment }}
           </p>
         </template>
-        <template v-if="!compact && assignment.materials?.length">
+        <template v-if="!compact && materialsByAssignment.get(assignment.id)?.length">
           <p class="edu-subtle">{{ t('education.parentStudyMaterials') }}:</p>
-          <div class="edu-form-actions">
-            <template
-              v-for="material in assignment.materials"
-              :key="material.id"
+          <ul class="edu-list">
+            <li
+              v-for="file in materialsByAssignment.get(assignment.id)"
+              :key="file.trackKey"
             >
-              <button
-                type="button"
-                class="edu-link"
-                data-testid="parent-material-preview"
-                @click="openMaterial(material, assignment.materials)"
-              >
-                {{ material.name }} ({{ t('media.preview') }})
-              </button>
-              <button
-                type="button"
-                class="edu-link"
-                :disabled="downloadingId === material.id"
-                @click="downloadMaterial(material)"
-              >
-                {{ material.name }} ({{ t('education.parentDownloadMaterial') }})
-              </button>
-            </template>
-          </div>
+              <FileAttachment
+                :file="file"
+                :collection="materialsByAssignment.get(assignment.id)"
+                full-width
+              />
+            </li>
+          </ul>
         </template>
       </div>
       <EducationStatusBadge :status="assignment.submissionState">
@@ -160,10 +112,4 @@ async function downloadMaterial(material: HomeworkMaterial): Promise<void> {
       </EducationStatusBadge>
     </li>
   </ul>
-  <p
-    v-if="downloadError"
-    role="alert"
-  >
-    {{ t('media.unavailable') }}
-  </p>
 </template>

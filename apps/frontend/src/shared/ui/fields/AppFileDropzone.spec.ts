@@ -13,6 +13,35 @@ function mountDropzone(props: Record<string, unknown> = {}) {
 }
 
 describe('AppFileDropzone', () => {
+  it('uses the same locale-aware file size as file lists', () => {
+    const locale = i18n.global.locale.value;
+    i18n.global.locale.value = 'ru';
+    const wrapper = mountDropzone({ modelValue: new File([new Uint8Array(12800)], 'notes.txt') });
+    try {
+      expect(wrapper.get('.app-dropzone__file-size').text()).toBe('12,5 KB');
+    } finally {
+      wrapper.unmount();
+      i18n.global.locale.value = locale;
+    }
+  });
+
+  it('returns focus to the upload control after clearing the file', async () => {
+    const wrapper = mount(AppFileDropzone, {
+      props: { modelValue: new File(['notes'], 'notes.txt') },
+      attachTo: document.body,
+      global: { plugins: [i18n] },
+    });
+    try {
+      const clear = wrapper.get<HTMLButtonElement>('.app-dropzone__clear');
+      clear.element.focus();
+      await clear.trigger('click');
+      await wrapper.setProps({ modelValue: null });
+      expect(document.activeElement).toBe(wrapper.get('.app-dropzone__zone').element);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('renders interactive dropzone and emits selected files on file input change', async () => {
     const wrapper = mountDropzone({
       label: 'Homework upload',

@@ -163,13 +163,13 @@ onMounted(load);
   <section class="core-credentials">
     <AppPageHeader
       :title="$t('coreCredentials.passkeysTitle')"
-      :description="$t('coreCredentials.passkeysHint')"
       :heading-level="2"
       size="m"
     >
       <template #actions>
         <div class="core-credentials__actions">
           <AppButton
+            leading-icon="plus"
             :disabled="busy || support !== 'available'"
             @click="open('create')"
           >
@@ -308,6 +308,7 @@ onMounted(load);
         </p>
         <div class="core-credentials__actions">
           <AppButton
+            leading-icon="check"
             type="submit"
             :loading="busy"
             :disabled="busy"

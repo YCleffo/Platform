@@ -96,5 +96,6 @@ export function breadcrumbs(
   }
   if (route === 'cabinet') return [item('nav.cabinet')];
   if (route === 'settings') return [item('nav.settings')];
+  if (route === 'not-found') return [item('notFound.title')];
   return fallback ? [{ label: fallback }] : [];
 }

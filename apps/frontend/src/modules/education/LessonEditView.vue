@@ -195,6 +195,7 @@ async function submit(): Promise<void> {
         :message="issue(curriculum.error.value)"
       >
         <AppButton
+          leading-icon="restart"
           variant="secondary"
           @click="curriculum.refresh"
         >

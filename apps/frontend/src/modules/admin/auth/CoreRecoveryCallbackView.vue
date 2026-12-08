@@ -29,6 +29,7 @@ const { submitting, message, run } = useAsyncAction(async () => {
   const { provider, purpose, returnTo } = await consumeRecoveryCallback(
     callback.provider,
     callback.state,
+    router,
   );
   if (purpose === 'identity-link') {
     await relayIdentityCallback(provider, callback.state as string, callback.code, callback.error);
@@ -87,7 +88,6 @@ onBeforeUnmount(() => {
 <template>
   <AppFormShell
     :title="$t(title)"
-    :subtitle="completed ? $t('coreAuth.mfaCompleted') : undefined"
     :error="message"
   >
     <p

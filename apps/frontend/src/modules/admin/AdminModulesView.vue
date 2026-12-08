@@ -99,7 +99,6 @@ watch(
     <AppPageHeader
       class="config-head"
       :title="selected?.name || $t('admin.modules')"
-      :heading-level="2"
       size="m"
     >
       <template #actions>
@@ -288,6 +287,7 @@ watch(
             {{ $t('common.cancel') }}
           </AppButton>
           <AppButton
+            leading-icon="check"
             type="submit"
             :variant="selected?.enabled ? 'danger' : 'primary'"
             :loading="busy"

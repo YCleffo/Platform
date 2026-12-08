@@ -14,7 +14,6 @@ const emit = defineEmits<{ newFolder: [] }>();
   <AppPageHeader
     class="cloud-drive__header"
     :title="$t('drive.title')"
-    :description="$t('drive.subtitle')"
   >
     <template #actions>
       <div

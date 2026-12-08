@@ -269,7 +269,6 @@ onBeforeUnmount(clear);
       :title="row ? label('type', row.requestType) : $t('corePrivacy.details')"
       :back-to="{ name: 'admin-privacy' }"
       :back-label="$t('privacyOperator.back')"
-      :heading-level="2"
       size="m"
     >
       <template #actions>
@@ -512,6 +511,7 @@ onBeforeUnmount(clear);
     >
       <template #actions>
         <AppButton
+          leading-icon="download"
           :disabled="!response"
           @click="download"
         >

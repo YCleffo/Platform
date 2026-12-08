@@ -1,8 +1,12 @@
 /* Runtime preferences layer. Generated design tokens keep the canonical values. */
 :root {
+  --z-sticky-header: 900;
+  --z-shell-overlay: 950;
   --z-menu: 1200;
   --ui-density-scale: 1;
   --ui-font-scale: 1;
+  --viewport-font-scale: 1;
+  --effective-font-scale: calc(var(--ui-font-scale) * var(--viewport-font-scale));
   --ui-spacing-scale: 1;
   --ui-radius-scale: 1;
   --ui-shadow-strength: 1;
@@ -24,11 +28,37 @@
   --motion-linear: linear;
   --motion-pulse-ease: ease-in-out;
   --button-height-m: max(var(--control-h-m), calc(44px * var(--ui-density-scale)));
+  --action-height-m: var(--control-h-l);
+  --action-height-l: calc(var(--action-height-m) + var(--space-4));
+  --action-touch-min: 44px;
+  --field-height-s: var(--control-h-s);
+  --field-height-m: max(var(--control-h-l), calc(var(--action-touch-min) + 2px));
+  --field-height-l: calc(var(--field-height-m) + var(--space-4));
+  --focus-outline: 2px solid var(--focus-border);
+  --focus-inset: -3px;
   --theme-transition:
     background-color var(--motion-color-duration) var(--motion-ease),
     color var(--motion-color-duration) var(--motion-ease),
     border-color var(--motion-color-duration) var(--motion-ease),
     box-shadow var(--motion-color-duration) var(--motion-ease);
+}
+
+@media (max-width: 479px) {
+  :root {
+    --viewport-font-scale: 0.96;
+  }
+}
+
+@media (max-width: 399px) {
+  :root {
+    --viewport-font-scale: 0.93;
+  }
+}
+
+@media (max-width: 359px) {
+  :root {
+    --viewport-font-scale: 0.9;
+  }
 }
 
 /* New/old snapshots crossfade together; element transitions must not run underneath. */
@@ -80,6 +110,9 @@ html[data-motion='reduced'] *::after {
 }
 
 @media (pointer: coarse) {
+  :root {
+    --field-height-s: max(var(--control-h-s), calc(var(--action-touch-min) + 2px));
+  }
   .app-button,
   .app-icon-button,
   .app-input__control,
@@ -89,10 +122,10 @@ html[data-motion='reduced'] *::after {
   .app-menu__back,
   .app-menu__search input,
   .appearance-view input[type='range'] {
-    min-height: 44px;
+    min-height: var(--action-touch-min);
   }
   .app-icon-button,
   .app-button--icon {
-    min-width: 44px;
+    min-width: var(--action-touch-min);
   }
 }

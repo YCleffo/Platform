@@ -235,6 +235,7 @@ watch(data, async (value) => {
       >
         <template #actions>
           <AppButton
+            leading-icon="plus"
             :to="`/lessons/new?date=${selected}`"
             variant="primary"
           >

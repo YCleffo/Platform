@@ -46,14 +46,22 @@ describe('AppTabs', () => {
     const tabs = list.findAll<HTMLButtonElement>('[role="tab"]');
     tabs[0]!.element.focus();
 
-    await list.trigger('keydown', { key: 'ArrowRight' });
+    await tabs[0]!.trigger('keydown', { key: 'ArrowRight' });
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['unread']);
+    expect(document.activeElement).toBe(tabs[1]!.element);
 
-    await list.trigger('keydown', { key: 'End' });
+    await tabs[1]!.trigger('keydown', { key: 'ArrowRight' });
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['groups']);
 
-    await list.trigger('keydown', { key: 'Home' });
+    await wrapper.setProps({ modelValue: 'groups' });
+    await tabs[3]!.trigger('keydown', { key: 'Home' });
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['all']);
+    expect(document.activeElement).toBe(tabs[0]!.element);
+    await wrapper.setProps({ modelValue: 'all' });
+    await tabs[0]!.trigger('keydown', { key: 'End' });
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['groups']);
+    expect(document.activeElement).toBe(tabs[3]!.element);
+    wrapper.unmount();
   });
 
   it('renders route destinations as labelled navigation links without a parallel value', async () => {
@@ -73,18 +81,29 @@ describe('AppTabs', () => {
         items: [
           { value: 'home', label: 'Home', to: { name: 'home' } },
           { value: 'plans', label: 'Plans', to: { name: 'plans' } },
+          { value: 'locked', label: 'Locked', to: { name: 'plans' }, disabled: true },
         ],
       },
       global: { plugins: [router] },
     });
     expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
-    expect(wrapper.element.tagName).toBe('NAV');
-    expect(wrapper.attributes('aria-label')).toBe('Sections');
+    expect(wrapper.get('nav').attributes('aria-label')).toBe('Sections');
     const links = wrapper.findAll('a');
     expect(links).toHaveLength(2);
+    expect(wrapper.get('[role="link"][aria-disabled="true"]').attributes('href')).toBeUndefined();
     expect(links[0]!.attributes('aria-current')).toBe('page');
     expect(links[0]!.attributes('aria-selected')).toBeUndefined();
+    const navigation = new Promise<void>((resolve) => {
+      const remove = router.afterEach(() => {
+        remove();
+        resolve();
+      });
+    });
     await links[1]!.trigger('click');
+    await navigation;
+    expect(router.currentRoute.value.path).toBe('/plans');
+    await wrapper.setProps({ modelValue: 'plans' });
+    expect(links[1]!.attributes('aria-current')).toBe('page');
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
   });
 
@@ -92,6 +111,22 @@ describe('AppTabs', () => {
     const wrapper = mount(AppTabs, {
       props: { modelValue: 'all', items, label: 'Sections', scrollable: true },
     });
-    expect(wrapper.classes()).toContain('app-tabs--scrollable');
+    expect(wrapper.get('[role="tablist"]').classes()).toContain('app-tabs--scrollable');
+  });
+
+  it('associates local panels and exposes only the selected content', async () => {
+    const wrapper = mount(AppTabs, {
+      props: { modelValue: 'all', items, label: 'Sections' },
+      slots: { panel: ({ value }) => `${value} content` },
+    });
+    const all = wrapper.get('[role="tab"][aria-selected="true"]');
+    expect(all.attributes('aria-current')).toBeUndefined();
+    const panel = wrapper.get(`[id="${all.attributes('aria-controls')}"]`);
+    expect(panel.attributes('role')).toBe('tabpanel');
+    expect(panel.attributes('aria-labelledby')).toBe(all.attributes('id'));
+    expect(panel.text()).toBe('all content');
+    await wrapper.setProps({ modelValue: 'unread' });
+    expect(panel.attributes('hidden')).toBeDefined();
+    expect(wrapper.get('[role="tabpanel"]:not([hidden])').text()).toBe('unread content');
   });
 });

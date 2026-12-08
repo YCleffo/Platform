@@ -186,19 +186,19 @@ try {
   await login();
   await page.locator('.admin-dashboard__card[href="/admin/privacy?tab=holds"]').click();
   await page.waitForURL((url) => url.pathname === '/admin/privacy' && url.searchParams.get('tab') === 'holds');
-  await page.locator('.app-tabs__tab[aria-selected="true"]').filter({ hasText: 'Legal holds' }).waitFor();
+  await page.getByRole('tab', { name: 'Legal holds', exact: true, selected: true }).waitFor();
   await page.goBack();
   await page.waitForURL((url) => url.pathname === '/admin');
   await page.locator('.admin-dashboard__card').filter({ hasText: 'Feature flags' }).click();
   await page.waitForURL((url) => url.pathname === '/admin/settings');
   assert.equal(new URL(page.url()).searchParams.get('tab'), 'flags', 'dashboard shortcut opens the feature flags tab');
-  await page.getByRole('tab', { name: 'Feature flags', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.getByRole('tab', { name: 'Feature flags', exact: true, selected: true }).waitFor();
   await page.getByRole('tab', { name: 'System settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'System settings', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.getByRole('tab', { name: 'System settings', exact: true, selected: true }).waitFor();
   await page.goBack();
-  await page.getByRole('tab', { name: 'Feature flags', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.getByRole('tab', { name: 'Feature flags', exact: true, selected: true }).waitFor();
   await page.goForward();
-  await page.getByRole('tab', { name: 'System settings', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.getByRole('tab', { name: 'System settings', exact: true, selected: true }).waitFor();
   states.push('Dashboard feature flags shortcut, active tab and browser history');
   await navigateClientSide(page, '/admin/settings');
   await setting('ui.title', 'Public title', true);
@@ -299,7 +299,7 @@ try {
   );
   await inspect('delete requires acknowledgement and uses selected key');
   await page.getByRole('button', { name: 'Light theme', exact: true }).click();
-  await page.locator('.admin__locale').click();
+  await page.getByTestId('shell-locale-toggle').click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
   for (const width of [320, 393, 768, 1440]) {

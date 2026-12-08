@@ -217,6 +217,7 @@ function bulkDeleteSelected(): void {
 }
 
 watch(activeOrgId, (_next, previous) => {
+  disposeUploads();
   closeViewer();
   if (previous && props.organizationId) mediaController.reset();
   clearAssets();
@@ -314,8 +315,8 @@ onMounted(() => {
     <AppErrorState
       v-if="error"
       :message="error"
-      :action-label="$t('common.retry')"
-      @action="reload"
+      retry
+      @retry="reload"
     />
 
     <AppCard
