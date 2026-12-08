@@ -946,8 +946,18 @@ jobs:
       - name: Verify Core invitation, password reset, MFA recovery and required password change
         working-directory: apps/frontend
         run: |
+          set -o pipefail
           node ../../scripts/ci/frontend09-artifacts.mjs start core
-          npm run test:e2e:core-auth
+          npm run test:e2e:core-auth 2>&1 | tee /tmp/core-auth-e2e.log
+      - name: Publish Core auth failure log
+        if: failure()
+        run: |
+          {
+            echo '### Core auth E2E failure'
+            echo '```'
+            tail -n 500 /tmp/core-auth-e2e.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Verify real Core MFA and session management
         working-directory: apps/frontend
         run: npm run test:e2e:core-security
@@ -1145,10 +1155,25 @@ jobs:
         env:
           FRONTEND09_AUTH_EVIDENCE: '1'
         run: |
-          npm run test:e2e:education
-          npm run test:e2e:education:student
-          npm run test:e2e:education:parent
-          npm run test:e2e:education:device
+          set -o pipefail
+          npm run test:e2e:education 2>&1 | tee /tmp/e2e-education.log
+          npm run test:e2e:education:student 2>&1 | tee /tmp/e2e-student.log
+          npm run test:e2e:education:parent 2>&1 | tee /tmp/e2e-parent.log
+          npm run test:e2e:education:device 2>&1 | tee /tmp/e2e-device.log
+      - name: Publish Education E2E failure log
+        if: failure()
+        run: |
+          {
+            echo '### Education E2E failure'
+            for file in /tmp/e2e-education.log /tmp/e2e-student.log /tmp/e2e-parent.log /tmp/e2e-device.log; do
+              if [[ -f "$file" ]]; then
+                echo "#### $file"
+                echo '```'
+                tail -n 400 "$file"
+                echo '```'
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Verify Universal Messenger with two authenticated browsers
         working-directory: apps/frontend
         run: node scripts/e2e-platform15-b-messenger.mjs
@@ -1303,13 +1328,23 @@ jobs:
       - name: Verify FRONTEND_07 browser release scenarios and evidence
         working-directory: apps/frontend
         run: |
+          set -o pipefail
           manifest=screenshots/education-real/frontend07/manifest.json
           result=0
-          node scripts/frontend07-coverage.mjs --run-evidence "$manifest" teacher-enrollment-journal scripts/e2e-education-roles.mjs teacher || result=1
-          node scripts/frontend07-coverage.mjs --run-evidence "$manifest" classroom-lifecycle scripts/e2e-education-roles.mjs classroom || result=1
-          node scripts/frontend07-coverage.mjs --run-evidence "$manifest" storage-recovery scripts/e2e-education-roles.mjs storage || result=1
-          node scripts/frontend07-coverage.mjs --check-evidence "$manifest" || result=1
+          node scripts/frontend07-coverage.mjs --run-evidence "$manifest" teacher-enrollment-journal scripts/e2e-education-roles.mjs teacher 2>&1 | tee -a /tmp/e2e-frontend07.log || result=1
+          node scripts/frontend07-coverage.mjs --run-evidence "$manifest" classroom-lifecycle scripts/e2e-education-roles.mjs classroom 2>&1 | tee -a /tmp/e2e-frontend07.log || result=1
+          node scripts/frontend07-coverage.mjs --run-evidence "$manifest" storage-recovery scripts/e2e-education-roles.mjs storage 2>&1 | tee -a /tmp/e2e-frontend07.log || result=1
+          node scripts/frontend07-coverage.mjs --check-evidence "$manifest" 2>&1 | tee -a /tmp/e2e-frontend07.log || result=1
           exit "$result"
+      - name: Publish FRONTEND_07 failure log
+        if: failure()
+        run: |
+          {
+            echo '### FRONTEND_07 failure'
+            echo '```'
+            tail -n 600 /tmp/e2e-frontend07.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Education FRONTEND_07 browser evidence
         if: always()
         uses: actions/upload-artifact@v6
