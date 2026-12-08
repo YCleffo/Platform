@@ -572,27 +572,27 @@ try {
     timeline.items.map((item) => item.startsAt).sort(),
   );
   assert.equal((await api('/attention')).items.length, 2);
-  await page.getByRole('button', { name: 'Месяц', exact: true }).click();
+  await page.getByRole('tab', { name: 'Месяц', exact: true }).click();
   await page.locator('.edu-month').waitFor();
   assert.ok(
     (await page.locator('.edu-month__count').count()) > 0,
     'month view lost scheduled days',
   );
-  await page.getByRole('button', { name: 'Список', exact: true }).click();
+  await page.getByRole('tab', { name: 'Список', exact: true }).click();
   await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
-  await page.getByRole('button', { name: /^События/ }).click();
+  await page.getByRole('tab', { name: /^События/ }).click();
   await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   assert.equal(
     await page.locator('.edu-agenda__title', { hasText: 'Python + Ai помощник' }).count(),
     0,
   );
-  await page.getByRole('button', { name: /^Занятия/ }).click();
+  await page.getByRole('tab', { name: /^Занятия/ }).click();
   await page.locator('.edu-agenda__title', { hasText: 'Python + Ai помощник' }).first().waitFor();
   assert.equal(
     await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).count(),
     0,
   );
-  await page.getByRole('button', { name: /^Все/ }).click();
+  await page.getByRole('tab', { name: /^Все/ }).click();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#education-email').fill(seeded.accounts.teacher.email);
   await page.locator('#education-password').fill(seeded.accounts.teacher.password);

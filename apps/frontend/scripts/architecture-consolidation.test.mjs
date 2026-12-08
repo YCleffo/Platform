@@ -111,7 +111,7 @@ test('shared UI primitives keep one canonical implementation', () => {
     assert.equal(existsSync(join(repo, path)), false, `${path} must stay removed`);
   }
   assert.deepEqual(
-    matching('apps/frontend/src', /role="tablist"/).filter((file) => file.endsWith('.vue')),
+    matching('apps/frontend/src', /role="tablist"|['"]tablist['"]/).filter((file) => file.endsWith('.vue')),
     ['apps/frontend/src/shared/ui/navigation/AppTabs.vue'],
   );
   assert.deepEqual(

@@ -56,7 +56,7 @@ describe('AppTabs', () => {
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['all']);
   });
 
-  it('renders router links as tabs without emitting a parallel value', async () => {
+  it('renders route destinations as labelled navigation links without a parallel value', async () => {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
@@ -77,10 +77,13 @@ describe('AppTabs', () => {
       },
       global: { plugins: [router] },
     });
-    const links = wrapper.findAll('a[role="tab"]');
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+    expect(wrapper.element.tagName).toBe('NAV');
+    expect(wrapper.attributes('aria-label')).toBe('Sections');
+    const links = wrapper.findAll('a');
     expect(links).toHaveLength(2);
-    expect(links[0]!.attributes('aria-selected')).toBe('true');
     expect(links[0]!.attributes('aria-current')).toBe('page');
+    expect(links[0]!.attributes('aria-selected')).toBeUndefined();
     await links[1]!.trigger('click');
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
   });

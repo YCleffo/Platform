@@ -208,7 +208,7 @@ export async function verifySecuritySession(page) {
 }
 
 export async function assertAccountNavigation(page, path) {
-  const active = page.locator('.account-layout > .app-tabs .app-tabs__tab[aria-selected="true"]');
+  const active = page.locator('.account-layout > .app-tabs .app-tabs__tab[aria-current="page"]');
   if ((await active.count()) !== 1 || (await active.getAttribute('href')) !== path) {
     throw new Error(`Account navigation does not select only ${path}.`);
   }

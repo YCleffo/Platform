@@ -85,7 +85,7 @@ try {
   await signIn();
   await page.setViewportSize({ width: 320, height: 740 });
   await page.waitForFunction(() => {
-    const active = document.querySelector('.account-layout > .app-tabs .app-tabs__tab[aria-selected="true"]');
+    const active = document.querySelector('.account-layout > .app-tabs .app-tabs__tab[aria-current="page"]');
     if (!active) return false;
     const tab = active.getBoundingClientRect();
     return tab.left >= 0 && tab.right <= window.innerWidth + 1;

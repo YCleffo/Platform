@@ -210,7 +210,7 @@ try {
   await page.setViewportSize({ width: 393, height: 852 });
   await page.screenshot({ path: 'screenshots/settings-mobile-ru-dark.png', fullPage: true });
   await overflow(page, 'Russian mobile');
-  await page.getByRole('tab', { name: 'Безопасность', exact: true }).click();
+  await page.getByRole('link', { name: 'Безопасность', exact: true }).click();
   await page.waitForURL('**/login?**');
   check(new URL(page.url()).searchParams.get('redirect') === '/settings/security', 'Security authentication guard was lost');
   await context.close();

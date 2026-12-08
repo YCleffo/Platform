@@ -29,6 +29,10 @@ const emit = defineEmits<{
 
 const listEl = ref<HTMLElement | null>(null);
 
+const isNavigation = computed(
+  () => props.items.length > 0 && props.items.every((item) => item.to !== undefined),
+);
+
 const selectedValue = computed(() => {
   if (props.items.some((item) => item.value === props.modelValue && !item.disabled)) {
     return props.modelValue;
@@ -50,6 +54,7 @@ function select(item: AppTabItem, event?: MouseEvent): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (isNavigation.value) return;
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   const buttons = Array.from(
     listEl.value?.querySelectorAll<HTMLButtonElement>(
@@ -81,7 +86,9 @@ watch(
   async () => {
     if (!props.scrollable) return;
     await nextTick();
-    const active = listEl.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    const active = listEl.value?.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"], a[aria-current="page"]',
+    );
     if (active && typeof active.scrollIntoView === 'function') {
       active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
@@ -91,11 +98,12 @@ watch(
 </script>
 
 <template>
-  <div
+  <component
+    :is="isNavigation ? 'nav' : 'div'"
     ref="listEl"
     class="app-tabs"
     :class="[`app-tabs--${size}`, { 'app-tabs--scrollable': scrollable }]"
-    role="tablist"
+    :role="isNavigation ? undefined : 'tablist'"
     :aria-label="label"
     @keydown="onKeydown"
   >
@@ -105,16 +113,16 @@ watch(
       :key="item.value"
       :to="item.to"
       :type="item.to === undefined ? 'button' : undefined"
-      role="tab"
+      :role="isNavigation ? undefined : 'tab'"
       class="app-tabs__tab"
       :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
       :data-tab-value="item.value"
       :data-tab-link="item.to !== undefined ? 'true' : undefined"
-      :aria-selected="item.value === selectedValue ? 'true' : 'false'"
+      :aria-selected="isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'"
       :aria-current="item.value === selectedValue ? 'page' : undefined"
       :disabled="item.to === undefined ? item.disabled : undefined"
       :aria-disabled="item.to !== undefined && item.disabled ? 'true' : undefined"
-      :tabindex="tabbable(item) ? 0 : -1"
+      :tabindex="isNavigation ? undefined : tabbable(item) ? 0 : -1"
       @click="select(item, $event)"
     >
       <AppIcon
@@ -130,7 +138,7 @@ watch(
         {{ item.count }}
       </span>
     </component>
-  </div>
+  </component>
 </template>
 
 <style scoped>

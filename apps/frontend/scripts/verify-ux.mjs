@@ -149,7 +149,7 @@ try {
   );
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-  await page.getByRole('tab', { name: 'Components', exact: true }).click();
+  await page.getByRole('link', { name: 'Components', exact: true }).click();
   const baseline = await page.evaluate(() => window.__overlayListenerCount());
   const iconButton = page.locator('button.app-icon-button[aria-label]:visible').first();
   const tooltip = page.locator('[role="tooltip"]');
@@ -257,7 +257,7 @@ try {
   await page.evaluate(() => scrollTo(0, 0));
   await overflow(page);
   await shot(page, 'ux-settings-320-large-font');
-  await page.getByRole('tab', { name: 'Компоненты', exact: true }).click();
+  await page.getByRole('link', { name: 'Компоненты', exact: true }).click();
   await page.locator('#demo-hierarchy').click();
   await page.locator('[data-menu-id="tools"]').click();
   await overflow(page);

@@ -169,7 +169,7 @@ async function main() {
     const invitationsPath = `/accounts/${accountA}/invitations`;
     const billingPath = `/accounts/${accountA}/billing`;
     const tabs = page.locator('.account-layout > .app-tabs');
-    await tabs.getByRole('tab', { name: 'Invitations', exact: true }).click();
+    await tabs.getByRole('link', { name: 'Invitations', exact: true }).click();
     await page.waitForURL((url) => url.pathname === invitationsPath);
     await page.getByText('No invitations yet.', { exact: true }).waitFor();
     await assertAccountNavigation(page, invitationsPath);
@@ -289,7 +289,7 @@ async function main() {
     await assertAccountNavigation(page, billingPath);
     check((await page.locator('.account-layout__name').textContent())?.includes(nameA), 'direct URL returns to account A after re-login');
     verified.push('Direct nested billing URL reauthenticates and restores account and active section');
-    await tabs.getByRole('tab', { name: 'Overview', exact: true }).click();
+    await tabs.getByRole('link', { name: 'Overview', exact: true }).click();
     await page.waitForURL((url) => url.pathname === `/accounts/${accountA}`);
 
     // Dark theme from the full-screen mobile menu.
@@ -320,7 +320,7 @@ async function main() {
     await page.getByRole('button', { name: 'EN: Change language' }).click();
     await page.waitForFunction(() => document.documentElement.lang === 'ru');
     await assertAccountNavigation(page, `/accounts/${accountA}`);
-    check(await tabs.getByRole('tab', { name: 'Выставление счетов', exact: true }).isVisible(), 'account tabs translate while keeping current section');
+    check(await tabs.getByRole('link', { name: 'Выставление счетов', exact: true }).isVisible(), 'account tabs translate while keeping current section');
     await captureAuthenticated(page, { ...accountCapture, screen: 'overview' });
     await page.getByRole('button', { name: 'RU: Сменить язык' }).click();
     await page.waitForFunction(() => document.documentElement.lang === 'en');
@@ -332,9 +332,9 @@ async function main() {
     await measureAuthenticatedNavigation(page, {
       suite: accountCapture.suite,
       targets: [
-        { path: `/accounts/${accountA}`, locator: () => tabs.getByRole('tab', { name: 'Overview', exact: true }), ready: () => page.locator('.overview') },
-        { path: invitationsPath, locator: () => tabs.getByRole('tab', { name: 'Invitations', exact: true }), ready: () => page.getByText('No invitations yet.', { exact: true }) },
-        { path: billingPath, locator: () => tabs.getByRole('tab', { name: 'Billing', exact: true }), ready: () => page.locator('#billing-legal-name') },
+        { path: `/accounts/${accountA}`, locator: () => tabs.getByRole('link', { name: 'Overview', exact: true }), ready: () => page.locator('.overview') },
+        { path: invitationsPath, locator: () => tabs.getByRole('link', { name: 'Invitations', exact: true }), ready: () => page.getByText('No invitations yet.', { exact: true }) },
+        { path: billingPath, locator: () => tabs.getByRole('link', { name: 'Billing', exact: true }), ready: () => page.locator('#billing-legal-name') },
       ],
     });
     await page.setViewportSize({ width: 393, height: 852 });
