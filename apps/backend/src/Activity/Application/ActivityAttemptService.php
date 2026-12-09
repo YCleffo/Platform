@@ -353,7 +353,7 @@ final readonly class ActivityAttemptService
                     ':id' => $attId,
                 ],
             )->execute();
-            $remaining = (new ActivityAttemptDeadline($row['expires_at']))->remainingSeconds(time());
+            $remaining = ActivityAttemptDeadline::fromStorage($row['expires_at'] ?? null)->remainingSeconds(time());
             return ['expired' => false, 'revision' => $newRev, 'remainingSeconds' => $remaining];
         });
 
@@ -489,13 +489,12 @@ final readonly class ActivityAttemptService
             throw new HttpError(403, 'attempt_forbidden');
         }
 
-        $rawExpiresAt = $row['expiresAt'] ?? null;
-        $expiresAtStr = is_string($rawExpiresAt) && $rawExpiresAt !== '' ? $rawExpiresAt : null;
+        $deadline = ActivityAttemptDeadline::fromStorage($row['expiresAt'] ?? null);
         if ($row['state'] === 'IN_PROGRESS') {
             if ($participantId === $personId) {
                 $this->access->assertAttemptAssignmentAccess($identity, $orgId, $assignmentId);
             }
-            if ((new ActivityAttemptDeadline($expiresAtStr))->isOverdue(time())
+            if ($deadline->isOverdue(time())
                 && $this->rows->expireAttemptIfOverdue($orgId, $attId)) {
                 return $this->getAttempt($identity, $orgId, $attId);
             }
@@ -593,11 +592,10 @@ final readonly class ActivityAttemptService
         $row['resultHistory'] = $history;
         $nowTs = time();
         $row['serverNow'] = gmdate(DATE_ATOM, $nowTs);
-        if ($expiresAtStr !== null && in_array($state, ['CREATED', 'IN_PROGRESS'], true)) {
-            $row['remainingSeconds'] = (new ActivityAttemptDeadline($expiresAtStr))->remainingSeconds($nowTs);
-        } else {
-            $row['remainingSeconds'] = $expiresAtStr !== null ? 0 : null;
-        }
+        $remaining = $deadline->remainingSeconds($nowTs);
+        $row['remainingSeconds'] = $remaining !== null && !in_array($state, ['CREATED', 'IN_PROGRESS'], true)
+            ? 0
+            : $remaining;
         unset(
             $row['cfgJson'],
             $row['exJson'],

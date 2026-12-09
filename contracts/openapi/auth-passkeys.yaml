@@ -1,12 +1,88 @@
 openapi: 3.1.0
 info:
-  title: API WebAuthn и внешних учётных данных Platform Core
+  title: API учётных данных и личных сеансов Platform Core
   version: 1.1.0
   description: >-
     Самообслуживание учётных данных Core. WebAuthn требует проверки пользователя, обнаруживаемых учётных данных и
     настроенных RP/источника. Внешняя привязка связана с исходными аккаунтом/сессией, state и PKCE. Обратный вызов SPA
     передаёт одноразовый код провайдера исходному авторизованному окну; токены Core не передаются всплывающему окну.
+    Операции с сеансами ограничены аутентифицированным аккаунтом, включая сеанс самого запроса.
 paths:
+  /api/auth/sessions:
+    get:
+      operationId: listOwnSessions
+      summary: Активные сеансы текущего аккаунта
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Список личных сеансов без токенов и отпечатков
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/OwnSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/auth/sessions/{id}:
+    delete:
+      operationId: revokeOwnSession
+      summary: Завершить сеанс текущего аккаунта
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Сеанс завершён
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - properties:
+                      data:
+                        type: 'null'
+        "400":
+          description: Некорректный идентификатор сеанса
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Активный сеанс текущего аккаунта с таким идентификатором не найден
+  /api/auth/sessions/revoke-others:
+    post:
+      operationId: revokeOtherOwnSessions
+      summary: Завершить все личные сеансы, кроме текущего
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Количество завершённых сеансов текущего аккаунта
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Success"
+                  - properties:
+                      data:
+                        type: object
+                        required: [revokedCount]
+                        properties:
+                          revokedCount:
+                            type: integer
+                            minimum: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/auth/passkeys/registration/start:
     post:
       operationId: startPasskeyRegistration
@@ -328,6 +404,44 @@ components:
           - google
           - telegram
   schemas:
+    OwnSession:
+      type: object
+      required: [id, current, clientType, deviceName, browser, os, device, ipAddress, locale, timezone, approximateLocation, createdAt, lastSeenAt, expiresAt]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        current: { type: boolean }
+        clientType: { type: string }
+        deviceName: { type: [string, 'null'] }
+        browser: { $ref: "#/components/schemas/SessionClientVersion" }
+        os: { $ref: "#/components/schemas/SessionClientVersion" }
+        device:
+          type: object
+          required: [type, model]
+          properties:
+            type: { type: [string, 'null'] }
+            model: { type: [string, 'null'] }
+        ipAddress: { type: [string, 'null'] }
+        locale: { type: [string, 'null'] }
+        timezone: { type: [string, 'null'] }
+        approximateLocation:
+          type: object
+          required: [countryCode, region, city, timezone, approximate]
+          properties:
+            countryCode: { type: [string, 'null'] }
+            region: { type: [string, 'null'] }
+            city: { type: [string, 'null'] }
+            timezone: { type: [string, 'null'] }
+            approximate: { type: boolean, enum: [true] }
+        createdAt: { type: string }
+        lastSeenAt: { type: string }
+        expiresAt: { type: string }
+    SessionClientVersion:
+      type: object
+      required: [name, version]
+      properties:
+        name: { type: [string, 'null'] }
+        version: { type: [string, 'null'] }
     Success:
       type: object
       required:

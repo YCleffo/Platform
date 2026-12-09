@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
+use App\Tests\Support\OpenApiResponse;
 use Codeception\Util\HttpCode;
 
 final readonly class AccountsCest
 {
+    private const string CONTRACT = 'core-organizations-accounts.yaml';
+
     public function _before(ApiTester $I): void
     {
         $I->cleanupCoreTestFixtures();
@@ -28,13 +31,13 @@ final readonly class AccountsCest
             'label' => 'API integration service',
         ]);
 
-        $I->seeResponseCodeIs(HttpCode::CREATED);
+        OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/core/accounts', HttpCode::CREATED);
         $created = $this->response($I);
         $id = (string) $created['data']['id'];
         $I->dontSeeResponseContains('securityStamp');
 
         $I->sendGET('/api/core/accounts/' . $id);
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/core/accounts/{id}', HttpCode::OK);
         $I->seeResponseContainsJson([
             'data' => [
                 'id' => $id,
@@ -45,7 +48,7 @@ final readonly class AccountsCest
         $I->dontSeeResponseContains('securityStamp');
 
         $I->sendGET('/api/core/accounts?limit=10&offset=0');
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/core/accounts', HttpCode::OK);
         $I->seeResponseContainsJson([
             'data' => [
                 'pagination' => [
@@ -80,15 +83,15 @@ final readonly class AccountsCest
         $target = $I->havePasswordAccount();
 
         $I->sendPOST('/api/core/accounts/' . $target['accountId'] . '/disable');
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/core/accounts/{id}/disable', HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['status' => 'disabled']]);
 
         $I->sendPOST('/api/core/accounts/' . $target['accountId'] . '/enable');
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/core/accounts/{id}/enable', HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['status' => 'active']]);
 
         $I->sendPOST('/api/core/accounts/' . $target['accountId'] . '/archive');
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/core/accounts/{id}/archive', HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['status' => 'archived']]);
     }
 

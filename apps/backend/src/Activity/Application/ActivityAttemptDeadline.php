@@ -6,11 +6,18 @@ namespace App\Activity\Application;
 
 final readonly class ActivityAttemptDeadline
 {
-    private ?int $instant;
+    private function __construct(private ?int $instant) {}
 
-    public function __construct(?string $expiresAt)
+    public static function fromStorage(mixed $expiresAt): self
     {
-        $this->instant = $expiresAt === null ? null : (int) strtotime($expiresAt);
+        if ($expiresAt === null) {
+            return new self(null);
+        }
+        if (!is_string($expiresAt) || ($instant = strtotime($expiresAt)) === false) {
+            throw new \UnexpectedValueException('Invalid stored Activity attempt deadline.');
+        }
+
+        return new self($instant);
     }
 
     public function isOverdue(int $now): bool

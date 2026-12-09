@@ -76,7 +76,7 @@ final readonly class ActivityAttemptRows
     /** @param array<string, mixed> $row A scoped attempt row locked by the caller's transaction. */
     public function expireLockedAttemptIfOverdue(string $attemptId, string $actorPersonId, array $row): bool
     {
-        $deadline = new ActivityAttemptDeadline($row['expires_at'] ?? null);
+        $deadline = ActivityAttemptDeadline::fromStorage($row['expires_at'] ?? null);
         if (($row['state'] ?? null) !== 'IN_PROGRESS' || !$deadline->isOverdue(time())) {
             return false;
         }

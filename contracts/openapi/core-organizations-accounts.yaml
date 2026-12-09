@@ -7,39 +7,24 @@ paths:
   /api/core/organizations:
     get:
       operationId: listOrganizations
-      summary: Реестр организаций платформы
+      summary: Список доступных активных организаций Core
+      description: Суперадминистратор видит активные организации, остальные аккаунты видят организации своих активных членств. Возвращается массив без пагинации, до 1000 записей по коду организации.
       security:
         - BearerAuth: []
-      parameters:
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            default: 25
-        - name: offset
-          in: query
-          schema:
-            type: integer
-            default: 0
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [active, suspended, archived]
       responses:
         "200":
           description: Список организаций
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Organization"
-                  pagination:
-                    $ref: "#/components/schemas/Pagination"
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - properties:
+                      data:
+                        type: array
+                        maxItems: 1000
+                        items:
+                          $ref: "#/components/schemas/Organization"
     post:
       operationId: createOrganization
       summary: Создать новую организацию
@@ -52,19 +37,27 @@ paths:
             schema:
               type: object
               required: [name, code]
+              additionalProperties: false
               properties:
                 name:
                   type: string
+                  minLength: 1
+                  maxLength: 255
                 code:
                   type: string
-                  pattern: "^[a-z0-9\\-]+$"
+                  maxLength: 120
+                  pattern: '^[a-z0-9]+([._-][a-z0-9]+)*$'
       responses:
         "201":
           description: Организация создана
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Organization"
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - properties:
+                      data:
+                        $ref: "#/components/schemas/Organization"
   /api/core/organizations/{id}/members:
     get:
       operationId: listOrganizationMembers
@@ -84,12 +77,14 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/OrganizationMember"
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - properties:
+                      data:
+                        type: array
+                        maxItems: 1000
+                        items:
+                          $ref: "#/components/schemas/OrganizationMember"
     post:
       operationId: addOrganizationMember
       summary: Добавить участника в организацию
@@ -108,17 +103,19 @@ paths:
           application/json:
             schema:
               type: object
-              required: [personId, role]
+              required: [personId]
+              additionalProperties: false
               properties:
                 personId:
                   type: string
                   format: uuid
-                role:
-                  type: string
-                  enum: [owner, admin, member]
       responses:
-        "200":
+        "201":
           description: Участник добавлен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipResponse"
   /api/core/organizations/{id}/members/{personId}/leave:
     post:
       operationId: removeOrganizationMember
@@ -139,8 +136,12 @@ paths:
             type: string
             format: uuid
       responses:
-        "204":
-          description: Участник исключен
+        "200":
+          description: Действующее членство завершено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipResponse"
   /api/core/accounts:
     get:
       operationId: listPlatformAccounts
@@ -148,35 +149,69 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [pending_approval, active, disabled, archived]
         - name: limit
           in: query
           schema:
             type: integer
-            default: 25
+            minimum: 1
+            maximum: 100
+            default: 50
         - name: offset
           in: query
           schema:
             type: integer
+            minimum: 0
             default: 0
       responses:
         "200":
-          description: Реестр пользователей
+          description: Страница неархивированных учётных записей Core
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/AccountModeration"
-                  pagination:
-                    $ref: "#/components/schemas/Pagination"
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - properties:
+                      data:
+                        type: object
+                        required: [items, pagination]
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/AccountModeration"
+                          pagination:
+                            $ref: "#/components/schemas/Pagination"
+    post:
+      operationId: createPlatformAccount
+      summary: Создать учётную запись Core
+      description: Для человеческой учётной записи требуется идентификатор уже существующего Person.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                accountType:
+                  type: string
+                  enum: [human, service, system]
+                  default: human
+                personId:
+                  type: [string, 'null']
+                  format: uuid
+                label:
+                  type: [string, 'null']
+                  maxLength: 160
+      responses:
+        "201":
+          description: Учётная запись создана
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
   /api/core/accounts/{id}:
     get:
       operationId: getPlatformAccount
@@ -196,7 +231,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AccountModeration"
+                $ref: "#/components/schemas/AccountResponse"
   /api/core/accounts/{id}/approve:
     post:
       operationId: approveAccount
@@ -212,7 +247,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Аккаунт одобрен
+          $ref: "#/components/responses/AccountLifecycleChanged"
   /api/core/accounts/{id}/disable:
     post:
       operationId: disableAccount
@@ -226,17 +261,9 @@ paths:
           schema:
             type: string
             format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                reason:
-                  type: string
       responses:
         "200":
-          description: Аккаунт заблокирован
+          $ref: "#/components/responses/AccountLifecycleChanged"
   /api/core/accounts/{id}/enable:
     post:
       operationId: enableAccount
@@ -252,7 +279,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Аккаунт активен
+          $ref: "#/components/responses/AccountLifecycleChanged"
   /api/core/accounts/{id}/archive:
     post:
       operationId: archiveAccount
@@ -268,12 +295,52 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Аккаунт архивирован
+          $ref: "#/components/responses/AccountLifecycleChanged"
 components:
+  responses:
+    AccountLifecycleChanged:
+      description: Текущее состояние аккаунта и количество завершённых сессий
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/SuccessEnvelope"
+              - properties:
+                  data:
+                    type: object
+                    required: [id, status, revokedSessions]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      status:
+                        $ref: "#/components/schemas/AccountStatus"
+                      revokedSessions:
+                        type: integer
+                        minimum: 0
   schemas:
+    SuccessEnvelope:
+      type: object
+      required: [status, data]
+      properties:
+        status:
+          type: string
+          enum: [success]
+    MembershipResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - properties:
+            data:
+              $ref: "#/components/schemas/OrganizationMember"
+    AccountResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - properties:
+            data:
+              $ref: "#/components/schemas/AccountModeration"
     Organization:
       type: object
-      required: [id, name, code, status, memberCount, createdAt, updatedAt]
+      required: [id, name, code, status, createdAt, updatedAt, archivedAt]
       properties:
         id:
           type: string
@@ -285,17 +352,15 @@ components:
         status:
           type: string
           enum: [active, suspended, archived]
-        memberCount:
-          type: integer
         createdAt:
           type: string
-          format: date-time
         updatedAt:
           type: string
-          format: date-time
+        archivedAt:
+          type: [string, 'null']
     OrganizationMember:
       type: object
-      required: [id, organizationId, personId, name, role, joinedAt]
+      required: [id, organizationId, personId, status, joinedAt, leftAt, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -306,45 +371,49 @@ components:
         personId:
           type: string
           format: uuid
-        name:
+        status:
           type: string
-        email:
-          type: string
-          nullable: true
-        role:
-          type: string
-          enum: [owner, admin, member]
+          enum: [active, left]
         joinedAt:
           type: string
-          format: date-time
+        leftAt:
+          type: [string, 'null']
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    AccountStatus:
+      type: string
+      enum: [pending_verification, pending_approval, active, disabled, archived]
     AccountModeration:
       type: object
-      required: [id, email, status, isMfaEnrolled, createdAt, roles]
+      required: [id, personId, accountType, status, label, createdAt, updatedAt, disabledAt, archivedAt]
       properties:
         id:
           type: string
           format: uuid
-        email:
+        personId:
+          type: [string, 'null']
+          format: uuid
+        accountType:
           type: string
-        displayName:
-          type: string
-          nullable: true
+          enum: [human, service, system]
         status:
-          type: string
-          enum: [pending_approval, active, disabled, archived]
-        isMfaEnrolled:
-          type: boolean
-        lastLoginAt:
-          type: string
-          format: date-time
-          nullable: true
+          $ref: "#/components/schemas/AccountStatus"
+        label:
+          type: [string, 'null']
         createdAt:
           type: string
           format: date-time
-        roles:
-          type: array
-          items:
-            type: string
+        updatedAt:
+          type: string
+          format: date-time
+        disabledAt:
+          type: [string, 'null']
+          format: date-time
+        archivedAt:
+          type: [string, 'null']
+          format: date-time
     Pagination:
       type: object
       required: [total, limit, offset]

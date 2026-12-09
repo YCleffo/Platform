@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
+use App\Tests\Support\OpenApiResponse;
 use Codeception\Util\HttpCode;
 
 use function PHPUnit\Framework\assertCount;
@@ -13,6 +14,8 @@ use function PHPUnit\Framework\assertStringNotContainsString;
 
 final readonly class OrganizationsCest
 {
+    private const string CONTRACT = 'core-organizations-accounts.yaml';
+
     public function _before(ApiTester $I): void
     {
         $I->cleanupCoreTestFixtures();
@@ -31,7 +34,7 @@ final readonly class OrganizationsCest
         $a = $this->organization($I, 'test.organization.a');
         $b = $this->organization($I, 'test.organization.b');
         $I->sendGET('/api/core/organizations');
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/core/organizations', HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [['id' => $a], ['id' => $b]]]);
         $I->sendPOST('/api/core/organizations', ['code' => 'test.organization.a', 'name' => 'Duplicate']);
         $I->seeResponseCodeIs(HttpCode::CONFLICT);
@@ -40,18 +43,18 @@ final readonly class OrganizationsCest
 
         foreach ([$a, $b] as $organization) {
             $I->sendPOST('/api/core/organizations/' . $organization . '/members', ['personId' => $person]);
-            $I->seeResponseCodeIs(HttpCode::CREATED);
+            OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/core/organizations/{id}/members', HttpCode::CREATED);
         }
         $I->sendPOST('/api/core/organizations/' . $a . '/members', ['personId' => $person]);
         $I->seeResponseCodeIs(HttpCode::CONFLICT);
         $I->sendPOST('/api/core/organizations/' . $a . '/members', ['personId' => $person, 'role' => 'student']);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         $I->sendGET('/api/core/organizations/' . $b . '/members');
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/core/organizations/{id}/members', HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [['personId' => $person, 'organizationId' => $b]]]);
 
         $I->sendPOST('/api/core/organizations/' . $a . '/members/' . $person . '/leave');
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/core/organizations/{id}/members/{personId}/leave', HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['status' => 'left']]);
         $I->sendPOST('/api/core/organizations/' . $a . '/members/' . $person . '/leave');
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
@@ -84,6 +87,7 @@ final readonly class OrganizationsCest
         $I->sendGET('/api/core/organizations');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [['id' => $a]]]);
+        $I->dontSeeResponseContains($b);
 
         $withoutPermission = $I->amAuthenticatedWithPermissions(['core.organizations.read']);
         $this->attachPerson($withoutPermission['accountId'], $limited);
@@ -147,7 +151,7 @@ final readonly class OrganizationsCest
     private function organization(ApiTester $I, string $code): string
     {
         $I->sendPOST('/api/core/organizations', ['code' => $code, 'name' => $code]);
-        $I->seeResponseCodeIs(HttpCode::CREATED);
+        OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/core/organizations', HttpCode::CREATED);
         $response = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR);
         return (string) $response['data']['id'];
     }

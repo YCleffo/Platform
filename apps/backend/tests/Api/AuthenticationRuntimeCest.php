@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
+use App\Tests\Support\OpenApiResponse;
 use Codeception\Util\HttpCode;
 
 use function PHPUnit\Framework\assertNotSame;
@@ -12,6 +13,8 @@ use function PHPUnit\Framework\assertSame;
 
 final readonly class AuthenticationRuntimeCest
 {
+    private const string CONTRACT = 'auth-passkeys.yaml';
+
     public function _before(ApiTester $I): void
     {
         $I->cleanupCoreTestFixtures();
@@ -53,7 +56,7 @@ final readonly class AuthenticationRuntimeCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['locale' => 'en-US', 'timezone' => 'Europe/Berlin']]);
         $I->sendGET('/api/auth/sessions');
-        $I->seeResponseCodeIs(HttpCode::OK);
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/auth/sessions', HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [['current' => true, 'locale' => 'en-US']]]);
         $I->dontSeeResponseContains('tokenHash');
         $I->dontSeeResponseContains('fingerprintHash');
@@ -117,6 +120,52 @@ final readonly class AuthenticationRuntimeCest
             $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
             $I->seeResponseContainsJson(['error' => ['code' => 'auth.invalid_credentials']]);
         }
+    }
+
+    public function sessionOperationsKeepTheCurrentAndForeignAccountsSeparate(ApiTester $I): void
+    {
+        $owner = $I->havePasswordAccount();
+        $foreign = $I->havePasswordAccount();
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $sessions = [];
+        foreach ([$owner, $owner, $owner, $foreign] as $fixture) {
+            $I->sendPOST('/api/auth/login', [
+                'identifierType' => 'email',
+                'identifier' => $fixture['email'],
+                'password' => $fixture['password'],
+            ]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $sessions[] = $this->response($I)['data'];
+        }
+        [$current, $one, $other, $unrelated] = $sessions;
+        $I->haveHttpHeader('Authorization', 'Bearer ' . $current['accessToken']);
+
+        $I->sendGET('/api/auth/sessions');
+        OpenApiResponse::see($I, self::CONTRACT, 'get', '/api/auth/sessions', HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [['id' => $current['sessionId'], 'current' => true]]]);
+        $I->dontSeeResponseContains($unrelated['sessionId']);
+
+        $I->sendDELETE('/api/auth/sessions/' . $unrelated['sessionId']);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $I->sendDELETE('/api/auth/sessions/' . $one['sessionId']);
+        OpenApiResponse::see($I, self::CONTRACT, 'delete', '/api/auth/sessions/{id}', HttpCode::OK);
+
+        $I->sendPOST('/api/auth/sessions/revoke-others');
+        OpenApiResponse::see($I, self::CONTRACT, 'post', '/api/auth/sessions/revoke-others', HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['revokedCount' => 1]]);
+        $I->sendGET('/api/auth/sessions');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        assertSame([$current['sessionId']], array_column($this->response($I)['data'], 'id'));
+
+        foreach ([$one, $other] as $revoked) {
+            $I->haveHttpHeader('Authorization', 'Bearer ' . $revoked['accessToken']);
+            $I->sendGET('/api/auth/me');
+            $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+        }
+        $I->haveHttpHeader('Authorization', 'Bearer ' . $unrelated['accessToken']);
+        $I->sendGET('/api/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
     }
 
     public function rejectsNonCanonicalUsernamesAtValidationBoundary(ApiTester $I): void
