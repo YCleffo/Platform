@@ -10647,7 +10647,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/QuestionBankDrawer.vue",
-          "line": 37,
+          "line": 32,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -29180,7 +29180,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 124,
+          "line": 104,
           "action": "catalog",
           "owner": "activityApi"
         }
@@ -30380,7 +30380,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 167,
+          "line": 147,
           "action": "groupProgress",
           "owner": "activityApi"
         }
@@ -30648,7 +30648,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/GroupCurriculumPanel.vue",
-          "line": 20,
+          "line": 21,
           "routes": [
             "education-group"
           ]
@@ -30742,7 +30742,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupCurriculumPanel.vue",
-          "line": 21,
+          "line": 22,
           "routes": [
             "education-group"
           ]
@@ -32983,7 +32983,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/GroupCurriculumPanel.vue",
-          "line": 19,
+          "line": 20,
           "routes": [
             "education-group"
           ]
@@ -33263,7 +33263,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 148,
+          "line": 128,
           "action": "achievements",
           "owner": "activityApi"
         }
@@ -33500,7 +33500,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 158,
+          "line": 138,
           "action": "progress",
           "owner": "activityApi"
         }
@@ -36128,7 +36128,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupCurriculumPanel.vue",
-          "line": 32,
+          "line": 33,
           "routes": [
             "education-group"
           ]
@@ -39153,7 +39153,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupTeachersPanel.vue",
-          "line": 28,
+          "line": 32,
           "routes": [
             "education-group"
           ]
@@ -40439,12 +40439,6 @@
           "line": 462,
           "action": "conflicts",
           "owner": "storageApi"
-        },
-        {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 180,
-          "action": "listConflicts",
-          "owner": "cloudDriveApi"
         }
       ],
       "ui": [
@@ -40582,18 +40576,6 @@
           "owner": "storageApi"
         },
         {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 130,
-          "action": "listFiles",
-          "owner": "cloudDriveApi"
-        },
-        {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 130,
-          "action": "listFiles",
-          "owner": "cloudDriveApi"
-        },
-        {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
           "line": 89,
           "action": "List documents through the paginated Storage API"
@@ -40612,11 +40594,6 @@
           "type": "Historical scenario reference",
           "file": "apps/frontend/scripts/e2e-education-roles.mjs",
           "scope": "Student invitation, self-activation, lesson and private document round trip"
-        },
-        {
-          "type": "Unit",
-          "file": "apps/frontend/src/shared/api/storage/drive.spec.ts",
-          "scope": "listFiles"
         }
       ],
       "priority": {
@@ -40674,12 +40651,6 @@
           "line": 471,
           "action": "fileVersions",
           "owner": "storageApi"
-        },
-        {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 164,
-          "action": "listVersions",
-          "owner": "cloudDriveApi"
         }
       ],
       "ui": [
@@ -40698,11 +40669,6 @@
           "type": "Contract",
           "file": "apps/frontend/scripts/device-storage-contract.test.mjs",
           "scope": "Route parity"
-        },
-        {
-          "type": "Unit",
-          "file": "apps/frontend/src/shared/api/storage/drive.spec.ts",
-          "scope": "listVersions"
         }
       ],
       "priority": {
@@ -40758,12 +40724,6 @@
           "line": 444,
           "action": "space",
           "owner": "storageApi"
-        },
-        {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 120,
-          "action": "space",
-          "owner": "cloudDriveApi"
         }
       ],
       "ui": [
@@ -40787,11 +40747,6 @@
           "type": "Historical scenario reference",
           "file": "apps/frontend/scripts/e2e-education-roles.mjs",
           "scope": "Student invitation, self-activation, lesson and private document round trip"
-        },
-        {
-          "type": "Unit",
-          "file": "apps/frontend/src/shared/api/storage/drive.spec.ts",
-          "scope": "space"
         }
       ],
       "priority": {
@@ -41445,12 +41400,6 @@
           "line": 464,
           "action": "resolveConflict",
           "owner": "storageApi"
-        },
-        {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 193,
-          "action": "resolveConflict",
-          "owner": "cloudDriveApi"
         }
       ],
       "ui": [
@@ -41469,11 +41418,6 @@
           "type": "Contract",
           "file": "apps/frontend/scripts/device-storage-contract.test.mjs",
           "scope": "Route parity"
-        },
-        {
-          "type": "Unit",
-          "file": "apps/frontend/src/shared/api/storage/drive.spec.ts",
-          "scope": "resolveConflict"
         }
       ],
       "priority": {
@@ -41529,12 +41473,6 @@
           "line": 460,
           "action": "renameFile",
           "owner": "storageApi"
-        },
-        {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 152,
-          "action": "renameFile",
-          "owner": "cloudDriveApi"
         }
       ],
       "ui": [
@@ -41613,12 +41551,6 @@
           "line": 479,
           "action": "restoreFile",
           "owner": "storageApi"
-        },
-        {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 174,
-          "action": "restoreVersion",
-          "owner": "cloudDriveApi"
         }
       ],
       "ui": [
@@ -41696,12 +41628,6 @@
           "owner": "storageApi"
         },
         {
-          "file": "apps/frontend/src/shared/api/storage/drive.ts",
-          "line": 146,
-          "action": "requestUploadTicket",
-          "owner": "cloudDriveApi"
-        },
-        {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
           "line": 364,
           "action": "Acquire the scoped upload ticket for a student document"
@@ -41720,11 +41646,6 @@
           "type": "Historical scenario reference",
           "file": "apps/frontend/scripts/e2e-education-roles.mjs",
           "scope": "Student invitation, self-activation, lesson and private document round trip"
-        },
-        {
-          "type": "Unit",
-          "file": "apps/frontend/src/shared/api/storage/drive.spec.ts",
-          "scope": "requestUploadTicket"
         }
       ],
       "priority": {
