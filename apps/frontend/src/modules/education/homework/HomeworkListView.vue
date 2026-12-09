@@ -142,8 +142,14 @@ function date(value: string): string {
     @clear-search="reset"
     @retry="refresh"
   >
-    <template v-if="navigationGroupId" #navigation>
-      <GroupNavigation :group-id="navigationGroupId" active="homework" />
+    <template
+      v-if="navigationGroupId"
+      #navigation
+    >
+      <GroupNavigation
+        :group-id="navigationGroupId"
+        active="homework"
+      />
     </template>
     <template #header-actions>
       <AppButton

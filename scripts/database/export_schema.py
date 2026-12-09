@@ -113,12 +113,16 @@ def fields(values: Sequence[str]) -> str:
 
 def render(catalog: Catalog, schema: str) -> str:
     tables = [t for t in catalog["tables"] if t["schema"] == schema]
+    # Preserve the existing Education diagram's two-space style. The other
+    # published diagrams use four spaces at each nesting level.
+    indent = "  " if schema == "education" else "    "
+    nested_indent = indent * 2
     lines = [
         "// СФОРМИРОВАНО scripts/database/export_schema.py; не редактировать вручную.",
         "// Только реальные объекты PostgreSQL. Полное определение SQL: schema.catalog.json.",
         "Project " + schema + " {",
-        "  database_type: 'PostgreSQL'",
-        "  Note: 'Каталог PostgreSQL после миграций. Межбазовые идентификаторы не являются внешними ключами.'",
+        indent + "database_type: 'PostgreSQL'",
+        indent + "Note: 'Каталог PostgreSQL после миграций. Межбазовые идентификаторы не являются внешними ключами.'",
         "}",
         "",
     ]
@@ -140,12 +144,12 @@ def render(catalog: Catalog, schema: str) -> str:
                   "Table " + external["schema"] + "." + identifier(external["name"]) + " {"]
         for column in external["columns"]:
             if column["name"] in external_columns[key]:
-                lines.append("  " + identifier(column["name"]) + " " + column["type"].replace(" ", "_") + " [not null]")
-        lines += ["  Note: 'External FK target; full definition belongs to its own schema catalog.'", "}", ""]
+                lines.append(indent + identifier(column["name"]) + " " + column["type"].replace(" ", "_") + " [not null]")
+        lines += [indent + "Note: 'External FK target; full definition belongs to its own schema catalog.'", "}", ""]
     for enum in catalog["enums"]:
         if enum["schema"] == schema:
             lines += ["Enum " + schema + "." + identifier(enum["name"]) + " {"]
-            lines += ['  "' + v.replace('"', '\\"') + '"' for v in enum["values"]]
+            lines += [indent + '"' + v.replace('"', '\\"') + '"' for v in enum["values"]]
             lines += ["}", ""]
     for table in tables:
         lines += ["Table " + schema + "." + identifier(table["name"]) + " {"]
@@ -185,7 +189,7 @@ def render(catalog: Catalog, schema: str) -> str:
             if notes:
                 options.append("note: " + quote("; ".join(notes)))
             lines.append(
-                "  "
+                indent
                 + identifier(column["name"])
                 + " "
                 + dbml_type
@@ -195,7 +199,7 @@ def render(catalog: Catalog, schema: str) -> str:
             )
         indexes: list[str] = []
         if len(primary) > 1:
-            indexes.append("    " + fields(primary) + " [pk]")
+            indexes.append(nested_indent + fields(primary) + " [pk]")
         column_names = {c["name"] for c in table["columns"]}
         for index in table["indexes"]:
             # A partial unique index is not an unconditional UNIQUE constraint.
@@ -214,10 +218,10 @@ def render(catalog: Catalog, schema: str) -> str:
             if index["unique"]:
                 options.append("unique")
             indexes.append(
-                "    " + fields(index["keys"]) + " [" + ", ".join(options) + "]"
+                nested_indent + fields(index["keys"]) + " [" + ", ".join(options) + "]"
             )
         if indexes:
-            lines += ["  indexes {"] + indexes + ["  }"]
+            lines += [indent + "indexes {"] + indexes + [indent + "}"]
         notes = [COMMENT_TRANSLATIONS.get(table["comment"], table["comment"])] if table["comment"] else []
         notes += [
             c["name"] + ": " + c["definition"]
@@ -231,7 +235,9 @@ def render(catalog: Catalog, schema: str) -> str:
                 "Защита строк: " + json.dumps(table["policies"], ensure_ascii=False)
             )
         if notes:
-            lines.append("  Note: " + quote("\n".join(notes)))
+            if indexes:
+                lines.append("")
+            lines.append(indent + "Note: " + quote("\n".join(notes)))
         lines += ["}", ""]
     actions = {
         "a": "no action",

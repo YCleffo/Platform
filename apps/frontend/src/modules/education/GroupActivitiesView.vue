@@ -211,7 +211,10 @@ function applyPeriod(): void {
       />
     </template>
     <template #navigation>
-      <GroupNavigation :group-id="id" active="activities" />
+      <GroupNavigation
+        :group-id="id"
+        active="activities"
+      />
     </template>
     <EducationState
       :loading="details.loading.value"
