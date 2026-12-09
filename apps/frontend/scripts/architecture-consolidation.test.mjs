@@ -47,12 +47,17 @@ test('notification preference reads stay with the scoped notification store', ()
   );
 });
 
-test('removed assessment and runtime facades do not reappear', () => {
+test('removed duplicate assessment, storage and tooltip implementations do not reappear', () => {
   for (const path of [
     'apps/backend/src/Education/Application/AssessmentService.php',
     'apps/backend/src/Education/Api/AssessmentAction.php',
     'apps/frontend/src/modules/education/assessment/assessmentApi.ts',
     'apps/frontend/src/modules/education/assessment/AssessmentResultView.vue',
+    'apps/frontend/src/shared/api/storage/drive.ts',
+    'apps/frontend/src/shared/ui/learning/QuizBuilder.vue',
+    'apps/frontend/src/shared/ui/learning/InteractiveQuiz.vue',
+    'apps/frontend/src/shared/ui/learning/useQuizEngine.ts',
+    'apps/frontend/src/shared/ui/overlays/AppTooltip.vue',
     'apps/frontend/scripts/legacy-core-e2e-runtime.mjs',
     'contracts/openapi/education-assessments.yaml',
   ]) {

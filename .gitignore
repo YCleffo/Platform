@@ -16,6 +16,7 @@
 # PHP / Composer
 **/vendor/
 **/runtime/
+/apps/control-plane/config/reference.php
 !docs/database/runtime/
 !docs/database/runtime/**
 .phpunit.cache/

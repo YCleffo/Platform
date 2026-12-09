@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import ts from 'typescript';
+import { parse } from 'vue/compiler-sfc';
 
 const src = resolve(import.meta.dirname, '..', 'src');
 const sourceExtensions = new Set(['.ts', '.vue']);
@@ -23,11 +24,11 @@ function walk(directory) {
 function scriptText(path) {
   const text = readFileSync(path, 'utf8');
   if (!path.endsWith('.vue')) return text;
-  const match = text.match(/<script[^>]*>([\s\S]*?)<\/script>/);
-  return match ? match[1] : '';
+  const { descriptor } = parse(text, { filename: path });
+  return [descriptor.script?.content, descriptor.scriptSetup?.content].filter(Boolean).join('\n');
 }
 
-function runtimeImports(path) {
+function runtimeImports(path, includeLazy = false) {
   const source = ts.createSourceFile(
     path,
     scriptText(path),
@@ -43,6 +44,11 @@ function runtimeImports(path) {
         (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly) ||
         (ts.isExportDeclaration(node) && node.isTypeOnly);
       if (!typeOnly && specifier && ts.isStringLiteral(specifier)) {
+        imports.push({ specifier: specifier.text, text: node.getText(source) });
+      }
+    } else if (includeLazy && ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const specifier = node.arguments[0];
+      if (specifier && ts.isStringLiteral(specifier)) {
         imports.push({ specifier: specifier.text, text: node.getText(source) });
       }
     }
@@ -114,6 +120,24 @@ test('runtime imports between frontend sources have no cycles', () => {
     [],
     'Static runtime import cycles are forbidden in the SPA',
   );
+});
+
+test('Vue components are reachable from the application, not only from tests', () => {
+  const reachable = new Set();
+  const pending = [join(src, 'main.ts')];
+  while (pending.length > 0) {
+    const path = pending.pop();
+    if (reachable.has(path)) continue;
+    reachable.add(path);
+    for (const { specifier } of runtimeImports(path, true)) {
+      const dependency = resolveModule(path, specifier);
+      if (dependency && /\.(ts|vue)$/.test(dependency)) pending.push(resolve(dependency));
+    }
+  }
+  const unreachable = sourceFiles()
+    .filter((path) => path.endsWith('.vue') && !reachable.has(path))
+    .map((path) => relative(src, path).replaceAll('\\', '/'));
+  assert.deepEqual(unreachable, []);
 });
 
 test('shared UI stays independent from application and feature layers', () => {

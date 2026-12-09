@@ -409,5 +409,3 @@ export function useAssessmentPersistence(options: AssessmentPersistenceOptions) 
     saveToBank,
   };
 }
-
-export type AssessmentPersistence = ReturnType<typeof useAssessmentPersistence>;

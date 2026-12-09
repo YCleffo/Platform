@@ -60,6 +60,36 @@ export function syncOrderingAnswerKey(question: AssessmentQuestion): void {
   question.answerKey = [...(question.items ?? [])];
 }
 
+export function cloneAssessmentQuestion(source: Omit<AssessmentQuestion, 'id'>): AssessmentQuestion {
+  const optionIds = new Map<string, string>();
+  const options: AssessmentOption[] | undefined = source.options?.map((option) => {
+    const id = nextId('opt');
+    optionIds.set(option.id, id);
+    return { id, label: option.label };
+  });
+
+  let answerKey = source.answerKey;
+  if (source.type === 'single_choice' && typeof answerKey === 'string') {
+    answerKey = optionIds.get(answerKey) ?? options?.[0]?.id;
+  } else if (source.type === 'multi_choice' && Array.isArray(answerKey)) {
+    answerKey = answerKey.map((key) => optionIds.get(String(key)) ?? String(key));
+  } else if (source.type === 'matching' && answerKey && typeof answerKey === 'object') {
+    answerKey = { ...(answerKey as Record<string, string>) };
+  } else if (source.type === 'ordering' && Array.isArray(answerKey)) {
+    answerKey = [...answerKey];
+  }
+
+  return {
+    ...source,
+    id: nextId('q'),
+    options,
+    answerKey,
+    media: source.media ? { ...source.media } : undefined,
+    pairs: source.pairs?.map((pair) => ({ ...pair })),
+    items: source.items ? [...source.items] : undefined,
+  };
+}
+
 export function useAssessmentQuestions(
   questions: Ref<AssessmentQuestion[]>,
   isReadOnly: Ref<boolean>,
@@ -131,36 +161,8 @@ export function useAssessmentQuestions(
 
   function duplicateQuestion(index: number): void {
     if (isReadOnly.value) return;
-    const src = questions.value[index];
-    if (!src) return;
-    const idMap = new Map<string, string>();
-    const clonedOptions: AssessmentOption[] | undefined = src.options?.map((opt) => {
-      const freshId = nextId('opt');
-      idMap.set(opt.id, freshId);
-      return { id: freshId, label: opt.label };
-    });
-
-    let clonedAnswerKey = src.answerKey;
-    if (src.type === 'single_choice' && typeof src.answerKey === 'string') {
-      clonedAnswerKey = idMap.get(src.answerKey) ?? clonedOptions?.[0]?.id;
-    } else if (src.type === 'multi_choice' && Array.isArray(src.answerKey)) {
-      clonedAnswerKey = src.answerKey.map((k) => idMap.get(String(k)) ?? String(k));
-    } else if (src.type === 'matching' && src.answerKey && typeof src.answerKey === 'object') {
-      clonedAnswerKey = { ...(src.answerKey as Record<string, string>) };
-    } else if (src.type === 'ordering' && Array.isArray(src.answerKey)) {
-      clonedAnswerKey = [...src.answerKey];
-    }
-
-    const clone: AssessmentQuestion = {
-      ...src,
-      media: src.media ? { ...src.media } : undefined,
-      id: nextId('q'),
-      options: clonedOptions,
-      pairs: src.pairs?.map((p) => ({ ...p })),
-      items: src.items ? [...src.items] : undefined,
-      answerKey: clonedAnswerKey,
-    };
-    questions.value.splice(index + 1, 0, clone);
+    const source = questions.value[index];
+    if (source) questions.value.splice(index + 1, 0, cloneAssessmentQuestion(source));
   }
 
   function removeQuestion(index: number): void {

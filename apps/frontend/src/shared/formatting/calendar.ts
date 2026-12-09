@@ -1,5 +1,4 @@
 /** Calendar dates are timezone-free; instants are formatted in the account timezone. */
-const DAY_MS = 86_400_000;
 
 function utcNoon(year: number, month: number, day: number): Date {
   const value = new Date(0);
@@ -189,8 +188,4 @@ export function zonedDateTimeToIso(local: string, timezone: string): string {
   }
   if (candidates.size !== 1) throw new RangeError('Ambiguous or nonexistent local time');
   return [...candidates][0]!;
-}
-
-export function calendarDaysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / DAY_MS);
 }

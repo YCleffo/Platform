@@ -6,7 +6,6 @@ import type {
   ActivityHistoryEntry,
   ActivityProgress,
   GroupActivityProgress,
-  LogicResult,
 } from './activityTypes';
 import type { StudentActivityDefinition } from './student/api';
 
@@ -43,25 +42,6 @@ export const activityExerciseGuard: Guard<ActivityExercise> = (v): v is Activity
           r.options.length > 1 &&
           r.options.every((o) => record(o) && str(o.id) && str(o.label)),
       )));
-export const logicResultGuard: Guard<LogicResult> = (v): v is LogicResult =>
-  record(v) &&
-  id(v.attemptId) &&
-  count(v.correctAnswers) &&
-  count(v.totalRounds) &&
-  count(v.errors) &&
-  num(v.score) &&
-  num(v.accuracy) &&
-  typeof v.passed === 'boolean' &&
-  Array.isArray(v.rounds) &&
-  v.rounds.every(
-    (r) =>
-      record(r) &&
-      str(r.roundId) &&
-      (r.optionId === null || str(r.optionId)) &&
-      str(r.correctOptionId) &&
-      typeof r.correct === 'boolean' &&
-      str(r.explanation),
-  );
 export const achievementGuard: Guard<Achievement> = (v): v is Achievement =>
   record(v) &&
   str(v.code) &&

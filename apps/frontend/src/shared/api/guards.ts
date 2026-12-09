@@ -108,10 +108,6 @@ export function isRegisterResult(value: unknown): value is RegisterResult {
   return isRecord(value) && value.status === 'verification_required' && isString(value.user_id);
 }
 
-export function isStatusResult(value: unknown): value is StatusResult {
-  return isRecord(value) && isString(value.status);
-}
-
 export function isAcceptedStatus(value: unknown): value is StatusResult {
   return isRecord(value) && value.status === 'accepted';
 }

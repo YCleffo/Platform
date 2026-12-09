@@ -6,6 +6,7 @@ import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { ref, onMounted, watch } from 'vue';
 import { useEducationI18n } from '../i18n';
 import { activityApi } from '@/modules/activity/activityApi';
+import { cloneAssessmentQuestion } from '@/modules/activity/composables/useAssessmentQuestions';
 import type { QuestionBankItem, AssessmentQuestion, QuestionType } from '../activityTypes';
 
 const props = defineProps<{
@@ -24,12 +25,6 @@ const loading = ref(false);
 const search = ref('');
 const selectedDifficulty = ref<number | null>(null);
 const category = ref('');
-let uidCounter = 0;
-
-function nextUniqueId(prefix: string): string {
-  uidCounter += 1;
-  return `${prefix}_${Date.now()}_${uidCounter}_${Math.random().toString(36).slice(2, 6)}`;
-}
 
 async function loadQuestions(): Promise<void> {
   loading.value = true;
@@ -70,43 +65,16 @@ async function loadQuestions(): Promise<void> {
 }
 
 function handleSelect(item: QuestionBankItem): void {
-  const idMap = new Map<string, string>();
-  const clonedOptions = item.content.options
-    ? item.content.options.map((opt) => {
-        const freshId = nextUniqueId('opt');
-        idMap.set(opt.id, freshId);
-        return { id: freshId, label: opt.label };
-      })
-    : undefined;
-
-  let clonedAnswerKey = item.answerKey;
-  if (item.questionType === 'single_choice' && typeof item.answerKey === 'string') {
-    clonedAnswerKey = idMap.get(item.answerKey) ?? clonedOptions?.[0]?.id ?? item.answerKey;
-  } else if (item.questionType === 'multi_choice' && Array.isArray(item.answerKey)) {
-    clonedAnswerKey = item.answerKey.map((k) => idMap.get(String(k)) ?? String(k));
-  } else if (
-    item.questionType === 'matching' &&
-    item.answerKey &&
-    typeof item.answerKey === 'object'
-  ) {
-    clonedAnswerKey = { ...(item.answerKey as Record<string, string>) };
-  } else if (item.questionType === 'ordering' && Array.isArray(item.answerKey)) {
-    clonedAnswerKey = [...item.answerKey];
-  }
-
-  const q: AssessmentQuestion = {
-    id: nextUniqueId('q'),
-    type: item.questionType,
-    prompt: item.content.prompt,
-    points: item.defaultPoints || 1,
-    options: clonedOptions,
-    pairs: item.content.pairs ? item.content.pairs.map((p) => ({ ...p })) : undefined,
-    items: item.content.items ? [...item.content.items] : undefined,
-    tolerance: item.content.tolerance,
-    answerKey: clonedAnswerKey,
-    explanation: item.explanation,
-  };
-  emit('select', q);
+  emit(
+    'select',
+    cloneAssessmentQuestion({
+      ...item.content,
+      type: item.questionType,
+      points: item.defaultPoints || 1,
+      answerKey: item.answerKey,
+      explanation: item.explanation,
+    }),
+  );
 }
 
 watch(

@@ -132,11 +132,8 @@ label,
 .app-icon-button,
 .app-dropdown,
 .app-menu,
-.app-tooltip,
 .admin__link,
 .admin__brand,
-.admin__page-title,
-.admin__section-title,
 .admin-resource__table th {
   -webkit-user-select: none;
   user-select: none;

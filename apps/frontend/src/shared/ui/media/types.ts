@@ -50,13 +50,3 @@ export interface MediaAsset {
   createdAt?: string;
   playbackUrl?: string;
 }
-
-export interface PlaybackState {
-  playing: boolean;
-  currentTime: number;
-  duration: number;
-  buffered: number;
-  playbackRate: number;
-  muted: boolean;
-  volume: number;
-}
