@@ -21,7 +21,7 @@ describe('AppBottomNav', () => {
       props: {
         items: [
           { label: 'Plans', icon: LayoutGrid, routeName: 'catalog' },
-          { label: 'Cabinet', icon: Building2, routeName: 'cabinet' },
+          { label: 'Cabinet', icon: Building2, routeName: 'cabinet', badge: 120 },
         ],
       },
       global: { plugins: [router, i18n] },
@@ -32,6 +32,8 @@ describe('AppBottomNav', () => {
     expect(links).toHaveLength(2);
     expect(links[0]?.attributes('aria-current')).toBe('page');
     expect(links[1]?.attributes('aria-current')).toBeUndefined();
+    expect(links[1]?.attributes('aria-label')).toBe('Cabinet 99');
+    expect(links[1]?.text().replace(/\s+/g, '')).toBe('Cabinet99');
     wrapper.unmount();
   });
 

@@ -2,6 +2,7 @@
 // This checks rendered typography/layout; it does not prove backend business lifecycles.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
 import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://localhost:5173';
@@ -36,6 +37,23 @@ const educationStudentPersonId = uuid(45);
 const educationAttentionId = uuid(46);
 const chatMessageId = uuid(47);
 const chatSenderId = uuid(48);
+const educationGroup = { id: educationGroupId, name: 'Style group', studentCount: 3, archivedAt: null };
+const educationGroupPath = `/groups/${educationGroupId}`;
+const educationGroupApi = `/api/education${educationGroupPath}`;
+const educationGroupRoster = [
+  { id: educationStudentId, personId: educationStudentPersonId, name: 'Ученик 2' },
+  { id: uuid(49), personId: uuid(50), name: 'Александра Константинова-Волконская' },
+  { id: uuid(51), personId: uuid(52), name: 'Ученик 3' },
+];
+const educationGroupTeachers = {
+  ownerAccountId: uuid(53),
+  canAssign: true,
+  items: [
+    { accountId: uuid(53), personId: uuid(54), name: 'Юрий', assigned: true },
+    { accountId: uuid(55), personId: uuid(56), name: 'Анна', assigned: false },
+  ],
+};
+let educationCatalogAvailable = true;
 const educationLesson = {
   id: educationLessonId,
   groupId: educationGroupId,
@@ -247,7 +265,22 @@ await context.route('**/api/**', async (route) => {
     });
   if (path === '/api/education/groups')
     return core({
-      items: [{ id: educationGroupId, name: 'Style group', studentCount: 3, archivedAt: null }],
+      items: [educationGroup, { id: uuid(58), name: 'Another group', archivedAt: null }],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+    });
+  if (path === educationGroupApi) return core(educationGroup);
+  if (path === `${educationGroupApi}/students`)
+    return core({ items: educationGroupRoster, limit: 50, offset: 0, nextOffset: null });
+  if (path === `${educationGroupApi}/teachers`) return core(educationGroupTeachers);
+  if (path === `${educationGroupApi}/programs`) return core({ items: [] });
+  if (path === `${educationGroupApi}/progress`) return core({ programs: [] });
+  if (path === '/api/education/programs')
+    return core({
+      items: educationCatalogAvailable
+        ? [{ id: uuid(57), name: 'Fixture program', description: '', archivedAt: null }]
+        : [],
       limit: 50,
       offset: 0,
       nextOffset: null,
@@ -815,13 +848,146 @@ async function educationMatrix(label) {
             return broken;
           }));
           assert.deepEqual(splitWords, [], 'Today actions and statuses must not break inside words');
-          await stableScreenshot(page, 'screenshots/typography-education-mobile-ru-140.png');
         }
       }
     }
   }
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
   await setAppearance('dark', 'en', base);
+}
+
+async function verifyCompactGroup() {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await setAppearance('light', 'ru', {
+    density: 'comfortable', fontScale: 1, spacingScale: 1, colorMode: 'default',
+  });
+  const roster = page.locator('[data-student-id]');
+  const first = roster.first();
+  const teacherOptions = page.getByRole('group', { name: 'Преподаватели группы' });
+  const transfer = first.getByRole('button', { name: 'Перевести', exact: true });
+  for (const width of [393, 320]) {
+    await page.setViewportSize({ width, height: 852 });
+    await openStyleRoute(educationGroupPath, '[data-student-id]');
+    await teacherOptions.waitFor();
+    const programPicker = page.locator('#group-program');
+    await programPicker.waitFor();
+    assert.equal(await roster.count(), educationGroupRoster.length);
+    assert.match(await programPicker.getAttribute('aria-describedby'), /\S/);
+    const actionBoxes = await first.getByRole('button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { height, y } = button.getBoundingClientRect();
+        return { height, centerY: y + height / 2 };
+      }),
+    );
+    const name = first.getByRole('link', { name: 'Ученик 2', exact: true });
+    const nameBox = await name.boundingBox();
+    const lineHeight = await name.evaluate((link) => parseFloat(getComputedStyle(link).lineHeight));
+    assert.ok(nameBox.height <= lineHeight + 1, `Short name does not wrap at ${width}px`);
+    assert.equal(actionBoxes.length, 2);
+    for (const box of actionBoxes) {
+      assert.ok(box.height >= 24 && box.height <= 36, `Group row action stays compact at ${width}px: ${box.height}`);
+      assert.ok(Math.abs(box.centerY - (nameBox.y + nameBox.height / 2)) < 2, `Short roster row stays on one line at ${width}px`);
+    }
+    const teacherBoxes = await teacherOptions.locator('label').evaluateAll((labels) =>
+      labels.map((label) => label.getBoundingClientRect().y),
+    );
+    assert.equal(teacherBoxes.length, 2);
+    assert.ok(teacherBoxes[1] - teacherBoxes[0] <= 40, `Compact teacher rows at ${width}px`);
+    await inspect(`group card ru light coarse pointer ${width}px 100%`);
+    await name.focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await transfer.evaluate((button) => button.matches(':focus-visible') && getComputedStyle(button).outlineStyle !== 'none'));
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Перевести ученика' });
+    await dialog.waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await transfer.evaluate((button) => document.activeElement === button));
+  }
+  await page.setViewportSize({ width: 280, height: 852 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+  await inspect('group card ru light coarse pointer 280px 140%');
+  assert.ok((await first.getByRole('link').boundingBox()).width >= 50, 'Name has room when actions wrap');
+
+  // The shared Education read cache survives client navigation. Start a new document for the empty catalog.
+  educationCatalogAvailable = false;
+  await page.setViewportSize({ width: 320, height: 852 });
+  await coreLogin();
+  await setAppearance('light', 'ru', { fontScale: 1 });
+  await openStyleRoute(educationGroupPath, '[data-student-id]');
+  await page.getByText('Программа не назначена', { exact: true }).waitFor();
+  assert.equal(await page.locator('#group-program').count(), 0);
+  assert.equal(await page.locator('main a[href="/programs"]').count(), 1, 'An empty catalog has one clear entry point');
+  await stableScreenshot(page, 'screenshots/typography-education-group-320.png');
+  educationCatalogAvailable = true;
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 393, height: 900 });
+}
+
+async function verifyFloatingBottomNav(href) {
+  const nav = page.locator('.app-bottom-nav');
+  const active = nav.locator('a[aria-current="page"]');
+  await active.and(nav.locator(`a[href="${href}"]`)).waitFor();
+  assert.equal(await active.count(), 1);
+  await page.waitForFunction((path) => {
+    const nav = document.querySelector('.app-bottom-nav');
+    const active = nav?.querySelector('a[aria-current="page"]');
+    const pill = nav?.querySelector('.app-bottom-nav__pill');
+    if (!nav || !active || !pill || active.getAttribute('href') !== path) return false;
+    const bar = nav.getBoundingClientRect();
+    const link = active.getBoundingClientRect();
+    const indicator = pill.getBoundingClientRect();
+    return bar.left > 0 && bar.right < innerWidth && bar.bottom < innerHeight &&
+      getComputedStyle(pill).opacity === '1' &&
+      Math.abs(indicator.left - link.left) < 2 &&
+      Math.abs(indicator.width - link.width) < 2;
+  }, href);
+  await assertTouchTargets(['.app-bottom-nav__link'], `Education navigation at ${page.viewportSize().width}px`);
+  return { nav, active };
+}
+
+async function verifyReferenceToday() {
+  await setAppearance('light', 'ru', { fontScale: 1, colorMode: 'default' });
+  for (const width of [393, 320]) {
+    await page.setViewportSize({ width, height: 852 });
+    await openStyleRoute('/today', '.edu-next__actions a');
+    await page.locator('.edu-topbar--today').waitFor({ state: 'hidden' });
+    const { nav, active } = await verifyFloatingBottomNav('/today');
+    const label = active.locator('.app-bottom-nav__label--visible');
+    await label.waitFor();
+    assert.equal(await nav.locator('.app-bottom-nav__label--visible').count(), 1);
+    assert.equal(await active.getAttribute('aria-label'), 'Сегодня');
+    assert.ok(await label.evaluate((element) => element.scrollWidth <= element.clientWidth));
+    await nav.locator('.app-bottom-nav__badge').waitFor();
+    const names = await new AxeBuilder({ page })
+      .include('.app-bottom-nav')
+      .include('.app-calendar-grid--week')
+      .withRules(['label-content-name-mismatch'])
+      .analyze();
+    assert.deepEqual(names.violations.map((violation) => violation.nodes.map((node) => node.target)), [], `Visible calendar and navigation labels must match their accessible names at ${width}px`);
+    const layout = await page.evaluate(() => {
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const heading = rect('.edu-greeting h1');
+      const week = rect('.edu-week');
+      const actions = [...document.querySelectorAll('.edu-next__actions a')];
+      return {
+        scale: getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim(),
+        headingWidth: heading.width,
+        weekTop: week.top,
+        actionRows: new Set(actions.map((action) => action.getBoundingClientRect().top)).size,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    assert.equal(layout.scale, '1', 'Reference screen is rendered at 100%');
+    assert.equal(layout.overflow, 0);
+    assert.ok(layout.headingWidth > 130 && layout.weekTop < 130, 'The greeting and date must not be squeezed');
+    if (width === 393) {
+      assert.equal(layout.actionRows, 1, 'The three lesson actions fit in the same row at 100%');
+      await stableScreenshot(page, 'screenshots/typography-education-reference-393-100.png');
+    }
+  }
+  await setAppearance('dark', 'en', { fontScale: 1, colorMode: 'default' });
+  await page.setViewportSize({ width: 393, height: 900 });
 }
 
 async function verifyNarrowCalendar() {
@@ -852,10 +1018,10 @@ async function verifyNarrowCalendar() {
   assert.equal(await calendarLink.getAttribute('href'), `/calendar?date=${day}`);
   await calendarLink.click();
   await page.waitForURL((url) => url.pathname === '/calendar' && url.searchParams.get('date') === day);
-  const calendarTab = page.locator('.app-bottom-nav a[href="/calendar"][aria-current="page"]');
-  await calendarTab.waitFor();
-  await calendarTab.locator('.app-bottom-nav__label').waitFor({ state: 'hidden' });
+  const { nav, active: calendarTab } = await verifyFloatingBottomNav('/calendar');
   assert.equal(await calendarTab.getAttribute('aria-label'), 'Calendar');
+  await calendarTab.locator('.app-bottom-nav__icon').waitFor();
+  assert.equal(await nav.locator('.app-bottom-nav__label--visible').count(), 0);
   await page.getByRole('tab', { name: 'Month', exact: true }).click();
   await page.locator('.edu-month [data-day]').first().waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -941,6 +1107,7 @@ const educationRoutes = [
   ['/calendar', '.edu-time-grid'],
   ['/people', '.edu-list'],
   ['/people?tab=groups', '.edu-people-grid'],
+  [educationGroupPath, '[data-student-id]'],
   ['/more', 'main h1'],
   ['/notifications', 'main h1'],
   ['/attention', 'main h1'],
@@ -1048,6 +1215,7 @@ try {
   await page.locator('.uchat__composer textarea').waitFor();
   await assertTouchTargets(['.uchat__composer textarea'], `/chat/${roomId}`);
   if (educationEnabled) {
+    await verifyReferenceToday();
     await navigateClientSide(page, '/today');
     await page.locator('.edu-next').waitFor();
     await assertTouchTargets(
@@ -1055,6 +1223,8 @@ try {
       '/today',
     );
     await verifyNarrowCalendar();
+    await verifyCompactGroup();
+    await setAppearance('dark', 'en');
     await openStyleRoute('/assessments/new', '#asm-title');
     const assessmentTitle = page.locator('#asm-title');
     const back = page.getByRole('button', { name: 'Back to assessments', exact: true });

@@ -14,6 +14,7 @@ const props = withDefaults(
     value?: string;
     required?: boolean;
     hideLabel?: boolean;
+    size?: 's' | 'm';
   }>(),
   {
     disabled: false,
@@ -23,6 +24,7 @@ const props = withDefaults(
     name: undefined,
     value: undefined,
     hideLabel: false,
+    size: 'm',
   },
 );
 const model = defineModel<boolean>({ default: false });
@@ -66,6 +68,7 @@ onBeforeUnmount(() => {
   <label
     class="app-checkbox"
     :class="{
+      'app-checkbox--s': size === 's',
       'app-checkbox--disabled': disabled,
       'app-checkbox--icon-only': hideLabel,
     }"
@@ -118,18 +121,22 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-checkbox {
+  --app-checkbox-height: var(--control-h-l);
   --checkbox-size: calc(18px * var(--ui-density-scale, 1));
   --checkbox-radius: calc(6px * var(--ui-radius-scale, 1));
   display: flex;
   align-items: center;
   gap: var(--space-12);
-  min-height: var(--control-h-l);
+  min-height: var(--app-checkbox-height);
   cursor: pointer;
   position: relative;
   min-width: 0;
 }
+.app-checkbox--s {
+  --app-checkbox-height: var(--control-h-s);
+}
 .app-checkbox--icon-only {
-  min-width: var(--control-h-l);
+  min-width: var(--app-checkbox-height);
   justify-content: center;
 }
 

@@ -63,8 +63,39 @@ await context.route(/^https:\/\/(accounts\.google\.com|oauth\.telegram\.org)\//,
   target.searchParams.set('state', url.searchParams.get('state')); target.searchParams.set(cancelProvider ? 'error' : 'code', cancelProvider ? 'access_denied' : 'fixture-code');
   return route.fulfill({ status: 302, headers: { location: target.href }, body: '' });
 });
+function assertSeparate(left, right, label) {
+  assert.ok(left && right, `${label}: both regions remain visible`);
+  const overlap = Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x) > 1 &&
+    Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y) > 1;
+  assert.equal(overlap, false, `${label}: ${JSON.stringify({ left, right })}`);
+}
+
+async function verifyNarrowBreadcrumbs(pathLabel, menuLabel) {
+  const header = page.getByRole('banner');
+  const breadcrumbs = header.getByRole('navigation', { name: pathLabel, exact: true });
+  const trigger = breadcrumbs.getByRole('button', { name: menuLabel, exact: true });
+  const menu = page.getByRole('menu', { name: menuLabel, exact: true });
+  await trigger.press('ArrowDown');
+  await menu.waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  assert.ok(await trigger.evaluate(element => document.activeElement === element), `${pathLabel}: focus returns to the overflow button`);
+  await header.getByTestId('shell-locale-toggle').click({ trial: true });
+}
+
 async function inspect(label) {
-  const headingOverlap=await page.evaluate(()=>{const title=document.querySelector('.admin__breadcrumbs');const actions=document.querySelector('.admin__topbar-actions');return title&&actions?title.getBoundingClientRect().right>actions.getBoundingClientRect().left+1:false;});assert.equal(headingOverlap,false,label+': heading overlaps actions');
+  const header = page.getByRole('banner');
+  const trail = await header.locator('.app-breadcrumbs').boundingBox();
+  const current = await header.locator('.app-breadcrumbs [aria-current="page"]').boundingBox();
+  const actions = await header.locator('.app-header__actions').boundingBox();
+  assert.ok(current && current.width > 16, `${label}: current breadcrumb remains visible`);
+  assertSeparate(trail, actions, `${label}: shell navigation overlaps shell actions`);
+
+  const credentials = page.getByRole('main').locator('.core-credentials > .app-page-header');
+  const title = await credentials.getByRole('heading', { level: 2 }).boundingBox();
+  const pageActions = await credentials.locator('.app-page-header__actions').boundingBox();
+  assertSeparate(title, pageActions, `${label}: credentials heading overlaps page actions`);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, label + ': overflow');
   if (await page.getByRole('dialog').count()) {
     await page.waitForFunction(() => { const dialog = document.querySelector('[role="dialog"]'); if (!dialog) return false; const box = dialog.getBoundingClientRect(); return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight + 1 && box.right <= innerWidth + 1; });
@@ -77,7 +108,11 @@ try {
   await inspect('empty passkeys, basic Core account');
   await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.locator('#core-passkey-label').fill('Personal laptop'); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByText('Passkey added.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Rename Personal laptop', exact: true }).click(); await page.locator('#core-passkey-label').fill('Work laptop'); await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click(); await page.getByText('Passkey renamed.', { exact: true }).waitFor(); assert.equal(keys[0].label, 'Work laptop');
-  for (const width of [320,393,768,1440]) { await page.setViewportSize({ width, height: 1100 }); await inspect('passkeys EN dark ' + width); }
+  for (const width of [320,393,768,1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await inspect('passkeys EN dark ' + width);
+    if (width === 320) await verifyNarrowBreadcrumbs('Breadcrumbs', 'Show hidden levels');
+  }
   await stableScreenshot(page, 'screenshots/core-credentials-passkeys-desktop.png');
   await page.getByRole('button', { name: 'Remove passkey Work laptop', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click(); assert.equal(keys.length, 1);
   lastMethod = true; await page.getByRole('button', { name: 'Remove passkey Work laptop', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click(); await page.getByText('This is your last sign-in method. Add another method before removing it.', { exact: true }).waitFor(); assert.equal(keys.length, 1);
@@ -94,7 +129,11 @@ try {
   providers.push({ code: 'telegram', loginEnabled: false }); await page.getByRole('button', { name: 'Refresh', exact: true }).click(); await page.getByRole('button', { name: 'Connect Telegram', exact: true }).click(); await page.getByText('Account connected.', { exact: true }).waitFor(); assert.equal(identities[0].provider, 'telegram');
   await inspect('popup linking/cancel/conflict, unlink cancel/last-method/retry and login-disabled provider');
   await page.getByRole('button', { name: 'Light theme', exact: true }).click(); await page.getByTestId('shell-locale-toggle').click(); await page.getByText('Внешний аккаунт подключён.', { exact: true }).waitFor(); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
-  for (const width of [320,393,1440]) { await page.setViewportSize({ width, height: 1100 }); await inspect('identities RU light 140% reduced motion ' + width); }
+  for (const width of [320,393,1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await inspect('identities RU light 140% reduced motion ' + width);
+    if (width === 320) await verifyNarrowBreadcrumbs('Хлебные крошки', 'Показать скрытые уровни');
+  }
   await stableScreenshot(page, 'screenshots/core-credentials-identities-desktop-ru.png');
   await page.setViewportSize({ width:393, height:1100 }); await navigateClientSide(page, '/admin/security/passkeys'); await page.getByRole('button', { name: 'Добавить ключ доступа', exact: true }).click(); await inspect('passkey create RU mobile 140%'); await stableScreenshot(page, 'screenshots/core-credentials-passkey-mobile.png'); await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click();
   await page.getByTestId('shell-locale-toggle').click(); await page.setViewportSize({ width:1440, height:1100 }); recent = true; await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login'); recent = false;

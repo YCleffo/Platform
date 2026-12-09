@@ -10,6 +10,7 @@
 - [HTTP-контракты OpenAPI](../contracts/openapi).
   - [Сервисные ключи](../contracts/openapi/service-credentials.yaml).
   - [Организации и учётные записи Core](../contracts/openapi/core-organizations-accounts.yaml).
+  - [WebAuthn, внешние учётные данные и личные сеансы Core](../contracts/openapi/auth-passkeys.yaml).
   - [Роли и привилегии](../contracts/openapi/core-rbac.yaml).
   - [Файловое хранилище](../contracts/openapi/storage.yaml).
 - [Схемы событий](../contracts/events).

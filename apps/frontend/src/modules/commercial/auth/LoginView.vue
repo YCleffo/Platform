@@ -59,12 +59,9 @@ async function onSubmit(): Promise<void> {
   <AppFormShell
     :title="$t('auth.signIn')"
     :error="message"
+    @submit="onSubmit"
   >
-    <form
-      class="auth-form"
-      novalidate
-      @submit.prevent="onSubmit"
-    >
+    <template #form>
       <p
         v-if="route.query.reset === 'success'"
         class="auth-form__notice"
@@ -98,12 +95,12 @@ async function onSubmit(): Promise<void> {
       >
         {{ $t('auth.signIn') }}
       </AppButton>
-      <p class="auth-form__aux">
-        <RouterLink :to="{ name: 'password-reset-request' }">
-          {{ $t('auth.forgotPassword') }}
-        </RouterLink>
-      </p>
-      <p class="auth-form__switch">
+    </template>
+    <template #form-footer>
+      <RouterLink :to="{ name: 'password-reset-request' }">
+        {{ $t('auth.forgotPassword') }}
+      </RouterLink>
+      <p>
         {{ $t('auth.noAccount') }}
         <RouterLink
           :to="{ name: 'register', query: redirectTarget ? { redirect: redirectTarget } : {} }"
@@ -111,35 +108,11 @@ async function onSubmit(): Promise<void> {
           {{ $t('nav.register') }}
         </RouterLink>
       </p>
-    </form>
+    </template>
   </AppFormShell>
 </template>
 
 <style scoped>
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.auth-form__switch {
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  color: var(--text-2);
-  text-align: center;
-  transition: var(--theme-transition);
-}
-
-.auth-form__aux {
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  text-align: center;
-}
-
 .auth-form__notice {
   padding: var(--space-12);
   border: 1px solid var(--success);

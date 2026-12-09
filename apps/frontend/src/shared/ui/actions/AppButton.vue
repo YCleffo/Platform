@@ -7,6 +7,8 @@ import { vTooltip } from '@/shared/ui/overlays/tooltip';
 interface Props {
   variant?: 'primary' | 'secondary' | 'soft' | 'ghost' | 'danger';
   size?: 'xs' | 's' | 'm' | 'l';
+  /** Compact targets are for closely spaced actions in lists and panels. */
+  touchTarget?: 'default' | 'compact';
   type?: 'button' | 'submit' | 'reset';
   loading?: boolean;
   disabled?: boolean;
@@ -24,6 +26,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   variant: 'primary',
   size: 'm',
+  touchTarget: 'default',
   type: 'button',
   loading: false,
   disabled: false,
@@ -68,7 +71,11 @@ function onClick(event: MouseEvent): void {
     :class="[
       `app-button--${variant}`,
       `app-button--${size}`,
-      { 'app-button--block': block, 'app-button--icon': icon },
+      {
+        'app-button--block': block,
+        'app-button--icon': icon,
+        'app-button--compact-touch': touchTarget === 'compact',
+      },
     ]"
     :disabled="isLink ? undefined : isDisabled"
     :aria-disabled="isLink && isDisabled ? 'true' : undefined"
@@ -193,10 +200,17 @@ function onClick(event: MouseEvent): void {
   }
 }
 @media (pointer: coarse) {
-  .app-button--xs,
-  .app-button--s {
-    --app-button-height: max(var(--control-h-s), var(--action-touch-min));
-    padding: var(--pad-button-s-vertical) var(--pad-button-s-horizontal);
+  .app-button {
+    --app-button-touch-min: var(--action-touch-min);
+    min-height: max(var(--app-button-height), var(--app-button-touch-min));
+  }
+
+  .app-button--compact-touch {
+    --app-button-touch-min: var(--control-h-s);
+  }
+
+  .app-button--icon {
+    min-width: var(--app-button-touch-min);
   }
 }
 

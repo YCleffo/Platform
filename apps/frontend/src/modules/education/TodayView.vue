@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Clock,
   People,
-  Book,
   Plus,
   UserPlus,
   Upload,
@@ -33,8 +32,8 @@ import EducationAvatar from './EducationAvatar.vue';
 import EducationState from './EducationState.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppCalendarGrid from '@/shared/ui/fields/AppCalendarGrid.vue';
+import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 
 interface DashboardGroupItem {
   id: string;
@@ -125,14 +124,18 @@ const recentNotifications = computed<DashboardNotificationItem[]>(() => {
     { data?: { items?: DashboardNotificationItem[] } } | undefined;
   return widget?.data?.items ?? [];
 });
+const hasSecondary = computed(
+  () =>
+    pendingReviews.value.length ||
+    pendingManualGrading.value.length ||
+    recentNotifications.value.length,
+);
 
 const quick = [
   { key: 'currentLesson', path: '/lessons/current', icon: ChevronRight, tone: 'primary' },
   { key: 'createLesson', path: '/lessons/new', icon: Plus, tone: 'success' },
   { key: 'createGroup', path: '/groups/new', icon: People, tone: 'warning' },
   { key: 'addStudent', path: '/students/new', icon: UserPlus, tone: 'info' },
-  { key: 'createHomework', path: '/homework/new', icon: Book, tone: 'primary' },
-  { key: 'assessments', path: '/assessments', icon: Book, tone: 'info' },
   { key: 'uploadMaterials', path: '/materials/upload', icon: Upload, tone: 'warning' },
   { key: 'writeMessage', path: '/messages/new', icon: Message, tone: 'primary' },
 ];
@@ -142,10 +145,24 @@ function time(value: string): string {
 function status(lesson: Lesson): string {
   return lessonDisplayStatus(lesson, workspace.header!.now);
 }
+const nextStartLabel = computed(() => {
+  const lesson = data.value?.next;
+  if (!lesson) return '';
+  const minutes = Math.ceil(
+    (Date.parse(lesson.startsAt) - Date.parse(workspace.header!.now)) / 60_000,
+  );
+  if (!Number.isFinite(minutes)) return time(lesson.startsAt);
+  if (minutes <= 0) return t('education.now');
+  const relative = new Intl.RelativeTimeFormat(locale.value, { style: 'short' });
+  if (minutes >= 1440) return relative.format(Math.ceil(minutes / 1440), 'day');
+  if (minutes % 60 === 0) return relative.format(minutes / 60, 'hour');
+  return relative.format(minutes, 'minute');
+});
 const dateLine = computed(() =>
   formatCalendarDate(selected.value, locale.value, {
+    weekday: 'long',
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric',
   }),
 );
@@ -153,35 +170,39 @@ const dateLine = computed(() =>
 <template>
   <AppPage
     class="edu-today"
+    compact
     width="full"
   >
     <template #header>
       <AppPageHeader
         class="edu-page-title edu-greeting"
+        inline-actions
         :title="`${t(`education.${workspace.header!.greeting}`)}${workspace.header!.displayName ? `, ${workspace.header!.displayName}` : ''}!`"
       >
+        <template #meta>
+          <time
+            class="edu-date"
+            :datetime="selected"
+          >
+            {{ dateLine }}
+          </time>
+        </template>
         <template #actions>
+          <span class="edu-today__notifications">
+            <WorkspaceShellControls
+              show-notifications
+              notifications-variant="secondary"
+              :show-search-link="false"
+              :show-command-palette="false"
+              :show-operations="false"
+              compact
+            />
+          </span>
           <EducationAvatar />
         </template>
       </AppPageHeader>
     </template>
-    <AppPageSection
-      class="edu-week"
-      :title="dateLine"
-      padding="compact"
-    >
-      <template #actions>
-        <AppIconButton
-          :to="`/calendar?date=${selected}`"
-          :label="t('education.calendar')"
-          variant="secondary"
-        >
-          <Calendar
-            :size="20"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-      </template>
+    <div class="edu-week">
       <AppCalendarGrid
         :month="monthKey(selected)"
         :week-of="selected"
@@ -191,7 +212,18 @@ const dateLine = computed(() =>
         :label="t('education.week')"
         @select="selected = $event"
       />
-    </AppPageSection>
+      <AppIconButton
+        :to="`/calendar?date=${selected}`"
+        :label="t('education.calendar')"
+        variant="secondary"
+        size="s"
+      >
+        <Calendar
+          :size="18"
+          aria-hidden="true"
+        />
+      </AppIconButton>
+    </div>
     <EducationState
       v-if="(loading && !data) || error"
       :loading="loading"
@@ -248,15 +280,20 @@ const dateLine = computed(() =>
       >
         {{ t('education.refreshing') }}
       </p>
-      <div class="edu-today-columns">
+      <div
+        class="edu-today-columns"
+        :class="{ 'edu-today-columns--single': !hasSecondary }"
+      >
         <div class="edu-today-primary">
-          <article
+          <AppCard
             v-if="data.next"
+            as="article"
+            padding="tight"
             class="edu-next"
           >
             <div class="edu-next__top">
               <AppBadge
-                variant="neutral"
+                variant="primary"
                 size="s"
               >
                 {{ t('education.nextLesson') }}
@@ -266,7 +303,7 @@ const dateLine = computed(() =>
                   :size="13"
                   aria-hidden="true"
                 />
-                {{ time(data.next.startsAt) }}
+                {{ nextStartLabel }}
               </span>
             </div>
             <RouterLink
@@ -299,13 +336,15 @@ const dateLine = computed(() =>
                 :to="`/lessons/${data.next.id}`"
                 class="edu-next__open"
                 variant="primary"
-                leading-icon="chevron-right"
+                size="xs"
+                leading-icon="play"
               >
                 {{ t('education.openLesson') }}
               </AppButton>
               <AppButton
                 :to="`/lessons/${data.next.id}/participants`"
                 variant="soft"
+                size="xs"
                 leading-icon="people"
               >
                 {{ t('education.participants') }}
@@ -313,12 +352,13 @@ const dateLine = computed(() =>
               <AppButton
                 :to="`/lessons/${data.next.id}/materials`"
                 variant="soft"
+                size="xs"
                 leading-icon="book"
               >
                 {{ t('education.materials') }}
               </AppButton>
             </div>
-          </article>
+          </AppCard>
           <AppCard
             v-else
             class="edu-empty-next"
@@ -405,6 +445,65 @@ const dateLine = computed(() =>
               </li>
             </ol>
           </section>
+          <section class="edu-quick-section">
+            <h2>{{ t('education.quickActions') }}</h2>
+            <div class="edu-quick">
+              <RouterLink
+                v-for="item in quick"
+                :key="item.path"
+                :to="item.path"
+                class="edu-quick__action"
+                :data-action="item.key"
+              >
+                <span
+                  class="edu-quick__icon"
+                  :class="`edu-quick__icon--${item.tone}`"
+                >
+                  <component
+                    :is="item.icon"
+                    :size="25"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span>{{ t(`education.${item.key}`) }}</span>
+              </RouterLink>
+            </div>
+          </section>
+          <section
+            v-if="data.attention.items.length"
+            class="edu-attention"
+          >
+            <div class="edu-section-title">
+              <h2>{{ t('education.attention') }}</h2>
+              <RouterLink
+                to="/attention"
+                class="edu-link"
+              >
+                {{ t('education.all') }}
+                <ChevronRight
+                  :size="14"
+                  aria-hidden="true"
+                />
+              </RouterLink>
+            </div>
+            <RouterLink
+              v-for="item in data.attention.items"
+              :key="item.id"
+              :to="`/lessons/${item.id}/participants`"
+              class="edu-attention__item"
+            >
+              <AppIcon
+                name="alert-triangle"
+                :size="18"
+                class="edu-attention__icon"
+              />
+              {{ t('education.absent', { count: item.absentCount }) }}
+              <ChevronRight
+                :size="17"
+                aria-hidden="true"
+              />
+            </RouterLink>
+          </section>
           <section
             v-if="upcomingLessons.length"
             class="edu-timeline-section"
@@ -446,7 +545,10 @@ const dateLine = computed(() =>
               </li>
             </ul>
           </section>
-          <section class="edu-timeline-section">
+          <section
+            v-if="currentGroups.length"
+            class="edu-timeline-section"
+          >
             <div class="edu-section-title">
               <h2>{{ t('education.currentGroups') }}</h2>
               <RouterLink
@@ -460,14 +562,7 @@ const dateLine = computed(() =>
                 />
               </RouterLink>
             </div>
-            <EducationState
-              v-if="!currentGroups.length"
-              :empty="t('education.noGroups')"
-            />
-            <ul
-              v-else
-              class="edu-list"
-            >
+            <ul class="edu-list">
               <li
                 v-for="group in currentGroups"
                 :key="group.id"
@@ -489,32 +584,14 @@ const dateLine = computed(() =>
             </ul>
           </section>
         </div>
-        <div class="edu-today-secondary">
-          <section class="edu-quick-section">
-            <h2>{{ t('education.quickActions') }}</h2>
-            <div class="edu-quick">
-              <RouterLink
-                v-for="item in quick"
-                :key="item.path"
-                :to="item.path"
-                class="edu-quick__action"
-                :data-action="item.key"
-              >
-                <span
-                  class="edu-quick__icon"
-                  :class="`edu-quick__icon--${item.tone}`"
-                >
-                  <component
-                    :is="item.icon"
-                    :size="25"
-                    aria-hidden="true"
-                  />
-                </span>
-                <span>{{ t(`education.${item.key}`) }}</span>
-              </RouterLink>
-            </div>
-          </section>
-          <section class="edu-timeline-section">
+        <div
+          v-if="hasSecondary"
+          class="edu-today-secondary"
+        >
+          <section
+            v-if="pendingReviews.length"
+            class="edu-timeline-section"
+          >
             <div class="edu-section-title">
               <h2>{{ t('education.pendingHomeworkReviews') }}</h2>
               <RouterLink
@@ -528,14 +605,7 @@ const dateLine = computed(() =>
                 />
               </RouterLink>
             </div>
-            <EducationState
-              v-if="!pendingReviews.length"
-              :empty="t('education.noPendingReviews')"
-            />
-            <ul
-              v-else
-              class="edu-list"
-            >
+            <ul class="edu-list">
               <li
                 v-for="item in pendingReviews"
                 :key="item.submissionId"
@@ -556,7 +626,10 @@ const dateLine = computed(() =>
               </li>
             </ul>
           </section>
-          <section class="edu-timeline-section">
+          <section
+            v-if="pendingManualGrading.length"
+            class="edu-timeline-section"
+          >
             <div class="edu-section-title">
               <h2>{{ t('education.pendingManualGrading') }}</h2>
               <RouterLink
@@ -570,14 +643,7 @@ const dateLine = computed(() =>
                 />
               </RouterLink>
             </div>
-            <EducationState
-              v-if="!pendingManualGrading.length"
-              :empty="t('education.noPendingManualGrading')"
-            />
-            <ul
-              v-else
-              class="edu-list"
-            >
+            <ul class="edu-list">
               <li
                 v-for="item in pendingManualGrading"
                 :key="item.attemptId"
@@ -603,7 +669,10 @@ const dateLine = computed(() =>
               </li>
             </ul>
           </section>
-          <section class="edu-timeline-section">
+          <section
+            v-if="recentNotifications.length"
+            class="edu-timeline-section"
+          >
             <div class="edu-section-title">
               <h2>{{ t('education.recentNotifications') }}</h2>
               <RouterLink
@@ -617,14 +686,7 @@ const dateLine = computed(() =>
                 />
               </RouterLink>
             </div>
-            <EducationState
-              v-if="!recentNotifications.length"
-              :empty="t('education.noNotifications')"
-            />
-            <ul
-              v-else
-              class="edu-list"
-            >
+            <ul class="edu-list">
               <li
                 v-for="item in recentNotifications"
                 :key="item.id"
@@ -656,41 +718,6 @@ const dateLine = computed(() =>
                 </RouterLink>
               </li>
             </ul>
-          </section>
-          <section
-            v-if="data.attention.items.length"
-            class="edu-attention"
-          >
-            <div class="edu-section-title">
-              <h2>{{ t('education.attention') }}</h2>
-              <RouterLink
-                to="/attention"
-                class="edu-link"
-              >
-                {{ t('education.all') }}
-                <ChevronRight
-                  :size="14"
-                  aria-hidden="true"
-                />
-              </RouterLink>
-            </div>
-            <RouterLink
-              v-for="item in data.attention.items"
-              :key="item.id"
-              :to="`/lessons/${item.id}/participants`"
-              class="edu-attention__item"
-            >
-              <AppIcon
-                name="alert-triangle"
-                :size="18"
-                class="edu-attention__icon"
-              />
-              {{ t('education.absent', { count: item.absentCount }) }}
-              <ChevronRight
-                :size="17"
-                aria-hidden="true"
-              />
-            </RouterLink>
           </section>
         </div>
       </div>

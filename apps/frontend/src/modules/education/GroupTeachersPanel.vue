@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useEducationResource, useEducationMutation } from './resources';
@@ -16,6 +16,10 @@ const selected = ref<string[]>([]);
 const { data, loading, error, refresh } = useEducationResource(
   (org, signal) => educationApi.groupTeachers(org, props.groupId, signal),
   [() => props.groupId],
+);
+const canEdit = computed(() => !!data.value?.canAssign && !props.archived);
+const teachers = computed(
+  () => data.value?.items.filter((item) => canEdit.value || item.assigned) ?? [],
 );
 watch(data, (value) => {
   if (value)
@@ -36,35 +40,33 @@ function setTeacher(accountId: string, checked: boolean): void {
 }
 </script>
 <template>
-  <AppCard
-    class="edu-module"
-    as="article"
+  <AppPageSection
+    :title="t('education.teacherAssignments')"
+    padding="compact"
   >
-    <h2>{{ t('education.teacherAssignments') }}</h2>
     <EducationState
       :loading="loading && !data"
       :error="error"
       @retry="refresh"
     />
     <form
-      v-if="data"
+      v-if="teachers.length"
       class="edu-form"
       @submit.prevent="save"
     >
-      <p class="edu-subtle">{{ t('education.teacherAssignmentHint') }}</p>
-      <template
-        v-for="teacher in data.items"
-        :key="teacher.accountId"
-      >
+      <fieldset class="edu-teacher-options">
+        <legend class="visually-hidden">{{ t('education.teacherAssignments') }}</legend>
         <AppCheckbox
-          v-if="(data.canAssign && !archived) || teacher.assigned"
+          v-for="teacher in teachers"
+          :key="teacher.accountId"
           :id="`teacher-${teacher.accountId}`"
           :model-value="selected.includes(teacher.accountId)"
           :label="teacher.name"
-          :disabled="!data.canAssign || archived || busy || uncertain"
+          size="s"
+          :disabled="!canEdit || busy || uncertain"
           @update:model-value="setTeacher(teacher.accountId, $event)"
         />
-      </template>
+      </fieldset>
       <EducationActionError
         :error="actionError"
         :uncertain="uncertain"
@@ -72,13 +74,32 @@ function setTeacher(accountId: string, checked: boolean): void {
       />
       <AppButton
         leading-icon="check"
-        v-if="data.canAssign && !archived"
+        v-if="canEdit"
         type="submit"
         :disabled="busy || uncertain"
         variant="soft"
+        size="s"
+        touch-target="compact"
       >
         {{ t('education.save') }}
       </AppButton>
     </form>
-  </AppCard>
+    <p
+      v-else-if="data"
+      class="edu-subtle"
+    >
+      {{ t('education.noGroupTeachers') }}
+    </p>
+  </AppPageSection>
 </template>
+
+<style scoped>
+.edu-teacher-options {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+</style>

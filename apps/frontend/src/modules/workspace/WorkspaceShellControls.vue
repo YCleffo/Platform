@@ -14,6 +14,7 @@ const props = withDefaults(
     showSearchInput?: boolean;
     showSearchLink?: boolean;
     showNotifications?: boolean;
+    notificationsVariant?: 'ghost' | 'secondary';
     showWorkspaceLinks?: boolean;
     showCommandPalette?: boolean;
     showOperations?: boolean;
@@ -24,6 +25,7 @@ const props = withDefaults(
     showSearchInput: false,
     showSearchLink: true,
     showNotifications: false,
+    notificationsVariant: 'ghost',
     showWorkspaceLinks: false,
     showCommandPalette: true,
     showOperations: true,
@@ -160,6 +162,8 @@ function submitQuickSearch(): void {
       aria-haspopup="dialog"
       class="ws-shell-controls__icon-btn"
       :label="t('nav.notifications') + ': ' + notifications.unreadCount"
+      :variant="notificationsVariant"
+      round
       size="s"
       data-testid="shell-notifications-link"
       @click="notifications.panelOpen = true"

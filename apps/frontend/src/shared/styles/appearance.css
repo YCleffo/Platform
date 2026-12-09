@@ -113,7 +113,6 @@ html[data-motion='reduced'] *::after {
   :root {
     --field-height-s: max(var(--control-h-s), calc(var(--action-touch-min) + 2px));
   }
-  .app-button,
   .app-icon-button,
   .app-input__control,
   .app-dropdown__trigger,
@@ -124,8 +123,7 @@ html[data-motion='reduced'] *::after {
   .appearance-view input[type='range'] {
     min-height: var(--action-touch-min);
   }
-  .app-icon-button,
-  .app-button--icon {
+  .app-icon-button {
     min-width: var(--action-touch-min);
   }
 }

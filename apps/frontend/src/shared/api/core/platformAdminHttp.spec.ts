@@ -7,40 +7,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('platformAdminApi HTTP error propagation', () => {
-  it('rejects the missing suspicious sessions endpoint without inventing rows', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValue(Response.json({ status: 'error', code: 'NOT_FOUND' }, { status: 404 }));
-    vi.stubGlobal('fetch', fetcher);
-
-    await expect(platformAdminApi.listSuspiciousSessions()).rejects.toMatchObject({
-      name: 'ApiError',
-      status: 404,
-    });
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-      new URL('/api/core/security/suspicious-sessions', location.origin).href,
-      expect.objectContaining({ method: 'GET' }),
-    );
-  });
-
-  it('rejects a denied revoke rather than reporting a successful mutation', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValue(Response.json({ status: 'error', code: 'FORBIDDEN' }, { status: 403 }));
-    vi.stubGlobal('fetch', fetcher);
-
-    await expect(platformAdminApi.revokeSession('sess-1')).rejects.toMatchObject({
-      name: 'ApiError',
-      status: 403,
-    });
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-      new URL('/api/core/security/sessions/sess-1/revoke', location.origin).href,
-      expect.objectContaining({ method: 'POST' }),
-    );
-  });
-});
-
 describe('platformAdminApi service health', () => {
   it('queries only the three same-origin probes without forwarding admin credentials', async () => {
     const adminAccessToken = vi

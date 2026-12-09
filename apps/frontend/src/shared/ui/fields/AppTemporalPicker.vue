@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { readOverlayViewport } from '@/shared/ui/overlays/overlayViewport';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -118,6 +119,7 @@ const yearValue = computed({
 const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'));
 const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
 let observer: ResizeObserver | undefined;
+let layoutFrame = 0;
 function parse(value: string): string {
   return normalizeTemporal(value, props.mode, locale.value) ?? value;
 }
@@ -156,17 +158,13 @@ function layout(): void {
   const box =
     trigger.value.closest('.app-input__control')?.getBoundingClientRect() ??
     trigger.value.getBoundingClientRect();
-  const vv = window.visualViewport;
-  const left = vv?.offsetLeft ?? 0;
-  const top = vv?.offsetTop ?? 0;
-  const width = vv?.width ?? window.innerWidth;
-  const height = vv?.height ?? window.innerHeight;
-  if (box.bottom < top || box.top > top + height) {
+  const { left, top, width, height, bottom } = readOverlayViewport();
+  if (box.bottom < top || box.top > bottom) {
     close(false);
     return;
   }
   const panelWidth = Math.min(320, width - 24);
-  const below = top + height - box.bottom - 12;
+  const below = bottom - box.bottom - 12;
   const above = box.top - top - 12;
   const preferBelow = below >= Math.min(panel.value.scrollHeight, 430) || below >= above;
   const available = preferBelow ? below : above;
@@ -247,8 +245,13 @@ function changeMonth(delta: number): void {
   const next = addCalendarMonths(`${monthKey.value}-01`, delta);
   setMonth(next.slice(0, 7));
 }
+function scheduleLayout(): void {
+  // The owning dialog applies the new visual viewport before we measure its field.
+  cancelAnimationFrame(layoutFrame);
+  layoutFrame = requestAnimationFrame(layout);
+}
 function onScroll(event: Event): void {
-  if (!(event.target instanceof Node) || !panel.value?.contains(event.target)) layout();
+  if (!(event.target instanceof Node) || !panel.value?.contains(event.target)) scheduleLayout();
 }
 watch(
   open,
@@ -256,10 +259,10 @@ watch(
     if (value) {
       document.addEventListener('pointerdown', outside, true);
       document.addEventListener('focusin', outsideFocus, true);
-      window.addEventListener('resize', layout);
+      window.addEventListener('resize', scheduleLayout);
       window.addEventListener('scroll', onScroll, true);
-      window.visualViewport?.addEventListener('resize', layout);
-      window.visualViewport?.addEventListener('scroll', layout);
+      window.visualViewport?.addEventListener('resize', scheduleLayout);
+      window.visualViewport?.addEventListener('scroll', scheduleLayout);
       if (typeof ResizeObserver !== 'undefined') {
         observer = new ResizeObserver(layout);
         if (panel.value) observer.observe(panel.value);
@@ -269,12 +272,13 @@ watch(
   { flush: 'post' },
 );
 function cleanup(): void {
+  cancelAnimationFrame(layoutFrame);
   document.removeEventListener('pointerdown', outside, true);
   document.removeEventListener('focusin', outsideFocus, true);
-  window.removeEventListener('resize', layout);
+  window.removeEventListener('resize', scheduleLayout);
   window.removeEventListener('scroll', onScroll, true);
-  window.visualViewport?.removeEventListener('resize', layout);
-  window.visualViewport?.removeEventListener('scroll', layout);
+  window.visualViewport?.removeEventListener('resize', scheduleLayout);
+  window.visualViewport?.removeEventListener('scroll', scheduleLayout);
   observer?.disconnect();
 }
 function inactive(element: Element): void {
@@ -510,6 +514,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
 .app-temporal {
   transition: var(--theme-transition);
   position: fixed;
+  margin-block-start: 0;
   z-index: var(--z-menu);
   display: grid;
   gap: var(--space-8);
@@ -582,12 +587,13 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   transition:
     var(--theme-transition),
     opacity var(--motion-enter-duration) var(--motion-ease),
-    transform var(--motion-enter-duration) var(--motion-ease);
+    margin-block-start var(--motion-enter-duration) var(--motion-ease);
 }
 .temporal-enter-from,
 .temporal-leave-to {
   opacity: 0;
-  transform: translateY(var(--space-4));
+  /* Keep fixed descendants in viewport coordinates during the entrance. */
+  margin-block-start: var(--space-4);
 }
 .temporal-leave-active {
   pointer-events: none;

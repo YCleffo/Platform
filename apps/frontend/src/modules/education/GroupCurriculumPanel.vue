@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { computed, ref } from 'vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import { computed, ref, useId } from 'vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
@@ -13,6 +13,7 @@ const props = defineProps<{ groupId: string; archived?: boolean }>();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
 const programId = ref('');
+const historyHintId = useId();
 const { data, loading, error, refresh } = useEducationResource(
   async (org, signal) => {
     const [catalog, assigned, progress] = await Promise.all([
@@ -35,19 +36,18 @@ async function assign(): Promise<void> {
 }
 </script>
 <template>
-  <AppCard
-    class="edu-module"
-    as="article"
+  <AppPageSection
+    :title="t('education.assignedPrograms')"
+    padding="compact"
   >
-    <div class="edu-section-title">
-      <h2>{{ t('education.assignedPrograms') }}</h2>
+    <template #actions>
       <RouterLink
         to="/programs"
         class="edu-link"
       >
         {{ t('education.programs') }}
       </RouterLink>
-    </div>
+    </template>
     <EducationState
       :loading="loading && !data"
       :error="error"
@@ -63,7 +63,6 @@ async function assign(): Promise<void> {
       <div
         v-for="program in data.progress.programs"
         :key="program.assignmentId"
-        class="edu-module"
       >
         <strong>{{ program.name }}</strong>
         <div class="edu-progress">
@@ -90,7 +89,6 @@ async function assign(): Promise<void> {
           </li>
         </ul>
       </div>
-      <p class="edu-subtle">{{ t('education.catalogHistoryHint') }}</p>
       <form
         v-if="!archived && programs.length"
         class="edu-form"
@@ -99,34 +97,37 @@ async function assign(): Promise<void> {
         <AppDropdown
           id="group-program"
           v-model="programId"
-          :label="t('education.programs')"
+          :label="t('education.program')"
           show-label
+          size="s"
+          :aria-describedby="historyHintId"
           :options="programs.map((p) => ({ value: p.id, label: p.name }))"
           :disabled="busy || uncertain"
         />
+        <p
+          :id="historyHintId"
+          class="edu-subtle"
+        >
+          {{ t('education.catalogHistoryHint') }}
+        </p>
         <AppButton
           leading-icon="check"
           type="submit"
           :disabled="!programId || busy || uncertain"
           variant="soft"
+          size="s"
+          touch-target="compact"
         >
           {{ t('education.assignProgram') }}
         </AppButton>
       </form>
       <AppButton
         leading-icon="plus"
-        v-else-if="!archived"
-        to="/programs"
-        variant="soft"
-      >
-        {{ t('education.createProgram') }}
-      </AppButton>
-      <AppButton
-        leading-icon="plus"
         v-if="!archived && data.assigned.items.length"
         :to="`/lessons/new?group=${groupId}`"
-        class="edu-module"
         variant="soft"
+        size="s"
+        touch-target="compact"
       >
         {{ t('education.createLesson') }}
       </AppButton>
@@ -136,5 +137,5 @@ async function assign(): Promise<void> {
       :uncertain="uncertain"
       @retry="refresh"
     />
-  </AppCard>
+  </AppPageSection>
 </template>

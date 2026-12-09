@@ -249,10 +249,15 @@ watch(
 watch([() => props.min, () => props.max, () => props.isDisabled], () => {
   if (!allowed(focused.value)) focused.value = initialFocus();
 });
-function dayLabel(day: string): string {
-  return new Intl.DateTimeFormat(props.locale, { dateStyle: 'full', timeZone: 'UTC' }).format(
-    new Date(`${day}T12:00:00Z`),
-  );
+function dayLabel(day: string, visibleWeekday?: string): string {
+  const fullDate = new Intl.DateTimeFormat(props.locale, {
+    dateStyle: 'full',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T12:00:00Z`));
+  // Voice control matches the text actually shown. Keep the full date available as context.
+  return visibleWeekday === undefined
+    ? fullDate
+    : `${visibleWeekday} ${Number(day.slice(8))}, ${fullDate}`;
 }
 function inRange(day: string): boolean {
   return !!range.value && day >= range.value.from && day <= range.value.to;
@@ -271,6 +276,7 @@ function isEdge(day: string): boolean {
     @keydown="keydown"
   >
     <div
+      v-if="!weekAnchor"
       class="app-calendar-grid__row app-calendar-grid__weekdays"
       role="row"
     >
@@ -290,7 +296,7 @@ function isEdge(day: string): boolean {
       role="row"
     >
       <div
-        v-for="cell in week"
+        v-for="(cell, column) in week"
         :key="cell.day"
         class="app-calendar-grid__cell"
         :class="{ 'app-calendar-grid__cell--outside': !cell.inMonth }"
@@ -311,13 +317,20 @@ function isEdge(day: string): boolean {
             'app-calendar-grid__day--disabled': !allowed(cell.day),
           }"
           :data-day="cell.day"
-          :aria-label="dayLabel(cell.day)"
+          :aria-label="dayLabel(cell.day, weekAnchor ? weekdays[column] : undefined)"
           :aria-current="cell.day === today ? 'date' : undefined"
           :tabindex="cell.day === focused ? 0 : -1"
           :disabled="!allowed(cell.day)"
           @click="select(cell.day)"
           @focus="focused = cell.day"
         >
+          <span
+            v-if="weekAnchor"
+            class="app-calendar-grid__weekday app-calendar-grid__weekday--inline"
+            aria-hidden="true"
+          >
+            {{ weekdays[column] }}
+          </span>
           {{ cell.date }}
         </button>
         <slot
@@ -442,11 +455,24 @@ function isEdge(day: string): boolean {
   padding: 0;
 }
 .app-calendar-grid--week .app-calendar-grid__day {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
   min-height: var(--action-touch-min);
+  padding-inline: 0;
+  border-radius: var(--radius-control-m);
   font-size: var(--type-body-medium-emphasis-size);
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
   font-variant-numeric: tabular-nums;
+}
+.app-calendar-grid--week .app-calendar-grid__day:not(:hover, .app-calendar-grid__day--selected) {
+  background: var(--surface-2);
+}
+.app-calendar-grid__weekday--inline {
+  padding: 0;
+  color: inherit;
 }
 .app-calendar-grid--compact .app-calendar-grid__day {
   font-size: var(--type-body-caption-size);

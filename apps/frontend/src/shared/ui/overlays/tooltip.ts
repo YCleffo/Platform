@@ -1,4 +1,5 @@
 import type { DirectiveBinding, ObjectDirective } from 'vue';
+import { readOverlayViewport } from './overlayViewport';
 import './tooltip.css';
 
 type Content = string | boolean | undefined;
@@ -13,13 +14,7 @@ let dismissActive: (() => void) | undefined;
 let nextId = 0;
 
 function positionTooltip(trigger: HTMLElement, bubble: HTMLElement, preferRight: boolean): boolean {
-  const viewport = window.visualViewport;
-  const left = viewport?.offsetLeft ?? 0;
-  const top = viewport?.offsetTop ?? 0;
-  const width = viewport?.width ?? document.documentElement.clientWidth;
-  const height = viewport?.height ?? document.documentElement.clientHeight;
-  const right = left + width;
-  const bottom = top + height;
+  const { left, top, right, bottom, width, height } = readOverlayViewport();
   const anchor = trigger.getBoundingClientRect();
 
   if (

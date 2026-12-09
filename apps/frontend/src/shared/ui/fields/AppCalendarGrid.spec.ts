@@ -111,4 +111,15 @@ describe('AppCalendarGrid', () => {
       wrapper.unmount();
     }
   });
+
+  it('uses the visible weekday and number first in the weekly button name', () => {
+    const wrapper = mount(AppCalendarGrid, {
+      props: { month: '2026-12', weekOf: '2026-12-07', locale: 'ru-RU' },
+    });
+    const day = wrapper.get('[data-day="2026-12-07"]');
+    const visible = day.text().replace(/\s+/g, ' ');
+    expect(day.attributes('aria-label')).toContain(`${visible}, `);
+    expect(day.attributes('aria-label')).toContain('2026');
+    wrapper.unmount();
+  });
 });

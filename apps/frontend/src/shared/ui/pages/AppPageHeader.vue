@@ -15,6 +15,7 @@ interface Props {
   headingLevel?: 1 | 2;
   titleClass?: string;
   size?: 'm' | 'l';
+  inlineActions?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<Props>(), {
   headingLevel: 1,
   titleClass: undefined,
   size: 'l',
+  inlineActions: false,
 });
 
 const { t } = useI18n();
@@ -33,7 +35,7 @@ const { t } = useI18n();
 <template>
   <header
     class="app-page-header"
-    :class="`app-page-header--${props.size}`"
+    :class="[`app-page-header--${props.size}`, { 'app-page-header--inline': props.inlineActions }]"
   >
     <div
       v-if="props.breadcrumbs?.length || props.backTo"
@@ -140,6 +142,22 @@ const { t } = useI18n();
   gap: var(--space-12);
   min-width: 0;
   flex: 1 1 280px;
+}
+
+.app-page-header--inline .app-page-header__main {
+  flex-wrap: nowrap;
+  gap: var(--space-8);
+}
+
+.app-page-header--inline .app-page-header__identity {
+  flex-basis: 0;
+}
+
+.app-page-header--inline .app-page-header__actions {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 50%;
+  justify-content: flex-end;
 }
 
 .app-page-header__icon {

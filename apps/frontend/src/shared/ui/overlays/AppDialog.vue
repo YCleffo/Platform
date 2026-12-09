@@ -5,6 +5,7 @@ import { useAppearance } from '@/app/appearance';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import AppIconButton from '../actions/AppIconButton.vue';
+import { readOverlayViewport } from './overlayViewport';
 
 interface Props {
   title: string;
@@ -59,13 +60,12 @@ function syncViewport(): void {
   if (typeof window === 'undefined') {
     return;
   }
-  const viewport = window.visualViewport;
-  const height = viewport?.height ?? window.innerHeight;
+  const { top, height } = readOverlayViewport();
   if (!Number.isFinite(height) || height <= 0) {
     return;
   }
   viewportHeight.value = height;
-  viewportTop.value = viewport?.offsetTop ?? 0;
+  viewportTop.value = top;
 }
 
 function requestClose(): void {
@@ -198,11 +198,7 @@ function markEntering(element: Element): void {
           ref="dialogEl"
           class="app-dialog__panel"
           :class="[`app-dialog__panel--${size}`, { 'app-dialog__panel--dragging': dragging }]"
-          :style="
-            dragOffset
-              ? { '--app-dialog-drag-transform': `translateY(${dragOffset}px)` }
-              : undefined
-          "
+          :style="dragOffset ? { '--app-dialog-drag-offset': `${dragOffset}px` } : undefined"
           role="dialog"
           aria-modal="true"
           :aria-labelledby="titleId"
@@ -289,12 +285,12 @@ function markEntering(element: Element): void {
 .dialog-enter-active .app-dialog__panel {
   transition:
     var(--theme-transition),
-    transform var(--motion-enter-duration) var(--motion-ease);
+    inset-block-start var(--motion-enter-duration) var(--motion-ease);
 }
 .dialog-leave-active .app-dialog__panel {
   transition:
     var(--theme-transition),
-    transform var(--motion-leave-duration) var(--motion-ease);
+    inset-block-start var(--motion-leave-duration) var(--motion-ease);
 }
 .dialog-enter-from,
 .dialog-leave-to {
@@ -302,7 +298,7 @@ function markEntering(element: Element): void {
 }
 .dialog-enter-from .app-dialog__panel,
 .dialog-leave-to .app-dialog__panel {
-  transform: translateY(var(--space-12));
+  inset-block-start: var(--space-12);
 }
 .app-dialog {
   --app-dialog-viewport-height: 100dvh;
@@ -312,6 +308,15 @@ function markEntering(element: Element): void {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  transition: var(--theme-transition);
+}
+
+/* Blur on a separate layer. Filtering the dialog would change the containing block of its menus. */
+.app-dialog::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background: var(--backdrop);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -319,8 +324,9 @@ function markEntering(element: Element): void {
 }
 
 .app-dialog__panel {
-  --app-dialog-drag-transform: none;
+  --app-dialog-drag-offset: 0px;
   position: relative;
+  inset-block-start: var(--app-dialog-drag-offset);
   box-sizing: border-box;
   width: 100%;
   max-height: calc(var(--app-dialog-viewport-height, 100dvh) - var(--space-8));
@@ -347,10 +353,9 @@ function markEntering(element: Element): void {
 
 @media (max-width: 767px) {
   .app-dialog__panel {
-    transform: var(--app-dialog-drag-transform);
     transition:
       var(--theme-transition),
-      transform var(--motion-control-duration) var(--motion-ease);
+      inset-block-start var(--motion-control-duration) var(--motion-ease);
   }
 
   .app-dialog__panel.app-dialog__panel--dragging {
@@ -359,7 +364,7 @@ function markEntering(element: Element): void {
 
   .app-dialog:not(.app-dialog--full).dialog-enter-from .app-dialog__panel,
   .app-dialog:not(.app-dialog--full).dialog-leave-to .app-dialog__panel {
-    transform: translateY(100%);
+    inset-block-start: var(--app-dialog-viewport-height);
   }
 
   .app-dialog__grip {

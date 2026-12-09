@@ -83,7 +83,8 @@ withDefaults(defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean }
 }
 
 .app-header--wrap-actions .app-header__center {
-  flex-basis: auto;
+  /* Leave room for navigation before deciding whether actions need their own line. */
+  flex-basis: min(100%, 8rem);
 }
 
 .app-header--wrap-actions .app-header__actions {

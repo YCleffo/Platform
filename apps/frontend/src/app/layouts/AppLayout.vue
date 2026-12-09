@@ -2,7 +2,16 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Building2, Inbox, LayoutGrid, LogIn, LogOut, Settings } from '@/shared/ui/icons';
+import {
+  Building2,
+  Inbox,
+  LayoutGrid,
+  LogIn,
+  LogOut,
+  Reorder,
+  Settings,
+  X,
+} from '@/shared/ui/icons';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
@@ -210,15 +219,11 @@ async function logout(): Promise<void> {
           :aria-expanded="menuOpen"
           @click="menuOpen = !menuOpen"
         >
-          <span
-            class="hamburger"
-            :class="{ 'hamburger--open': menuOpen }"
+          <component
+            :is="menuOpen ? X : Reorder"
+            :size="20"
             aria-hidden="true"
-          >
-            <span />
-            <span />
-            <span />
-          </span>
+          />
         </AppIconButton>
       </template>
     </AppHeader>
@@ -302,43 +307,6 @@ async function logout(): Promise<void> {
 
 .app-layout__desktop-action {
   display: none;
-}
-
-.hamburger {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-4);
-  width: 16px;
-  height: 16px;
-}
-
-.hamburger span {
-  display: block;
-  width: 100%;
-  height: 1.5px;
-  border-radius: 2px;
-  background: currentColor;
-  transform-origin: center;
-  transition:
-    var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-ease),
-    opacity var(--motion-fast-duration) var(--motion-ease);
-}
-
-.hamburger--open span:nth-child(1) {
-  transform: translateY(5.5px) rotate(45deg);
-}
-
-.hamburger--open span:nth-child(2) {
-  opacity: 0;
-  transform: scaleX(0);
-}
-
-.hamburger--open span:nth-child(3) {
-  transform: translateY(-5.5px) rotate(-45deg);
 }
 
 .app-layout__menu-button {

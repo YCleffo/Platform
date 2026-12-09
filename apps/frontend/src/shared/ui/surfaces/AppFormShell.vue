@@ -9,6 +9,7 @@ withDefaults(defineProps<Props>(), {
   error: null,
   centered: false,
 });
+const emit = defineEmits<{ submit: [] }>();
 </script>
 
 <template>
@@ -31,7 +32,21 @@ withDefaults(defineProps<Props>(), {
       {{ error }}
     </p>
     <div class="app-form-shell__body">
-      <slot />
+      <form
+        v-if="$slots.form"
+        class="app-form-shell__form"
+        novalidate
+        @submit.prevent="emit('submit')"
+      >
+        <slot name="form" />
+        <div
+          v-if="$slots['form-footer']"
+          class="app-form-shell__form-footer"
+        >
+          <slot name="form-footer" />
+        </div>
+      </form>
+      <slot v-else />
     </div>
   </section>
 </template>
@@ -75,5 +90,27 @@ withDefaults(defineProps<Props>(), {
 .app-form-shell__body {
   margin-top: var(--space-8);
   width: 100%;
+}
+
+.app-form-shell__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.app-form-shell__form-footer {
+  display: grid;
+  gap: var(--space-8);
+  text-align: center;
+  font-size: var(--type-body-medium-size);
+  letter-spacing: var(--type-body-medium-tracking);
+  line-height: var(--type-body-medium-line);
+  font-weight: var(--type-body-medium-weight);
+  color: var(--text-2);
+  transition: var(--theme-transition);
+}
+
+.app-form-shell__form-footer :slotted(p) {
+  margin: 0;
 }
 </style>

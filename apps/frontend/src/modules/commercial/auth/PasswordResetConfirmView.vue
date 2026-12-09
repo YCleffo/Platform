@@ -77,12 +77,9 @@ async function onSubmit(): Promise<void> {
     v-else
     :title="$t('auth.resetTitle')"
     :error="message"
+    @submit="onSubmit"
   >
-    <form
-      class="auth-form"
-      novalidate
-      @submit.prevent="onSubmit"
-    >
+    <template #form>
       <AppPasswordInput
         id="reset-password"
         v-model="form.values.password"
@@ -107,23 +104,16 @@ async function onSubmit(): Promise<void> {
       >
         {{ $t('auth.resetSubmit') }}
       </AppButton>
-      <p class="auth-form__switch">
-        <RouterLink :to="{ name: 'password-reset-request' }">
-          {{ $t('auth.requestNewLink') }}
-        </RouterLink>
-      </p>
-    </form>
+    </template>
+    <template #form-footer>
+      <RouterLink :to="{ name: 'password-reset-request' }">
+        {{ $t('auth.requestNewLink') }}
+      </RouterLink>
+    </template>
   </AppFormShell>
 </template>
 
 <style scoped>
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.auth-form__switch,
 .reset-view__link {
   font-size: var(--type-body-medium-size);
   letter-spacing: var(--type-body-medium-tracking);

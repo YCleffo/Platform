@@ -13,6 +13,7 @@ export type AppPageWidth = 'standard' | 'wide' | 'narrow' | 'full';
 interface Props {
   width?: AppPageWidth;
   as?: 'section' | 'div' | 'article';
+  compact?: boolean;
   loading?: boolean;
   loadingVariant?: 'text' | 'card' | 'list' | 'table';
   loadingLines?: number;
@@ -29,6 +30,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   width: 'standard',
   as: 'section',
+  compact: false,
   loading: false,
   loadingVariant: 'card',
   loadingLines: 3,
@@ -51,7 +53,7 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   <component
     :is="props.as"
     class="app-page"
-    :class="`app-page--${props.width}`"
+    :class="[`app-page--${props.width}`, { 'app-page--compact': props.compact }]"
   >
     <div
       v-if="$slots.header"
@@ -172,5 +174,9 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   .app-page {
     gap: var(--space-24);
   }
+}
+
+.app-page--compact {
+  gap: var(--space-12);
 }
 </style>

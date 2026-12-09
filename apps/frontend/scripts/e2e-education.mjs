@@ -63,6 +63,8 @@ function report(message) {
 const artifact = 'screenshots/education-real';
 mkdirSync(artifact, { recursive: true });
 let main;
+let moduleDisabled = false;
+let scenarioFailed = false;
 async function session(actor, width = 393) {
   const context = await browser.newContext({
     ignoreHTTPSErrors: true,
@@ -273,8 +275,6 @@ try {
       '/lessons/new',
       '/groups/new',
       '/students/new',
-      '/homework/new',
-      '/assessments',
       '/materials/upload',
       '/messages/new',
     ],
@@ -282,6 +282,19 @@ try {
   assert.equal(await page.locator('.edu-attention').count(), 0);
   await api('/today/header', { organization: seeded.otherOrganizationId, status: 403 });
   report('real empty day, no fabricated next lesson/attention; organization scope denied');
+
+  const moreLink = (path) => page.getByRole('main').locator(`a[href="${path}"]:visible`);
+  await workspaceLink(page, '/more').click();
+  await moreLink('/homework').click();
+  await page.getByRole('link', { name: 'Создать задание', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === '/homework/new');
+  await page.getByRole('main').getByRole('heading', { level: 1 }).waitFor();
+  await workspaceLink(page, '/more').click();
+  await moreLink('/assessments').click();
+  await page.waitForURL((url) => url.pathname === '/assessments');
+  await page.getByRole('main').getByRole('heading', { level: 1 }).waitFor();
+  report('Homework creation and Assessments remain reachable via More without crowding Today');
+  await today(page);
 
   await workspaceLink(page, '/people').click();
   const pageHeader = page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) });
@@ -388,7 +401,8 @@ try {
     'group owner delegates and revokes access through the teacher panel; colleague scope follows the saved assignment',
   );
 
-  await page.getByRole('link', { name: 'Создать программу', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Учебные программы', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === '/programs');
   await page.getByRole('button', { name: 'Создать программу', exact: true }).click();
   await page.locator('#program-name').fill('Программа занятия');
   await page
@@ -424,6 +438,7 @@ try {
       ),
     'Group program assignment did not persist',
   );
+  report('Group program creation, lesson ordering and assignment persist through the catalog');
 
   await today(page);
   await page.locator('[data-action="createLesson"]').click();
@@ -456,9 +471,11 @@ try {
     .setInputFiles({ name: 'lesson-material.txt', mimeType: 'text/plain', buffer: bytes });
   await page.locator('form button[type=submit]').click();
   await page.getByText('lesson-material.txt', { exact: true }).waitFor();
+  const downloadMaterial = page.getByRole('button', { name: 'Скачать lesson-material.txt', exact: true });
+  await downloadMaterial.waitFor();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Скачать', exact: true }).click(),
+    downloadMaterial.click(),
   ]);
   await download.saveAs(`${artifact}/lesson-material.txt`);
   assert.deepEqual(readFileSync(`${artifact}/lesson-material.txt`), bytes);
@@ -741,7 +758,7 @@ try {
   );
 
   await workspaceLink(page, '/more').click();
-  const avatarData = readFileSync('design/мобайл.svg', 'utf8').match(
+  const avatarData = readFileSync(new URL('../design/мобайл.svg', import.meta.url), 'utf8').match(
     /data:image\/png;base64,([A-Za-z0-9+/=\s]+)/,
   )?.[1];
   assert.ok(avatarData, 'Canonical profile image is missing.');
@@ -778,7 +795,8 @@ try {
           : theme === 'light'
             ? 'Light'
             : 'Dark';
-      await page.getByRole('button', { name: label, exact: true }).click();
+      await page.getByRole('radio', { name: label, exact: true }).check();
+      await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme);
       await today(page);
       for (const width of [393, 1440]) {
         await page.setViewportSize({ width, height: width === 393 ? 852 : 1000 });
@@ -811,8 +829,10 @@ try {
     false,
   );
   fixture('disable');
+  moduleDisabled = true;
   await api('/today/header', { status: 404 });
   fixture('enable');
+  moduleDisabled = false;
   assert.deepEqual(errors, []);
   writeFileSync(
     `${artifact}/results.json`,
@@ -830,6 +850,7 @@ try {
   );
   console.log(JSON.stringify({ passed: true, realBackend: true, states }));
 } catch (error) {
+  scenarioFailed = true;
   for (const [index, context] of contexts.entries()) {
     const page = context.pages()[0];
     if (page && !page.isClosed())
@@ -838,7 +859,19 @@ try {
   console.error('Education E2E failed; private fixture and auth output suppressed.');
   throw error;
 } finally {
-  fixture('enable');
-  for (const context of contexts) await context.close();
-  await browser.close();
+  let cleanupError;
+  try {
+    if (moduleDisabled) fixture('enable');
+  } catch (error) {
+    cleanupError = error;
+  }
+  try {
+    await browser.close();
+  } catch (error) {
+    cleanupError ??= error;
+  }
+  if (cleanupError !== undefined) {
+    if (!scenarioFailed) throw cleanupError;
+    console.error('Education cleanup failed after the scenario error.');
+  }
 }

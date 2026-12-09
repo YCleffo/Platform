@@ -7,6 +7,39 @@ const base = process.env.BASE_URL ?? 'http://localhost:5173';
 const browser = await launchBrowser();
 mkdirSync('screenshots', { recursive: true });
 const states = [];
+
+async function measureWithKeyboard(element, { height, offsetTop }, ancestors) {
+  return element.evaluate(async (node, { height, offsetTop, ancestors }) => {
+    const viewport = window.visualViewport;
+    const previous = Object.getOwnPropertyDescriptors(viewport);
+    Object.defineProperties(viewport, { height: { value: height, configurable: true }, offsetTop: { value: offsetTop, configurable: true } });
+    try {
+      viewport.dispatchEvent(new Event('resize'));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return {
+        visibleTop: offsetTop,
+        visibleBottom: offsetTop + height,
+        bounds: ancestors.map(selector => {
+          const ancestor = node.isConnected && node.closest(selector);
+          if (!ancestor || ancestor.closest('[aria-hidden="true"]')) return null;
+          const { top, bottom } = ancestor.getBoundingClientRect();
+          return { top, bottom };
+        }),
+      };
+    } finally {
+      for (const name of ['height', 'offsetTop']) {
+        if (previous[name]) Object.defineProperty(viewport, name, previous[name]);
+        else Reflect.deleteProperty(viewport, name);
+      }
+      viewport.dispatchEvent(new Event('resize'));
+    }
+  }, { height, offsetTop, ancestors });
+}
+
+function fitsVisibleViewport({ bounds, visibleTop, visibleBottom }) {
+  return bounds.every(box => box && box.top >= visibleTop && box.bottom <= visibleBottom);
+}
+
 try {
   for (const width of [320, 393, 1440]) for (const locale of ['en', 'ru']) {
     const context = await browser.newContext({ viewport: { width, height: 920 }, hasTouch: width < 768, isMobile: width < 768, ignoreHTTPSErrors: true });
@@ -35,8 +68,11 @@ try {
     assert.equal(await page.locator('#demo-date').inputValue(), locale === 'ru' ? '06.11.2026' : '11/06/2026');
     assert.equal(await dateControl.locator('.temporal-trigger').getAttribute('aria-expanded'), 'false');
     if (width === 320 && locale === 'en') {
-      await dateControl.locator('.temporal-trigger').click();
-      await calendar.locator('.app-temporal__navigation button[aria-expanded]').click();
+      const slowEntry = await page.addStyleTag({ content: ':root { --motion-enter-duration: 2s; }' });
+      await dateControl.locator('.temporal-trigger').press('Enter');
+      await page.waitForFunction(() => document.querySelector('.temporal-enter-active')?.getAnimations().some(animation => animation.playState === 'running'));
+      // Use the keyboard so the nested menu opens before Playwright would consider the picker stationary.
+      await calendar.locator('.app-temporal__navigation button[aria-expanded]').press('Enter');
       const year = calendar.locator('.app-temporal__jump .app-dropdown__trigger').nth(1);
       await year.focus();
       const pageScroll = await page.evaluate(() => window.scrollY);
@@ -51,31 +87,14 @@ try {
       });
       assert.ok(focusedOption.inList && focusedOption.visible && focusedOption.listScroll > 0, 'Opening at the last year reveals the focused option');
       assert.equal(focusedOption.pageScroll, pageScroll, 'Revealing the year scrolls only its menu');
-      const menuBounds = await menu.evaluate(async (list) => {
-        const viewport = window.visualViewport;
-        const previous = Object.getOwnPropertyDescriptors(viewport);
-        const height = 340;
-        const offsetTop = 120;
-        Object.defineProperties(viewport, { height: { value: height, configurable: true }, offsetTop: { value: offsetTop, configurable: true } });
-        try {
-          viewport.dispatchEvent(new Event('resize'));
-          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const bounds = list.closest('.app-menu__panel').getBoundingClientRect();
-          return { top: bounds.top, bottom: bounds.bottom, visibleTop: offsetTop, visibleBottom: offsetTop + height };
-        } finally {
-          for (const name of ['height', 'offsetTop']) {
-            if (previous[name]) Object.defineProperty(viewport, name, previous[name]);
-            else Reflect.deleteProperty(viewport, name);
-          }
-          viewport.dispatchEvent(new Event('resize'));
-        }
-      });
-      assert.ok(menuBounds.top >= menuBounds.visibleTop && menuBounds.bottom <= menuBounds.visibleBottom, `Menu fits above the simulated on-screen keyboard: ${JSON.stringify(menuBounds)}`);
+      const menuBounds = await measureWithKeyboard(menu, { height: 340, offsetTop: 120 }, ['.app-menu__panel']);
+      assert.ok(fitsVisibleViewport(menuBounds), `Menu fits above the simulated on-screen keyboard: ${JSON.stringify(menuBounds)}`);
       await page.keyboard.press('Escape');
       await menu.waitFor({ state: 'hidden' });
       assert.equal(await calendar.isVisible(), true, 'Escape dismisses only the nested menu');
       await page.keyboard.press('Escape');
       await calendar.waitFor({ state: 'hidden' });
+      await slowEntry.evaluate(style => style.remove());
     }
     await page.locator('#demo-bounded-date').locator('..').locator('.temporal-trigger').click();
     await calendar.waitFor(); assert.equal(await calendar.locator('[data-day="2026-11-02"]').isDisabled(), true);
@@ -112,8 +131,23 @@ try {
       el.querySelector('#demo-dialog-date').parentElement.getBoundingClientRect().height,
     ]);
     assert.ok(Math.abs(pairedFieldHeights[0] - pairedFieldHeights[1]) <= 1, `Field heights mismatch: ${pairedFieldHeights}`);
-    await page.locator('#demo-dialog-date').locator('..').locator('.temporal-trigger').click();
+    const dialogDate = page.locator('#demo-dialog-date').locator('..').locator('.temporal-trigger');
+    await dialogDate.click();
     await calendar.waitFor();
+    if (width === 320 && locale === 'en') {
+      await calendar.locator('.app-temporal__navigation button[aria-expanded]').click();
+      await calendar.locator('.app-temporal__jump .app-dropdown__trigger').nth(1).press('ArrowUp');
+      const menu = calendar.getByRole('menu', { name: 'Year', exact: true });
+      await menu.waitFor();
+      // The field starts below the new viewport but is visible once its sheet has moved.
+      const keyboardBounds = await measureWithKeyboard(menu, { height: 455, offsetTop: 300 }, [
+        '.app-menu__panel', '.app-temporal', '.app-dialog__panel',
+      ]);
+      assert.ok(fitsVisibleViewport(keyboardBounds), `Dialog, date picker and year menu remain open above the keyboard: ${JSON.stringify(keyboardBounds)}`);
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
+      assert.equal(await calendar.isVisible(), true, 'Escape dismisses only the nested menu');
+    }
     await page.keyboard.press('Escape'); await calendar.waitFor({ state: 'hidden' });
     assert.equal(await dialog.isVisible(), true, 'Calendar Escape must preserve its owner dialog');
     if (width === 393) await stableScreenshot(page, `screenshots/mobile-dialog-${locale}.png`);
@@ -140,10 +174,11 @@ try {
         await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + distance }] });
         await page.waitForFunction((top) => document.querySelector('.app-dialog__panel').getBoundingClientRect().top > top + 12, panel.y);
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        return panel.y;
       };
       try {
-        await drag(30);
-        await page.waitForFunction(() => getComputedStyle(document.querySelector('.app-dialog__panel')).transform === 'none');
+        const restingTop = await drag(30);
+        await page.waitForFunction((top) => Math.abs(document.querySelector('.app-dialog__panel').getBoundingClientRect().top - top) < 1, restingTop);
         assert.equal(await dialog.isVisible(), true, 'A short swipe returns the dialog to its resting position');
         await drag(134);
         await dialog.waitFor({ state: 'hidden' });

@@ -20,7 +20,12 @@ import AppShellPreferences from './AppShellPreferences.vue';
       data-route-focus
     >
       <div class="auth-layout__card">
-        <RouterView />
+        <RouterView v-slot="{ Component, route }">
+          <component
+            :is="Component"
+            :key="route.name"
+          />
+        </RouterView>
       </div>
     </main>
   </div>

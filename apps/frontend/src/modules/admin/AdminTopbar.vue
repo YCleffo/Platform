@@ -4,7 +4,7 @@ import AppHeader from '@/shared/ui/navigation/AppHeader.vue';
 import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import { LogOut } from '@/shared/ui/icons';
+import { LogOut, Reorder } from '@/shared/ui/icons';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
 
 defineProps<{
@@ -42,60 +42,44 @@ function onLogout(): void {
         :aria-expanded="menuOpen"
         @click="onMenuOpen"
       >
-        <span
-          class="admin__hamburger"
+        <Reorder
+          :size="20"
           aria-hidden="true"
-        >
-          <span />
-          <span />
-          <span />
-        </span>
+        />
       </AppIconButton>
     </template>
     <template #center>
-      <AppBreadcrumbs
-        class="admin__breadcrumbs"
-        :items="crumbs"
-      />
+      <AppBreadcrumbs :items="crumbs" />
     </template>
     <template #actions>
-      <div class="admin__topbar-actions">
-        <WorkspaceShellControls
-          :show-search-link="true"
-          :show-notifications="true"
-          :show-back="true"
-          compact
+      <WorkspaceShellControls
+        show-search-link
+        show-notifications
+        show-back
+        compact
+      />
+      <span
+        class="admin__identity"
+        :title="identityTitle"
+      >
+        {{ identityText }}
+      </span>
+      <AppShellPreferences />
+      <AppIconButton
+        :label="$t('nav.logout')"
+        data-testid="logout"
+        @click="onLogout"
+      >
+        <LogOut
+          :size="20"
+          aria-hidden="true"
         />
-        <span
-          class="admin__identity"
-          :title="identityTitle"
-        >
-          {{ identityText }}
-        </span>
-        <AppShellPreferences />
-        <AppIconButton
-          :label="$t('nav.logout')"
-          data-testid="logout"
-          @click="onLogout"
-        >
-          <LogOut
-            :size="20"
-            aria-hidden="true"
-          />
-        </AppIconButton>
-      </div>
+      </AppIconButton>
     </template>
   </AppHeader>
 </template>
 
 <style scoped>
-.admin__topbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-6);
-}
 .admin__identity {
   max-width: 240px;
   overflow: hidden;
@@ -110,18 +94,6 @@ function onLogout(): void {
 .admin__menu-button {
   flex: none;
   display: inline-flex;
-}
-.admin__hamburger {
-  display: inline-flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  width: 18px;
-}
-.admin__hamburger span {
-  display: block;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
 }
 @media (max-width: 960px) {
   .admin__identity {

@@ -37,6 +37,13 @@ describe('AppButton', () => {
     expect(classes).toContain('app-button--l');
   });
 
+  it('keeps reduced touch spacing opt-in for small buttons', async () => {
+    const wrapper = mount(AppButton, { props: { size: 's' } });
+    expect(wrapper.classes()).not.toContain('app-button--compact-touch');
+    await wrapper.setProps({ touchTarget: 'compact' });
+    expect(wrapper.classes()).toContain('app-button--compact-touch');
+  });
+
   it('renders a link with the shared button appearance and preserves its href', () => {
     const wrapper = mount(AppButton, {
       props: { href: '/catalog', variant: 'soft', size: 'xs' },

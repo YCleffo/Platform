@@ -254,6 +254,13 @@ onBeforeUnmount(() => {
     <div class="edu-workspace">
       <AppHeader
         v-if="!studentPortal"
+        :class="{
+          'edu-topbar--today':
+            route.name === 'education-today' &&
+            workspace.header &&
+            !workspace.loading &&
+            !workspace.error,
+        }"
         sticky="desktop"
         wrap-actions
       >

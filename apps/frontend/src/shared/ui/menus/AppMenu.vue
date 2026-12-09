@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { readOverlayViewport } from '@/shared/ui/overlays/overlayViewport';
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { Router } from 'vue-router';
 import { Check, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
@@ -251,11 +252,7 @@ function hover(item: MenuItem, depth: number, event: PointerEvent): void {
   if (path.value[depth]?.id !== item.id) void enter(item, depth, false);
 }
 function layout(): void {
-  const visual = window.visualViewport;
-  const viewportLeft = visual?.offsetLeft ?? 0;
-  const viewportTop = visual?.offsetTop ?? 0;
-  const width = visual?.width ?? window.innerWidth;
-  const height = visual?.height ?? window.innerHeight;
+  const { left: viewportLeft, top: viewportTop, width, height } = readOverlayViewport();
   const margin = 12;
   const gap = 8;
   const maxHeight = Math.max(1, height - 2 * margin);

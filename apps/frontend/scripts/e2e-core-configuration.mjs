@@ -124,7 +124,7 @@ async function auditWorkspace() {
   const heading = main.getByRole('heading', { level: 1 });
   const sections = ['/admin', '/admin/organizations', '/admin/persons', '/admin/accounts', '/admin/rbac', '/admin/modules', '/admin/settings', '/admin/profile', '/admin/security', '/admin/privacy', '/admin/audit'];
   const language = page.getByTestId('shell-locale-toggle');
-  const theme = page.locator('.admin__topbar-actions').getByRole('button', {
+  const theme = page.getByRole('banner').getByRole('button', {
     name: /^(?:Light theme|Dark theme|Светлая тема|Тёмная тема)$/,
   });
   async function check(path, link) {

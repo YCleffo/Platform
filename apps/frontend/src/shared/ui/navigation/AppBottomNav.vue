@@ -13,7 +13,10 @@ export interface BottomNavItem {
   badge?: number;
 }
 
-const props = defineProps<{ items: BottomNavItem[]; activeRouteName?: string }>();
+const props = defineProps<{
+  items: BottomNavItem[];
+  activeRouteName?: string;
+}>();
 
 const route = useRoute();
 const router = useRouter();
@@ -24,7 +27,7 @@ const sanitizedItems = computed(() =>
     label: item.label,
     routeName: item.routeName,
     to: item.to ?? { name: item.routeName },
-    badge: item.badge ?? 0,
+    badge: Math.min(item.badge ?? 0, 99),
     icon: markRaw(toRaw(item.icon)),
   })),
 );
@@ -387,7 +390,7 @@ const pillStyle = computed(() => {
             class="app-bottom-nav__link"
             :class="{ 'app-bottom-nav__link--active': active === item.routeName }"
             :to="item.to"
-            :aria-label="item.label"
+            :aria-label="item.badge > 0 ? `${item.label} ${item.badge}` : item.label"
             :aria-current="active === item.routeName ? 'page' : undefined"
             :draggable="false"
             active-class=""
@@ -395,6 +398,15 @@ const pillStyle = computed(() => {
             @click.capture="onLinkClick"
             @dragstart.prevent
           >
+            <span
+              class="app-bottom-nav__label"
+              :class="{
+                'app-bottom-nav__label--visible': fittedLabel?.routeName === item.routeName,
+              }"
+              aria-hidden="true"
+            >
+              <span class="app-bottom-nav__label-text">{{ item.label }}</span>
+            </span>
             <span
               class="app-bottom-nav__icon"
               aria-hidden="true"
@@ -407,17 +419,8 @@ const pillStyle = computed(() => {
                 v-if="item.badge > 0"
                 class="app-bottom-nav__badge"
               >
-                {{ Math.min(item.badge, 99) }}
+                {{ item.badge }}
               </span>
-            </span>
-            <span
-              class="app-bottom-nav__label"
-              :class="{
-                'app-bottom-nav__label--visible': fittedLabel?.routeName === item.routeName,
-              }"
-              aria-hidden="true"
-            >
-              <span class="app-bottom-nav__label-text">{{ item.label }}</span>
             </span>
           </RouterLink>
         </li>
@@ -573,6 +576,7 @@ const pillStyle = computed(() => {
 
 .app-bottom-nav__label {
   display: inline-flex;
+  order: 1;
   width: 0;
   visibility: hidden;
   overflow: hidden;

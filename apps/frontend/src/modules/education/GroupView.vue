@@ -162,24 +162,32 @@ async function reconcile(): Promise<void> {
       <AppButton
         :to="`/groups/${data.group.id}/attendance`"
         variant="soft"
+        size="s"
+        touch-target="compact"
       >
         {{ t('education.attendance') }}
       </AppButton>
       <AppButton
         :to="`/groups/${data.group.id}/journal`"
         variant="soft"
+        size="s"
+        touch-target="compact"
       >
         {{ t('education.openJournal') }}
       </AppButton>
       <AppButton
         :to="`/groups/${data.group.id}/activities`"
         variant="soft"
+        size="s"
+        touch-target="compact"
       >
         {{ t('education.activities') }}
       </AppButton>
       <AppButton
         :to="`/homework?groupId=${data.group.id}`"
         variant="soft"
+        size="s"
+        touch-target="compact"
       >
         {{ t('education.homework') }}
       </AppButton>
@@ -187,6 +195,7 @@ async function reconcile(): Promise<void> {
         v-if="!archived"
         :to="`/students/new?group=${data.group.id}`"
         variant="primary"
+        size="s"
       >
         {{ t('education.addStudentToGroup') }}
       </AppButton>
@@ -202,6 +211,7 @@ async function reconcile(): Promise<void> {
       <AppPageSection
         v-if="!archived"
         :title="t('education.renameGroup')"
+        padding="compact"
       >
         <form
           class="edu-form"
@@ -212,6 +222,7 @@ async function reconcile(): Promise<void> {
             :hint="t('education.groupNameHint')"
             v-model="name"
             :label="t('education.groupName')"
+            size="s"
             :maxlength="160"
             required
             :disabled="busy || uncertain"
@@ -222,13 +233,17 @@ async function reconcile(): Promise<void> {
               type="submit"
               :disabled="busy || uncertain"
               variant="primary"
+              size="s"
+              touch-target="compact"
             >
               {{ t('education.save') }}
             </AppButton>
             <AppButton
               type="button"
               :disabled="busy || uncertain"
-              variant="danger"
+              variant="ghost"
+              size="s"
+              touch-target="compact"
               @click="archiveOpen = true"
             >
               {{ t('education.archive') }}
@@ -246,7 +261,10 @@ async function reconcile(): Promise<void> {
           :archived="archived"
         />
       </div>
-      <AppPageSection :title="t('education.groupStudents')">
+      <AppPageSection
+        :title="t('education.groupStudents')"
+        padding="compact"
+      >
         <template #actions>
           <AppBadge>
             {{ t('education.resultsCount', { count: data.roster.items.length }) }}
@@ -262,7 +280,10 @@ async function reconcile(): Promise<void> {
           v-if="!data.roster.items.length"
           :empty="t('education.noGroupStudents')"
         />
-        <ul class="edu-list">
+        <ul
+          v-else
+          class="edu-list edu-list--flush"
+        >
           <li
             v-for="student in data.roster.items"
             :key="student.id"
@@ -277,12 +298,14 @@ async function reconcile(): Promise<void> {
             </RouterLink>
             <div
               v-if="!archived"
-              class="edu-form-actions"
+              class="edu-row-actions"
             >
               <AppButton
                 type="button"
                 :disabled="busy || uncertain"
                 variant="soft"
+                size="xs"
+                touch-target="compact"
                 @click="askTransfer(student)"
               >
                 {{ t('education.transfer') }}
@@ -290,7 +313,9 @@ async function reconcile(): Promise<void> {
               <AppButton
                 type="button"
                 :disabled="busy || uncertain"
-                variant="soft"
+                variant="ghost"
+                size="xs"
+                touch-target="compact"
                 @click="askRemove(student)"
               >
                 {{ t('education.removeFromGroup') }}
@@ -364,6 +389,7 @@ async function reconcile(): Promise<void> {
           v-model="targetGroupId"
           :label="t('education.transferTo')"
           show-label
+          size="s"
           :options="transferTargets.map((group) => ({ value: group.id, label: group.name }))"
           :disabled="busy || uncertain"
         />
@@ -379,12 +405,14 @@ async function reconcile(): Promise<void> {
         <div class="edu-form-actions">
           <AppButton
             variant="secondary"
+            size="s"
             :disabled="busy"
             @click="closeDialogs"
           >
             {{ t('education.cancel') }}
           </AppButton>
           <AppButton
+            size="s"
             :loading="busy"
             :disabled="!transferTargets.length || !targetGroupId || uncertain"
             @click="transfer"

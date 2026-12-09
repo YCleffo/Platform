@@ -19,7 +19,7 @@ page.on('pageerror', error => errors.push(error.message));
 
 let holdRefresh = false;
 let releaseRefresh;
-let suspiciousRequests = 0;
+const diagnosticApiCalls = [];
 const healthRequests = [];
 const role = {
   id: 'role-a', code: 'core.admin', name: 'Administrator', isSystem: true, isProtected: true,
@@ -52,8 +52,8 @@ await context.route('**/api/**', async route => {
     };
   } else if (path === '/api/auth/logout') {
     return route.fulfill({ status: 204 });
-  } else if (path === '/api/core/security/suspicious-sessions') {
-    suspiciousRequests++;
+  } else if (path.startsWith('/api/core/security/')) {
+    diagnosticApiCalls.push(path);
     return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } });
   } else if (path === '/api/core/organizations') {
     data = [];
@@ -113,11 +113,12 @@ try {
   await superadmin.getByText('Unknown', { exact: true }).waitFor();
   assert.ok(healthRequests.length >= 3);
   assert.ok(healthRequests.every(({ headers }) => !headers.authorization && !headers.cookie));
-  assert.equal(suspiciousRequests, 0, 'Opening diagnostics must not fetch suspicious sessions');
-  await superadmin.getByRole('tab', { name: 'Suspicious sessions & security audit' }).click();
-  await superadmin.getByRole('button', { name: 'Try again' }).waitFor();
-  assert.equal(suspiciousRequests, 1);
-  assert.equal(await superadmin.getByRole('button', { name: /terminate session/i }).count(), 0);
+  const beforeRefresh = healthRequests.length;
+  await superadmin.getByRole('button', { name: 'Refresh status' }).click();
+  await superadmin.locator('section[aria-busy="false"]').waitFor();
+  assert.equal(healthRequests.length, beforeRefresh + 3, 'Refresh only requests the published health probes');
+  assert.deepEqual(diagnosticApiCalls, []);
+  assert.equal(await superadmin.getByRole('tab').count(), 0, 'There is no action for unsupported security APIs');
   await superadmin.locator('a[href="/admin/organizations"]').click();
   await page.waitForURL((url) => url.pathname === '/admin/organizations');
   await page.locator('.admin-resource').waitFor();

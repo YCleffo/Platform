@@ -1,7 +1,7 @@
 <script setup lang="ts">
 interface Props {
   interactive?: boolean;
-  padding?: 'compact' | 'default' | 'large';
+  padding?: 'tight' | 'compact' | 'default' | 'large';
   as?: 'div' | 'article' | 'section' | 'aside' | 'form' | 'li' | 'figure' | 'details';
 }
 
@@ -29,6 +29,10 @@ withDefaults(defineProps<Props>(), {
   border-radius: var(--radius-card-m);
   box-shadow: var(--shadow-soft);
   transition: var(--theme-transition);
+}
+
+.app-card--tight {
+  padding: var(--space-8);
 }
 
 .app-card--compact {

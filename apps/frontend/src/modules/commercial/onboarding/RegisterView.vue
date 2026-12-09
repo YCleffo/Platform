@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { MailCheck } from '@/shared/ui/icons';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useForm } from '@/shared/composables/useForm';
@@ -13,6 +12,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
+import EmailSentPanel from '../auth/EmailSentPanel.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -65,20 +65,11 @@ async function resend(): Promise<void> {
 </script>
 
 <template>
-  <AppFormShell
+  <EmailSentPanel
     v-if="registered"
-    :title="$t('auth.checkEmail')"
-    centered
+    :message="$t('auth.registerSuccess')"
+    :login-to="{ name: 'login', query: redirectTarget ? { redirect: redirectTarget } : {} }"
   >
-    <p role="status">{{ $t('auth.registerSuccess') }}</p>
-    <template #icon>
-      <span
-        class="register__icon"
-        aria-hidden="true"
-      >
-        <MailCheck :size="28" />
-      </span>
-    </template>
     <div class="register__resend">
       <p class="register__hint">{{ $t('auth.resendTitle') }}</p>
       <AppButton
@@ -91,25 +82,16 @@ async function resend(): Promise<void> {
       >
         {{ $t('auth.resend') }}
       </AppButton>
-      <RouterLink
-        class="register__link"
-        :to="{ name: 'login', query: redirectTarget ? { redirect: redirectTarget } : {} }"
-      >
-        {{ $t('nav.login') }}
-      </RouterLink>
     </div>
-  </AppFormShell>
+  </EmailSentPanel>
 
   <AppFormShell
     v-else
     :title="$t('auth.signUp')"
     :error="message"
+    @submit="onSubmit"
   >
-    <form
-      class="auth-form"
-      novalidate
-      @submit.prevent="onSubmit"
-    >
+    <template #form>
       <AppInput
         id="register-email"
         v-model="form.values.email"
@@ -136,7 +118,9 @@ async function resend(): Promise<void> {
       >
         {{ $t('auth.register') }}
       </AppButton>
-      <p class="auth-form__switch">
+    </template>
+    <template #form-footer>
+      <p>
         {{ $t('auth.haveAccount') }}
         <RouterLink
           :to="{ name: 'login', query: redirectTarget ? { redirect: redirectTarget } : {} }"
@@ -144,42 +128,14 @@ async function resend(): Promise<void> {
           {{ $t('nav.login') }}
         </RouterLink>
       </p>
-      <p class="auth-form__switch">
+      <p>
         <RouterLink :to="{ name: 'resend-verification' }">{{ $t('auth.resendLink') }}</RouterLink>
       </p>
-    </form>
+    </template>
   </AppFormShell>
 </template>
 
 <style scoped>
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
-.auth-form__switch {
-  font-size: var(--type-body-medium-size);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
-  font-weight: var(--type-body-medium-weight);
-  color: var(--text-2);
-  text-align: center;
-  transition: var(--theme-transition);
-}
-
-.register__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-badge-module-tile);
-  background: var(--success-soft);
-  color: var(--success);
-  transition: var(--theme-transition);
-}
-
 .register__resend {
   display: grid;
   gap: var(--space-12);
@@ -193,13 +149,5 @@ async function resend(): Promise<void> {
   font-weight: var(--type-body-medium-weight);
   color: var(--text-2);
   transition: var(--theme-transition);
-}
-
-.register__link {
-  text-align: center;
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
 }
 </style>

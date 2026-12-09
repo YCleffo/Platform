@@ -87,7 +87,7 @@
       "ALTERNATIVE_VERIFIED": 0,
       "INTERNAL": 8,
       "DEPRECATED": 0,
-      "withoutContract": 66
+      "withoutContract": 62
     },
     "DeviceManagement": {
       "FULL": 0,
@@ -123,7 +123,7 @@
   "contractOnly": [],
   "static": {
     "registered": 528,
-    "hasContract": 462,
+    "hasContract": 466,
     "hasClient": 465,
     "hasRoutedConsumer": 427
   },
@@ -141,19 +141,6 @@
       },
       "source": "apps/backend/src/Core/Auth/Api/TotpDisableAction.php",
       "action": "App\\Core\\Auth\\Api\\TotpDisableAction"
-    },
-    {
-      "endpoint": "DELETE /api/auth/sessions/{id}",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Core/Auth/Api/RevokeSessionAction.php"
-      },
-      "source": "apps/backend/src/Core/Auth/Api/RevokeSessionAction.php",
-      "action": "App\\Core\\Auth\\Api\\RevokeSessionAction"
     },
     {
       "endpoint": "GET /",
@@ -213,19 +200,6 @@
       },
       "source": "apps/backend/src/Core/Auth/Api/MfaRecoveryExternalCallbackAction.php",
       "action": "App\\Core\\Auth\\Api\\MfaRecoveryExternalCallbackAction"
-    },
-    {
-      "endpoint": "GET /api/auth/sessions",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Core/Auth/Api/ListSessionsAction.php"
-      },
-      "source": "apps/backend/src/Core/Auth/Api/ListSessionsAction.php",
-      "action": "App\\Core\\Auth\\Api\\ListSessionsAction"
     },
     {
       "endpoint": "GET /api/core/audit-events",
@@ -626,34 +600,6 @@
       },
       "source": "apps/backend/src/Core/Auth/Api/RefreshAction.php",
       "action": "App\\Core\\Auth\\Api\\RefreshAction"
-    },
-    {
-      "endpoint": "POST /api/auth/sessions/revoke-others",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Core/Auth/Api/RevokeOtherSessionsAction.php"
-      },
-      "source": "apps/backend/src/Core/Auth/Api/RevokeOtherSessionsAction.php",
-      "action": "App\\Core\\Auth\\Api\\RevokeOtherSessionsAction"
-    },
-    {
-      "endpoint": "POST /api/core/accounts",
-      "category": "administrative",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [
-          "core.accounts.manage"
-        ],
-        "source": "apps/backend/src/Core/Account/Api/CreateAccountAction.php"
-      },
-      "source": "apps/backend/src/Core/Account/Api/CreateAccountAction.php",
-      "action": "App\\Core\\Account\\Api\\CreateAccountAction"
     },
     {
       "endpoint": "POST /api/core/accounts/{id}/invite",
@@ -6858,13 +6804,6 @@
             "settings-developer",
             "verify-email"
           ]
-        },
-        {
-          "file": "apps/frontend/src/modules/commercial/auth/PasswordResetRequestView.vue",
-          "line": 24,
-          "routes": [
-            "password-reset-request"
-          ]
         }
       ],
       "coverage": "PARTIAL",
@@ -7289,13 +7228,6 @@
           "line": 54,
           "routes": [
             "register"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/commercial/onboarding/ResendVerificationView.vue",
-          "line": 24,
-          "routes": [
-            "resend-verification"
           ]
         }
       ],
@@ -9133,7 +9065,19 @@
         "source": "apps/backend/src/Core/Auth/Api/RevokeSessionAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "auth-passkeys.yaml",
+          "path": "/api/auth/sessions/{id}",
+          "operationId": "revokeOwnSession",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
@@ -9167,7 +9111,7 @@
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -11997,7 +11941,19 @@
         "source": "apps/backend/src/Core/Auth/Api/ListSessionsAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "auth-passkeys.yaml",
+          "path": "/api/auth/sessions",
+          "operationId": "listOwnSessions",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
@@ -12031,7 +11987,7 @@
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -12349,6 +12305,7 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
+            "education-today",
             "search",
             "trash",
             "universal-chat",
@@ -16001,6 +15958,7 @@
             "education-notifications",
             "education-parent-${section}",
             "education-student-notifications",
+            "education-today",
             "universal-notifications"
           ]
         }
@@ -16077,6 +16035,7 @@
             "education-notifications",
             "education-parent-${section}",
             "education-student-notifications",
+            "education-today",
             "universal-notifications"
           ]
         }
@@ -16357,6 +16316,7 @@
             "education-notifications",
             "education-parent-${section}",
             "education-student-notifications",
+            "education-today",
             "universal-notifications"
           ]
         }
@@ -16611,7 +16571,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 97,
+          "line": 96,
           "routes": [
             "education-today"
           ]
@@ -16735,6 +16695,7 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
+            "education-today",
             "search",
             "trash",
             "universal-chat",
@@ -20190,7 +20151,19 @@
         "source": "apps/backend/src/Core/Auth/Api/RevokeOtherSessionsAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "auth-passkeys.yaml",
+          "path": "/api/auth/sessions/revoke-others",
+          "operationId": "revokeOtherOwnSessions",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
@@ -20224,7 +20197,7 @@
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -21096,7 +21069,19 @@
         "source": "apps/backend/src/Core/Account/Api/CreateAccountAction.php"
       },
       "audience": "Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "core-organizations-accounts.yaml",
+          "path": "/api/core/accounts",
+          "operationId": "createPlatformAccount",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
@@ -21135,7 +21120,7 @@
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -25185,6 +25170,7 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
+            "education-today",
             "search",
             "trash",
             "universal-chat",
@@ -25331,6 +25317,7 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
+            "education-today",
             "search",
             "trash",
             "universal-chat",
@@ -25424,6 +25411,7 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
+            "education-today",
             "search",
             "trash",
             "universal-chat",
@@ -25517,6 +25505,7 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
+            "education-today",
             "search",
             "trash",
             "universal-chat",
@@ -29367,7 +29356,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 96,
+          "line": 95,
           "routes": [
             "education-today"
           ]
@@ -32165,7 +32154,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 95,
+          "line": 94,
           "routes": [
             "education-today"
           ]
@@ -33192,7 +33181,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 93,
+          "line": 92,
           "routes": [
             "education-today"
           ]
@@ -35160,7 +35149,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 94,
+          "line": 93,
           "routes": [
             "education-today"
           ]
@@ -42126,6 +42115,7 @@
             "education-student-notifications",
             "education-student-thread",
             "education-thread",
+            "education-today",
             "education-upload-material",
             "login",
             "mfa",

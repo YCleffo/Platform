@@ -28,12 +28,9 @@ const LoginView = () => import('@/modules/commercial/auth/LoginView.vue');
 const RegisterView = () => import('@/modules/commercial/onboarding/RegisterView.vue');
 const VerifyEmailView = () => import('@/modules/commercial/onboarding/VerifyEmailView.vue');
 const MfaChallengeView = () => import('@/modules/commercial/auth/MfaChallengeView.vue');
-const PasswordResetRequestView = () =>
-  import('@/modules/commercial/auth/PasswordResetRequestView.vue');
+const EmailRequestView = () => import('@/modules/commercial/auth/EmailRequestView.vue');
 const PasswordResetConfirmView = () =>
   import('@/modules/commercial/auth/PasswordResetConfirmView.vue');
-const ResendVerificationView = () =>
-  import('@/modules/commercial/onboarding/ResendVerificationView.vue');
 const NotFoundView = () => import('@/app/views/NotFoundView.vue');
 const SettingsLayout = () => import('@/modules/settings/SettingsLayout.vue');
 const AppearanceSettingsView = () => import('@/modules/settings/AppearanceSettingsView.vue');
@@ -470,13 +467,25 @@ export function createAppRouter(
       {
         path: '/resend-verification',
         component: AuthLayout,
-        children: [{ path: '', name: 'resend-verification', component: ResendVerificationView }],
+        children: [
+          {
+            path: '',
+            name: 'resend-verification',
+            component: EmailRequestView,
+            props: { purpose: 'verification' },
+          },
+        ],
       },
       {
         path: '/forgot-password',
         component: AuthLayout,
         children: [
-          { path: '', name: 'password-reset-request', component: PasswordResetRequestView },
+          {
+            path: '',
+            name: 'password-reset-request',
+            component: EmailRequestView,
+            props: { purpose: 'password' },
+          },
         ],
       },
       {

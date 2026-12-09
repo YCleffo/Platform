@@ -7,6 +7,7 @@ interface Props {
   label: string;
   variant?: 'ghost' | 'secondary' | 'soft';
   size?: 's' | 'm' | 'l';
+  round?: boolean;
   disabled?: boolean;
   to?: RouteLocationRaw;
   href?: string;
@@ -17,6 +18,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   variant: 'ghost',
   size: 'm',
+  round: false,
   disabled: false,
   to: undefined,
   href: undefined,
@@ -59,7 +61,11 @@ function onClick(event: MouseEvent): void {
     v-bind="rootAttrs"
     :type="isLink ? undefined : 'button'"
     class="app-icon-button"
-    :class="[`app-icon-button--${variant}`, `app-icon-button--${size}`]"
+    :class="[
+      `app-icon-button--${variant}`,
+      `app-icon-button--${size}`,
+      { 'app-icon-button--round': round },
+    ]"
     :aria-label="label"
     :disabled="isLink ? undefined : disabled"
     :aria-disabled="isLink && disabled ? 'true' : undefined"
@@ -87,6 +93,10 @@ function onClick(event: MouseEvent): void {
 .app-icon-button--s {
   width: var(--control-h-s);
   height: var(--control-h-s);
+}
+
+.app-icon-button--round {
+  border-radius: var(--radius-circle);
 }
 
 .app-icon-button--m {

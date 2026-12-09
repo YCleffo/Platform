@@ -87,7 +87,9 @@ async function main() {
     await resendPage.locator('#resend-email').fill(resendEmail);
     await resendPage.getByRole('button', { name: 'Send confirmation email' }).click();
     await resendPage.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
-    check((await resendPage.locator('.app-form-shell__subtitle').textContent())?.includes('awaiting confirmation'), 'resend acknowledgement is generic');
+    const resendNotice = resendPage.getByRole('main').getByRole('status').filter({ hasText: /^If this email is awaiting confirmation,/ });
+    await resendNotice.waitFor();
+    check(!(await resendNotice.innerText()).includes(resendEmail), 'resend acknowledgement is generic');
     const resentToken = await waitForMailToken(MAILPIT, resendEmail, {
       exclude: initialToken,
       pattern: /verify-email\?token=([^\s"'<>&]+)/,
@@ -95,7 +97,9 @@ async function main() {
     });
     check(resentToken !== initialToken, 'resend rotates the verification token');
     check(await verifyStatus(initialToken) === 400, 'the superseded verification token is rejected');
-    check(await verifyStatus(resentToken) === 200, 'the resent verification token works');
+    await resendPage.goto(`${APP}/verify-email?token=${encodeURIComponent(resentToken)}`, { waitUntil: 'networkidle' });
+    await resendPage.getByRole('heading', { name: 'Your email has been confirmed. You can now sign in.' }).waitFor();
+    check(await loginStatus(resendEmail, PASSWORD) === 200, 'the resent link confirms the account through the browser');
     await resendPage.close();
 
     await registerAndVerify({ api: API, mailpit: MAILPIT, email: resetEmail, password: oldPassword });
@@ -107,7 +111,9 @@ async function main() {
     await requestPage.locator('#reset-request-email').fill(resetEmail);
     await requestPage.getByRole('button', { name: 'Send reset link' }).click();
     await requestPage.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
-    check((await requestPage.locator('.app-form-shell__subtitle').textContent())?.includes('If an account exists'), 'reset request acknowledgement is generic');
+    const resetNotice = requestPage.getByRole('main').getByRole('status').filter({ hasText: /^If an account exists for this email,/ });
+    await resetNotice.waitFor();
+    check(!(await resetNotice.innerText()).includes(resetEmail), 'reset request acknowledgement is generic');
     const resetToken = await waitForMailToken(MAILPIT, resetEmail, {
       pattern: /reset-password\?token=([^\s"'<>&]+)/,
       timeout: 60_000,
