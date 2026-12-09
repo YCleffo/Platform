@@ -19,6 +19,7 @@ import {
   launchBrowser,
   createCommercialAccount,
   navigateClientSide,
+  openCommercialBilling,
   selectDropdown,
   stableScreenshot,
 } from './e2e-support.mjs';
@@ -68,11 +69,7 @@ await context.route('https://provider.e2e.test/**', (route) =>
 );
 mkdirSync('screenshots', { recursive: true });
 const get = (path) => api(path, { token: access });
-async function billing(account) {
-  await navigateClientSide(page, '/cabinet');
-  await navigateClientSide(page, `/accounts/${account}/billing`);
-  await page.locator('#billing-legal-name').waitFor();
-}
+const billing = (account) => openCommercialBilling(page, account);
 async function settle(paymentId) {
   const pair = Object.entries(provider().payments ?? {}).find(
     ([, payment]) => payment.metadata.payment_id === paymentId,

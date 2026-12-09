@@ -155,6 +155,22 @@ export async function navigateClientSide(page, path) {
   }, path);
 }
 
+export async function openCommercialBilling(page, account) {
+  const path = `/accounts/${account}/billing`;
+  const sections = page.getByRole('navigation', { name: 'Account sections' }).getByRole('link');
+  const activeSection = (href) => sections.and(page.locator(`a[aria-current="page"][href="${href}"]`));
+  // Wait for the intermediate route to render before reopening billing with the same session.
+  if (new URL(page.url()).pathname === path) {
+    const members = `/accounts/${account}/members`;
+    await sections.and(page.locator(`a[href="${members}"]`)).click();
+    await activeSection(members).waitFor();
+  }
+  await navigateClientSide(page, path);
+  await activeSection(path).waitFor();
+  await page.locator('#billing-legal-name').waitFor();
+  await page.waitForFunction(() => !document.querySelector('.app-skeleton, .billing[aria-busy=true]'));
+}
+
 export async function assertPrimaryNavigation(page, path) {
   const expected = path.startsWith('/settings')
     ? '/settings'

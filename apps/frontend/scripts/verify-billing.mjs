@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { launchBrowser, openCommercialBilling, stableScreenshot } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -78,8 +78,7 @@ await context.route('**/api/**', async route => {
 async function signIn() {
   await page.goto(base + '/login'); await page.locator('#login-email').fill('fixture@example.test'); await page.locator('#login-password').fill('Fixture-only-password');
   await page.locator('form button[type=submit]').click(); await page.waitForURL(url => url.pathname === '/cabinet');
-  await navigateClientSide(page, `/accounts/${account.id}/billing`);
-  await page.locator('#billing-legal-name').waitFor();
+  await openCommercialBilling(page, account.id);
 }
 try {
   await signIn();
@@ -92,6 +91,7 @@ try {
   }, undefined, { timeout: 3000 });
   states.push('mobile billing opens with the active account section visible');
   await page.setViewportSize({ width: 1440, height: 900 });
+  await openCommercialBilling(page, account.id);
 
   const legalName = page.locator('#billing-legal-name');
   await legalName.fill('Unsaved billing draft');

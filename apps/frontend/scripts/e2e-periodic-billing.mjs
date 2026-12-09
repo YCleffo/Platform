@@ -18,6 +18,7 @@ import {
   launchBrowser,
   createCommercialAccount,
   navigateClientSide,
+  openCommercialBilling,
   selectDropdown,
   stableScreenshot,
 } from './e2e-support.mjs';
@@ -97,21 +98,7 @@ async function clock(instant) {
   );
   await uiLogin(page, owner); // Clock jumps intentionally expire old real sessions.
 }
-async function billing(account) {
-  const path = `/accounts/${account}/billing`;
-  // Reenter the view after a scheduler transition without losing in-memory authentication.
-  if (new URL(page.url()).pathname === path) {
-    const members = `/accounts/${account}/members`;
-    await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link').and(page.locator(`a[href="${members}"]`)).click();
-    await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link').and(page.locator(`a[aria-current="page"][href="${members}"]`)).waitFor();
-  }
-  await navigateClientSide(page, path);
-  await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link').and(page.locator(`a[aria-current="page"][href="${path}"]`)).waitFor();
-  await page.locator('#billing-legal-name').waitFor();
-  await page.waitForFunction(
-    () => !document.querySelector('.app-skeleton, .billing[aria-busy=true]'),
-  );
-}
+const billing = (account) => openCommercialBilling(page, account);
 function invoiceHash(invoice) {
   return sql(`SELECT md5(row_to_json(i)::text) FROM commercial.invoices i WHERE id='${invoice}'`);
 }

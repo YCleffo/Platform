@@ -4,7 +4,7 @@ import { navigateClientSide, selectDropdown } from './e2e-support.mjs';
 const finishTraining = /^(Завершить и проверить|Submit & Evaluate)$/i;
 const typingResultTitle = /^(Результаты тренировки|Training Results)$/i;
 const evidenceAttachment = /^(Скачать|Download) homework-example\.txt$/i;
-const materialPreview = /^(Просмотр|Preview) homework-material\.txt$/i;
+const materialPreview = /^(Предпросмотр|Preview) homework-material\.txt$/i;
 
 async function afterMutation(page, method, path, action, status = 200, requestMatches = () => true) {
   const [response] = await Promise.all([
