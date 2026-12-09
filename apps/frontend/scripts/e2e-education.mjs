@@ -484,7 +484,10 @@ try {
   );
 
   await page.getByRole('link', { name: 'Открыть занятие', exact: true }).click();
-  await page.getByRole('link', { name: 'Редактировать занятие', exact: true }).click();
+  await page.getByRole('button', { name: /^Действия для / }).click();
+  const editLesson = page.getByRole('menuitem', { name: 'Редактировать занятие', exact: true });
+  assert.equal(await editLesson.getAttribute('href'), `/lessons/${lessonId}/edit`);
+  await editLesson.click();
   await inspect(page, 'lesson-edit-ru-light', '/calendar');
   const rescheduledStart = new Date(Date.parse(header.now));
   await page.locator('#education-edit-starts-at').fill(wall(rescheduledStart, header.timezone));
@@ -665,7 +668,8 @@ try {
   await headerLink(`/groups/${group.id}`).click();
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
   report('completed lesson is visible through the group journal');
-  await page.getByRole('button', { name: 'Архивировать', exact: true }).click();
+  await page.getByRole('button', { name: 'Действия с группой', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Архивировать', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Архивировать', exact: true }).click();
   await page.getByText('Группа в архиве. История занятий сохранена.', { exact: true }).waitFor();
   const archivedGroup = (await api('/groups')).items.find((item) => item.id === group.id);

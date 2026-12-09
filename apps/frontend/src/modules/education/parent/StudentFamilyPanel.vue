@@ -3,6 +3,8 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -12,7 +14,7 @@ import { useEducationResource, useEducationError } from '../resources';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
 import EducationState from '../EducationState.vue';
-import { parentApi, type ParentInvitation, type Relationship } from './api';
+import { parentApi, type Guardian, type ParentInvitation, type Relationship } from './api';
 import type { PersonChoice } from '../api';
 import './parent.css';
 const props = defineProps<{ studentId: string }>();
@@ -143,6 +145,37 @@ function action(
       : parentApi.familyAction(org, student, personId, operation, signal),
   );
 }
+function familyActions(guardian: Guardian): MenuItem[] {
+  if (!data.value?.canManage) return [];
+  const items: MenuItem[] = [];
+  if (guardian.status === 'confirmed')
+    items.push({
+      id: 'invite',
+      label: t(guardian.invitation ? 'education.familyReinvite' : 'education.familyInvite'),
+      disabled: busy.value,
+    });
+  if (guardian.invitation && !guardian.invitation.usedAt && !guardian.invitation.revokedAt)
+    items.push({
+      id: 'invite/revoke',
+      label: t('education.familyRevokeInvite'),
+      disabled: busy.value,
+    });
+  if (guardian.status !== 'revoked' && pendingRevoke.value !== guardian.personId) {
+    if (items.length) items.push({ id: 'separator', kind: 'separator', label: '' });
+    items.push({
+      id: 'revoke',
+      label: t('education.familyRevoke'),
+      disabled: busy.value,
+      danger: true,
+    });
+  }
+  return items;
+}
+function selectFamilyAction(guardian: Guardian, item: MenuItem): void {
+  if (busy.value || !data.value?.canManage) return;
+  if (item.id === 'revoke') pendingRevoke.value = guardian.personId;
+  else if (item.id === 'invite' || item.id === 'invite/revoke') action(guardian.personId, item.id);
+}
 function update(personId: string, original: Relationship): void {
   void mutate((org, student, signal) =>
     parentApi.relationship(org, student, personId, changes.value[personId] ?? original, signal),
@@ -257,37 +290,13 @@ onScopeDispose(() => {
               >
                 {{ t('education.save') }}
               </AppButton>
-              <AppButton
-                v-if="guardian.status === 'confirmed'"
-                type="button"
-                :disabled="busy"
-                @click="action(guardian.personId, 'invite')"
-                variant="soft"
-              >
-                {{ t(guardian.invitation ? 'education.familyReinvite' : 'education.familyInvite') }}
-              </AppButton>
-              <AppButton
-                v-if="
-                  guardian.invitation &&
-                  !guardian.invitation.usedAt &&
-                  !guardian.invitation.revokedAt
-                "
-                type="button"
-                :disabled="busy"
-                @click="action(guardian.personId, 'invite/revoke')"
-                variant="soft"
-              >
-                {{ t('education.familyRevokeInvite') }}
-              </AppButton>
-              <AppButton
-                v-if="guardian.status !== 'revoked' && pendingRevoke !== guardian.personId"
-                type="button"
-                :disabled="busy"
-                @click="pendingRevoke = guardian.personId"
-                variant="soft"
-              >
-                {{ t('education.familyRevoke') }}
-              </AppButton>
+              <AppContextMenu
+                show-trigger
+                :contextual="false"
+                :items="familyActions(guardian)"
+                :label="t('menus.actionsFor', { name: guardian.name })"
+                @select="selectFamilyAction(guardian, $event)"
+              />
             </div>
             <div
               v-if="data.canConfirm && guardian.status !== 'confirmed'"

@@ -595,7 +595,7 @@ final readonly class ActivityAuthoringService
                 aggregateId: $assignmentId,
             );
         }
-        $this->realtime->relayPending(50);
+        $this->realtime->relayCommittedPending(50);
 
         return [
             'id' => $assignmentId,

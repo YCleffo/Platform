@@ -6,6 +6,28 @@ info:
 security:
   - bearerAuth: []
 paths:
+  /api/notifications/billing-recipients/{organizationId}/{bindingId}:
+    parameters:
+      - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+      - { in: path, name: bindingId, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: confirmBillingNotificationRecipient
+      description: Confirms the binding for the authenticated Core account with active membership and notifications.use permission.
+      responses:
+        '200': { description: Data contains confirmed true. }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: revokeBillingNotificationRecipient
+      description: Revokes the authenticated recipient's local consent before notifying Commercial.
+      responses:
+        '200': { description: Data contains revoked true. }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /api/notifications:
     parameters:
       - $ref: '#/components/parameters/Organization'

@@ -416,6 +416,8 @@ services:
     build:
       context: ./infra/mailpit
     restart: "no"
+    environment:
+      MP_MAX_MESSAGES: "0" # A new fixture delivery must not prune existing test mail.
     ports:
       - "127.0.0.1:${MAILPIT_TEST_UI_PORT:-8026}:8025"
     networks: [control_test_net]

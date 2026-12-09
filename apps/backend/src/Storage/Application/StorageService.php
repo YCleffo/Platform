@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Storage\Application;
 
+use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\DeviceManagement\Application\DeviceStore;
+use App\Shared\Application\HttpError;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -18,6 +20,7 @@ final readonly class StorageService
         private Mutation $mutations,
         private DeviceStore $devices,
         private int $maxFileSize = 5368709120,
+        private ?WorkspaceStorageTrash $trash = null,
     ) {}
 
     /** @return array<string,mixed> */
@@ -26,25 +29,34 @@ final readonly class StorageService
         $offset = max(0, (int) ($query['offset'] ?? 0));
         return match ($operation) {
             'space' => $this->store->space($scope),
-            'files' => $this->pageOf(fn(): array => $this->store->files($scope, $offset), $offset),
+            'files' => array_key_exists('folder', $query)
+                ? $this->directory($scope, $query['folder'], $offset)
+                : $this->pageOf(fn(): array => $this->store->files($scope, $offset), $offset),
             'conflicts' => $this->pageOf(fn(): array => $this->store->conflicts($scope, $offset), $offset),
             'file_versions' => ['items' => $this->store->fileVersions($scope, self::path($query['path'] ?? null))],
             default => throw new StorageError(404, 'not_found'),
         };
     }
 
+    /** @return array<string,mixed> */
+    private function directory(StorageScope $scope, mixed $folder, int $offset): array
+    {
+        $directory = $this->store->directory($scope, $folder === '' ? '' : self::path($folder), $offset);
+        return [...$this->pageOf(fn(): array => $directory['items'], $offset), 'folders' => $directory['folders']];
+    }
+
     /**
      * @param array<array-key,mixed> $body
      * @return array<string,mixed>
      */
-    public function write(string $operation, StorageScope $scope, array $body, ?string $id = null): array
+    public function write(string $operation, StorageScope $scope, array $body, ?string $id = null, ?AuthenticatedIdentity $identity = null): array
     {
         return match ($operation) {
             'rename_file' => $this->renameFile($scope, $body),
             'resolve_conflict' => $this->resolveConflict($scope, self::uuid($id), $body),
             'ticket' => $this->ticket($scope, $body),
             'restore_file' => $this->restoreFile($scope, $body),
-            'delete_file' => $this->deleteFile($scope, $body),
+            'delete_file' => $this->deleteFile($scope, $body, $identity),
             default => throw new StorageError(404, 'not_found'),
         };
     }
@@ -101,14 +113,34 @@ final readonly class StorageService
      * @param array<array-key,mixed> $body
      * @return array<string,mixed>
      */
-    private function deleteFile(StorageScope $scope, array $body): array
+    private function deleteFile(StorageScope $scope, array $body, ?AuthenticatedIdentity $identity): array
     {
-        self::only($body, ['path']);
+        self::only($body, ['path', 'fileId']);
         $path = self::path($body['path'] ?? null);
-        return $this->mutations->run($scope, 'delete', function () use ($scope, $path): array {
-            $this->store->deleteFile($scope, $path);
+        $fileId = array_key_exists('fileId', $body) ? self::uuid($body['fileId']) : null;
+        if ($identity === null || $identity->accountId !== $scope->accountId || $identity->personId !== $scope->personId) {
+            throw new StorageError(403, 'access_denied');
+        }
+        $trash = $this->trash ?? throw new StorageError(503, 'storage_unavailable');
+
+        try {
+            $trashId = $this->store->withFileDeletionTarget(
+                $scope,
+                $path,
+                $fileId,
+                fn(string $spaceId, ?string $liveFileId): ?string =>
+                    $trash->trashStorageFile($identity, $scope->organizationId, $spaceId, $path, $liveFileId, $fileId),
+            );
+        } catch (HttpError $error) {
+            throw new StorageError($error->status, $error->reason);
+        }
+        if ($fileId === null) {
             return ['path' => $path, 'deleted' => true];
-        });
+        }
+        if ($trashId === null) {
+            throw new StorageError(404, 'not_found');
+        }
+        return ['path' => $path, 'deleted' => true, 'trashItemId' => $trashId];
     }
 
     /**
@@ -125,6 +157,10 @@ final readonly class StorageService
         ));
     }
 
+    /**
+     * @param array<array-key,mixed> $body
+     * @return array<string,mixed>
+     */
     private function resolveConflict(StorageScope $scope, string $id, array $body): array
     {
         self::only($body, ['resolution']);
@@ -134,6 +170,10 @@ final readonly class StorageService
         return $this->mutations->run($scope, 'resolve_conflict', fn(): array => $this->store->resolveConflict($scope, $id, 'keep_server'));
     }
 
+    /**
+     * @param array<array-key,mixed> $body
+     * @return array<string,mixed>
+     */
     private function ticket(StorageScope $scope, array $body): array
     {
         self::only($body, ['purpose', 'path', 'expectedSha256', 'expectedSize']);

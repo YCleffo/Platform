@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Db\Exception\Exception as DbException;
 
 /**
  * Shared attempt-row transition and deadline-finalization helpers used by the
@@ -15,6 +17,7 @@ final readonly class ActivityAttemptRows
     public function __construct(
         private ConnectionInterface $db,
         private ActivityPluginRegistry $plugins,
+        private ?ActivityResultListenerInterface $resultListener = null,
     ) {}
 
     public function expireAttemptIfOverdue(string $orgId, string $attemptId): bool
@@ -37,7 +40,7 @@ final readonly class ActivityAttemptRows
             if (!is_array($row)) {
                 return false;
             }
-            return $this->expireLockedAttemptIfOverdue($attemptId, (string) $row['participantPersonId'], $row);
+            return $this->expireLockedAttemptIfOverdue($orgId, $attemptId, (string) $row['participantPersonId'], $row);
         });
     }
 
@@ -68,20 +71,52 @@ final readonly class ActivityAttemptRows
                 if (!is_string($attId) || $attId === '') {
                     continue;
                 }
-                $this->expireLockedAttemptIfOverdue($attId, $personId, ActivityPayload::assoc($row));
+                $this->expireLockedAttemptIfOverdue($orgId, $attId, $personId, ActivityPayload::assoc($row));
             }
         });
     }
 
     /** @param array<string, mixed> $row A scoped attempt row locked by the caller's transaction. */
-    public function expireLockedAttemptIfOverdue(string $attemptId, string $actorPersonId, array $row): bool
+    public function expireLockedAttemptIfOverdue(string $orgId, string $attemptId, string $actorPersonId, array $row): bool
     {
         $deadline = ActivityAttemptDeadline::fromStorage($row['expires_at'] ?? null);
         if (($row['state'] ?? null) !== 'IN_PROGRESS' || !$deadline->isOverdue(time())) {
             return false;
         }
         $this->finalizeExpiredAttemptRow($attemptId, $actorPersonId, $row);
+        $this->projectResult($orgId, $attemptId);
         return true;
+    }
+
+    /** Call only after a result transition while the attempt row is locked. Never use a learner-masked HTTP DTO here. */
+    public function projectResult(string $orgId, string $attemptId): void
+    {
+        if ($this->resultListener === null) {
+            return;
+        }
+        $row = $this->db->createCommand(
+            'SELECT a.state, a.revision, a.activity_id::text AS "activityId",
+                    a.assignment_id::text AS "assignmentId", a.participant_person_id::text AS "participantPersonId",
+                    a.participant_account_id::text AS "participantAccountId",
+                    a.raw_score AS "rawScore", a.max_score AS "maxScore", a.percentage, a.passed,
+                    a.evaluated_at IS NOT NULL AS "isEvaluated", a.results_published_at IS NOT NULL AS "resultsPublished",
+                    i.title AS "activityTitle"
+             FROM activity.attempts a
+             JOIN activity.items i ON i.id = a.activity_id
+             WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)',
+            [':id' => $attemptId, ':org' => $orgId],
+        )->queryOne();
+        if (!is_array($row)) {
+            throw new \LogicException('Locked Activity result is missing.');
+        }
+        try {
+            $this->resultListener->onResultChanged($orgId, $attemptId, $row);
+        } catch (DbException $error) {
+            if (in_array($error->errorInfo[0] ?? null, ['55P03', '40P01'], true)) {
+                throw new HttpError(503, 'activity_result_retry');
+            }
+            throw $error;
+        }
     }
 
     /**
@@ -93,14 +128,7 @@ final readonly class ActivityAttemptRows
     private function finalizeExpiredAttemptRow(string $attemptId, string $actorPersonId, array $row): void
     {
         $pluginCode = isset($row['pluginCode']) && is_string($row['pluginCode']) ? $row['pluginCode'] : '';
-        $plugin = null;
-        if ($pluginCode !== '') {
-            try {
-                $plugin = $this->plugins->get($pluginCode);
-            } catch (\Throwable) {
-                $plugin = null;
-            }
-        }
+        $plugin = $this->plugins->has($pluginCode) ? $this->plugins->get($pluginCode) : null;
         if ($plugin !== null && isset($row['exJson'])) {
             $cfg = ActivityPayload::decodeObject((string) ($row['cfgJson'] ?? '{}'));
             $cfg['passingScorePercent'] = (int) ($row['passingScorePercent'] ?? $cfg['passingScorePercent'] ?? 60);
@@ -139,7 +167,7 @@ final readonly class ActivityAttemptRows
             )->execute();
         } else {
             $this->db->createCommand(
-                "UPDATE activity.attempts SET state = 'EXPIRED', updated_at = now() WHERE id = CAST(:id AS uuid)",
+                "UPDATE activity.attempts SET state = 'EXPIRED', revision = revision + 1, updated_at = now() WHERE id = CAST(:id AS uuid)",
                 [':id' => $attemptId],
             )->execute();
         }

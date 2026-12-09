@@ -4,6 +4,7 @@ import { SupersededOperationError } from '@/shared/api/errors';
 import type { CommercialBillingApi } from '@/shared/api/commercial/billing';
 import { createIdempotencyKey } from '@/shared/api/idempotency';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { formatMoney } from '@/shared/formatting/money';
 import type { Invoice, Payment, PlanChange, Receipt, Refund, RefundList } from '@/shared/types';
 import { remainingRefundLines, refundSelection, type RefundLine } from './refundItems';
 
@@ -20,11 +21,12 @@ export interface BillingDocumentsOptions {
     successMessage?: string,
   ) => void;
   showToast: (message: string) => void;
-  translate: (key: string) => string;
+  locale: Readonly<Ref<string>>;
+  translate: (key: string, values?: Record<string, string>) => string;
 }
 
 export function useBillingDocuments(options: BillingDocumentsOptions) {
-  const { accountId, billingApi, canManage, actionBusy, askConfirm, showToast, translate } =
+  const { accountId, billingApi, canManage, actionBusy, askConfirm, showToast, locale, translate } =
     options;
 
   const invoiceDoc = ref<Invoice | null>(null);
@@ -144,18 +146,16 @@ export function useBillingDocuments(options: BillingDocumentsOptions) {
       return;
     }
     const selected = items;
+    const account = accountId.value;
+    const key = createIdempotencyKey();
+    const amount = formatMoney(refundTotal.value, payment.currency, locale.value);
     refundOpen.value = false;
     askConfirm(
       translate('billing.refundTitle'),
-      translate('billing.refundText'),
+      translate('billing.refundConfirmAmount', { amount }),
       translate('billing.refundPayment'),
       async () => {
-        await billingApi.createRefund(
-          accountId.value,
-          payment.id,
-          selected,
-          createIdempotencyKey(),
-        );
+        await billingApi.createRefund(account, payment.id, selected, key);
         showToast(translate('billing.refundCreated'));
         viewPayment(payment.id);
       },

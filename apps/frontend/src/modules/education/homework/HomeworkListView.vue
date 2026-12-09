@@ -14,6 +14,7 @@ import { educationApi } from '../api';
 import EducationState from '../EducationState.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useEducationError } from '../resources';
+import GroupNavigation from '../GroupNavigation.vue';
 import {
   assignmentStates,
   submissionStates,
@@ -48,6 +49,7 @@ const filters = computed(() => ({
   sort: queryString('sort') || 'dueAt',
   offset: Math.max(0, Number(queryString('offset')) || 0),
 }));
+const navigationGroupId = computed(() => (props.student ? '' : filters.value.groupId));
 watch(
   () => route.query,
   () => {
@@ -140,6 +142,9 @@ function date(value: string): string {
     @clear-search="reset"
     @retry="refresh"
   >
+    <template v-if="navigationGroupId" #navigation>
+      <GroupNavigation :group-id="navigationGroupId" active="homework" />
+    </template>
     <template #header-actions>
       <AppButton
         v-if="!student"

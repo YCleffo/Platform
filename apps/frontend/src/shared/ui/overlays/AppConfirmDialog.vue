@@ -9,12 +9,14 @@ withDefaults(
     confirmLabel: string;
     cancelLabel?: string;
     busy?: boolean;
+    confirmDisabled?: boolean;
     danger?: boolean;
   }>(),
   {
     description: undefined,
     cancelLabel: undefined,
     busy: false,
+    confirmDisabled: false,
     danger: false,
   },
 );
@@ -50,7 +52,8 @@ const emit = defineEmits<{ confirm: [] }>();
           :variant="danger ? 'danger' : 'primary'"
           leading-icon="check"
           :loading="busy"
-          @click="emit('confirm')"
+          :disabled="confirmDisabled || busy"
+          @click="!confirmDisabled && !busy && emit('confirm')"
         >
           {{ confirmLabel }}
         </AppButton>

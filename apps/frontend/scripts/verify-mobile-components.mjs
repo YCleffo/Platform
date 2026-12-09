@@ -47,7 +47,7 @@ try {
     const page = await context.newPage(); const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route((url) => url.pathname.startsWith('/api/'), (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [], total: 0 }) }));
-    await page.goto(base + '/settings/components');
+    await page.goto(base + '/__dev/components');
     await page.locator('#demo-date').waitFor();
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     assert.equal(await overflow(), false);
@@ -192,7 +192,7 @@ try {
   }
   const context = await browser.newContext({ timezoneId: 'America/New_York' });
   const page = await context.newPage();
-  await page.goto(base + '/settings/components'); await page.locator('#demo-datetime').fill('2026-03-08T02:30');
+  await page.goto(base + '/__dev/components'); await page.locator('#demo-datetime').fill('2026-03-08T02:30');
   await page.locator('#demo-date').focus();
   assert.equal(await page.locator('#demo-datetime').evaluate((input) => input.checkValidity()), false, 'Nonexistent DST wall time must be rejected');
   await context.close();

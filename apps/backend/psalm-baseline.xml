@@ -110,16 +110,6 @@
       <code><![CDATA[$detail['submission']['state']]]></code>
     </MixedArrayAccess>
   </file>
-  <file src="src/Education/Application/HomeworkAttemptLinker.php">
-    <MixedArrayAccess>
-      <code><![CDATA[$detail['assignment']['status']]]></code>
-      <code><![CDATA[$detail['assignment']['status']]]></code>
-      <code><![CDATA[$detail['recipient']['id']]]></code>
-      <code><![CDATA[$detail['submission']['id']]]></code>
-      <code><![CDATA[$detail['submission']['state']]]></code>
-      <code><![CDATA[$detail['submission']['state']]]></code>
-    </MixedArrayAccess>
-  </file>
   <file src="src/Education/Application/HomeworkFileService.php">
     <MixedArgumentTypeCoercion>
       <code><![CDATA[function () use ($scope, $id, $fileId): array {
@@ -470,17 +460,6 @@
         )]]></code>
       <code><![CDATA[fn(): array => $this->store->resolveConflict($scope, $id, 'keep_server')]]></code>
     </MixedArgumentTypeCoercion>
-    <MixedReturnTypeCoercion>
-      <code><![CDATA[array<string,mixed>]]></code>
-      <code><![CDATA[match ($operation) {
-            'rename_file' => $this->renameFile($scope, $body),
-            'resolve_conflict' => $this->resolveConflict($scope, self::uuid($id), $body),
-            'ticket' => $this->ticket($scope, $body),
-            'restore_file' => $this->restoreFile($scope, $body),
-            'delete_file' => $this->deleteFile($scope, $body),
-            default => throw new StorageError(404, 'not_found'),
-        }]]></code>
-    </MixedReturnTypeCoercion>
   </file>
   <file src="src/Storage/Infrastructure/BinaryCleanup.php">
     <MixedArgument>

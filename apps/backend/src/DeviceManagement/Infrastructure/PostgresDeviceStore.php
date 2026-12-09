@@ -435,9 +435,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 self::DEVICE . ' WHERE ' . self::where('d') . ' AND d.id=CAST(:id AS uuid) FOR UPDATE OF d',
                 [...self::owner($scope), ':id' => $deviceId],
             ) ?? throw new DeviceError(404, 'not_found');
-            if ($stateVersion !== null && (int) $device['stateVersion'] !== $stateVersion) {
-                throw new DeviceError(409, 'state_version_conflict');
-            }
+            self::assertDeviceStateVersion($device, $stateVersion);
             if ($device['enrollmentState'] === 'revoked') {
                 throw new DeviceError(409, 'device_revoked');
             }
@@ -659,11 +657,12 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 WHERE device_id=CAST(:device AS uuid) AND state IN ('queued','delivered') AND expires_at<now()",
                 [':device' => $deviceId],
             )->execute();
+            // A poll must not overwrite the expiration written by a concurrent cancellation.
             $commands = $this->all(
                 "SELECT id::text,kind,payload,expires_at::text AS \"expiresAt\",state FROM device_management.device_commands
                 WHERE device_id=CAST(:device AS uuid)
                 AND (state='queued' OR (state='delivered' AND delivered_at < now() - interval '30 seconds'))
-                ORDER BY id LIMIT 20",
+                ORDER BY id LIMIT 20 FOR UPDATE",
                 [':device' => $deviceId],
             );
             foreach ($commands as $command) {
@@ -795,7 +794,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
             'testAdapter' => $this->allowTestAdapter && ($evidence['testAdapter'] ?? false) === true];
     }
 
-    private function lockOwnedDevice(Scope $scope, string $deviceId, ?int $stateVersion): array
+    private function lockOwnedDevice(Scope $scope, string $deviceId, ?int $stateVersion = null): array
     {
         $device = $this->one(
             self::DEVICE . ' WHERE ' . self::where('d') . ' AND d.id=CAST(:device AS uuid) FOR UPDATE OF d',
@@ -804,24 +803,46 @@ final readonly class PostgresDeviceStore implements DeviceStore
         if ($device['enrollmentState'] === 'revoked') {
             throw new DeviceError(409, 'device_revoked');
         }
+        self::assertDeviceStateVersion($device, $stateVersion);
+        return $device;
+    }
+
+    private static function assertDeviceStateVersion(array $device, ?int $stateVersion): void
+    {
         if ($stateVersion !== null && (int) $device['stateVersion'] !== $stateVersion) {
             throw new DeviceError(409, 'state_version_conflict');
         }
-        return $device;
     }
 
     /** @return array<string,mixed> */
     public function cancelAssignment(Scope $scope, string $deviceId, string $sessionId, ?int $stateVersion): array
     {
         return $this->db->transaction(function () use ($scope, $deviceId, $sessionId, $stateVersion): array {
-            $this->lockOwnedDevice($scope, $deviceId, $stateVersion);
-            $session = $this->session($scope, $deviceId, $sessionId) ?? throw new DeviceError(404, 'not_found');
+            // Take the same locks in the same order as the agent's AUTHORIZED -> PREPARING transition.
+            $device = $this->lockOwnedDevice($scope, $deviceId);
+            $session = $this->one(
+                'SELECT status,evidence->>\'cleanupDone\' AS "cleanupDone" FROM device_management.device_sessions
+                WHERE device_id=CAST(:device AS uuid) AND id=CAST(:session AS uuid) AND organization_id=CAST(:org AS uuid)
+                AND owner_account_id=CAST(:actor AS uuid) FOR UPDATE',
+                [...self::owner($scope), ':device' => $deviceId, ':session' => $sessionId],
+            ) ?? throw new DeviceError(404, 'not_found');
             if ($session['status'] === 'CLOSED') {
-                return ['sessionId' => $sessionId, 'cancelled' => true];
+                // Real completion has validated cleanup evidence. Check the recorded result before the stale version
+                // on a cancellation retry, as the original write already advanced the version.
+                $cancelled = $session['cleanupDone'] !== 'true' && $this->one(
+                    "SELECT 1 FROM device_management.device_events
+                    WHERE device_id=CAST(:device AS uuid) AND kind='assignment_cancelled' AND payload->>'sessionId'=:session
+                    LIMIT 1",
+                    [':device' => $deviceId, ':session' => $sessionId],
+                ) !== null;
+                if ($cancelled) {
+                    return ['sessionId' => $sessionId, 'cancelled' => true];
+                }
             }
             if ($session['status'] !== 'AUTHORIZED') {
                 throw new DeviceError(409, 'assignment_already_started');
             }
+            self::assertDeviceStateVersion($device, $stateVersion);
             $this->db->createCommand("UPDATE device_management.device_sessions SET status='CLOSED',desired_status='CLOSED',ended_at=now()
                 WHERE id=CAST(:session AS uuid)", [':session' => $sessionId])->execute();
             $this->db->createCommand(

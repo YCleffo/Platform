@@ -29,7 +29,6 @@ final readonly class EducationService
         private PermissionService $permissions,
         private OrganizationRepository $organizations,
         private ?CurriculumStore $curriculum = null,
-        private ?ActivityResultSink $activityResults = null,
         private ?HomeworkService $homework = null,
         private ?StudentFamily $families = null,
         private ?ActivityEngineService $activityEngine = null,
@@ -261,7 +260,6 @@ final readonly class EducationService
             $this->achievements,
             $this->activityView,
             $this->pluginRegistry,
-            $this->activityResults,
         );
     }
 

@@ -218,6 +218,7 @@ async function inviteParent(page, student, parent) {
 
 async function issueParentCode(page, studentId, parentId, label) {
   const family = page.locator('.edu-family');
+  await openGuardianActions(page, parentId);
   const [response] = await Promise.all([
     page.waitForResponse(
       (result) =>
@@ -225,13 +226,20 @@ async function issueParentCode(page, studentId, parentId, label) {
         new URL(result.url()).pathname ===
           `/api/education/students/${studentId}/guardians/${parentId}/invite`,
     ),
-    family.getByRole('button', { name: label, exact: true }).click(),
+    page.getByRole('menuitem', { name: label, exact: true }).click(),
   ]);
   assert.ok(response.ok(), `Parent invitation issuance returned HTTP ${response.status()}`);
   const { data } = await response.json();
   const shown = await family.locator('.edu-family-invite code').innerText();
   assert.ok(shown.trim() === data.code, 'The parent invitation code was not shown to the issuer.');
   return data;
+}
+
+async function openGuardianActions(page, parentId) {
+  const guardian = page.locator('.edu-family .edu-list__item').filter({
+    has: page.locator(`#family-relationship-${parentId}`),
+  });
+  await guardian.getByRole('button', { name: /^Действия для / }).click();
 }
 
 async function activateParent(page, code, success) {
@@ -371,6 +379,7 @@ async function verifyStudent(teacher, first) {
     path: 'screenshots/education-real/student-documents.png',
     animations: 'disabled',
   });
+  await captureAuthenticated(page, { suite: 'education-student', screen: 'documents' });
   console.log(
     'Student invitation, login, lesson details and private S3 upload/download verified after reload.',
   );
@@ -540,7 +549,8 @@ async function verifyParent(teacher, first) {
   await page.getByText(first.title, { exact: true }).waitFor();
   await navigateClientSide(teacher.page, `/students/${first.id}`);
   const family = teacher.page.locator('.edu-family');
-  await family.getByRole('button', { name: 'Отозвать связь', exact: true }).click();
+  await openGuardianActions(teacher.page, fixture.accounts.parent.personId);
+  await teacher.page.getByRole('menuitem', { name: 'Отозвать связь', exact: true }).click();
   await family.getByRole('group', { name: 'Отозвать связь' }).getByRole('button').first().click();
   await family.getByText('Представитель · Отозвана', { exact: true }).waitFor();
   if (!(await unavailable.isVisible())) {

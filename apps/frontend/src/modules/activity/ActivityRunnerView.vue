@@ -656,10 +656,30 @@ onBeforeUnmount(() => {
       </AppPageHeader>
 
       <div
-        v-if="attempt.state === 'PENDING_REVIEW'"
+        v-if="submitting"
         class="uact-result"
+        role="status"
+      >
+        {{ actT('submittingNote') }}
+      </div>
+      <div
+        v-else-if="attempt.state === 'PENDING_REVIEW'"
+        class="uact-result"
+        role="status"
       >
         <strong>{{ actT('pendingReviewNote') }}</strong>
+      </div>
+
+      <div
+        v-else-if="
+          attempt.state === 'EVALUATED' &&
+          attempt.resultsPublished === false &&
+          attempt.percentage === null
+        "
+        class="uact-result"
+        role="status"
+      >
+        {{ actT('pendingPublicationNote') }}
       </div>
 
       <div

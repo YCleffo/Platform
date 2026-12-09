@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { launchBrowser, openCommercialBilling, stableScreenshot } from './e2e-support.mjs';
 
+const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -11,7 +12,7 @@ await context.addInitScript(() => { localStorage.setItem('platform.locale', 'en'
 const page = await context.newPage();
 const errors = []; const states = [];
 page.on('pageerror', error => errors.push(error.message));
-mkdirSync('screenshots', { recursive: true });
+mkdirSync(artifacts, { recursive: true });
 const now = '2026-11-03T00:00:00Z';
 const id = n => `019c0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const account = { id: id(1), code: 'fixture', display_name: 'Billing fixture', legal_name: 'Saved company', status: 'active', onboarding_state: 'ready_for_subscription', role: 'owner', created_at: now, updated_at: now,
@@ -27,6 +28,9 @@ const payment = { id: id(9), invoice_id: invoice.id, status: 'pending', currency
 let refunds = [];
 let checkoutCalls = 0; let subscriptionCreates = 0; let checkoutRelease; let profilePayload; let refundPayload;
 let change = null;
+let renewalFailure = null;
+let renewalWrites = 0;
+const renewalKeys = [];
 const state = () => ({ billing_profile: profile, subscription_id: subscription.status === 'cancelled' ? null : subscription.id,
   pending_invoice_id: invoice.status === 'issued' ? invoice.id : null, pending_payment_id: payment.status === 'pending' ? payment.id : null,
   latest_invoice_id: invoice.id, latest_payment_id: payment.id, plan_change_id: change?.status === 'scheduled' ? change.id : null,
@@ -51,7 +55,23 @@ await context.route('**/api/**', async route => {
   else if (path.endsWith('/payment-methods')) data = { items: [] };
   else if (path.endsWith('/subscriptions') && request.method() === 'POST') { subscriptionCreates++; data = { id: subscription.id, status: 'draft' }; }
   else if (path.endsWith(`/subscriptions/${subscription.id}`)) data = subscription;
-  else if (path.endsWith('/auto-renew/cancel')) { subscription.auto_renew_enabled = false; data = { id: subscription.id, auto_renew_enabled: false }; }
+  else if (path.endsWith('/auth/reauthenticate')) return route.fulfill({ status: 204 });
+  else if (path.endsWith('/auto-renew/cancel')) {
+    const key = request.headers()['idempotency-key'];
+    renewalKeys.push(key);
+    if (renewalFailure === 'lost') return route.abort('failed');
+    if (renewalFailure) {
+      const code = renewalFailure;
+      renewalFailure = null;
+      return route.fulfill({
+        status: code === 'operation_rejected' ? 409 : 403,
+        json: { error: { code, message: 'Fixture rejected operation' } },
+      });
+    }
+    renewalWrites++;
+    subscription.auto_renew_enabled = false;
+    data = { id: subscription.id, auto_renew_enabled: false };
+  }
   else if (path.endsWith(`/subscriptions/${subscription.id}/cancel`)) { subscription.status = 'cancelled'; data = { id: subscription.id, status: 'cancelled' }; }
   else if (path.endsWith('/plan-changes') && request.method() === 'POST') {
     change = { id: id(30), source_subscription_id: subscription.id, target_subscription_id: id(31), old_plan_price_id: id(3), new_plan_price_id: id(3), old_quantity: 3, new_quantity: 2, change_kind: 'downgrade', status: 'scheduled', compensation_status: null, compensation_reason: null, compensation_origin: null, calculation: {}, currency: 'RUB', proration_net_minor: 0, amount_due_minor: 0, period_start: now, period_end: subscription.current_period_end, invoice_id: null, applied_at: null, invoice_status: null, payment_id: null, payment_status: null };
@@ -79,6 +99,11 @@ async function signIn() {
   await page.goto(base + '/login'); await page.locator('#login-email').fill('fixture@example.test'); await page.locator('#login-password').fill('Fixture-only-password');
   await page.locator('form button[type=submit]').click(); await page.waitForURL(url => url.pathname === '/cabinet');
   await openCommercialBilling(page, account.id);
+}
+async function selectBillingAction(label) {
+  await page.locator('.billing').getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: label, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
 }
 try {
   await signIn();
@@ -157,9 +182,37 @@ try {
   await page.getByText(/Enter the document number shown/).waitFor();
   await page.locator('#billing-history-query').fill(payment.id.slice(-8)); await page.getByRole('button', { name: 'Find', exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll('.billing__history tbody tr').length === 1);
-  await page.getByRole('button', { name: 'Cancel auto-renewal', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel auto-renewal', exact: true }).click();
+  const renewalAction = 'Cancel auto-renewal';
+  renewalFailure = 'operation_rejected';
+  await selectBillingAction(renewalAction);
+  await page.locator('.billing').getByRole('alert').waitFor();
+  assert.equal(await page.locator('.billing').getByRole('link', { name: 'Open Security Center' }).count(), 0);
+  assert.equal(renewalWrites, 0);
+
+  renewalFailure = 'lost';
+  await selectBillingAction(renewalAction);
+  await page.getByText(/The response was lost/).waitFor();
+  assert.equal(await page.locator('.billing').getByRole('button', { name: 'Actions', exact: true }).count(), 0);
+  await page.getByRole('button', { name: 'Check server status', exact: true }).click();
+  await page.getByText(/The response was lost/).waitFor({ state: 'hidden' });
+  assert.equal(renewalWrites, 0, 'Rechecking the server must not submit the action');
+
+  renewalFailure = 'mfa_enrollment_required';
+  await selectBillingAction(renewalAction);
+  await page.locator('.billing').getByRole('link', { name: 'Open Security Center' }).click();
+  await page.getByRole('link', { name: 'Return to billing', exact: true }).click();
+  await page.locator('#billing-legal-name').waitFor();
+  assert.equal(renewalWrites, 0, 'Returning from MFA setup cannot submit a financial action');
+
+  renewalFailure = 'recent_authentication_required';
+  await selectBillingAction(renewalAction);
+  await page.locator('#reauth-password').fill('Fixture-only-password');
+  await page.locator('#reauth-password').locator('xpath=ancestor::form').locator('button[type="submit"]').click();
   await page.getByText('Auto-renewal is disabled.', { exact: true }).waitFor(); assert.equal(subscription.status, 'active');
+  assert.equal(renewalWrites, 1);
+  assert.ok(renewalKeys.at(-1));
+  assert.equal(renewalKeys.at(-2), renewalKeys.at(-1), 'Step-up keeps the original request idempotency key');
+  states.push('distinct domain, lost response, MFA enrollment and recent-auth outcomes; no implicit execution on return');
   states.push('receipt, history search, period-end auto-renew cancellation preserves active access');
   await page.getByRole('button', { name: 'EN: Change language' }).click();
   await page.locator('#billing-plan').click();
@@ -180,19 +233,20 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `Billing overflow at ${width}`);
     const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
     assert.deepEqual(axe.violations.map(v => v.id), []);
-    await stableScreenshot(page, `screenshots/billing-${width}.png`);
+    await stableScreenshot(page, `${artifacts}/billing-${width}.png`);
   }
-  await page.getByRole('button', { name: 'End access now', exact: true }).click();
+  await page.locator('.billing').getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'End access now', exact: true }).click();
   await page.getByRole('dialog').getByText(/Access ends immediately/).waitFor();
   await page.getByRole('dialog').getByRole('button', { name: 'End access now', exact: true }).click();
   await page.getByText('Subscription cancelled.', { exact: true }).waitFor();
   assert.equal(subscription.status, 'cancelled');
   await page.getByRole('heading', { name: 'Subscription access is inactive', exact: true }).waitFor();
   states.push('immediate cancellation has explicit immediate-access warning and separate refund semantics');
-  assert.deepEqual(errors, []); writeFileSync('screenshots/billing-results.json', JSON.stringify({ passed: true, fixture: 'HTTP UI only', states }, null, 2));
+  assert.deepEqual(errors, []); writeFileSync(`${artifacts}/billing-results.json`, JSON.stringify({ passed: true, fixture: 'HTTP UI only', states }, null, 2));
   console.log(JSON.stringify({ passed: true, fixture: 'HTTP UI only', states }));
 } catch (error) {
   console.error('Billing original error:', error);
   try { console.error('Billing browser state:', await page.locator('[role=alert]').allTextContents(), errors); } catch {}
-  await stableScreenshot(page, 'screenshots/billing-failure.png'); throw error;
+  await stableScreenshot(page, `${artifacts}/billing-failure.png`); throw error;
 } finally { await context.close(); await browser.close(); }

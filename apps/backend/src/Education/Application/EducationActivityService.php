@@ -30,7 +30,6 @@ final readonly class EducationActivityService
         private ?AchievementService $achievements = null,
         private ?ActivityResultView $activityView = null,
         private ?ActivityPluginRegistry $pluginRegistry = null,
-        private ?ActivityResultSink $activityResults = null,
     ) {}
 
     /** @return array<string,mixed> */
@@ -319,10 +318,10 @@ final readonly class EducationActivityService
         $submissionPayload = $this->buildCanonicalSubmission($pluginCode, ActivityPayload::assoc($input), $current);
         $stateStr = (string) ($current['state'] ?? 'IN_PROGRESS');
         if ($stateStr !== 'IN_PROGRESS') {
-            if (in_array($stateStr, ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
+            if (in_array($stateStr, ['PENDING_REVIEW', 'EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
                 $stored = ActivityPayload::assoc($current['answers'] ?? null);
                 if ($this->sameNormalizedSubmission($pluginCode, $stored, $submissionPayload)) {
-                    return $this->activityView?->forAttempt($scope->organizationId, $attemptId, publishedOnly: true) ?? ['attemptId' => $attemptId];
+                    return $this->finishView($scope, $attemptId, $stateStr);
                 }
             }
             throw new EducationError(409, 'attempt_finished');
@@ -331,16 +330,26 @@ final readonly class EducationActivityService
         $submitInput = [
             'revision' => (int) ($current['revision'] ?? 1),
             'submission' => $submissionPayload,
+            // Keep identical concurrent Education finishes replayable through the same engine transition.
+            'idempotencyKey' => $attemptId,
         ];
         if (isset($submissionPayload['telemetry']) && is_array($submissionPayload['telemetry'])) {
             $submitInput['telemetry'] = $submissionPayload['telemetry'];
         }
 
-        $this->runEngineCall(fn(): array => $this->engine()->submitAttempt($idObj, $scope->organizationId, $attemptId, $submitInput));
-        $this->achievements?->recordAttempt($scope, $attemptId);
-        $this->activityResults?->finished($scope, $attemptId);
+        $attempt = $this->runEngineCall(fn(): array => $this->engine()->submitAttempt($idObj, $scope->organizationId, $attemptId, $submitInput));
+        return $this->finishView($scope, $attemptId, (string) $attempt['state']);
+    }
 
-        return $this->activityView?->forAttempt($scope->organizationId, $attemptId, publishedOnly: true) ?? ['attemptId' => $attemptId];
+    /** @return array<string, mixed> */
+    private function finishView(Scope $scope, string $attemptId, string $state): array
+    {
+        return [
+            'attemptId' => $attemptId,
+            'state' => $state,
+            'resultsPublished' => false,
+            ...($this->activityView?->forAttempt($scope->organizationId, $attemptId, publishedOnly: true) ?? []),
+        ];
     }
 
     /**
@@ -484,7 +493,7 @@ final readonly class EducationActivityService
             $id,
             'Revoked by teacher',
         ));
-        $studentId = $this->achievements?->reconcileForRevokedAttempt($scope->organizationId, $id) ?? '';
+        $studentId = $this->achievements?->studentForAttemptHistory($scope->organizationId, $id) ?? '';
 
         return [
             'id' => $id,

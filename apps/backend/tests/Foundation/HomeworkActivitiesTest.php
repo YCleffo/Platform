@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Education\Application\HomeworkActivityService;
 use App\Education\Application\HomeworkService;
 use App\Education\Application\Scope;
@@ -79,6 +80,109 @@ final class HomeworkActivitiesTest extends HomeworkFixture
         $this->expectException(HttpError::class);
         $this->expectExceptionMessage('max_attempts_reached');
         $runner->startAttempt($identity, $org, $activityId, ['assignmentId' => $assignmentId]);
+    }
+
+    public static function resultProjectionFailures(): iterable
+    {
+        yield 'runner, attachment insert fails' => [false, 'homework_attempt_links'];
+        yield 'runner, achievement insert fails' => [false, 'achievement_events'];
+        yield 'Education, attachment insert fails' => [true, 'homework_attempt_links'];
+        yield 'Education, achievement insert fails' => [true, 'achievement_events'];
+    }
+
+    #[DataProvider('resultProjectionFailures')]
+    public function testResultAndRequiredEffectsRollBackAndReplayThroughBothEntrypoints(bool $educationEndpoint, string $table): void
+    {
+        $lesson = $this->education->write('create_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Result transaction',
+            'startsAt' => '2026-01-10T15:00:00Z', 'endsAt' => '2026-01-10T16:00:00Z',
+        ]);
+        $this->education->write('complete_lesson', $this->teacher, [], $lesson['id']);
+        $assignment = $this->typing(['dueAt' => null, 'lessonId' => $lesson['id']]);
+        $detail = $this->detail($assignment['id']);
+        $runner = $this->container->get(ActivityEngineService::class);
+        $identity = $this->learner['identity'];
+        $scope = $this->learner['scope'];
+        $org = $scope->organizationId;
+        $activity = $detail['recipient']['activityId'];
+        $activityAssignment = $detail['recipient']['activityAssignmentId'];
+        $start = $runner->startAttempt($identity, $org, $activity, ['assignmentId' => $activityAssignment]);
+        $attempt = $start['id'];
+        $typed = mb_substr($start['exercise']['promptText'], 0, 25);
+        $input = [
+            'revision' => $start['revision'], 'idempotencyKey' => $this->id(),
+            'submission' => ['typedText' => $typed, 'elapsedSeconds' => 15],
+        ];
+        $submit = $educationEndpoint
+            ? fn(): array => $this->education->write('student_finish_attempt', $scope, ['typed' => $typed, 'elapsedSeconds' => 15], $attempt)
+            : fn(): array => $runner->submitAttempt($identity, $org, $attempt, $input);
+
+        $this->db->createCommand(<<<'SQL'
+CREATE FUNCTION pg_temp.reject_activity_projection() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'fixture projection failure';
+END
+$$;
+SQL)->execute();
+        // The data provider selects one of two static names to fail exactly its persisted effect.
+        $this->db->createCommand("CREATE TRIGGER reject_activity_projection BEFORE INSERT ON education.{$table}
+            FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_activity_projection()")->execute();
+        try {
+            $submit();
+            self::fail('The mandatory consequence failure was swallowed.');
+        } catch (\Yiisoft\Db\Exception\Exception $error) {
+            self::assertStringContainsString('fixture projection failure', $error->getMessage());
+        } finally {
+            $this->db->createCommand("DROP TRIGGER reject_activity_projection ON education.{$table}")->execute();
+        }
+
+        self::assertSame('IN_PROGRESS', $runner->getAttempt($identity, $org, $attempt)['state']);
+        self::assertSame(0, $this->rowCount('activity_journal_sync', 'attempt_id', $attempt));
+        self::assertSame(0, $this->rowCount('homework_attempt_links', 'attempt_id', $attempt));
+        self::assertSame(0, $this->rowCount('achievement_events', 'source_id', $attempt));
+        self::assertNull($this->detail($assignment['id'])['submission']['selectedActivityAttemptId']);
+
+        self::assertSame('EVALUATED', $submit()['state']);
+        self::assertSame('EVALUATED', $submit()['state']);
+        self::assertSame(1, $this->rowCount('activity_journal_sync', 'attempt_id', $attempt));
+        self::assertSame(1, $this->rowCount('result_revisions', 'source_activity_attempt_id', $attempt));
+        self::assertSame(1, $this->rowCount('homework_attempt_links', 'attempt_id', $attempt));
+        self::assertSame(1, $this->rowCount('achievement_events', 'source_id', $attempt));
+        $outbox = $this->db->createCommand(
+            "SELECT dispatched_at, attempts FROM realtime.outbox_events
+             WHERE aggregate_id::text = :attempt AND event_type = 'activity.attempt.evaluated'",
+            [':attempt' => $attempt],
+        )->queryAll();
+        self::assertCount(1, $outbox);
+        self::assertNull($outbox[0]['dispatched_at'], 'The outer unit of work has not committed.');
+        self::assertSame(0, (int) $outbox[0]['attempts']);
+        self::assertSame($attempt, $this->detail($assignment['id'])['submission']['selectedActivityAttemptId']);
+        self::assertSame($attempt, $this->submit($assignment['id'])['submission']['currentVersion']['activityAttemptId']);
+    }
+
+    public function testLateReviewOfEarlierAttemptCannotReplaceNewLessonOrHomeworkResult(): void
+    {
+        $lesson = $this->education->write('create_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Retake journal',
+            'startsAt' => '2026-01-10T15:00:00Z', 'endsAt' => '2026-01-10T16:00:00Z',
+        ]);
+        $this->education->write('complete_lesson', $this->teacher, [], $lesson['id']);
+        $assignment = $this->typing(['dueAt' => null, 'lessonId' => $lesson['id']]);
+        $first = $this->finish($assignment['id'], $this->learner['scope'], 20);
+        $latest = $this->finish($assignment['id'], $this->learner['scope'], 25);
+        self::assertSame($latest, $this->detail($assignment['id'])['submission']['selectedActivityAttemptId']);
+        $lessonBefore = $this->education->read('lesson_results', $this->teacher, [], $lesson['id']);
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, 'test', [], [], 'en-US', 'UTC');
+        $reviewed = $engine->reviewAttempt($teacher, $this->teacher->organizationId, $first, [
+            'rawScore' => 0, 'publish' => true,
+        ]);
+        self::assertFalse($reviewed['passed']);
+        self::assertSame($latest, $this->detail($assignment['id'])['submission']['selectedActivityAttemptId']);
+        self::assertSame($lessonBefore, $this->education->read('lesson_results', $this->teacher, [], $lesson['id']));
+        self::assertSame(1, $this->rowCount('result_revisions', 'source_activity_attempt_id', $first));
+        self::assertSame(1, $this->rowCount('result_revisions', 'source_activity_attempt_id', $latest));
+        self::assertSame(1, $this->rowCount('achievement_events', 'source_id', $first));
     }
 
     public function testAssignedTypingUsesServerConfigAndRejectsForeignOrUnassignedResults(): void

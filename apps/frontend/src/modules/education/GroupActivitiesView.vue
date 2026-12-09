@@ -21,6 +21,7 @@ import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
 import ActivityConfigFields from './ActivityConfigFields.vue';
 import ActivityProgressPanel from './ActivityProgressPanel.vue';
+import GroupNavigation from './GroupNavigation.vue';
 const route = useRoute();
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
@@ -208,6 +209,9 @@ function applyPeriod(): void {
         :title="`${details.data.value?.group.name ?? t('education.groups')} · ${t('education.activities')}`"
         :back-to="`/groups/${id}`"
       />
+    </template>
+    <template #navigation>
+      <GroupNavigation :group-id="id" active="activities" />
     </template>
     <EducationState
       :loading="details.loading.value"

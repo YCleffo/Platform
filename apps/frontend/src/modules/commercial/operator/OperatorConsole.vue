@@ -15,6 +15,8 @@ import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import { formatMoney } from '@/shared/formatting/money';
 import { formatDateTime } from '@/shared/formatting/date';
 import OperationDialog from '@/modules/admin/workbench/OperationDialog.vue';
@@ -132,6 +134,26 @@ function summary(row: Record<string, unknown>): { label: string; value: string }
 function action(key: string): Operation {
   return operatorOperations.find((op) => op.key === 'commercial.' + key)!;
 }
+function rowMenu(row: Record<string, unknown>): MenuItem[] {
+  if (!canView.value) return [];
+  if (tab.value === 'incidents' && row.status !== 'closed')
+    return [{ id: 'close', label: t('operator.close'), danger: true }];
+  if (tab.value !== 'compensations') return [];
+  const items: MenuItem[] = [];
+  if (row.attestation_id) items.push({ id: 'current', label: t('operator.current') });
+  if (
+    row.attestation_status === 'proposed' &&
+    row.proposed_by !== operatorIdentity.value?.user.id
+  ) {
+    if (items.length) items.push({ id: 'divider', kind: 'separator', label: '' });
+    items.push({ id: 'reject', label: t('operator.reject'), danger: true });
+  }
+  return items;
+}
+function selectRowAction(row: Record<string, unknown>, item: MenuItem): void {
+  if (rowMenu(row).some((entry) => entry.id === item.id && entry.kind !== 'separator'))
+    start(action(item.id), row);
+}
 async function login(): Promise<void> {
   if (busy.value) return;
   busy.value = true;
@@ -191,6 +213,7 @@ async function load(): Promise<void> {
   }
 }
 function start(op: Operation, row: Record<string, unknown> = {}): void {
+  if (open.value || !canView.value) return;
   selected.value = op;
   target.value = {
     ...row,
@@ -395,6 +418,13 @@ onBeforeUnmount(() => {
           >
             {{ state(row.status) }}
           </AppBadge>
+          <AppContextMenu
+            show-trigger
+            :contextual="false"
+            :items="rowMenu(row)"
+            :label="t('menus.actionsFor', { name: row.account_name || row.id })"
+            @select="selectRowAction(row, $event)"
+          />
         </template>
         <dl class="operator-console__summary">
           <div
@@ -426,21 +456,8 @@ onBeforeUnmount(() => {
             >
               {{ t('operator.event') }}
             </AppButton>
-            <AppButton
-              variant="danger"
-              @click="start(action('close'), row)"
-            >
-              {{ t('operator.close') }}
-            </AppButton>
           </template>
           <template v-if="tab === 'compensations'">
-            <AppButton
-              v-if="row.attestation_id"
-              variant="secondary"
-              @click="start(action('current'), row)"
-            >
-              {{ t('operator.current') }}
-            </AppButton>
             <AppButton
               v-if="!row.attestation_id && row.compensation_status === 'recovery_required'"
               @click="start(action('propose'), row)"
@@ -457,13 +474,6 @@ onBeforeUnmount(() => {
                 @click="start(action('approve'), row)"
               >
                 {{ t('operator.approve') }}
-              </AppButton>
-              <AppButton
-                v-if="row.proposed_by !== operatorIdentity.user.id"
-                variant="danger"
-                @click="start(action('reject'), row)"
-              >
-                {{ t('operator.reject') }}
               </AppButton>
             </template>
           </template>

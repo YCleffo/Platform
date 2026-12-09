@@ -121,7 +121,7 @@ final readonly class AchievementService
         });
     }
 
-    public function reconcileForRevokedAttempt(string $organizationId, string $attemptId): ?string
+    public function studentForAttemptHistory(string $organizationId, string $attemptId): ?string
     {
         $students = $this->db->createCommand(
             "SELECT DISTINCT student_id::text FROM education.achievement_events
@@ -129,11 +129,7 @@ final readonly class AchievementService
              ORDER BY 1",
             [':org' => $organizationId, ':attempt' => $attemptId],
         )->queryColumn();
-        $ids = ActivityPayload::stringList($students);
-        foreach ($ids as $studentId) {
-            $this->reconcileForStudent($organizationId, $studentId);
-        }
-        return $ids[0] ?? null;
+        return ActivityPayload::stringList($students)[0] ?? null;
     }
 
     private function event(string $org, string $student, string $type, string $source, string $at, array $payload): void
@@ -141,7 +137,9 @@ final readonly class AchievementService
         $this->db->createCommand(
             'INSERT INTO education.achievement_events(organization_id,student_id,source_type,source_id,occurred_at,payload)
             VALUES(CAST(:org AS uuid),CAST(:student AS uuid),:type,CAST(:source AS uuid),CAST(:at AS timestamptz),CAST(:payload AS jsonb))
-            ON CONFLICT(organization_id,student_id,source_type,source_id) DO NOTHING',
+            ON CONFLICT(organization_id,student_id,source_type,source_id) DO UPDATE SET payload=EXCLUDED.payload
+            WHERE education.achievement_events.source_type=\'attempt\'
+              AND education.achievement_events.payload IS DISTINCT FROM EXCLUDED.payload',
             [':org' => $org, ':student' => $student, ':type' => $type, ':source' => $source, ':at' => $at, ':payload' => json_encode($payload, JSON_THROW_ON_ERROR)],
         )->execute();
     }

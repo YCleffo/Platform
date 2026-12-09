@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Workspace\Infrastructure;
+namespace App\Storage\Infrastructure;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\TrashProviderInterface;
 use App\Workspace\Domain\WorkspaceAccess;
@@ -15,6 +16,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
     public function __construct(
         private ConnectionInterface $db,
         private WorkspaceAccess $access,
+        private RealtimeService $realtime,
     ) {}
 
     public function entityType(): string
@@ -33,6 +35,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             throw new HttpError(404, 'module_unavailable');
         }
         $personId = $identity->personId ?? '';
+        $this->lockSpaceForFile($organizationId, $entityId);
 
         $row = $this->db->createCommand(
             'SELECT f.id::text, f.space_id::text AS "spaceId", f.path, f.deleted_at::text AS "deletedAt",
@@ -69,6 +72,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             [':parkedPath' => $parkedPath, ':id' => $entityId],
         )->execute();
 
+        StorageFileEvents::changed($this->realtime, $organizationId, $entityId, $row['subjectPersonId'], $identity->accountId);
         $baseName = basename(str_replace('\\', '/', $originalPath));
 
         return [
@@ -94,17 +98,22 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
         $payload = is_array($trashItem['payload'] ?? null) ? $trashItem['payload'] : [];
         $spaceId = (string) ($payload['spaceId'] ?? '');
         $originalPath = (string) ($payload['path'] ?? $trashItem['subtitle'] ?? '');
-        if ($originalPath === '' || $spaceId === '') {
+        $parkedPath = (string) ($payload['parkedPath'] ?? '');
+        if ($originalPath === '' || $spaceId === '' || $parkedPath === '') {
             throw new HttpError(422, 'invalid_trash_payload');
         }
 
+        $space = $this->lockSpaceForFile($organizationId, $entityId);
+        if ($space['id'] !== $spaceId) {
+            throw new HttpError(404, 'source_entity_missing');
+        }
         $file = $this->db->createCommand(
-            'SELECT f.id::text, f.space_id::text AS "spaceId"
+            'SELECT f.id::text,v.size_bytes AS "sizeBytes"
              FROM storage.files f
-             JOIN storage.spaces s ON s.id = f.space_id
-             WHERE f.id = CAST(:id AS uuid) AND s.organization_id = CAST(:org AS uuid)
+             JOIN storage.versions v ON v.id=f.current_version_id AND v.file_id=f.id
+             WHERE f.id=CAST(:id AS uuid) AND f.space_id=CAST(:space AS uuid) AND f.path=:parked AND f.deleted_at IS NOT NULL
              FOR UPDATE OF f',
-            [':id' => $entityId, ':org' => $organizationId],
+            [':id' => $entityId, ':space' => $spaceId, ':parked' => $parkedPath],
         )->queryOne();
 
         if (!is_array($file)) {
@@ -136,16 +145,55 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             $renamed = true;
         }
 
+        $usage = $this->db->createCommand(
+            "SELECT
+                (SELECT count(*) FROM storage.files WHERE space_id=s.id AND deleted_at IS NULL) AS files,
+                (SELECT coalesce(sum(v.size_bytes),0) FROM storage.files f JOIN storage.versions v ON v.id=f.current_version_id
+                 WHERE f.space_id=s.id AND f.deleted_at IS NULL) AS bytes,
+                r.files AS \"reservedFiles\", r.bytes AS \"reservedBytes\"
+             FROM storage.spaces s
+             CROSS JOIN LATERAL (
+                 SELECT coalesce(sum(reserved_files),0) AS files,coalesce(sum(reserved_bytes),0) AS bytes
+                 FROM storage.transfers
+                 WHERE space_id=s.id AND direction='upload'
+                   AND status IN ('pending','uploading','verifying') AND expires_at>now()
+             ) r
+             WHERE s.id=CAST(:space AS uuid)",
+            [':space' => $spaceId],
+        )->queryOne();
+        if (!is_array($usage)
+            || (int) $usage['files'] + (int) $usage['reservedFiles'] + 1 > (int) $space['maxFiles']
+            || (int) $usage['bytes'] + (int) $usage['reservedBytes'] + (int) $file['sizeBytes'] > (int) $space['maxBytes']) {
+            throw new HttpError(409, 'quota_exceeded');
+        }
+
         $this->db->createCommand(
             'UPDATE storage.files SET path = :path, deleted_at = NULL WHERE id = CAST(:id AS uuid)',
             [':path' => $targetPath, ':id' => $entityId],
         )->execute();
 
+        StorageFileEvents::changed($this->realtime, $organizationId, $entityId, $space['subjectPersonId'], null);
         return [
             'entityId' => $entityId,
             'restoredTitle' => basename(str_replace('\\', '/', $targetPath)),
             'renamed' => $renamed,
         ];
+    }
+
+    /** @return array<string,mixed> */
+    private function lockSpaceForFile(string $organizationId, string $fileId): array
+    {
+        $space = $this->db->createCommand(
+            'SELECT s.id::text,s.subject_person_id::text AS "subjectPersonId",s.max_files AS "maxFiles",s.max_bytes AS "maxBytes"
+             FROM storage.spaces s JOIN storage.files f ON f.space_id=s.id
+             WHERE s.organization_id=CAST(:org AS uuid) AND f.id=CAST(:file AS uuid)
+             FOR UPDATE OF s',
+            [':org' => $organizationId, ':file' => $fileId],
+        )->queryOne();
+        if (!is_array($space)) {
+            throw new HttpError(404, 'not_found');
+        }
+        return $space;
     }
 
     public function purge(string $organizationId, array $trashItem): array

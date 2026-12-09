@@ -34,6 +34,9 @@ export interface StorageFile {
   sha256: string | null;
   createdAt: string | null;
 }
+export interface StorageDirectory extends Page<StorageFile> {
+  folders: string[];
+}
 export interface FileVersion {
   id: string;
   version: number;
@@ -104,6 +107,9 @@ const fileGuard: Guard<StorageFile> = (v): v is StorageFile =>
   (v.sizeBytes === null || integer(v.sizeBytes)) &&
   (v.sha256 === null || text(v.sha256)) &&
   (v.createdAt === null || instant(v.createdAt));
+const filePageGuard = pageGuard(fileGuard);
+const directoryGuard: Guard<StorageDirectory> = (v): v is StorageDirectory =>
+  record(v) && Array.isArray(v.folders) && v.folders.every(text) && filePageGuard(v);
 const versionGuard: Guard<FileVersion> = (v): v is FileVersion =>
   record(v) &&
   uuid(v.id) &&
@@ -442,19 +448,14 @@ export async function uploadStorageFile(
 export const storageApi = {
   space: (org: string, signal?: AbortSignal) =>
     get(`${storagePath}/space`, org, spaceGuard, signal),
-  files: (org: string, offset = 0, signal?: AbortSignal) =>
-    get(`${storagePath}/files?offset=${offset}`, org, pageGuard(fileGuard), signal),
-  allFiles: async (org: string, signal?: AbortSignal): Promise<StorageFile[]> => {
-    const items: StorageFile[] = [];
-    let offset = 0;
-    do {
-      const page = await storageApi.files(org, offset, signal);
-      items.push(...page.items);
-      if (page.nextOffset === null) return items;
-      if (page.nextOffset <= offset) throw new ApiResponseError(`${storagePath}/files`);
-      offset = page.nextOffset;
-    } while (!signal?.aborted);
-    throw new DOMException('Aborted', 'AbortError');
+  directory: async (org: string, folder: string, offset = 0, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ folder, offset: String(offset) });
+    const endpoint = `${storagePath}/files?${query}`;
+    const page = await get(endpoint, org, directoryGuard, signal);
+    if (page.offset !== offset || (page.nextOffset !== null && page.nextOffset <= offset)) {
+      throw new ApiResponseError(endpoint);
+    }
+    return page;
   },
   renameFile: (org: string, path: string, newPath: string) =>
     post(`${storagePath}/files/rename`, org, { path, newPath }, fileGuard),
@@ -477,14 +478,28 @@ export const storageApi = {
     ),
   restoreFile: (org: string, path: string, version: number) =>
     post(`${storagePath}/files/restore`, org, { path, version }, fileGuard),
-  deleteFile: async (org: string, path: string): Promise<{ path: string; deleted: boolean }> => {
+  deleteFile: async (
+    org: string,
+    path: string,
+    fileId?: string,
+  ): Promise<{ path: string; deleted: true; trashItemId?: string }> => {
     const payload = await coreAdminHttp.request<unknown>(`${storagePath}/files`, {
       method: 'DELETE',
       headers: { 'X-Education-Organization': org },
-      body: { path },
+      body: { path, ...(fileId ? { fileId } : {}) },
     });
-    if (record(payload) && payload.path === path && payload.deleted === true)
-      return { path, deleted: true };
+    if (
+      record(payload) &&
+      payload.path === path &&
+      payload.deleted === true &&
+      (payload.trashItemId === undefined || uuid(payload.trashItemId))
+    ) {
+      return {
+        path,
+        deleted: true,
+        ...(payload.trashItemId ? { trashItemId: payload.trashItemId } : {}),
+      };
+    }
     throw new ApiResponseError(`${storagePath}/files`);
   },
   ticket: (

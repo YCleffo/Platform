@@ -6,12 +6,14 @@ export interface Toast {
   id: number;
   message: string;
   kind: ToastKind;
+  actionLabel?: string;
 }
 
 const MAX_VISIBLE = 4;
 const toasts = ref<Toast[]>([]);
 let nextId = 1;
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
+const actions = new Map<number, () => void | Promise<void>>();
 
 function clearTimer(id: number): void {
   const timer = timers.get(id);
@@ -23,6 +25,7 @@ function clearTimer(id: number): void {
 
 function dismiss(id: number): void {
   clearTimer(id);
+  actions.delete(id);
   toasts.value = toasts.value.filter((toast) => toast.id !== id);
 }
 
@@ -32,13 +35,23 @@ export function clearToasts(): void {
     clearTimeout(timer);
   }
   timers.clear();
+  actions.clear();
   toasts.value = [];
 }
 
 export function useToast() {
-  function show(message: string, kind: ToastKind = 'info', timeoutMs = 5000): number {
+  function show(
+    message: string,
+    kind: ToastKind = 'info',
+    timeoutMs = 5000,
+    action?: { label: string; run: () => void | Promise<void> },
+  ): number {
     const id = nextId++;
-    toasts.value = [...toasts.value, { id, message, kind }];
+    if (action) actions.set(id, action.run);
+    toasts.value = [
+      ...toasts.value,
+      { id, message, kind, ...(action ? { actionLabel: action.label } : {}) },
+    ];
     while (toasts.value.length > MAX_VISIBLE) {
       const oldest = toasts.value[0];
       if (oldest === undefined) {
@@ -71,5 +84,12 @@ export function useToast() {
     return show(message, 'warning', timeoutMs);
   }
 
-  return { toasts: readonly(toasts), show, dismiss, success, error, info, warning };
+  async function takeAction(id: number): Promise<void> {
+    const run = actions.get(id);
+    if (!run) return;
+    dismiss(id);
+    await run();
+  }
+
+  return { toasts: readonly(toasts), show, dismiss, takeAction, success, error, info, warning };
 }

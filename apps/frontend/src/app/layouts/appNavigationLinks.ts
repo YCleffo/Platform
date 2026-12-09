@@ -17,12 +17,37 @@ import {
 } from '@/shared/ui/icons';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useAccountStore } from '@/core/account/accountStore';
+import { useAuthStore } from '@/core/auth/authStore';
 
 export interface MenuLink {
   label: string;
   to: RouteLocationRaw;
   routeName: string;
   icon: Component;
+}
+
+export function usePersonalSettingsLinks() {
+  const auth = useAuthStore();
+  const { t } = useI18n();
+  return computed<MenuLink[]>(() =>
+    auth.isAuthenticated
+      ? [
+          {
+            label: t('nav.security'),
+            to: { name: 'security' },
+            routeName: 'security',
+            icon: ShieldCheck,
+          },
+          { label: t('privacy.title'), to: { name: 'privacy' }, routeName: 'privacy', icon: Eye },
+          {
+            label: t('developer.title'),
+            to: { name: 'settings-developer' },
+            routeName: 'settings-developer',
+            icon: Settings,
+          },
+        ]
+      : [],
+  );
 }
 
 export function useMobileMenuLinks() {
@@ -138,27 +163,7 @@ export function useMobileMenuLinks() {
     return links;
   });
 
-  const personalLinks = computed<MenuLink[]>(() => {
-    const links: MenuLink[] = [];
-    if (adminAuth.isAuthenticated) {
-      links.push(
-        {
-          label: t('nav.security'),
-          to: { name: 'security' },
-          routeName: 'security',
-          icon: ShieldCheck,
-        },
-        { label: t('privacy.title'), to: { name: 'privacy' }, routeName: 'privacy', icon: Eye },
-      );
-    }
-    links.push({
-      label: t('menus.components'),
-      to: { name: 'settings-components' },
-      routeName: 'settings-components',
-      icon: LayoutGrid,
-    });
-    return links;
-  });
+  const personalLinks = usePersonalSettingsLinks();
 
   return {
     accountId,

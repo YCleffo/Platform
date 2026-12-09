@@ -52,8 +52,9 @@ return [
     ActivityAttemptRows::class => static function (
         ConnectionInterface $db,
         ActivityPluginRegistry $plugins,
+        ?ActivityResultListenerInterface $resultListener = null,
     ): ActivityAttemptRows {
-        return new ActivityAttemptRows($db, $plugins);
+        return new ActivityAttemptRows($db, $plugins, $resultListener);
     },
     ActivityAttemptService::class => static function (
         ConnectionInterface $db,
@@ -73,9 +74,8 @@ return [
         NotificationsService $notifications,
         ActivityAttemptRows $rows,
         ActivityAttemptService $attempts,
-        ?ActivityResultListenerInterface $resultListener = null,
     ): ActivityGradingService {
-        return new ActivityGradingService($db, $access, $plugins, $realtime, $notifications, $rows, $attempts, $resultListener);
+        return new ActivityGradingService($db, $access, $plugins, $realtime, $notifications, $rows, $attempts);
     },
     ActivityQuestionBankService::class => static function (
         ConnectionInterface $db,

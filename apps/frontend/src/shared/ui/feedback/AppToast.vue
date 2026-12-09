@@ -2,8 +2,9 @@
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from '@/shared/ui/icons';
 import { useToast } from '@/shared/composables/useToast';
 import AppIconButton from '../actions/AppIconButton.vue';
+import AppButton from '../actions/AppButton.vue';
 
-const { toasts, dismiss } = useToast();
+const { toasts, dismiss, takeAction } = useToast();
 </script>
 
 <template>
@@ -44,6 +45,14 @@ const { toasts, dismiss } = useToast();
             />
           </span>
           <span class="app-toast__message">{{ toast.message }}</span>
+          <AppButton
+            v-if="toast.actionLabel"
+            size="s"
+            variant="soft"
+            @click="takeAction(toast.id)"
+          >
+            {{ toast.actionLabel }}
+          </AppButton>
           <AppIconButton
             size="s"
             :label="$t('common.dismiss')"
@@ -75,6 +84,7 @@ const { toasts, dismiss } = useToast();
 .app-toast {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-8);
   padding: var(--space-12);
   background: var(--card);
@@ -108,6 +118,8 @@ const { toasts, dismiss } = useToast();
 
 .app-toast__message {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--type-body-medium-size);
   letter-spacing: var(--type-body-medium-tracking);
   line-height: var(--type-body-medium-line);
@@ -120,13 +132,12 @@ const { toasts, dismiss } = useToast();
 .toast-leave-active {
   transition:
     var(--theme-transition),
-    opacity var(--motion-enter-duration) var(--motion-ease),
     transform var(--motion-enter-duration) var(--motion-ease);
 }
 
+/* Keep the notification readable against its own surface while it is visible. */
 .toast-enter-from,
 .toast-leave-to {
-  opacity: 0;
   transform: translateY(8px);
 }
 

@@ -2,7 +2,6 @@
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { ref } from 'vue';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAccount } from '@/shared/api/core/account';
 import ThemePreferenceField from '@/app/appearance/ThemePreferenceField.vue';
 import { applyAccountLocale, setLocale } from '@/shared/i18n';
@@ -13,13 +12,18 @@ import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import {
+  teacherCourseLinks,
+  teacherResourceLinks,
+  teacherWorkspaceLinks,
+} from './secondaryNavigation';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useEducationMutation, useEducationError } from './resources';
 import { useEducationI18n } from './i18n';
 import EducationAvatar from './EducationAvatar.vue';
 const workspace = useEducationWorkspace();
-const auth = useAdminAuthStore();
 const { t } = useEducationI18n();
 const issue = useEducationError();
 const name = ref(workspace.header!.displayName ?? '');
@@ -100,84 +104,23 @@ async function reconcile(): Promise<void> {
       <AppPageHeader
         class="edu-page-title"
         :title="t('education.more')"
-      >
-        <template #actions>
-          <AppButton
-            type="button"
-            variant="soft"
-            @click="auth.logout()"
-          >
-            {{ t('education.signOut') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      />
     </template>
-    <nav
-      class="edu-toolbar"
-      :aria-label="t('education.more')"
-    >
-      <AppButton
-        to="/programs"
-        variant="soft"
+    <AppPageSection :title="t('menus.tools')">
+      <nav
+        class="edu-toolbar"
+        :aria-label="t('menus.tools')"
       >
-        {{ t('education.programs') }}
-      </AppButton>
-      <AppButton
-        to="/homework"
-        variant="soft"
-      >
-        {{ t('education.homework') }}
-      </AppButton>
-      <AppButton
-        to="/messages"
-        variant="soft"
-      >
-        {{ t('education.messages') }}
-      </AppButton>
-      <AppButton
-        to="/materials"
-        variant="soft"
-      >
-        {{ t('education.materials') }}
-      </AppButton>
-      <AppButton
-        leading-icon="search"
-        to="/search"
-        variant="soft"
-      >
-        {{ t('nav.search') }}
-      </AppButton>
-      <AppButton
-        to="/workspace"
-        variant="soft"
-      >
-        {{ t('nav.workspace') }}
-      </AppButton>
-      <AppButton
-        to="/trash"
-        variant="soft"
-      >
-        {{ t('nav.trash') }}
-      </AppButton>
-      <AppButton
-        to="/assessments"
-        variant="soft"
-      >
-        {{ t('education.assessments') }}
-      </AppButton>
-      <AppButton
-        to="/notifications"
-        variant="soft"
-      >
-        {{ t('education.notifications') }}
-      </AppButton>
-      <AppButton
-        to="/attention"
-        variant="soft"
-      >
-        {{ t('education.attention') }}
-      </AppButton>
-    </nav>
+        <RouterLink
+          v-for="link in [...teacherCourseLinks, ...teacherResourceLinks, ...teacherWorkspaceLinks]"
+          :key="link.route"
+          class="edu-link"
+          :to="{ name: link.route }"
+        >
+          {{ t(link.label) }}
+        </RouterLink>
+      </nav>
+    </AppPageSection>
     <p
       v-if="error || localError"
       class="edu-error"
@@ -205,7 +148,7 @@ async function reconcile(): Promise<void> {
     >
       {{ t('education.saved') }}
     </p>
-    <AppPageSection :title="t('education.profile')">
+    <AppSettingsSection :title="t('education.profile')">
       <form
         class="edu-form"
         @submit.prevent="save"
@@ -245,8 +188,8 @@ async function reconcile(): Promise<void> {
           </AppButton>
         </div>
       </form>
-    </AppPageSection>
-    <AppPageSection :title="t('education.language')">
+    </AppSettingsSection>
+    <AppSettingsSection :title="t('education.language')">
       <form
         class="edu-form"
         @submit.prevent="savePreferences"
@@ -280,9 +223,9 @@ async function reconcile(): Promise<void> {
           </AppButton>
         </div>
       </form>
-    </AppPageSection>
-    <AppPageSection :title="t('education.appearance')">
+    </AppSettingsSection>
+    <AppSettingsSection :title="t('education.appearance')">
       <ThemePreferenceField />
-    </AppPageSection>
+    </AppSettingsSection>
   </AppPage>
 </template>

@@ -40,6 +40,10 @@ docker_args=(
 
 for name in \
   CI \
+  GITHUB_SHA \
+  GITHUB_RUN_ID \
+  GITHUB_RUN_ATTEMPT \
+  FRONTEND09_PROFILE \
   BASE_URL \
   APP_URL \
   CONTROL_API_URL \

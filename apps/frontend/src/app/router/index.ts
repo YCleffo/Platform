@@ -72,6 +72,15 @@ export function createAppRouter(
     },
     routes: [
       ...(educationEnabled ? educationRoutes : []),
+      ...(import.meta.env.DEV || import.meta.env.MODE === 'test'
+        ? [
+            {
+              path: '/__dev/components',
+              component: AppLayout,
+              children: [{ path: '', name: 'dev-components', component: ComponentsSettingsView }],
+            },
+          ]
+        : []),
       {
         path: '/',
         component: AppLayout,
@@ -186,11 +195,6 @@ export function createAppRouter(
             meta: { primaryNavigation: 'settings' },
             children: [
               { path: '', name: 'settings', component: AppearanceSettingsView },
-              {
-                path: 'components',
-                name: 'settings-components',
-                component: ComponentsSettingsView,
-              },
               {
                 path: 'security',
                 name: 'security',

@@ -118,12 +118,14 @@ try {
   assert.equal(await page.locator('#billing-legal-name').inputValue(), 'Real isolated billing company');
   assert.equal(await page.locator('#billing-city').inputValue(), 'Saved test city');
   assert.equal((await get(`/api/control/accounts/${accountId}/billing-state`)).subscription_id, state.subscription_id);
-  await page.getByRole('button', { name: 'Cancel auto-renewal', exact: true }).click();
+  await page.locator('.billing').getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Cancel auto-renewal', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel auto-renewal', exact: true }).click();
   await page.getByText('Auto-renewal is disabled.', { exact: true }).waitFor();
   assert.equal((await get(`/api/control/accounts/${accountId}/subscriptions/${state.subscription_id}`)).status, 'active');
   await stableScreenshot(page, 'screenshots/billing-real-zero-price.png');
-  await page.getByRole('button', { name: 'End access now', exact: true }).click();
+  await page.locator('.billing').getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'End access now', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'End access now', exact: true }).click();
   await page.getByText('Subscription cancelled.', { exact: true }).waitFor();
   assert.equal((await get(`/api/control/accounts/${accountId}/entitlements`)).subscription, null);

@@ -40,6 +40,7 @@ final readonly class NotificationAccess
         private PermissionService $permissions,
         // Resolve the optional module only for family inbox requests.
         private ?\Closure $educationAccess = null,
+        private ?BillingNotificationRecipientPolicy $billing = null,
     ) {}
 
     public function assertAccess(AuthenticatedIdentity $identity, string $organizationId): string
@@ -63,7 +64,9 @@ final readonly class NotificationAccess
     {
         $where = 'organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)
                   AND (account_id IS NULL OR account_id = CAST(:account AS uuid))';
-        $params = [':org' => $orgId, ':person' => $personId, ':account' => $identity->accountId];
+        $params = [':org' => $orgId, ':person' => $personId, ':account' => $identity->accountId,
+            ':billingBinding' => $studentId === null ? $this->billingBinding($orgId, $identity->accountId) : ''];
+        $where .= ' AND ' . self::BILLING_VISIBILITY;
         if ($studentId === null) {
             return [$where . ' AND ' . self::PERSONAL_VISIBILITY, $params];
         }
@@ -108,6 +111,15 @@ final readonly class NotificationAccess
             $params[':blocked'] = '{' . implode(',', $blocked) . '}';
         }
         return [$where, $params];
+    }
+
+    public const BILLING_VISIBILITY = "(category <> 'billing' OR (
+        account_id IS NOT NULL AND payload->>'billingBindingId' = NULLIF(:billingBinding, '')
+    ))";
+
+    public function billingBinding(string $organization, ?string $account): string
+    {
+        return $this->billing?->visibleBinding($organization, $account) ?? '';
     }
 
     /** @param array<non-empty-string, string|null> $params */

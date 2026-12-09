@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launchBrowser } from './e2e-support.mjs';
 import { revision } from './frontend07-evidence.mjs';
+import { browserEvidence } from '../../../scripts/ci/frontend09-provenance.mjs';
 
 const base = new URL(process.env.BASE_URL ?? 'http://127.0.0.1:4174');
 const rows = [];
@@ -10,6 +11,7 @@ const out = 'screenshots/frontend09-closeout-navigation';
 const commercialReads = process.argv.includes('--commercial-reads');
 const browser = await launchBrowser();
 const provenance = revision();
+let buildEvidence;
 const title = (page) => page.getByRole('heading', { level: 1 }).first();
 const currentPath = (page) => {
   const url = new URL(page.url());
@@ -35,7 +37,7 @@ async function verifyHistory(page, start, destination, visibleCurrent) {
   }
 }
 
-async function scenario({ source, scenario, start, destination, width = 393, mode = 'public-preview' }, action) {
+async function scenario({ id, source, scenario, start, destination, width = 393, mode = 'public-preview' }, action) {
   const context = await browser.newContext({
     viewport: { width, height: 852 },
     locale: 'en-US',
@@ -50,11 +52,12 @@ async function scenario({ source, scenario, start, destination, width = 393, mod
   page.setDefaultTimeout(8000);
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.name));
-  const row = { source, scenario, start, expectedUrl: destination, viewport: { width, height: 852 }, mode,
+  const row = { id, source, scenario, start, expectedUrl: destination, viewport: { width, height: 852 }, mode,
     verificationMethod: 'Chromium browser interaction', testFile: 'apps/frontend/scripts/verify-frontend09-navigation.mjs' };
   try {
     await page.goto(new URL(start, base).href, { waitUntil: 'domcontentloaded' });
     await expectPath(page, start);
+    buildEvidence ??= await browserEvidence(page);
     const evidence = await action(page, context);
     assert.deepEqual(pageErrors, []);
     rows.push({ ...row, actualUrl: currentPath(page), evidence, classification: 'VERIFIED', verdict: 'PASS' });
@@ -75,7 +78,7 @@ const mobileMenu = async (page) => {
 };
 
 try {
-  await scenario({ source: 'src/app/layouts/AppLayout.vue:173', scenario: 'Desktop primary link from catalog to Settings', start: '/plans', destination: '/settings', width: 1440 }, async (page) => {
+  await scenario({ id: 'desktop-primary-settings', source: 'src/app/layouts/AppLayout.vue:173', scenario: 'Desktop primary link from catalog to Settings', start: '/plans', destination: '/settings', width: 1440 }, async (page) => {
     const settings = navActive(page, '.app-layout__nav', '/settings');
     await settings.click();
     await expectPath(page, '/settings');
@@ -83,7 +86,7 @@ try {
     return { action: 'Desktop Settings link', history: true, reload: true, active: 'settings' };
   });
 
-  await scenario({ source: 'src/shared/ui/navigation/AppBottomNav.vue:338', scenario: 'Mobile primary link to Settings', start: '/plans', destination: '/settings' }, async (page) => {
+  await scenario({ id: 'mobile-primary-settings', source: 'src/shared/ui/navigation/AppBottomNav.vue:338', scenario: 'Mobile primary link to Settings', start: '/plans', destination: '/settings' }, async (page) => {
     const settings = navActive(page, '.app-bottom-nav', '/settings');
     await settings.tap();
     await expectPath(page, '/settings');
@@ -91,7 +94,7 @@ try {
     return { action: 'Bottom tab tap', history: true, reload: true, active: 'settings' };
   });
 
-  await scenario({ source: 'src/shared/ui/navigation/AppBottomNav.vue:128', scenario: 'Mobile indicator drag from Settings to Catalog', start: '/settings', destination: '/' }, async (page, context) => {
+  await scenario({ id: 'mobile-indicator-catalog', source: 'src/shared/ui/navigation/AppBottomNav.vue:128', scenario: 'Mobile indicator drag from Settings to Catalog', start: '/settings', destination: '/' }, async (page, context) => {
     const settings = navActive(page, '.app-bottom-nav', '/settings');
     const catalog = navActive(page, '.app-bottom-nav', '/');
     const pill = page.locator('.app-bottom-nav__pill');
@@ -111,7 +114,7 @@ try {
     return { action: 'Chromium CDP touch drag', history: true, reload: true, active: 'catalog' };
   });
 
-  await scenario({ source: 'src/app/layouts/SiteContextMenu.vue:302', scenario: 'Page context menu routes to Settings', start: '/plans', destination: '/settings', width: 1440 }, async (page) => {
+  await scenario({ id: 'context-menu-settings', source: 'src/app/layouts/SiteContextMenu.vue:302', scenario: 'Page context menu routes to Settings', start: '/plans', destination: '/settings', width: 1440 }, async (page) => {
     await title(page).click({ button: 'right' });
     await page.locator('[data-menu-id="settings"]').click();
     await expectPath(page, '/settings');
@@ -119,7 +122,7 @@ try {
     return { action: 'Right click and menu selection', history: true, reload: true, active: 'settings' };
   });
 
-  await scenario({ source: 'src/shared/ui/navigation/AppBreadcrumbs.vue:34', scenario: 'Compact breadcrumb returns to plan comparison', start: '/plans/business', destination: '/plans', width: 320 }, async (page) => {
+  await scenario({ id: 'compact-breadcrumb-plans', source: 'src/shared/ui/navigation/AppBreadcrumbs.vue:34', scenario: 'Compact breadcrumb returns to plan comparison', start: '/plans/business', destination: '/plans', width: 320 }, async (page) => {
     const crumb = page.locator('.app-breadcrumbs:visible');
     await crumb.locator('button[aria-haspopup="menu"]').click();
     await page.getByRole('menu').getByRole('menuitem', { name: /compare plans/i }).click();
@@ -128,14 +131,14 @@ try {
     return { action: 'Breadcrumb overflow menu selection', history: true, reload: true, active: 'catalog', params: { code: 'business' } };
   });
 
-  await scenario({ source: 'src/shared/ui/navigation/AppBreadcrumbs.vue:49', scenario: 'Expanded breadcrumb root returns to Catalog', start: '/plans/business', destination: '/', width: 700 }, async (page) => {
+  await scenario({ id: 'expanded-breadcrumb-catalog', source: 'src/shared/ui/navigation/AppBreadcrumbs.vue:49', scenario: 'Expanded breadcrumb root returns to Catalog', start: '/plans/business', destination: '/', width: 700 }, async (page) => {
     await page.locator('.app-breadcrumbs:visible .app-breadcrumbs__root a[href="/"]').click({ timeout: 8000 });
     await expectPath(page, '/');
     await verifyHistory(page, '/plans/business', '/', navActive(page, '.app-bottom-nav', '/'));
     return { action: 'Expanded breadcrumb root link', history: true, reload: true, active: 'catalog', params: { code: 'business' } };
   });
 
-  await scenario({ source: 'src/shared/ui/navigation/AppMobileMenu.vue:272', scenario: 'Main mobile menu navigates to Catalog', start: '/settings', destination: '/' }, async (page) => {
+  await scenario({ id: 'mobile-menu-catalog', source: 'src/shared/ui/navigation/AppMobileMenu.vue:272', scenario: 'Main mobile menu navigates to Catalog', start: '/settings', destination: '/' }, async (page) => {
     const menu = await mobileMenu(page);
     await menu.getByRole('navigation', { name: 'Main', exact: true }).locator('a[href="/"]').click();
     await expectPath(page, '/');
@@ -144,20 +147,21 @@ try {
     return { action: 'Mobile menu Main section link', history: true, reload: true, active: 'catalog' };
   });
 
-  await scenario({ source: 'src/shared/ui/navigation/AppMobileMenu.vue:343', scenario: 'Personal mobile menu reaches Components', start: '/plans', destination: '/settings/components' }, async (page) => {
+  await scenario({ id: 'guest-menu-settings', source: 'src/app/layouts/appNavigationLinks.ts', scenario: 'Guest mobile navigation excludes the component demo and protected settings', start: '/plans', destination: '/settings' }, async (page) => {
     const menu = await mobileMenu(page);
-    await menu.getByRole('navigation', { name: 'Personal settings', exact: true }).locator('a[href="/settings/components"]').click();
-    await expectPath(page, '/settings/components');
+    assert.equal(await menu.locator('a[href="/__dev/components"], a[href="/settings/security"], a[href="/settings/privacy"], a[href="/settings/developer"]').count(), 0);
+    await menu.locator('a[href="/settings"]').click();
+    await expectPath(page, '/settings');
     await menu.waitFor({ state: 'hidden' });
-    await verifyHistory(page, '/plans', '/settings/components', navActive(page, '.app-bottom-nav', '/settings'));
-    return { action: 'Mobile menu Personal section link', history: true, reload: true, active: 'settings' };
+    await verifyHistory(page, '/plans', '/settings', navActive(page, '.app-bottom-nav', '/settings'));
+    return { action: 'Mobile settings link', history: true, reload: true, active: 'settings' };
   });
 
-  for (const [start, destination] of [
-    ['/password-reset', '/admin/forgot-password'],
-    ['/mfa-recovery', '/admin/mfa-recovery'],
+  for (const [id, start, destination] of [
+    ['core-password-reset-request', '/password-reset', '/admin/forgot-password'],
+    ['core-mfa-recovery-request', '/mfa-recovery', '/admin/mfa-recovery'],
   ]) {
-    await scenario({ source: 'src/modules/admin/auth/CoreAuthLinkView.vue', scenario: `Request a fresh link from ${start}`, start, destination }, async (page) => {
+    await scenario({ id, source: 'src/modules/admin/auth/CoreAuthLinkView.vue', scenario: `Request a fresh link from ${start}`, start, destination }, async (page) => {
       await page.locator(`.core-auth-links a[href="${destination}"]`).click();
       await expectPath(page, destination);
       await verifyHistory(page, start, destination);
@@ -181,13 +185,13 @@ try {
     }
     const detail = `/plans/${encodeURIComponent(plan.code)}`;
     const redirect = `${detail}?planPrice=${encodeURIComponent(plan.prices[0].id)}`;
-    for (const [source, start, selector] of [
-      ['src/modules/commercial/catalog/PlanCard.vue:92', '/', `.plan:has(a.plan__details[href="${detail}"]) a.plan__cta`],
-      ['src/modules/commercial/catalog/PlanComparisonView.vue:129', '/plans', '.plans__cta'],
-      ['src/modules/commercial/catalog/PlanDetailView.vue:93', detail, '.plan-detail__cta'],
+    for (const [id, source, start, selector] of [
+      ['commercial-card-cta', 'src/modules/commercial/catalog/PlanCard.vue:92', '/', `.plan:has(a.plan__details[href="${detail}"]) a.plan__cta`],
+      ['commercial-comparison-cta', 'src/modules/commercial/catalog/PlanComparisonView.vue:129', '/plans', '.plans__cta'],
+      ['commercial-detail-cta', 'src/modules/commercial/catalog/PlanDetailView.vue:93', detail, '.plan-detail__cta'],
     ]) {
       const loginDestination = `/login?redirect=${encodeURIComponent(redirect)}`;
-      await scenario({ source, scenario: `Priced plan CTA from ${start}`, start, destination: loginDestination, mode: 'isolated-commercial-public-read' }, async (page) => {
+      await scenario({ id, source, scenario: `Priced plan CTA from ${start}`, start, destination: loginDestination, mode: 'isolated-commercial-public-read' }, async (page) => {
         const button = page.locator(selector).filter({ visible: true }).and(
           page.locator(`a[href*="${plan.prices[0].id}"]`),
         );
@@ -206,7 +210,7 @@ try {
 } finally {
   mkdirSync(out, { recursive: true });
   const report = commercialReads ? 'commercial-public-routes' : 'public-routes';
-  writeFileSync(`${out}/${report}.json`, JSON.stringify({ ...provenance, browserVersion: browser.version(), rows }, null, 2) + '\n');
+  writeFileSync(`${out}/${report}.json`, JSON.stringify({ ...provenance, evidence: buildEvidence, browserVersion: browser.version(), rows }, null, 2) + '\n');
   await browser.close();
 }
 

@@ -354,7 +354,7 @@ const interpretedCalls = [
   ['GET /api/control/operator/privacy/requests', 'modules/commercial/operator/OperatorConsole.vue', "'/operator/privacy/' + tab.value", 'Load requests tab'],
   ['GET /api/core/privacy/requests/{}/data', 'shared/api/core/privacyOperator.ts', 'requestPath(row.id)', 'response'],
   ['GET /api/core/privacy/requests/{}/processing-information', 'shared/api/core/privacyOperator.ts', 'requestPath(row.id)', 'response'],
-  ['GET /api/storage/files', 'modules/education/student/useStudentDocuments.ts', 'storageApi.allFiles(ctx.org', 'List documents through the paginated Storage API'],
+  ['GET /api/storage/files', 'modules/education/student/useStudentDocuments.ts', 'storageApi.directory(ctx.org', 'List one folder page and its direct subfolders through Storage'],
   ['POST /api/storage/tickets', 'modules/education/student/useStudentDocuments.ts', 'await storageApi.uploadFile(ctx.org', 'Acquire the scoped upload ticket for a student document'],
   ['POST /api/storage/transfers/{}/complete', 'modules/education/student/useStudentDocuments.ts', 'await storageApi.uploadFile(ctx.org', 'Confirm the signed transfer before refreshing the list'],
 ];

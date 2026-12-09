@@ -24,7 +24,6 @@ final readonly class ActivityGradingService
         private NotificationsService $notifications,
         private ActivityAttemptRows $rows,
         private ActivityAttemptService $attempts,
-        private ?ActivityResultListenerInterface $resultListener = null,
     ) {}
 
     /**
@@ -86,7 +85,7 @@ final readonly class ActivityGradingService
                 throw new HttpError(409, 'attempt_already_finalized');
             }
             $this->access->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
-            if ($this->rows->expireLockedAttemptIfOverdue($attId, $personId, $row)) {
+            if ($this->rows->expireLockedAttemptIfOverdue($orgId, $attId, $personId, $row)) {
                 return 'expired';
             }
             $currentRev = (int) $row['revision'];
@@ -183,6 +182,7 @@ final readonly class ActivityGradingService
                 );
             }
 
+            $this->rows->projectResult($orgId, $attId);
             return 'submitted';
         });
 
@@ -191,13 +191,9 @@ final readonly class ActivityGradingService
         }
 
         if ($outcome === 'submitted') {
-            $this->realtime->relayPending(50);
+            $this->realtime->relayCommittedPending(50);
         }
-        $attempt = $this->attempts->getAttempt($identity, $orgId, $attId);
-        if (($attempt['state'] ?? null) === 'EVALUATED' && $this->resultListener !== null) {
-            $this->resultListener->onAttemptEvaluated($orgId, $attId, $attempt);
-        }
-        return $attempt;
+        return $this->attempts->getAttempt($identity, $orgId, $attId);
     }
 
     /** @param array<string, mixed> $input */
@@ -278,7 +274,7 @@ final readonly class ActivityGradingService
             }
 
             $prevState = (string) $row['state'];
-            if (!in_array($prevState, ['SUBMITTED', 'PENDING_REVIEW', 'EVALUATED', 'COMPLETED'], true)) {
+            if (!in_array($prevState, ['SUBMITTED', 'PENDING_REVIEW', 'EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
                 throw new HttpError(409, 'attempt_not_reviewable');
             }
 
@@ -410,16 +406,11 @@ final readonly class ActivityGradingService
                     eventKey: 'activity:evaluated:' . $attId . ':' . ((int) $row['revision'] + 1),
                 );
             }
-            $result = $this->attempts->getAttempt($identity, $orgId, $attId);
-            if ($publish) {
-                $this->resultListener?->onAttemptResultsPublished($orgId, $attId, $result, true);
-            } else {
-                $this->resultListener?->onAttemptEvaluated($orgId, $attId, $result);
-            }
-            return $result;
+            $this->rows->projectResult($orgId, $attId);
+            return $this->attempts->getAttempt($identity, $orgId, $attId);
         });
 
-        $this->realtime->relayPending(50);
+        $this->realtime->relayCommittedPending(50);
         return $attempt;
     }
 
@@ -437,10 +428,7 @@ final readonly class ActivityGradingService
         $resetManual = ($input['resetManual'] ?? false) === true;
 
         $policy = $this->access->policy();
-        $nextState = 'EVALUATED';
-        $regradeNotice = null;
-
-        $this->db->transaction(function () use ($identity, $orgId, $attId, $reviewerId, $resetManual, $policy, &$nextState, &$regradeNotice): void {
+        $this->db->transaction(function () use ($identity, $orgId, $attId, $reviewerId, $resetManual, $policy): void {
             $row = $this->db->createCommand(
                 'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
@@ -469,7 +457,7 @@ final readonly class ActivityGradingService
             }
 
             $prevState = (string) $row['state'];
-            if (!in_array($prevState, ['SUBMITTED', 'PENDING_REVIEW', 'EVALUATED', 'COMPLETED'], true)) {
+            if (!in_array($prevState, ['SUBMITTED', 'PENDING_REVIEW', 'EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
                 throw new HttpError(409, 'attempt_not_reviewable');
             }
 
@@ -530,7 +518,9 @@ final readonly class ActivityGradingService
                     percentage = :pct,
                     passed = :passed,
                     evaluation = CAST(:ev AS jsonb),
-                    evaluated_at = CASE WHEN :isEvaluated THEN now() ELSE evaluated_at END,
+                    evaluated_at = CASE WHEN :isEvaluated THEN now() ELSE NULL END,
+                    results_published_at = CASE WHEN :isEvaluated THEN results_published_at ELSE NULL END,
+                    results_published_by_person_id = CASE WHEN :isEvaluated THEN results_published_by_person_id ELSE NULL END,
                     updated_at = now()
                  WHERE id = CAST(:id AS uuid)',
                 [
@@ -559,35 +549,23 @@ final readonly class ActivityGradingService
                 || abs((float) $row['prevScore'] - $eval['rawScore']) > 0.0001
                 || $wasPassed !== $eval['passed'];
             if ($nextState === 'EVALUATED' && (int) $row['resultsPublished'] === 1 && $changed) {
-                $regradeNotice = [
-                    'personId' => $participantId,
-                    'category' => $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
-                    'title' => (string) ($row['title'] ?? ''),
-                    'percentage' => $eval['percentage'],
-                ];
+                $this->notifications->notify(
+                    organizationId: $orgId,
+                    personId: $participantId,
+                    category: $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
+                    kind: 'activity_regraded',
+                    title: (string) ($row['title'] ?? ''),
+                    resourceType: 'activity_attempt',
+                    resourceId: $attId,
+                    resourcePath: '/activities/attempts/' . $attId,
+                    eventKey: 'activity:regraded:' . $attId . ':' . number_format($eval['percentage'], 2, '.', ''),
+                    groupKey: 'activity:' . $attId,
+                );
             }
+            $this->rows->projectResult($orgId, $attId);
         });
 
-        if ($regradeNotice !== null) {
-            $this->notifications->notify(
-                organizationId: $orgId,
-                personId: (string) $regradeNotice['personId'],
-                category: (string) $regradeNotice['category'],
-                kind: 'activity_regraded',
-                title: (string) $regradeNotice['title'],
-                resourceType: 'activity_attempt',
-                resourceId: $attId,
-                resourcePath: '/activities/attempts/' . $attId,
-                eventKey: 'activity:regraded:' . $attId . ':' . number_format((float) $regradeNotice['percentage'], 2, '.', ''),
-                groupKey: 'activity:' . $attId,
-            );
-        }
-
-        $attempt = $this->attempts->getAttempt($identity, $orgId, $attId);
-        if ($nextState === 'EVALUATED' && $this->resultListener !== null) {
-            $this->resultListener->onAttemptEvaluated($orgId, $attId, $attempt);
-        }
-        return $attempt;
+        return $this->attempts->getAttempt($identity, $orgId, $attId);
     }
 
     /**
@@ -606,7 +584,7 @@ final readonly class ActivityGradingService
             $row = $this->db->createCommand(
                 'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.raw_score AS "rawScore", a.percentage, a.passed,
-                        a.results_published_at IS NOT NULL AS published,
+                        a.results_published_at IS NOT NULL AS published, a.evaluated_at IS NOT NULL AS evaluated,
                         i.author_person_id::text AS "authorPersonId", i.title
                  FROM activity.attempts a
                  JOIN activity.items i ON i.id = a.activity_id
@@ -626,7 +604,7 @@ final readonly class ActivityGradingService
                 throw new HttpError(403, 'attempt_forbidden');
             }
             $state = (string) $row['state'];
-            if (!in_array($state, ['EVALUATED', 'COMPLETED'], true)) {
+            if (!in_array($state, ['EVALUATED', 'COMPLETED'], true) && !($state === 'EXPIRED' && (bool) $row['evaluated'])) {
                 throw new HttpError(409, 'attempt_not_evaluated');
             }
             if ((bool) $row['published'] === $publish) {
@@ -665,12 +643,11 @@ final readonly class ActivityGradingService
                     aggregateId: $attId,
                 );
             }
-            $result = $this->attempts->getAttempt($identity, $orgId, $attId);
-            $this->resultListener?->onAttemptResultsPublished($orgId, $attId, $result, $publish);
-            return $result;
+            $this->rows->projectResult($orgId, $attId);
+            return $this->attempts->getAttempt($identity, $orgId, $attId);
         });
 
-        $this->realtime->relayPending(50);
+        $this->realtime->relayCommittedPending(50);
         return $attempt;
     }
 
@@ -712,6 +689,9 @@ final readonly class ActivityGradingService
                 $this->db->createCommand(
                     "UPDATE activity.attempts
                      SET state = 'INVALIDATED',
+                         revision = revision + 1,
+                         results_published_at = NULL,
+                         results_published_by_person_id = NULL,
                          review_notes = CASE WHEN :notes <> '' THEN :notes ELSE review_notes END,
                          updated_at = now()
                      WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)",
@@ -726,6 +706,7 @@ final readonly class ActivityGradingService
                     'attempt_invalidated',
                     ['reason' => trim($reason)],
                 );
+                $this->rows->projectResult($orgId, $attId);
             }
         });
 

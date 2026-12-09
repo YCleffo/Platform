@@ -1,109 +1,89 @@
-﻿import { randomUUID } from 'node:crypto';
-import { waitForVerificationToken } from '../../apps/frontend/scripts/e2e-support.mjs';
+import { createHash } from 'node:crypto';
+import { beforeMailAction, waitForVerificationToken } from '../test-support/mailpit.mjs';
+import { fixtureRuntime, testRecipient } from './demo-fixture-runtime.mjs';
 
-const api = process.env.CONTROL_API_URL ?? 'http://127.0.0.1:8090';
-const mailpit = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
-const email = process.env.DEMO_EMAIL ?? 'demo-owner@example.test';
-const password = process.env.DEMO_PASSWORD;
-const hostname = new URL(api).hostname;
-if (!['127.0.0.1', 'localhost', '::1'].includes(hostname)) {
-  throw new Error('Demo Commercial seed refuses a non-local CONTROL_API_URL.');
-}
-if (!password || password.length < 12) {
-  throw new Error('Set DEMO_PASSWORD to a local demo password of at least 12 characters.');
-}
+const defaultEmail = 'demo-owner@example.test';
 
-async function login() {
-  const response = await fetch(`${api}/api/control/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  if (response.status === 200) return response.json();
-  if (response.status !== 401) {
-    throw new Error(`Demo login failed: HTTP ${response.status} ${await response.text()}`);
-  }
-  await fetch(`${mailpit}/api/v1/messages`, { method: 'DELETE' }).catch(() => undefined);
-  const registered = await fetch(`${api}/api/control/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  if (registered.status === 202) {
-    const token = await waitForVerificationToken(mailpit, email);
-    const verified = await fetch(`${api}/api/control/auth/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
+async function seed() {
+  const email = testRecipient(process.env.DEMO_EMAIL ?? defaultEmail);
+  const password = process.env.DEMO_PASSWORD;
+  if (!password || password.length < 12) throw new Error('Set a synthetic DEMO_PASSWORD of at least 12 characters.');
+  const { api, mailpit } = await fixtureRuntime('commercial');
+  const request = (path, options, deadline) => {
+    const timeout = AbortSignal.timeout(15_000);
+    return fetch(`${api}/api/control${path}`, {
+      ...options, redirect: 'error', signal: deadline ? AbortSignal.any([timeout, deadline]) : timeout,
     });
-    if (verified.status !== 200) throw new Error(`Demo verification failed: HTTP ${verified.status}`);
-  } else if (registered.status === 429) {
-    throw new Error('Registration is rate-limited. Wait five minutes and rerun the local demo seed.');
-  } else if (registered.status === 409 || registered.status === 400) {
-    const body = await registered.json().catch(() => null);
-    if (registered.status === 400 && body?.error?.code !== 'email_unavailable') {
-      throw new Error(`Demo registration failed: HTTP 400 ${JSON.stringify(body)}`);
+  };
+  const post = (path, body, headers, deadline) => request(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+  }, deadline);
+
+  async function login() {
+    const credentials = { email, password };
+    let response = await post('/auth/login', credentials);
+    if (response.status === 401) {
+      let boundary = await beforeMailAction(mailpit, email);
+      const registration = await post('/auth/register', { ...credentials, locale: 'en' });
+      if (registration.status !== 202) {
+        const { error } = await registration.json().catch(() => ({}));
+        if (![400, 409].includes(registration.status) || error?.code !== 'email_unavailable') {
+          throw new Error(`Commercial demo registration failed: HTTP ${registration.status}.`);
+        }
+        boundary = await beforeMailAction(mailpit, email);
+        const resent = await post('/auth/verification/resend', { email, locale: 'en' });
+        if (resent.status !== 202) throw new Error(`Commercial demo resend failed: HTTP ${resent.status}.`);
+      }
+      await waitForVerificationToken(mailpit, email, {
+        boundary,
+        matches: (message) => message.Subject === 'Verify your Platform email address' && !message.MessageID?.startsWith('preview-'),
+        pattern: /\/verify-email\?(?:[^\s"'<>]*?(?:&|&amp;))?token=(v1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43})(?=[\s"'<>&]|$)/,
+        accept: async (token, deadline) => {
+          const verified = await post('/auth/verify', { token }, undefined, deadline);
+          if (verified.status === 200) return true;
+          const { error } = await verified.json().catch(() => ({}));
+          // An older email already in transit may arrive after its token was invalidated by the resend.
+          if (verified.status === 400 && ['verification_invalid', 'verification_expired', 'verification_used'].includes(error?.code)) return false;
+          throw new Error(`Commercial demo verification failed: HTTP ${verified.status}.`);
+        },
+      });
+      response = await post('/auth/login', credentials);
     }
-    const resent = await fetch(`${api}/api/control/auth/verification/resend`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
-    });
-    if (resent.status !== 202) {
-      throw new Error(`Existing demo user needs verification, but resend failed: HTTP ${resent.status}`);
-    }
-    const token = await waitForVerificationToken(mailpit, email);
-    const verified = await fetch(`${api}/api/control/auth/verify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
-    });
-    if (verified.status !== 200) {
-      throw new Error(`Existing demo user verification failed: HTTP ${verified.status}`);
-    }
-  } else {
-    throw new Error(`Demo registration failed: HTTP ${registered.status} ${await registered.text()}`);
+    if (response.status !== 200) throw new Error(`Commercial demo login failed: HTTP ${response.status}.`);
+    const result = await response.json();
+    if (typeof result.access_token !== 'string') throw new Error('Commercial demo login did not return an access token.');
+    return result.access_token;
   }
-  const retry = await fetch(`${api}/api/control/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  if (retry.status !== 200) throw new Error(`Demo login after verification failed: HTTP ${retry.status}`);
-  return retry.json();
-}
 
-const tokens = await login();
-const headers = { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' };
+  const headers = { Authorization: `Bearer ${await login()}` };
+  const suffix = email === defaultEmail ? '' : `-${createHash('sha256').update(email).digest('hex').slice(0, 12)}`;
 
-async function accounts() {
-  const response = await fetch(`${api}/api/control/accounts?limit=100`, { headers });
-  if (!response.ok) throw new Error(`Account list failed: HTTP ${response.status}`);
-  const body = await response.json();
-  return body.items ?? body.accounts ?? [];
-}
-
-async function ensureAccount(code, displayName) {
-  const existing = (await accounts()).find((account) => account.code === code);
-  if (existing !== undefined) return existing;
-  const response = await fetch(`${api}/api/control/accounts`, {
-    method: 'POST',
-    headers: { ...headers, 'Idempotency-Key': randomUUID() },
-    body: JSON.stringify({ code, display_name: displayName, legal_name: null }),
-  });
-  if (response.status !== 201 && response.status !== 409) {
-    throw new Error(`Create ${code} failed: HTTP ${response.status} ${await response.text()}`);
+  async function findAccount(code) {
+    for (let offset = 0; ; offset += 100) {
+      const response = await request(`/accounts?limit=100&offset=${offset}`, { headers });
+      if (!response.ok) throw new Error(`Account list failed: HTTP ${response.status}.`);
+      const body = await response.json();
+      const account = body.items.find((item) => item.code === code);
+      if (account || offset + body.items.length >= body.total || !body.items.length) return account;
+    }
   }
-  const created = (await accounts()).find((account) => account.code === code);
-  if (created === undefined) throw new Error(`Created account ${code} is not visible.`);
-  return created;
+
+  async function ensureAccount(code, displayName) {
+    if (await findAccount(code)) return code;
+    const response = await post('/accounts', { code, display_name: displayName, legal_name: null }, {
+      ...headers, 'Idempotency-Key': `fixture-${code}`,
+    });
+    if (response.status !== 201 && response.status !== 409) throw new Error(`Commercial demo account creation failed: HTTP ${response.status}.`);
+    if (!await findAccount(code)) throw new Error('The Commercial demo account is not visible to the synthetic user.');
+    return code;
+  }
+
+  const workspace = await ensureAccount(`demo-workspace${suffix}`, 'Demo Workspace');
+  const lab = await ensureAccount(`demo-lab${suffix}`, 'Demo Lab');
+  console.log(JSON.stringify({ seeded: true, login: email, accounts: [workspace, lab] }));
 }
 
-const workspace = await ensureAccount('demo-workspace', 'Demo Workspace');
-const lab = await ensureAccount('demo-lab', 'Demo Lab');
-console.log(JSON.stringify({
-  seeded: true,
-  login: email,
-  accounts: [workspace.code, lab.code].filter(Boolean),
-  note: 'Local demo data only. Password stays in DEMO_PASSWORD.',
-}));
+seed().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

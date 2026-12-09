@@ -13,6 +13,29 @@ for (const operator of [first, second]) {
 await api('/api/control/operator/me', { token: owner.token, expected: 403 });
 fixture('catalog');
 const recovery = fixture('recovery', { owner: owner.id });
+async function selectRowAction(page, label, rowId) {
+  if (rowId) {
+    // List refreshes temporarily remove every row. Wait for this exact trigger
+    // so a completed dialog cannot race a count() against an empty list.
+    await page.getByRole('button', { name: `Actions for ${rowId}`, exact: true }).click();
+    await page.getByRole('menu').getByRole('menuitem', { name: label, exact: true }).click();
+    return;
+  }
+  const buttons = page.getByRole('button', { name: /^Actions for / });
+  for (let i = 0; i < await buttons.count(); i++) {
+    await buttons.nth(i).click();
+    const menu = page.getByRole('menu');
+    await menu.waitFor();
+    const item = menu.getByRole('menuitem', { name: label, exact: true });
+    if (await item.count()) {
+      await item.click();
+      return;
+    }
+    await page.keyboard.press('Escape');
+  }
+  throw new Error('Expected an authorized row action: ' + label);
+}
+
 const browser = await launchBrowser(env.E2E_LOOPBACK_ALIAS === '1' ? { args: ['--host-resolver-rules=MAP e2e.platform.test 127.0.0.1'] } : {});
 const contexts = await Promise.all([0, 1].map(async () => {
   const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1000 } });
@@ -89,7 +112,7 @@ try {
   await save(a); await dismiss(a);
   let proposal = JSON.parse(sql(`SELECT json_build_object('id',id,'status',status) FROM commercial.external_compensation_attestations WHERE plan_change_id='${recovery.change_id}' ORDER BY proposed_at DESC LIMIT 1`));
   assert.equal(proposal.status, 'proposed');
-  await a.getByRole('button', { name: 'View attestation', exact: true }).first().click();
+  await selectRowAction(a, 'View attestation');
   const current = a.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith('/finance/plan-change-compensations/' + recovery.change_id));
   await a.getByRole('dialog').getByRole('button', { name: 'Open', exact: true }).click();
   assert.equal((await current).status(), 200); await dismiss(a);
@@ -106,7 +129,7 @@ try {
   sql(`UPDATE commercial.financial_operators SET revoked_at=NULL WHERE control_user_id='${second.id}'`);
   await b.getByRole('button', { name: 'Sign out operator', exact: true }).click(); await uiLogin(b, second, true); await tab(b, 'External compensation');
   await api(`/api/control/finance/plan-change-compensations/attestations/${proposal.id}/approve`, { method: 'POST', token: tokens[1], body: { ...evidence, documentSha256: '0'.repeat(64) }, expected: 409 });
-  await b.getByRole('button', { name: 'Reject compensation', exact: true }).first().click(); await fill(b, { rejectionReason: 'Document requires correction.' }); await save(b); await dismiss(b);
+  await selectRowAction(b, 'Reject compensation'); await fill(b, { rejectionReason: 'Document requires correction.' }); await save(b); await dismiss(b);
   assert.equal(sql(`SELECT status FROM commercial.external_compensation_attestations WHERE id='${proposal.id}'`), 'rejected');
   assert.equal(sql(`SELECT compensation_status FROM commercial.subscription_plan_changes WHERE id='${recovery.change_id}'`), 'recovery_required');
   await a.getByRole('button', { name: 'Refresh', exact: true }).click(); await a.getByRole('button', { name: 'Propose compensation', exact: true }).first().click(); await fill(a, evidence); await save(a); await dismiss(a);
@@ -132,8 +155,10 @@ try {
   await fill(a, { detectedAt: local, estimatedSubjects: '1' });
   await a.getByRole('dialog').locator('[data-field=categories] input').fill('contact.email');
   await a.getByRole('dialog').locator('[data-field=categories]').getByRole('button', { name: 'Add', exact: true }).click();
-  await save(a); await dismiss(a);
-  await a.getByRole('button', { name: 'Close incident', exact: true }).first().click();
+  const incidentResponse = await save(a); await dismiss(a);
+  const { id: incidentId } = await incidentResponse.json();
+  assert.match(incidentId, /^[0-9a-f-]{36}$/);
+  await selectRowAction(a, 'Close incident', incidentId);
   await save(a, [409]);
   // Response headers arrive before the form finishes handling the rejection.
   // Cancel auto-waits until the busy form permits dismissal; Escape does not.
@@ -144,8 +169,8 @@ try {
     await choose('eventCode', code); await fill(a, { evidenceReference: 'urn:test:incident:' + code + ':' + suffix });
     await save(a); await dismiss(a);
   }
-  await a.getByRole('button', { name: 'Close incident', exact: true }).first().click(); await save(a); await dismiss(a);
-  assert.equal(sql(`SELECT status FROM commercial.privacy_incidents WHERE created_by_user_id='${first.id}' ORDER BY created_at DESC LIMIT 1`), 'closed');
+  await selectRowAction(a, 'Close incident', incidentId); await save(a); await dismiss(a);
+  assert.equal(sql(`SELECT status FROM commercial.privacy_incidents WHERE id='${incidentId}' AND created_by_user_id='${first.id}'`), 'closed');
   states.push('incident intake, early close rejected, four required evidence events, completed close via UI/HTTP/PG');
   for (const page of pages) await page.getByRole('button', { name: 'Sign out operator', exact: true }).click();
   assert.deepEqual(errors, []);

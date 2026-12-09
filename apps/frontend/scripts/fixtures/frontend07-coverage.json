@@ -72,17 +72,17 @@
     "Commercial": {
       "FULL": 0,
       "PARTIAL": 80,
-      "MISSING": 0,
+      "MISSING": 2,
       "NOT_UI_REQUIRED": 0,
       "ALTERNATIVE_VERIFIED": 0,
-      "INTERNAL": 10,
+      "INTERNAL": 13,
       "DEPRECATED": 0,
       "withoutContract": 0
     },
     "Core": {
       "FULL": 0,
       "PARTIAL": 234,
-      "MISSING": 6,
+      "MISSING": 8,
       "NOT_UI_REQUIRED": 0,
       "ALTERNATIVE_VERIFIED": 0,
       "INTERNAL": 8,
@@ -122,10 +122,10 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 528,
-    "hasContract": 466,
+    "registered": 535,
+    "hasContract": 473,
     "hasClient": 465,
-    "hasRoutedConsumer": 427
+    "hasRoutedConsumer": 428
   },
   "provenance": null,
   "undocumentedCore": [
@@ -945,6 +945,81 @@
   "operations": [
     {
       "plane": "Commercial",
+      "endpoint": "DELETE /api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient/{bindingId}",
+      "backend": {
+        "name": "revoke",
+        "action": "BillingNotificationRecipientController::revoke",
+        "source": "apps/control-plane/src/Infrastructure/Http/BillingNotificationRecipientController.php",
+        "line": 35
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [
+          "ownership.manage"
+        ],
+        "source": "apps/control-plane/src/Infrastructure/Http/BillingNotificationRecipientController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Billing/Application/BillingNotificationRecipient.php",
+            "line": 113,
+            "permissions": [
+              "ownership.manage"
+            ]
+          },
+          {
+            "file": "apps/control-plane/src/Infrastructure/Http/BillingNotificationRecipientController.php",
+            "line": 47,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient/{bindingId}",
+          "operationId": "revokeDeploymentBillingRecipient",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "MISSING",
+      "reason": "No matching client call in the static scan; dynamic paths and intentional workflow alternatives require review.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "DELETE /api/control/accounts/{accountId}/invitations/{invitationId}",
       "backend": {
         "name": "revoke",
@@ -1185,7 +1260,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 207,
+          "line": 226,
           "routes": [
             "account-billing"
           ]
@@ -1278,13 +1353,14 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/security/SecuritySettingsView.vue",
-          "line": 175,
+          "line": 182,
           "routes": [
             "security"
           ]
@@ -1370,7 +1446,8 @@
             "catalog",
             "invitation",
             "plan-detail",
-            "plans"
+            "plans",
+            "settings"
           ]
         },
         {
@@ -1476,7 +1553,8 @@
             "catalog",
             "invitation",
             "plan-detail",
-            "plans"
+            "plans",
+            "settings"
           ]
         }
       ],
@@ -1856,7 +1934,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 208,
+          "line": 219,
           "routes": [
             "account-billing"
           ]
@@ -2038,14 +2116,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 245,
+          "line": 256,
           "routes": [
             "account-billing"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
-          "line": 84,
+          "line": 86,
           "routes": [
             "account-billing"
           ]
@@ -2225,7 +2303,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 196,
+          "line": 213,
           "routes": [
             "account-billing"
           ]
@@ -2316,14 +2394,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 283,
+          "line": 303,
           "routes": [
             "account-billing"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
-          "line": 96,
+          "line": 98,
           "routes": [
             "account-billing"
           ]
@@ -2498,7 +2576,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
-          "line": 121,
+          "line": 123,
           "routes": [
             "account-billing"
           ]
@@ -2582,14 +2660,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 320,
+          "line": 338,
           "routes": [
             "account-billing"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
-          "line": 109,
+          "line": 111,
           "routes": [
             "account-billing"
           ]
@@ -2680,7 +2758,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
-          "line": 125,
+          "line": 127,
           "routes": [
             "account-billing"
           ]
@@ -2769,7 +2847,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 207,
+          "line": 218,
           "routes": [
             "account-billing"
           ]
@@ -2936,7 +3014,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/security/ReauthenticateDialog.vue",
-          "line": 48,
+          "line": 53,
           "routes": [
             "account-billing",
             "account-invitations",
@@ -3265,6 +3343,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -3485,14 +3564,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 171,
+          "line": 193,
           "action": "load"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 171,
+          "line": 193,
           "routes": [
             "operator-console"
           ]
@@ -3714,14 +3793,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 169,
+          "line": 191,
           "action": "Load incidents tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 169,
+          "line": 191,
           "routes": [
             "operator-console"
           ]
@@ -3801,14 +3880,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 169,
+          "line": 191,
           "action": "Load requests tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 169,
+          "line": 191,
           "routes": [
             "operator-console"
           ]
@@ -3934,15 +4013,13 @@
         "name": "m2m_billing_events",
         "action": "M2mBillingEventsController::list",
         "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
-        "line": 24
+        "line": 27
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
-        "authorizationLines": [
-          34
-        ],
+        "authorizationLines": [],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
       },
@@ -3952,6 +4029,67 @@
           "file": "control-plane.yaml",
           "path": "/api/m2m/billing/events",
           "operationId": "listDeploymentBillingEvents",
+          "security": [
+            {
+              "serviceCredential": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "INTERNAL",
+      "reason": "Service-to-service deployment, metering or entitlement exchange.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P2",
+        "reason": "Service surface, optional alternate transport or documented retirement."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": [],
+      "internalAccess": "Service authentication or signed entitlement is enforced in the handler."
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "GET /api/m2m/billing/recipient",
+      "backend": {
+        "name": "m2m_billing_recipient",
+        "action": "M2mBillingEventsController::recipient",
+        "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
+        "line": 54
+      },
+      "permission": {
+        "context": "PUBLIC_ACCESS",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Internal",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/m2m/billing/recipient",
+          "operationId": "getDeploymentBillingRecipient",
           "security": [
             {
               "serviceCredential": []
@@ -4568,7 +4706,8 @@
             "catalog",
             "invitation",
             "plan-detail",
-            "plans"
+            "plans",
+            "settings"
           ]
         }
       ],
@@ -4859,7 +4998,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 190,
+          "line": 201,
           "routes": [
             "account-billing"
           ]
@@ -5134,7 +5273,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/AccountBillingView.vue",
-          "line": 195,
+          "line": 212,
           "routes": [
             "account-billing"
           ]
@@ -5225,7 +5364,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 200,
+          "line": 211,
           "routes": [
             "account-billing"
           ]
@@ -5329,7 +5468,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingDocuments.ts",
-          "line": 153,
+          "line": 158,
           "routes": [
             "account-billing"
           ]
@@ -5420,7 +5559,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 329,
+          "line": 350,
           "routes": [
             "account-billing"
           ]
@@ -5511,7 +5650,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 173,
+          "line": 184,
           "routes": [
             "account-billing"
           ]
@@ -5607,7 +5746,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 342,
+          "line": 361,
           "routes": [
             "account-billing"
           ]
@@ -5698,7 +5837,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 354,
+          "line": 362,
           "routes": [
             "account-billing"
           ]
@@ -5797,7 +5936,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 182,
+          "line": 193,
           "routes": [
             "account-billing"
           ]
@@ -5888,7 +6027,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 313,
+          "line": 337,
           "routes": [
             "account-billing"
           ]
@@ -5973,6 +6112,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -6076,6 +6216,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -6171,13 +6312,14 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/security/SecuritySettingsView.vue",
-          "line": 159,
+          "line": 166,
           "routes": [
             "security"
           ]
@@ -6263,6 +6405,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -6360,13 +6503,14 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/security/SecuritySettingsView.vue",
-          "line": 142,
+          "line": 149,
           "routes": [
             "security"
           ]
@@ -6621,13 +6765,14 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/security/PasswordChangeDialog.vue",
-          "line": 87,
+          "line": 96,
           "routes": [
             "security"
           ]
@@ -6712,6 +6857,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -6801,6 +6947,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -6881,7 +7028,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/security/ReauthenticateDialog.vue",
-          "line": 81,
+          "line": 87,
           "routes": [
             "account-billing",
             "account-invitations",
@@ -7031,6 +7178,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -7130,13 +7278,14 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
         },
         {
           "file": "apps/frontend/src/modules/commercial/security/SecuritySettingsView.vue",
-          "line": 191,
+          "line": 198,
           "routes": [
             "security"
           ]
@@ -7219,6 +7368,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -7310,6 +7460,7 @@
             "register",
             "resend-verification",
             "security",
+            "settings",
             "settings-developer",
             "verify-email"
           ]
@@ -8555,6 +8706,128 @@
     },
     {
       "plane": "Commercial",
+      "endpoint": "POST /api/m2m/billing/recipient/confirm",
+      "backend": {
+        "name": "m2m_billing_recipient_confirm",
+        "action": "M2mBillingEventsController::confirm",
+        "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
+        "line": 62
+      },
+      "permission": {
+        "context": "PUBLIC_ACCESS",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Internal",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/m2m/billing/recipient/confirm",
+          "operationId": "confirmDeploymentBillingRecipient",
+          "security": [
+            {
+              "serviceCredential": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "INTERNAL",
+      "reason": "Service-to-service deployment, metering or entitlement exchange.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P2",
+        "reason": "Service surface, optional alternate transport or documented retirement."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": [],
+      "internalAccess": "Service authentication or signed entitlement is enforced in the handler."
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "POST /api/m2m/billing/recipient/revoke",
+      "backend": {
+        "name": "m2m_billing_recipient_revoke",
+        "action": "M2mBillingEventsController::revoke",
+        "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
+        "line": 68
+      },
+      "permission": {
+        "context": "PUBLIC_ACCESS",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/M2mBillingEventsController.php",
+        "authorizationLines": [],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Internal",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/m2m/billing/recipient/revoke",
+          "operationId": "revokeLocalDeploymentBillingRecipient",
+          "security": [
+            {
+              "serviceCredential": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "INTERNAL",
+      "reason": "Service-to-service deployment, metering or entitlement exchange.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P2",
+        "reason": "Service surface, optional alternate transport or documented retirement."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": [],
+      "internalAccess": "Service authentication or signed entitlement is enforced in the handler."
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "POST /api/m2m/deployment/status",
       "backend": {
         "name": "m2m_deployment_status",
@@ -8767,6 +9040,81 @@
         "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "PUT /api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient",
+      "backend": {
+        "name": "grant",
+        "action": "BillingNotificationRecipientController::grant",
+        "source": "apps/control-plane/src/Infrastructure/Http/BillingNotificationRecipientController.php",
+        "line": 25
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [
+          "ownership.manage"
+        ],
+        "source": "apps/control-plane/src/Infrastructure/Http/BillingNotificationRecipientController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Infrastructure/Http/BillingNotificationRecipientController.php",
+            "line": 47,
+            "requirement": "Recent MFA"
+          },
+          {
+            "file": "apps/control-plane/src/Billing/Application/BillingNotificationRecipient.php",
+            "line": 113,
+            "permissions": [
+              "ownership.manage"
+            ]
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Commercial account user",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient",
+          "operationId": "grantDeploymentBillingRecipient",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "MISSING",
+      "reason": "No matching client call in the static scan; dynamic paths and intentional workflow alternatives require review.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
         "userActionReachable": "NOT_VERIFIED",
         "realBrowserE2ePassed": "NOT_VERIFIED",
         "persistentBackendResultVerified": "NOT_VERIFIED",
@@ -9764,6 +10112,58 @@
     },
     {
       "plane": "Core",
+      "endpoint": "DELETE /api/notifications/billing-recipients/{organizationId}/{bindingId}",
+      "backend": {
+        "name": "notifications/billing_recipient",
+        "action": "App\\Notifications\\Api\\BillingNotificationRecipientAction",
+        "source": "apps/backend/src/Notifications/Api/BillingNotificationRecipientAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Notifications/Api/BillingNotificationRecipientAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "notifications.yaml",
+          "path": "/api/notifications/billing-recipients/{organizationId}/{bindingId}",
+          "operationId": "revokeBillingNotificationRecipient",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "MISSING",
+      "reason": "No matching client call in the static scan; dynamic paths and intentional workflow alternatives require review.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "DELETE /api/notifications/push-subscriptions/{id}",
       "backend": {
         "name": "notifications/push_revoke",
@@ -9840,10 +10240,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -10729,10 +11135,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -10826,10 +11238,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -17297,7 +17715,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/MoreView.vue",
-          "line": 76,
+          "line": 80,
           "routes": [
             "education-more"
           ]
@@ -18614,10 +19032,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -18709,10 +19133,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -19542,10 +19972,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -19638,10 +20074,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -19728,10 +20170,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -20054,10 +20502,16 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-group",
+            "education-group-activities",
+            "education-group-attendance",
+            "education-group-journal",
+            "education-homework",
             "education-login",
-            "education-more",
             "education-parent-activate",
+            "education-student-homework",
             "operator-console",
+            "settings",
             "settings-developer",
             "universal-notifications"
           ]
@@ -25650,6 +26104,13 @@
       ],
       "ui": [
         {
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 341,
+          "routes": [
+            "education-student-documents"
+          ]
+        },
+        {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
           "line": 114,
           "routes": [
@@ -26670,6 +27131,58 @@
         "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "PUT /api/notifications/billing-recipients/{organizationId}/{bindingId}",
+      "backend": {
+        "name": "notifications/billing_recipient",
+        "action": "App\\Notifications\\Api\\BillingNotificationRecipientAction",
+        "source": "apps/backend/src/Notifications/Api/BillingNotificationRecipientAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Notifications/Api/BillingNotificationRecipientAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "notifications.yaml",
+          "path": "/api/notifications/billing-recipients/{organizationId}/{bindingId}",
+          "operationId": "confirmBillingNotificationRecipient",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "MISSING",
+      "reason": "No matching client call in the static scan; dynamic paths and intentional workflow alternatives require review.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
         "userActionReachable": "NOT_VERIFIED",
         "realBrowserE2ePassed": "NOT_VERIFIED",
         "persistentBackendResultVerified": "NOT_VERIFIED",
@@ -29022,7 +29535,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 89,
+          "line": 245,
           "routes": [
             "education-group"
           ]
@@ -29188,7 +29701,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 82,
+          "line": 83,
           "routes": [
             "education-group-activities"
           ]
@@ -29265,7 +29778,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 81,
+          "line": 82,
           "routes": [
             "education-group-activities"
           ]
@@ -29724,7 +30237,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 82,
+          "line": 84,
           "routes": [
             "education-student"
           ]
@@ -29870,7 +30383,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 59,
+          "line": 61,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -30141,14 +30654,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 94,
+          "line": 95,
           "routes": [
             "/education"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 38,
+          "line": 45,
           "routes": [
             "education-group"
           ]
@@ -30184,7 +30697,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 75,
+          "line": 77,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -30262,7 +30775,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 49,
+          "line": 54,
           "routes": [
             "education-group-attendance"
           ]
@@ -30280,21 +30793,21 @@
         },
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 79,
+          "line": 80,
           "routes": [
             "education-group-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 36,
+          "line": 43,
           "routes": [
             "education-group"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 51,
+          "line": 56,
           "routes": [
             "education-group-journal"
           ]
@@ -30388,7 +30901,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 113,
+          "line": 114,
           "routes": [
             "education-group-activities"
           ]
@@ -30471,7 +30984,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 100,
+          "line": 101,
           "routes": [
             "education-group-activities"
           ]
@@ -30548,7 +31061,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 53,
+          "line": 58,
           "routes": [
             "education-group-journal"
           ]
@@ -30819,21 +31332,21 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 67,
+          "line": 68,
           "routes": [
             "education-group-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 37,
+          "line": 44,
           "routes": [
             "education-group"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 52,
+          "line": 57,
           "routes": [
             "education-group-journal"
           ]
@@ -31016,7 +31529,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 67,
+          "line": 69,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -31702,7 +32215,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 46,
+          "line": 48,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -31806,7 +32319,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 59,
+          "line": 61,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -31899,14 +32412,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 57,
+          "line": 62,
           "routes": [
             "education-group-attendance"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 51,
+          "line": 53,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -31987,7 +32500,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 55,
+          "line": 57,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32073,7 +32586,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 45,
+          "line": 47,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32976,7 +33489,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 95,
+          "line": 96,
           "routes": [
             "/education"
           ]
@@ -33160,7 +33673,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 50,
+          "line": 55,
           "routes": [
             "education-group-attendance"
           ]
@@ -33174,7 +33687,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 92,
+          "line": 93,
           "routes": [
             "/education"
           ]
@@ -33894,7 +34407,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 66,
+          "line": 68,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -34478,7 +34991,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 94,
+          "line": 95,
           "routes": [
             "/education"
           ]
@@ -34521,7 +35034,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 76,
+          "line": 78,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -35007,7 +35520,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 35,
+          "line": 37,
           "routes": [
             "education-student"
           ]
@@ -35078,7 +35591,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 36,
+          "line": 38,
           "routes": [
             "education-student"
           ]
@@ -35385,7 +35898,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 186,
+          "line": 187,
           "routes": [
             "education-group-activities"
           ]
@@ -35647,7 +36160,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/MoreView.vue",
-          "line": 45,
+          "line": 49,
           "routes": [
             "education-more"
           ]
@@ -36046,7 +36559,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 74,
+          "line": 212,
           "routes": [
             "education-group"
           ]
@@ -36210,7 +36723,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 107,
+          "line": 260,
           "routes": [
             "education-group"
           ]
@@ -37076,7 +37589,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 116,
+          "line": 147,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -37157,7 +37670,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 115,
+          "line": 146,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -38371,7 +38884,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 133,
+          "line": 135,
           "routes": [
             "education-student"
           ]
@@ -38448,7 +38961,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 143,
+          "line": 145,
           "routes": [
             "education-student"
           ]
@@ -38525,7 +39038,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 142,
+          "line": 144,
           "routes": [
             "education-student"
           ]
@@ -38602,7 +39115,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 143,
+          "line": 145,
           "routes": [
             "education-student"
           ]
@@ -38673,7 +39186,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 143,
+          "line": 145,
           "routes": [
             "education-student"
           ]
@@ -38833,7 +39346,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 165,
+          "line": 166,
           "routes": [
             "education-group-activities"
           ]
@@ -39066,7 +39579,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 65,
+          "line": 202,
           "routes": [
             "education-group"
           ]
@@ -39405,14 +39918,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 113,
+          "line": 118,
           "routes": [
             "education-group-attendance"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 150,
+          "line": 181,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -39498,7 +40011,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 214,
+          "line": 245,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -39584,7 +40097,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 233,
+          "line": 264,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -39672,7 +40185,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/MoreView.vue",
-          "line": 47,
+          "line": 51,
           "routes": [
             "education-more"
           ]
@@ -40070,7 +40583,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/parent/StudentFamilyPanel.vue",
-          "line": 148,
+          "line": 181,
           "routes": [
             "education-student"
           ]
@@ -40129,7 +40642,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 481,
+          "line": 486,
           "action": "deleteFile",
           "owner": "storageApi"
         }
@@ -40137,7 +40650,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 294,
+          "line": 328,
           "routes": [
             "education-student-documents"
           ]
@@ -40436,7 +40949,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 462,
+          "line": 463,
           "action": "conflicts",
           "owner": "storageApi"
         }
@@ -40444,7 +40957,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 90,
+          "line": 108,
           "routes": [
             "education-student-documents"
           ]
@@ -40571,17 +41084,25 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 446,
-          "action": "files",
+          "line": 454,
+          "action": "directory",
           "owner": "storageApi"
         },
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 89,
-          "action": "List documents through the paginated Storage API"
+          "line": 107,
+          "action": "List one folder page and its direct subfolders through Storage"
         }
       ],
-      "ui": [],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
+          "line": 107,
+          "routes": [
+            "education-student-documents"
+          ]
+        }
+      ],
       "coverage": "PARTIAL",
       "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
       "test": [
@@ -40594,6 +41115,11 @@
           "type": "Historical scenario reference",
           "file": "apps/frontend/scripts/e2e-education-roles.mjs",
           "scope": "Student invitation, self-activation, lesson and private document round trip"
+        },
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/modules/education/student/storage.spec.ts",
+          "scope": "directory"
         }
       ],
       "priority": {
@@ -40605,7 +41131,7 @@
         "backendRouteExists": true,
         "contractDocumented": true,
         "clientCallExists": true,
-        "routedUiConsumerExists": false,
+        "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
         "realBrowserE2ePassed": "NOT_VERIFIED",
         "persistentBackendResultVerified": "NOT_VERIFIED",
@@ -40648,7 +41174,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 471,
+          "line": 472,
           "action": "fileVersions",
           "owner": "storageApi"
         }
@@ -40656,7 +41182,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 208,
+          "line": 240,
           "routes": [
             "education-student-documents"
           ]
@@ -40721,7 +41247,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 444,
+          "line": 450,
           "action": "space",
           "owner": "storageApi"
         }
@@ -40729,7 +41255,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 88,
+          "line": 106,
           "routes": [
             "education-student-documents"
           ]
@@ -40799,7 +41325,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 222,
+          "line": 228,
           "action": "readTransfer"
         }
       ],
@@ -41397,7 +41923,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 464,
+          "line": 465,
           "action": "resolveConflict",
           "owner": "storageApi"
         }
@@ -41405,7 +41931,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 315,
+          "line": 381,
           "routes": [
             "education-student-documents"
           ]
@@ -41470,7 +41996,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 460,
+          "line": 461,
           "action": "renameFile",
           "owner": "storageApi"
         }
@@ -41478,7 +42004,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 301,
+          "line": 367,
           "routes": [
             "education-student-documents"
           ]
@@ -41548,7 +42074,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 479,
+          "line": 480,
           "action": "restoreFile",
           "owner": "storageApi"
         }
@@ -41556,7 +42082,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 253,
+          "line": 285,
           "routes": [
             "education-student-documents"
           ]
@@ -41623,13 +42149,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 496,
+          "line": 511,
           "action": "ticket",
           "owner": "storageApi"
         },
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 364,
+          "line": 448,
           "action": "Acquire the scoped upload ticket for a student document"
         }
       ],
@@ -41698,18 +42224,18 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 286,
+          "line": 292,
           "action": "uploadStorageFile"
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 513,
+          "line": 528,
           "action": "previewSource",
           "owner": "storageApi"
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 541,
+          "line": 556,
           "action": "downloadFile",
           "owner": "storageApi"
         }
@@ -41717,14 +42243,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 402,
+          "line": 486,
           "routes": [
             "education-student-documents"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 404,
+          "line": 488,
           "routes": [
             "education-student-documents"
           ]
@@ -41806,7 +42332,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 422,
+          "line": 428,
           "action": "uploadStorageFile"
         }
       ],
@@ -41875,12 +42401,12 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 394,
+          "line": 400,
           "action": "uploadStorageFile"
         },
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 364,
+          "line": 448,
           "action": "Confirm the signed transfer before refreshing the list"
         }
       ],
@@ -41956,7 +42482,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 352,
+          "line": 358,
           "action": "sign"
         }
       ],
@@ -41989,6 +42515,7 @@
             "admin-security-passkeys",
             "admin-settings",
             "cabinet",
+            "dev-components",
             "drive",
             "education-assessment-attempt-result",
             "education-assessment-create",
@@ -42049,7 +42576,6 @@
             "search",
             "security",
             "settings",
-            "settings-components",
             "settings-developer",
             "universal-activity-attempt",
             "universal-activity-run",
@@ -42125,32 +42651,32 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 328,
+          "line": 334,
           "action": "uploadStorageFile"
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 504,
+          "line": 519,
           "action": "previewSource",
           "owner": "storageApi"
         },
         {
           "file": "apps/frontend/src/modules/education/student/storage.ts",
-          "line": 549,
+          "line": 564,
           "action": "refresh"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/student/useStudentDocuments.ts",
-          "line": 402,
+          "line": 486,
           "routes": [
             "education-student-documents"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 170,
+          "line": 171,
           "routes": [
             "education-group-activities"
           ]

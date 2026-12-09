@@ -1,120 +1,185 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { groups } from './browser-verification-groups.mjs';
-import { runIdentity, sealEvidence } from './frontend09-artifacts.mjs';
+import { sealEvidence } from './frontend09-artifacts.mjs';
+import { baseRoutes, educationRoutes, profiles, publicCaptures, publicNavigation } from './frontend09-scenarios.mjs';
 
-test('requires matching source and fresh, verified browser evidence', () => {
-  const temp = realpathSync(tmpdir());
-  const directory = mkdtempSync(join(temp, 'platform-ci-evidence-'));
-  const sourceSha = 'a'.repeat(40);
-  const provenance = { ...runIdentity({ GITHUB_SHA: sourceSha, GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2' }), startedAt: Date.now() - 1000 };
-  const write = (name, content) => {
-    const path = join(directory, name);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
+const base = Object.entries(baseRoutes).map(([name, path]) => ({ name, path }));
+const full = [...base, ...Object.entries(educationRoutes).map(([name, path]) => ({ name, path }))];
+const browserVersion = 'fixture-browser';
+const image = 'fixture image bytes';
+const sha256 = createHash('sha256').update(image).digest('hex');
+const auditPath = 'frontend09-route-audit.json';
+const navigationPath = 'frontend09-closeout-navigation/public-routes.json';
+const visualPath = 'frontend09/visual-report.json';
+
+function workspace(t) {
+  const tmp = realpathSync(tmpdir());
+  const root = mkdtempSync(join(tmp, 'platform-frontend09-test-'));
+  t.after(() => {
+    assert.equal(dirname(realpathSync(root)), tmp);
+    rmSync(root, { recursive: true });
+  });
+  return root;
+}
+
+function file(root, name, data) {
+  const path = join(root, name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, typeof data === 'string' ? data : JSON.stringify(data));
+  return path;
+}
+
+function browser(context, runtimeRoutes = base) {
+  return { evidence: { context, runtimeRoutes }, browserVersion };
+}
+
+function routeAuditFixture(root, context) {
+  const runtimeLink = { source: 'src/useNav.ts:1', target: 'target.value', status: 'browser-verification' };
+  const audit = {
+    evidence: context,
+    configurations: [{ educationEnabled: false, records: base }, { educationEnabled: true, records: full }],
+    routes: full,
+    links: [runtimeLink],
+    runtimeLinks: [{ ...runtimeLink, classification: 'CONTEXT_DEPENDENT' }],
   };
-  try {
-    assert.throws(() => sealEvidence(directory, 'frontend', provenance), { code: 'ENOENT' });
-    const results = groups.flatMap(({ scripts }) => scripts.map((script) => ({ script, exitCode: 0 })));
-    for (const { script } of results) write(`verify-logs/${script.replace(/\.mjs$/, '.log')}`, 'fixture');
-    write('verify-timings.json', { results });
-    write('frontend09-route-audit.json', { routes: new Array(111).fill({}), links: [], runtimeLinks: new Array(133).fill({}) });
-    const navigation = { testedSha: sourceSha, sourceDirty: false, browserVersion: 'fixture-browser', rows: [{}] };
-    write('frontend09-closeout-navigation/public-routes.json', { ...navigation, testedSha: 'b'.repeat(40) });
-    assert.throws(() => sealEvidence(directory, 'frontend', provenance), /Expected values to be strictly equal/);
-    write('frontend09-closeout-navigation/public-routes.json', navigation);
-    const bytes = 'fixture image bytes';
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const captures = Array.from({ length: 12 }, (_, index) => ({ file: `fixture-${index}.png`, sha256, violations: [] }));
-    write('frontend09/visual-report.json', { browserVersion: 'fixture-browser', captures, pageErrors: [] });
-    for (const capture of captures) write(`frontend09/${capture.file}`, bytes);
-    const log = join(directory, 'verify-logs', results[0].script.replace(/\.mjs$/, '.log'));
-    utimesSync(log, new Date(1000), new Date(1000));
-    assert.throws(() => sealEvidence(directory, 'frontend', provenance), /Stale artifact/);
-    write(`verify-logs/${results[0].script.replace(/\.mjs$/, '.log')}`, 'fresh fixture');
-    write('frontend09/fixture-0.png', 'changed');
-    assert.throws(() => sealEvidence(directory, 'frontend', provenance), /Screenshot hash mismatch/);
-    write('frontend09/fixture-0.png', bytes);
-    const manifest = sealEvidence(directory, 'frontend', provenance);
-    assert.equal(manifest.status, 'PASS');
-    assert.equal(manifest.sourceSha, sourceSha);
-    assert.equal(manifest.runId, '123');
-    assert.equal(manifest.attempt, '2');
-    assert.equal(manifest.artifacts.length, results.length + 16);
-  } finally {
-    assert.equal(dirname(realpathSync(directory)), temp);
-    rmSync(directory, { recursive: true });
+  file(root, auditPath, audit);
+  return audit;
+}
+
+function frontendFixture(root, context) {
+  const results = groups.flatMap(({ scripts }) => scripts.map((script) => ({ script, exitCode: 0 })));
+  for (const { script } of results) file(root, `verify-logs/${script.replace(/\.mjs$/, '.log')}`, 'fixture log');
+  file(root, 'verify-timings.json', { evidence: context, results });
+  const audit = routeAuditFixture(root, context);
+  const rows = Object.entries(publicNavigation).map(([id, [start, destination, width]]) => ({
+    id, start, expectedUrl: destination, actualUrl: destination, viewport: { width, height: 852 },
+    mode: 'public-preview', classification: 'VERIFIED', verdict: 'PASS', evidence: { history: true },
+  }));
+  const navigation = { ...browser(context), rows };
+  file(root, navigationPath, navigation);
+  const captures = publicCaptures.map(({ id, screen, route, ...variant }) => ({
+    label: screen, path: route, ...variant, file: `${id}.png`, sha256, violations: [],
+  }));
+  const visual = { ...browser(context), captures, pageErrors: [] };
+  file(root, visualPath, visual);
+  for (const entry of captures) file(root, `frontend09/${entry.file}`, image);
+  return { audit, navigation, visual };
+}
+
+function authenticatedFixture(root, profile, context) {
+  routeAuditFixture(root, context);
+  for (const result of profiles[profile].results) file(root, result, { passed: true });
+  for (const [suite, records] of Object.entries(profiles[profile].captures)) {
+    for (const { id, screen, route, width, height, locale, theme } of records) {
+      const capture = {
+        ...browser(context, profile === 'education' ? full : base), suite, screen, route, file: `${id}.png`, sha256,
+        status: 'PASS', overflow: false, violations: [], incomplete: [], layout: { viewport: [width, height], language: locale, theme },
+      };
+      file(root, `frontend09-final/authenticated/${suite}/${id}.json`, capture);
+      file(root, `frontend09-final/authenticated/${suite}/${id}.png`, image);
+    }
   }
+}
+
+test('CLI rejects missing/stale artifacts, removed named routes/scenarios, and foreign builds even with a fresh mtime', (t) => {
+  // An isolated Git repository exercises the real CLI, including a dirty worktree
+  // with unchanged HEAD. This never modifies the checkout or its artifacts.
+  const repo = workspace(t);
+  const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
+  for (const path of [
+    'scripts/ci/frontend09-artifacts.mjs', 'scripts/ci/frontend09-provenance.mjs', 'scripts/ci/frontend09-scenarios.mjs',
+    'scripts/ci/browser-verification-groups.mjs', 'apps/frontend/scripts/frontend07-evidence.mjs', 'apps/frontend/scripts/core-e2e-guard.mjs',
+  ]) {
+    const destination = file(repo, path, '');
+    copyFileSync(join(repositoryRoot, path), destination);
+  }
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !['GITHUB_SHA', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'].includes(key)));
+  const run = (command, ...args) => spawnSync(command, args, { cwd: repo, env, encoding: 'utf8' });
+  const success = ({ status, stderr }) => assert.equal(status, 0, stderr);
+  const cli = (action, ...args) => run(process.execPath, 'scripts/ci/frontend09-artifacts.mjs', action, 'frontend', 'evidence', ...args);
+  const failure = (pattern) => {
+    const result = cli('seal');
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, pattern);
+    assert.equal(existsSync(join(repo, 'evidence/frontend09-frontend-manifest.json')), false);
+  };
+  success(run('git', 'init', '--quiet'));
+  file(repo, 'apps/example.txt', 'committed source');
+  success(run('git', 'add', '--all'));
+  success(run('git', '-c', 'user.email=fixture@example.invalid', '-c', 'user.name=Frontend fixture', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Fixture'));
+  file(repo, 'apps/example.txt', 'dirty source tested by the build');
+  success(cli('start'));
+  file(repo, 'dist/index.html', '<title>Fixture</title>');
+  file(repo, 'dist/assets/index.js', '// fixture bundle');
+  success(cli('bind-build', 'dist'));
+  const root = join(repo, 'evidence');
+  const { context } = JSON.parse(readFileSync(join(root, 'frontend09-frontend-build.json'), 'utf8'));
+  assert.equal(context.execution, 'local');
+  assert.equal(context.sourceDirty, true);
+  assert.match(context.sourceDigest, /^[0-9a-f]{64}$/);
+  assert.match(context.buildDigest, /^[0-9a-f]{64}$/);
+  failure(/Missing artifact: frontend09-route-audit\.json/);
+
+  const { audit, navigation, visual } = frontendFixture(root, context);
+  success(cli('seal'));
+  const proof = JSON.parse(readFileSync(join(root, 'frontend09-frontend-manifest.json'), 'utf8'));
+  assert.equal(proof.runId, context.runId);
+  assert.equal(proof.buildDigest, context.buildDigest);
+
+  const [required, ...others] = navigation.rows;
+  file(root, navigationPath, { ...navigation, rows: [{ ...required, id: 'unrelated-scenario-with-same-count' }, ...others] });
+  failure(/Missing required public navigation scenario: desktop-primary-settings/);
+  file(root, navigationPath, { ...navigation, evidence: { ...navigation.evidence, context: { ...context, runId: 'a-different-run' } } });
+  failure(/Wrong run, source or build/);
+  file(root, navigationPath, navigation);
+
+  const [core, education] = audit.configurations;
+  file(root, auditPath, { ...audit, configurations: [{ ...core, records: core.records.map((r) => r.name === 'trash' ? { name: 'filler', path: '/unrelated' } : r) }, education] });
+  failure(/Missing or changed static Core route: trash/);
+  file(root, auditPath, audit);
+  utimesSync(join(root, auditPath), new Date(1000), new Date(1000));
+  failure(/Stale artifact: frontend09-route-audit\.json/);
+  file(root, auditPath, audit);
+
+  const screenshot = `frontend09/${visual.captures[0].file}`;
+  unlinkSync(join(root, screenshot));
+  failure(/Missing artifact: frontend09\//);
+  file(root, screenshot, 'changed image');
+  failure(/Screenshot hash mismatch/);
+  file(root, screenshot, image);
+  file(repo, 'dist/assets/index.js', '// different bundle');
+  failure(/Frontend build changed after binding/);
+  file(repo, 'dist/assets/index.js', '// fixture bundle');
+  file(repo, 'apps/example.txt', 'different dirty source with the same HEAD');
+  failure(/Evidence does not match current worktree \(sourceDigest\)/);
+  file(repo, 'apps/example.txt', 'dirty source tested by the build');
+  success(cli('seal'));
 });
 
-test('seals individual core, education and commercial profiles', () => {
-  const temp = realpathSync(tmpdir());
-  const directory = mkdtempSync(join(temp, 'platform-ci-profiles-'));
-  const sourceSha = 'c'.repeat(40);
-  const provenance = { ...runIdentity({ GITHUB_SHA: sourceSha, GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1' }), startedAt: Date.now() - 1000 };
-  const bytes = 'profile fixture image bytes';
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const write = (name, content) => {
-    const path = join(directory, name);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
-  };
-  const writeCaptures = (suite, count) => {
-    for (let i = 0; i < count; i++) {
-      const file = `cap-${i}.png`;
-      write(`frontend09-final/authenticated/${suite}/${file}`, bytes);
-      write(`frontend09-final/authenticated/${suite}/cap-${i}.json`, {
-        suite,
-        status: 'PASS',
-        overflow: false,
-        violations: [],
-        incomplete: [],
-        browserVersion: 'test-browser',
-        route: `/test-${suite}`,
-        file,
-        sha256,
-      });
-    }
-  };
+test('isolated profiles require their named roles, screens, routes and presentation variants', (t) => {
+  const root = workspace(t);
+  for (const profile of Object.keys(profiles).filter((name) => name !== 'frontend')) {
+    const context = { profile, builtAt: Date.now() - 1000 };
+    authenticatedFixture(root, profile, context);
+    const manifest = sealEvidence(root, profile, context);
+    assert.equal(manifest.status, 'PASS');
+    assert.equal(manifest.profile, profile);
 
-  try {
-    // Test Core profile
-    write('core-auth-results.json', { passed: true });
-    write('core-config-real-results.json', { passed: true });
-    writeCaptures('core-admin', 9);
-    const coreManifest = sealEvidence(directory, 'core', provenance);
-    assert.equal(coreManifest.status, 'PASS');
-    assert.equal(coreManifest.profile, 'core');
-
-    // Test Education profile
-    write('education-real/results.json', { passed: true });
-    writeCaptures('education-teacher', 15);
-    writeCaptures('education-parent', 1);
-    const eduManifest = sealEvidence(directory, 'education', provenance);
-    assert.equal(eduManifest.status, 'PASS');
-    assert.equal(eduManifest.profile, 'education');
-
-    // Test Commercial Account profile
-    write('frontend09-account-workspace-closeout.json', { passed: true });
-    writeCaptures('commercial-account', 4);
-    const accManifest = sealEvidence(directory, 'commercial-account', provenance);
-    assert.equal(accManifest.status, 'PASS');
-    assert.equal(accManifest.profile, 'commercial-account');
-
-    // Test Commercial Billing profile
-    write('billing-real-results.json', { passed: true });
-    write('billing-paid-results.json', { passed: true });
-    write('operators-real-results.json', { passed: true });
-    writeCaptures('commercial-operator', 2);
-    const billManifest = sealEvidence(directory, 'commercial-billing', provenance);
-    assert.equal(billManifest.status, 'PASS');
-    assert.equal(billManifest.profile, 'commercial-billing');
-  } finally {
-    assert.equal(dirname(realpathSync(directory)), temp);
-    rmSync(directory, { recursive: true });
+    const [suite, [required]] = Object.entries(profiles[profile].captures)[0];
+    const name = `frontend09-final/authenticated/${suite}/${required.id}.json`;
+    const record = JSON.parse(readFileSync(join(root, name), 'utf8'));
+    file(root, name, { ...record, route: '/unrelated' });
+    assert.throws(() => sealEvidence(root, profile, context), /Wrong route, viewport, language or theme/);
+    file(root, name, record);
+    unlinkSync(join(root, name));
+    assert.throws(() => sealEvidence(root, profile, context), new RegExp(`Missing required ${suite} capture: ${required.id}`));
+    file(root, name, record);
   }
 });

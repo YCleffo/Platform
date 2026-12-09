@@ -468,6 +468,9 @@ export default {
       'This provider is already connected here or belongs to another account. Refresh the list or use a different provider account.',
   },
   menus: {
+    actions: 'Actions',
+    actionsFor: 'Actions for {name}',
+    details: 'Details',
     back: 'Back',
     forward: 'Forward',
     reload: 'Reload',
@@ -498,7 +501,6 @@ export default {
     choose: 'Choose an option',
     clearSelection: 'Clear selection',
     siteContext: 'Page actions',
-    components: 'Components',
     demoTitle: 'Interface components',
     demoDescription:
       'Checkboxes, switches, searchable dropdowns, cascading menus and context actions.',
@@ -1105,6 +1107,10 @@ export default {
       'The server has restored this operation. Check its status before retrying. A payment is confirmed only after the server receives the provider result.',
     resumeBilling: 'Continue the existing operation',
     recheckStatus: 'Check server status',
+    operationUncertain: 'The response was lost. Check the current billing status before trying again.',
+    reauthenticationFailed: 'The action still requires recent verification. Try the action again to confirm your identity.',
+    returnToBilling: 'Return to billing',
+    refundConfirmAmount: 'Confirm a refund of {amount} to the original payment method.',
     historyTitle: 'Invoices and payment history',
     historySearch: 'Document number or its beginning',
     historyFind: 'Find',
@@ -1215,7 +1221,6 @@ export default {
     noRefunds: 'No refunds yet.',
     refundPayment: 'Refund payment',
     refundTitle: 'Refund payment',
-    refundText: 'The selected items will be refunded to the original payment method.',
     refundTooLarge: 'The selected amount exceeds the remaining refundable balance.',
     refundSelectionInvalid: 'Choose whole quantities within the available balance.',
     refundSelectionHint:

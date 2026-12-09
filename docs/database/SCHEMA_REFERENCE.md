@@ -11,7 +11,7 @@ DBML служит представлением для диаграммы, а н�
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 50 | 561 | 86 | 195 | 165 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 62 | 619 | 98 | 273 | 177 | 53 |
+| `commercial` | 63 | 628 | 100 | 274 | 181 | 53 |
 | `education` | 54 | 496 | 82 | 123 | 147 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 4 | 65 | 6 | 18 | 20 | 0 |
@@ -19,7 +19,7 @@ DBML служит представлением для диаграммы, а н�
 | `activity` | 8 | 116 | 9 | 33 | 25 | 0 |
 | `chat` | 8 | 79 | 7 | 7 | 33 | 0 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
-| `notifications` | 7 | 72 | 2 | 7 | 21 | 1 |
+| `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
 
 Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
@@ -1440,6 +1440,29 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 Внешние ключи SQL из этой таблицы отсутствуют.
 
 Проверок CHECK: 6; индексов: 1; пользовательских триггеров: 0.
+
+## commercial.billing_notification_recipients
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `deployment_id` | `uuid` | нет | — | — |
+| `owner_user_id` | `uuid` | нет | — | — |
+| `core_organization_id` | `uuid` | нет | — | — |
+| `core_account_id` | `uuid` | нет | — | — |
+| `granted_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+| `confirmed_at` | `timestamp with time zone` | да | — | — |
+| `confirmed_after_cursor` | `bigint` | да | — | — |
+| `revoked_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Реальные внешние ключи:**
+
+- `billing_notification_recipients_deployment_id_fkey`: `FOREIGN KEY (deployment_id) REFERENCES commercial.deployments(id) ON DELETE RESTRICT`.
+- `billing_notification_recipients_owner_user_id_fkey`: `FOREIGN KEY (owner_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+
+Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
 
 ## commercial.billing_profiles
 
@@ -5179,12 +5202,34 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 | `installation_id` | `uuid` | нет | — | — |
 | `last_cursor` | `bigint` | нет | 0 | — |
 | `updated_at` | `timestamp with time zone` | нет | now() | — |
+| `binding_id` | `uuid` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (installation_id)`.
 
 Внешние ключи SQL из этой таблицы отсутствуют.
 
 Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+
+## notifications.billing_recipient_consents
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `binding_id` | `uuid` | нет | — | — |
+| `installation_id` | `uuid` | нет | — | — |
+| `organization_id` | `uuid` | нет | — | — |
+| `account_id` | `uuid` | нет | — | — |
+| `confirmed_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+| `revoked_at` | `timestamp with time zone` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (binding_id)`.
+
+**Реальные внешние ключи:**
+
+- `billing_recipient_consents_account_id_fkey`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
+- `billing_recipient_consents_installation_id_fkey`: `FOREIGN KEY (installation_id) REFERENCES platform_runtime.installations(id) ON DELETE RESTRICT`.
+- `billing_recipient_consents_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id) ON DELETE CASCADE`.
+
+Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
 
 ## notifications.delivery_settings
 

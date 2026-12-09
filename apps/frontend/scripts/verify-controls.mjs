@@ -16,7 +16,7 @@ try {
   await mockDefaultBranding(context);
   await context.addInitScript(() => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'light'); });
   const page = await context.newPage(); observe(page);
-  await page.goto(`${base}/settings/components`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
   const all = page.locator('#demo-check-all');
   check(await all.evaluate(input => input.indeterminate), 'Native mixed checkbox state');
   await page.getByText('Select all', { exact: true }).click();
@@ -125,7 +125,7 @@ try {
   await page.getByLabel('Dark', { exact: true }).check();
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-theme-changing'));
   await page.screenshot({ path: 'screenshots/controls-settings-dark.png', fullPage: true, animations: 'disabled' });
-  await page.goto(`${base}/settings/components`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
   await stableScreenshot(page, 'screenshots/controls-desktop-dark.png');
   await context.close();
 
@@ -133,7 +133,7 @@ try {
   await mockDefaultBranding(mobile);
   await mobile.addInitScript(() => { localStorage.setItem('platform.locale', 'ru'); localStorage.setItem('platform.theme', 'dark'); });
   const touch = await mobile.newPage(); observe(touch);
-  await touch.goto(`${base}/settings/components`, { waitUntil: 'networkidle' });
+  await touch.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
   const touchTargets = await touch.locator('.app-button, .app-icon-button').evaluateAll(elements =>
     elements
       .filter(element => element.getClientRects().length)

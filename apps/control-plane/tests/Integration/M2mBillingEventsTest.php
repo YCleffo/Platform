@@ -5,50 +5,74 @@ declare(strict_types=1);
 namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Billing\Application\BillingNotificationFeed;
+use ControlPlane\Billing\Application\BillingNotificationRecipient;
+use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Identity\Security\DatabaseRateLimiter;
 use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Infrastructure\Http\M2mBillingEventsController;
 use ControlPlane\M2m\DeploymentCredentialService;
 use ControlPlane\M2m\DeploymentScopePolicy;
 use ControlPlane\M2m\DeploymentScopeRegistry;
+use Doctrine\DBAL\DriverManager;
 use Symfony\Component\HttpFoundation\Request;
 
-final class M2mBillingEventsTest extends DatabaseTestCase
+final class M2mBillingEventsTest extends InvoiceTestCase
 {
     public function testFeedIsScopedCanonicalAndCursorPaged(): void
     {
-        $account = $this->account('billing-feed-a');
-        $other = $this->account('billing-feed-b');
+        [$owner, $account, $profile, , , $subscription] = $this->invoiceContext('billing-feed-a', currency: 'RUB');
+        [$otherOwner, $other, $otherProfile, , , $otherSubscription] = $this->invoiceContext('billing-feed-b', currency: 'RUB');
+        $this->connection->executeStatement("UPDATE commercial.commercial_accounts SET status = 'active' WHERE id IN (?, ?)", [$account, $other]);
         $deployment = $this->deployment($account);
+        $otherDeployment = $this->deployment($other);
+        $installation = $this->connection->fetchOne('SELECT installation_id FROM commercial.deployments WHERE id = ?', [$deployment]);
+        self::assertIsString($installation);
+        $coreOrg = $this->uuid();
+        $coreAccount = $this->uuid();
+        $bindings = new BillingNotificationRecipient($this->connection, new AccountAuthorization($this->connection));
         $service = $this->credentials();
         $withScope = $service->create($deployment, ['entitlements.read'], (new \DateTimeImmutable('+1 day'))->format(DATE_ATOM));
         $withoutScope = $service->create($deployment, ['usage.write'], (new \DateTimeImmutable('+1 day'))->format(DATE_ATOM));
         self::assertNotNull($withScope);
         self::assertNotNull($withoutScope);
         $controller = new M2mBillingEventsController($service, new DeploymentScopePolicy(),
-            new BillingNotificationFeed($this->connection));
-        $invoice = $this->uuid();
+            new BillingNotificationFeed($this->connection, $bindings), $bindings);
+        $invoice = $this->insertDraftInvoice($account, $subscription, $profile, currency: 'RUB');
+        $otherInvoice = $this->insertDraftInvoice($other, $otherSubscription, $otherProfile, currency: 'RUB');
+        $this->event('invoice.issued', 'invoice', $invoice, $account, ['total_minor' => 1]);
+        $binding = $bindings->grant($owner, $account, $deployment, $coreOrg, $coreAccount);
+        self::assertSame($binding, $bindings->grant($owner, $account, $deployment, $coreOrg, $coreAccount));
+        $otherBinding = $bindings->grant($otherOwner, $other, $otherDeployment, $this->uuid(), $this->uuid());
+        self::assertNull($bindings->active($deployment));
+        self::assertFalse($bindings->confirm($deployment, $installation, $otherBinding, $coreOrg, $coreAccount));
+        self::assertFalse($bindings->confirm($deployment, $installation, $binding, $this->uuid(), $coreAccount));
+        self::assertTrue($bindings->confirm($deployment, $installation, $binding, $coreOrg, $coreAccount));
         $firstCursor = $this->event('invoice.issued', 'invoice', $invoice, $account, [
             'invoice_id' => $invoice, 'currency' => 'RUB', 'total_minor' => 12345,
             'secret_provider_token' => 'must-not-leak',
         ]);
-        $this->event('payment.succeeded', 'payment', $this->uuid(), $other, [
-            'amount_minor' => 5000, 'currency' => 'RUB',
-        ]);
-        $expiredCursor = $this->event('subscription.expired', 'subscription', $this->uuid(), $account, [
-            'subscription_id' => $this->uuid(), 'grace_until' => '2026-12-31T23:59:59+00:00',
+        $this->event('invoice.issued', 'invoice', $otherInvoice, $other, ['total_minor' => 5000, 'currency' => 'RUB']);
+        // A conflicting account hint must never become authority for an aggregate from another account.
+        $this->event('invoice.issued', 'invoice', $otherInvoice, $account, ['total_minor' => 5000, 'currency' => 'RUB']);
+        $expiredCursor = $this->event('subscription.expired', 'subscription', $subscription, $account, [
+            'subscription_id' => $subscription, 'grace_until' => '2026-12-31T23:59:59+00:00',
         ]);
         $this->event('invoice.some_future_event', 'invoice', $this->uuid(), $account, []);
 
         self::assertSame(401, $controller->list(Request::create('/api/m2m/billing/events'))->getStatusCode());
         self::assertSame(403, $controller->list($this->request($withoutScope, ['after' => '0']))->getStatusCode());
         self::assertSame(422, $controller->list($this->request($withScope, ['after' => 'bad']))->getStatusCode());
+        $legacy = $controller->list($this->request($withScope, ['recipient_contract' => 'legacy']));
+        self::assertSame([], json_decode((string) $legacy->getContent(), true, 32, JSON_THROW_ON_ERROR)['events']);
 
         $response = $controller->list($this->request($withScope, ['after' => '0', 'limit' => '100']));
         self::assertSame(200, $response->getStatusCode());
         self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $body = json_decode((string) $response->getContent(), true, 32, JSON_THROW_ON_ERROR);
         self::assertCount(2, $body['events']);
+        self::assertSame($binding, $body['recipient']['binding_id']);
+        self::assertSame($coreOrg, $body['recipient']['organization_id']);
+        self::assertSame($coreAccount, $body['recipient']['account_id']);
         self::assertSame('invoice.created', $body['events'][0]['event_type']);
         self::assertSame($invoice, $body['events'][0]['data']['invoice_id']);
         self::assertSame(12345, $body['events'][0]['data']['total_minor']);
@@ -70,6 +94,44 @@ final class M2mBillingEventsTest extends DatabaseTestCase
         $emptyBody = json_decode((string) $empty->getContent(), true, 32, JSON_THROW_ON_ERROR);
         self::assertSame([], $emptyBody['events']);
         self::assertSame((string) $expiredCursor, $emptyBody['next_cursor']);
+
+        $bindings->revokeOwner($owner, $account, $deployment, $binding);
+        self::assertNull($bindings->active($deployment));
+        self::assertSame([], (new BillingNotificationFeed($this->connection, $bindings))->page($deployment, 0, 100)['events']);
+    }
+
+    public function testCursorBarrierDoesNotPassALowerIdStillBeingWritten(): void
+    {
+        $first = DriverManager::getConnection($this->connection->getParams());
+        $later = DriverManager::getConnection($this->connection->getParams());
+        $eventId = $this->uuid();
+        $laterId = $this->uuid();
+        $first->beginTransaction();
+        try {
+            $sql = "INSERT INTO commercial.outbox_events (event_id, event_type, aggregate_type, aggregate_id, payload)
+                        VALUES (?, 'fixture.order', 'fixture', uuidv7(), '{}'::jsonb) RETURNING id";
+            $lower = (int) $first->fetchOne($sql, [$eventId]);
+            $higher = (int) $later->fetchOne($sql, [$laterId]);
+            self::assertGreaterThan($lower, $higher);
+            self::assertFalse($this->connection->fetchOne('SELECT id FROM commercial.outbox_events WHERE event_id = ?', [$eventId]));
+            $this->expectDatabaseRejection(fn() => BillingNotificationRecipient::lockOutbox($this->connection));
+            $first->commit();
+            BillingNotificationRecipient::lockOutbox($this->connection);
+            self::assertSame([$lower, $higher], array_map(intval(...), $this->connection->fetchFirstColumn(
+                'SELECT id FROM commercial.outbox_events WHERE event_id IN (?, ?) ORDER BY id', [$eventId, $laterId],
+            )));
+        } finally {
+            if ($first->isTransactionActive()) {
+                $first->rollBack();
+            }
+            // Release the reader's SHARE lock before deleting our exact fixture rows.
+            if ($this->connection->isTransactionActive()) {
+                $this->connection->rollBack();
+            }
+            $later->executeStatement('DELETE FROM commercial.outbox_events WHERE event_id IN (?, ?)', [$eventId, $laterId]);
+            $first->close();
+            $later->close();
+        }
     }
 
     private function credentials(): DeploymentCredentialService
@@ -106,7 +168,7 @@ final class M2mBillingEventsTest extends DatabaseTestCase
      *  @param array{credential:array<string,mixed>,secret:string} $credential */
     private function request(array $credential, array $query): Request
     {
-        return Request::create('/api/m2m/billing/events', 'GET', $query, [], [], [
+        return Request::create('/api/m2m/billing/events', 'GET', $query + ['recipient_contract' => '1'], [], [], [
             'HTTP_AUTHORIZATION' => 'Service ' . $credential['credential']['credentialId'] . '.' . $credential['secret'],
         ]);
     }

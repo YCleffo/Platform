@@ -8,11 +8,11 @@ import StudentDocumentRow from './StudentDocumentRow.vue';
 
 defineProps<{
   folder: string;
-  parentFolder: string;
   childFolders: string[];
   visibleFiles: StorageFile[];
-  matchingFileCount: number;
   offset: number;
+  limit: number;
+  hasMore: boolean;
   uploadBusy: boolean;
   downloadingPath: string | null;
 }>();
@@ -26,7 +26,6 @@ const emit = defineEmits<{
   delete: [file: StorageFile];
   previous: [];
   next: [];
-  'update:offset': [value: number];
 }>();
 const { t } = useEducationI18n();
 </script>
@@ -59,7 +58,7 @@ const { t } = useEducationI18n();
     </li>
   </ul>
   <EducationState
-    v-if="!matchingFileCount && !childFolders.length"
+    v-if="!visibleFiles.length && !childFolders.length"
     :empty="t('education.storageEmpty')"
   />
   <ul class="edu-list">
@@ -79,10 +78,9 @@ const { t } = useEducationI18n();
   <AppPagination
     :label="t('education.documents')"
     :offset="offset"
-    :limit="50"
-    :total="matchingFileCount"
+    :limit="limit"
+    :has-more="hasMore"
     @prev="emit('previous')"
     @next="emit('next')"
-    @update:offset="emit('update:offset', $event)"
   />
 </template>

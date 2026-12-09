@@ -98,12 +98,11 @@ const contextItems = computed<MenuItem[]>(() => [
   <div class="components-view">
     <AppPageHeader
       :title="$t('menus.demoTitle')"
-      :heading-level="2"
       size="m"
     />
     <div class="components-view__grid">
       <AppCard class="components-view__temporal">
-        <h3>{{ $t('picker.example') }}</h3>
+        <h2>{{ $t('picker.example') }}</h2>
         <p>{{ $t('picker.hint') }}</p>
         <AppInput
           id="demo-date"
@@ -151,7 +150,7 @@ const contextItems = computed<MenuItem[]>(() => [
           id="demo-breadcrumbs"
           :items="[
             { label: $t('nav.settings'), to: { name: 'settings' } },
-            { label: $t('navigation.components'), to: { name: 'settings-components' } },
+            { label: $t('navigation.components'), to: { name: 'dev-components' } },
             { label: $t('picker.example') },
           ]"
         />
@@ -160,7 +159,7 @@ const contextItems = computed<MenuItem[]>(() => [
         </AppDisclosure>
       </AppCard>
       <AppCard>
-        <h3>{{ $t('controls.checkboxes') }}</h3>
+        <h2>{{ $t('controls.checkboxes') }}</h2>
         <p>{{ $t('controls.checkboxHint') }}</p>
         <div class="components-view__check-group">
           <AppCheckbox
@@ -190,7 +189,7 @@ const contextItems = computed<MenuItem[]>(() => [
         />
       </AppCard>
       <AppCard>
-        <h3>{{ $t('controls.switches') }}</h3>
+        <h2>{{ $t('controls.switches') }}</h2>
         <p>{{ $t('controls.switchHint') }}</p>
         <AppSwitch
           id="demo-switch"
@@ -206,7 +205,7 @@ const contextItems = computed<MenuItem[]>(() => [
         />
       </AppCard>
       <AppCard>
-        <h3>{{ $t('controls.sortable') }}</h3>
+        <h2>{{ $t('controls.sortable') }}</h2>
         <p>{{ $t('controls.sortableHint') }}</p>
         <AppSortableList
           id="demo-sortable"
@@ -214,7 +213,7 @@ const contextItems = computed<MenuItem[]>(() => [
         />
       </AppCard>
       <AppCard>
-        <h3>{{ $t('controls.nativeForm') }}</h3>
+        <h2>{{ $t('controls.nativeForm') }}</h2>
         <p>{{ $t('controls.nativeFormHint') }}</p>
         <form
           id="demo-native-form"
@@ -254,7 +253,7 @@ const contextItems = computed<MenuItem[]>(() => [
         id="demo-article-card"
         as="article"
       >
-        <h3>{{ $t('controls.actions') }}</h3>
+        <h2>{{ $t('controls.actions') }}</h2>
         <p>{{ $t('controls.actionHint') }}</p>
         <div class="components-view__actions">
           <AppButton id="demo-primary-button">{{ $t('controls.primaryAction') }}</AppButton>
@@ -308,7 +307,7 @@ const contextItems = computed<MenuItem[]>(() => [
             />
           </AppIconButton>
         </div>
-        <h3>{{ $t('controls.badges') }}</h3>
+        <h2>{{ $t('controls.badges') }}</h2>
         <p>{{ $t('controls.badgeHint') }}</p>
         <div class="components-view__actions">
           <AppBadge variant="primary">{{ $t('controls.primaryAction') }}</AppBadge>
@@ -389,7 +388,7 @@ const contextItems = computed<MenuItem[]>(() => [
         role="region"
         :aria-label="$t('menus.context')"
       >
-        <h3>{{ $t('menus.context') }}</h3>
+        <h2>{{ $t('menus.context') }}</h2>
         <p>{{ $t('menus.contextHint') }}</p>
         <p role="status">{{ message }}</p>
       </div>
@@ -435,7 +434,7 @@ const contextItems = computed<MenuItem[]>(() => [
   display: grid;
   gap: var(--space-12);
 }
-.components-view h3 {
+.components-view h2 {
   font-size: var(--type-h3-size);
   font-weight: var(--type-h3-weight);
   letter-spacing: var(--type-h3-tracking);

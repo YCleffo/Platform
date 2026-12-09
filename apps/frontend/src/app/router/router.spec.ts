@@ -37,6 +37,17 @@ describe('router account guard', () => {
     expect(router.currentRoute.value.params.accountId).toBe(accountId);
   });
 
+  it('keeps the component examples out of settings and protects personal destinations', async () => {
+    const router = createAppRouter(createMemoryHistory());
+    expect(router.hasRoute('settings-components')).toBe(false);
+    expect(router.resolve('/__dev/components').name).toBe('dev-components');
+    for (const path of ['/settings/security', '/settings/privacy', '/settings/developer']) {
+      await router.push(path);
+      expect(router.currentRoute.value.name).toBe('login');
+      expect(router.currentRoute.value.query.redirect).toBe(path);
+    }
+  });
+
   it('requires the Core session for Drive and returns to the requested workspace page after login', async () => {
     beginSession({ access_token: 'commercial-access', refresh_token: 'commercial-refresh' });
     const commercial = useAuthStore();

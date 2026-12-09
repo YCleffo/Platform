@@ -4904,7 +4904,10 @@
                       ]
                     },
                     "data": {
-                      "$ref": "#/components/schemas/TypingResult"
+                      "oneOf": [
+                        { "$ref": "#/components/schemas/TypingResult" },
+                        { "$ref": "#/components/schemas/PendingActivityResult" }
+                      ]
                     }
                   },
                   "required": [
@@ -9687,10 +9690,47 @@
           "durationSeconds"
         ]
       },
+      "PendingActivityResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A submission persisted by the Activity engine without a visible grade. No score or answer key is returned before publication.",
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PENDING_REVIEW",
+              "EVALUATED",
+              "COMPLETED",
+              "EXPIRED"
+            ]
+          },
+          "resultsPublished": {
+            "type": "boolean",
+            "const": false
+          }
+        },
+        "required": [
+          "attemptId",
+          "state",
+          "resultsPublished"
+        ]
+      },
       "TypingResult": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["EVALUATED", "COMPLETED", "EXPIRED"]
+          },
+          "resultsPublished": {
+            "type": "boolean",
+            "const": true
+          },
           "attemptId": {
             "type": "string",
             "format": "uuid"

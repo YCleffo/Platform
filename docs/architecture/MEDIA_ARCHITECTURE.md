@@ -117,7 +117,7 @@ Safety properties:
 
 ## Download, Streaming and Access
 
-Playback URLs are short-lived HMAC tickets issued by the backend, not permanent S3 credentials. A ticket binds the asset, organization, person, variant and expiry.
+Playback URLs are backend-issued HMAC tickets, not S3 credentials. A ticket binds the asset, organization, person, variant and expiry. `MediaService` currently issues playback tickets with a two-hour TTL and returns the concrete deadline as `expiresAt`.
 
 `GET /api/media/stream/{id}` supports:
 
@@ -128,7 +128,9 @@ Playback URLs are short-lived HMAC tickets issued by the backend, not permanent 
 - `401` expired or forged tickets.
 - `403`/`404` for revoked or unavailable access.
 
-The stream endpoint rechecks organization, ownership or the domain authorizer on every non-ticket request. Tickets are short-lived and variant-bound. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, a restrictive CSP and `Content-Disposition: attachment` for documents, SVG and other non-inline types.
+The stream endpoint rechecks organization membership and asset ownership or domain access on every request, including with a valid ticket. Removing a room member cuts off access through that room immediately, both for new playback tickets and for previously issued unexpired URLs. It does not revoke ownership or access granted independently. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, a restrictive CSP and `Content-Disposition: attachment` for documents, SVG and other non-inline types.
+
+Student Documents uses its own Storage transfer and versioning flow. A Messenger attachment is a separate Media asset published to a room. Matching bytes across the two do not share ownership or imply any access to the original private document.
 
 The API never exposes physical object keys. `GET /api/media/{id}` and `GET /api/media` return derivative URLs, media state and processing error codes, not storage keys.
 

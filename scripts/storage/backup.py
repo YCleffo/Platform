@@ -60,15 +60,18 @@ class Snapshot(TypedDict):
     snapshot: str
 
 
-class InventoryItem(TypedDict):
+class ObjectIdentifier(TypedDict):
     kind: str
     id: str
+
+
+class InventoryItem(ObjectIdentifier):
     size: int
-    sha256: str
+    sha256: str | None
     inventoryComplete: NotRequired[bool]
 
 
-class InventoryEntry(InventoryItem, BackupArtifact):
+class InventoryEntry(ObjectIdentifier, BackupArtifact):
     pass
 
 
@@ -159,7 +162,7 @@ def backup(args: BackupArguments) -> None:
                 assert process.stdout
                 try:
                     metadata = encrypt(process.stdout, destination / relative, args.key_file)
-                    if process.wait() != 0 or metadata['size'] != item['size'] or metadata['sha256'] != item['sha256']:
+                    if process.wait() != 0 or not matches_metadata(item, metadata):
                         raise RuntimeError('An object is missing or differs from committed PostgreSQL metadata')
                 finally:
                     process.stdout.close()
@@ -192,6 +195,16 @@ def backup(args: BackupArguments) -> None:
         if snapshot.poll() is None:
             snapshot.stdin.close()
             snapshot.wait(timeout=15)
+
+
+def matches_metadata(item: InventoryItem, actual: EncryptedMetadata) -> bool:
+    if actual['size'] != item['size']:
+        return False
+    # Variants created before the processing migration can have no committed SHA-256.
+    # Their measured SHA-256 is still recorded in the authenticated archive and checked on restore.
+    if item['kind'] == 'media-variant' and item['sha256'] is None:
+        return True
+    return actual['sha256'] == item['sha256']
 
 
 def artifact(directory: Path, relative: str) -> Path:

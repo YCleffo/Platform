@@ -35,8 +35,9 @@ final readonly class NotificationsService
         // Resolve the optional module only for family inbox requests.
         ?\Closure $educationAccess = null,
         ?EmailService $email = null,
+        ?BillingNotificationRecipientPolicy $billing = null,
     ) {
-        $access = new NotificationAccess($db, $organizations, $permissions, $educationAccess);
+        $access = new NotificationAccess($db, $organizations, $permissions, $educationAccess, $billing);
         $this->preferences = new NotificationPreferencesService($db, $access, $realtime);
         $this->inbox = new NotificationInboxService($db, $access, $this->preferences, $realtime);
         $this->delivery = new NotificationDeliveryService(

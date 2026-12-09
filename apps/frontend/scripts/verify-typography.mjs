@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 
+const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://localhost:5173';
 const browser = await launchBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -683,7 +684,7 @@ async function matrix(label) {
         theme === 'light' &&
         language === 'ru'
       )
-        await stableScreenshot(page, 'screenshots/typography-chat-room-mobile-ru-140.png');
+        await stableScreenshot(page, `${artifacts}/typography-chat-room-mobile-ru-140.png`);
       if (
         label === '/chat' &&
         width === 393 &&
@@ -691,7 +692,7 @@ async function matrix(label) {
         theme === 'light' &&
         language === 'ru'
       )
-        await stableScreenshot(page, 'screenshots/typography-chat-mobile-ru-140.png');
+        await stableScreenshot(page, `${artifacts}/typography-chat-mobile-ru-140.png`);
     }
   }
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
@@ -864,7 +865,7 @@ async function verifyCompactGroup() {
   const roster = page.locator('[data-student-id]');
   const first = roster.first();
   const teacherOptions = page.getByRole('group', { name: 'Преподаватели группы' });
-  const transfer = first.getByRole('button', { name: 'Перевести', exact: true });
+  const rowActions = first.getByRole('button').and(first.locator('[aria-haspopup="menu"]'));
   for (const width of [393, 320]) {
     await page.setViewportSize({ width, height: 852 });
     await openStyleRoute(educationGroupPath, '[data-student-id]');
@@ -883,9 +884,9 @@ async function verifyCompactGroup() {
     const nameBox = await name.boundingBox();
     const lineHeight = await name.evaluate((link) => parseFloat(getComputedStyle(link).lineHeight));
     assert.ok(nameBox.height <= lineHeight + 1, `Short name does not wrap at ${width}px`);
-    assert.equal(actionBoxes.length, 2);
+    assert.equal(actionBoxes.length, 1, 'Secondary row actions share one compact trigger');
     for (const box of actionBoxes) {
-      assert.ok(box.height >= 24 && box.height <= 36, `Group row action stays compact at ${width}px: ${box.height}`);
+      assert.equal(box.height, 44, `Group row menu retains its touch target at ${width}px`);
       assert.ok(Math.abs(box.centerY - (nameBox.y + nameBox.height / 2)) < 2, `Short roster row stays on one line at ${width}px`);
     }
     const teacherBoxes = await teacherOptions.locator('label').evaluateAll((labels) =>
@@ -896,13 +897,16 @@ async function verifyCompactGroup() {
     await inspect(`group card ru light coarse pointer ${width}px 100%`);
     await name.focus();
     await page.keyboard.press('Tab');
-    assert.ok(await transfer.evaluate((button) => button.matches(':focus-visible') && getComputedStyle(button).outlineStyle !== 'none'));
+    assert.ok(await rowActions.evaluate((button) => button.matches(':focus-visible') && getComputedStyle(button).outlineStyle !== 'none'));
     await page.keyboard.press('Enter');
+    const transfer = page.getByRole('menuitem', { name: 'Перевести', exact: true });
+    await transfer.waitFor();
+    await transfer.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Перевести ученика' });
     await dialog.waitFor();
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
-    assert.ok(await transfer.evaluate((button) => document.activeElement === button));
+    assert.ok(await rowActions.evaluate((button) => document.activeElement === button));
   }
   await page.setViewportSize({ width: 280, height: 852 });
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
@@ -918,7 +922,7 @@ async function verifyCompactGroup() {
   await page.getByText('Программа не назначена', { exact: true }).waitFor();
   assert.equal(await page.locator('#group-program').count(), 0);
   assert.equal(await page.locator('main a[href="/programs"]').count(), 1, 'An empty catalog has one clear entry point');
-  await stableScreenshot(page, 'screenshots/typography-education-group-320.png');
+  await stableScreenshot(page, `${artifacts}/typography-education-group-320.png`);
   educationCatalogAvailable = true;
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 393, height: 900 });
@@ -983,7 +987,7 @@ async function verifyReferenceToday() {
     assert.ok(layout.headingWidth > 130 && layout.weekTop < 130, 'The greeting and date must not be squeezed');
     if (width === 393) {
       assert.equal(layout.actionRows, 1, 'The three lesson actions fit in the same row at 100%');
-      await stableScreenshot(page, 'screenshots/typography-education-reference-393-100.png');
+      await stableScreenshot(page, `${artifacts}/typography-education-reference-393-100.png`);
     }
   }
   await setAppearance('dark', 'en', { fontScale: 1, colorMode: 'default' });
@@ -1085,7 +1089,7 @@ const publicRoutes = [
   '/plans',
   '/plans/business',
   '/settings',
-  '/settings/components',
+  '/__dev/components',
   '/does-not-exist',
   '/login',
   '/admin/login',
@@ -1144,7 +1148,7 @@ async function openStyleRoute(path, selector) {
     throw new Error(`Style route ${path} did not render ${selector} at ${new URL(page.url()).pathname}`, { cause });
   }
 }
-mkdirSync('screenshots', { recursive: true });
+mkdirSync(artifacts, { recursive: true });
 try {
   await page.goto(base + '/', { waitUntil: 'networkidle' });
   // Read the registered routes, including records built with map/spread.
@@ -1197,14 +1201,14 @@ try {
     await openStyleRoute(path, selector);
     await matrix(path);
     if (path === '/admin')
-      await stableScreenshot(page, 'screenshots/typography-dashboard-desktop.png');
+      await stableScreenshot(page, `${artifacts}/typography-dashboard-desktop.png`);
   }
   for (const [path, selector] of (educationEnabled ? educationRoutes : [])) {
     await openStyleRoute(path, selector);
     if (path === '/more') await page.locator('main .app-radio-group--cards input[value="system"]').waitFor();
     await educationMatrix(path);
     if (path === '/today')
-      await stableScreenshot(page, 'screenshots/typography-education-desktop.png');
+      await stableScreenshot(page, `${artifacts}/typography-education-desktop.png`);
   }
   await page.setViewportSize({ width: 393, height: 900 });
   await setTouchEmulation(true);
@@ -1243,12 +1247,12 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await navigateClientSide(page, '/admin/settings');
   await page.locator('#config-setting-search').waitFor();
-  await stableScreenshot(page, 'screenshots/typography-settings-desktop.png');
+  await stableScreenshot(page, `${artifacts}/typography-settings-desktop.png`);
   await page.getByRole('button', { name: 'Add setting', exact: true }).click();
   await page.getByRole('dialog', { name: 'Add setting', exact: true }).waitFor();
   await matrix('configuration dialog');
   await page.setViewportSize({ width: 393, height: 1000 });
-  await stableScreenshot(page, 'screenshots/typography-settings-mobile.png');
+  await stableScreenshot(page, `${artifacts}/typography-settings-mobile.png`);
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await commercialLogin();
   for (const [path, selector] of commercialRoutes) {
@@ -1262,7 +1266,7 @@ try {
     await page.locator('main').waitFor();
     await matrix(path);
     if (path === '/settings')
-      await stableScreenshot(page, 'screenshots/typography-public-settings.png');
+      await stableScreenshot(page, `${artifacts}/typography-public-settings.png`);
   }
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(base + '/plans', { waitUntil: 'networkidle' });
@@ -1277,7 +1281,7 @@ try {
     .evaluate((element) => getComputedStyle(element).fontFamily);
   assert.match(planFont, /Inter/);
   assert.match(planFont, /system-ui/);
-  await stableScreenshot(page, 'screenshots/typography-plans-mobile.png');
+  await stableScreenshot(page, `${artifacts}/typography-plans-mobile.png`);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   mfa = true;
@@ -1288,7 +1292,7 @@ try {
   assert.ok(fonts.size > 0);
   assert.ok([...fonts].every((url) => new URL(url).origin === new URL(base).origin));
   writeFileSync(
-    'screenshots/typography-results.json',
+    `${artifacts}/typography-results.json`,
     JSON.stringify(
       {
         fixtureOnly: true,
@@ -1315,7 +1319,7 @@ try {
   );
 } catch (error) {
   writeFileSync(
-    'screenshots/typography-failures.json',
+    `${artifacts}/typography-failures.json`,
     JSON.stringify({ states, problems, errors }, null, 2),
   );
   throw error;

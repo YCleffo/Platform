@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 use App\Core\Auth\Infrastructure\RequireAuthentication;
 use App\Education\Api\PrivateResponse;
+use App\Notifications\Api\BillingNotificationRecipientAction;
 use App\Notifications\Api\NotificationsAction;
 use Yiisoft\Router\Route;
 
 return [
+    Route::methods(['PUT', 'DELETE'], '/api/notifications/billing-recipients/{organizationId}/{bindingId}')
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(BillingNotificationRecipientAction::class)
+        ->name('notifications/billing_recipient'),
     Route::get('/api/notifications')
         ->defaults(['operation' => 'list'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

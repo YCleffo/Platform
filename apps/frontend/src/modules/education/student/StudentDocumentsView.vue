@@ -8,6 +8,7 @@ import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
+import EducationState from '../EducationState.vue';
 import { useEducationI18n } from '../i18n';
 import { educationPageErrorKind, useEducationError } from '../resources';
 import type { StorageFile } from './storage';
@@ -44,7 +45,7 @@ const {
   quotaPercent,
   folders,
   childFolders,
-  matchingFiles,
+  directory,
   visibleFiles,
   conflicts,
   parentFolder,
@@ -79,12 +80,19 @@ const downloadBusy = computed(() => downloading.value !== null);
 const renameOpen = computed(() => Boolean(renameTarget.value));
 const versionsOpen = computed(() => Boolean(versionFile.value));
 const errorKind = computed(() => educationPageErrorKind(error.value));
+function previousDirectoryPage(): void {
+  if (directory.value) offset.value = Math.max(0, directory.value.offset - directory.value.limit);
+}
+function nextDirectoryPage(): void {
+  const next = directory.value?.nextOffset;
+  if (next != null) offset.value = next;
+}
 </script>
 
 <template>
   <AppPage
-    :loading="loading"
-    :error="error ? issue(error) : null"
+    :loading="loading && !data"
+    :error="error && !data ? issue(error) : null"
     :error-kind="errorKind"
     @retry="refresh"
   >
@@ -95,7 +103,7 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
         :heading-level="2"
       >
         <template
-          v-if="!blocked && !error"
+          v-if="!blocked"
           #actions
         >
           <AppIconButton
@@ -108,6 +116,13 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
               :size="18"
             />
           </AppIconButton>
+          <AppButton
+            :to="{ name: 'trash' }"
+            variant="soft"
+            size="s"
+          >
+            {{ $t('workspace.trashTitle') }}
+          </AppButton>
         </template>
       </AppPageHeader>
     </template>
@@ -136,6 +151,11 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
       {{ actionMessage }}
     </p>
     <template v-if="data">
+      <EducationState
+        v-if="error"
+        :error="error"
+        :on-retry="refresh"
+      />
       <AppPageSection>
         <div class="edu-quota-info">
           <span>
@@ -175,13 +195,19 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
         @cancel-transfer="abortTransfer"
         @cancel-download="abortDownload"
       />
+      <EducationState
+        v-if="loading && !directory"
+        loading
+        variant="list"
+      />
       <StudentDocumentList
+        v-if="directory"
         :folder="folder"
-        :parent-folder="parentFolder"
         :child-folders="childFolders"
         :visible-files="visibleFiles"
-        :matching-file-count="matchingFiles.length"
-        :offset="offset"
+        :offset="directory.offset"
+        :limit="directory.limit"
+        :has-more="directory.nextOffset !== null"
         :upload-busy="uploadBusy"
         :downloading-path="downloading"
         @navigate="folder = $event"
@@ -191,9 +217,8 @@ const errorKind = computed(() => educationPageErrorKind(error.value));
         @versions="openVersions"
         @rename="startRename"
         @delete="deleteFile"
-        @previous="offset = Math.max(0, offset - 50)"
-        @next="offset += 50"
-        @update:offset="offset = $event"
+        @previous="previousDirectoryPage"
+        @next="nextDirectoryPage"
       />
       <AppPageSection
         v-if="conflicts.length || conflictOffset || data.conflicts.nextOffset !== null"

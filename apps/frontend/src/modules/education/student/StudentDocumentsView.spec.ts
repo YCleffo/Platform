@@ -4,8 +4,9 @@ import { i18n } from '@/shared/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError, NetworkError } from '@/shared/api/errors';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { studentSession } from './session';
-import { storageApi } from './storage';
+import { storageApi, type StorageDirectory } from './storage';
 import StudentDocumentsView from './StudentDocumentsView.vue';
 vi.mock('../i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
@@ -18,7 +19,7 @@ vi.mock('./storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./storage')>()),
   storageApi: {
     space: vi.fn(),
-    allFiles: vi.fn(),
+    directory: vi.fn(),
     conflicts: vi.fn(),
     fileVersions: vi.fn(),
     restoreFile: vi.fn(),
@@ -26,6 +27,12 @@ vi.mock('./storage', async (importOriginal) => ({
     renameFile: vi.fn(),
     resolveConflict: vi.fn(),
     uploadFile: vi.fn(),
+  },
+}));
+vi.mock('@/shared/realtime/realtimeClient', () => ({
+  realtimeClient: {
+    subscribe: vi.fn(() => () => undefined),
+    disconnect: vi.fn(),
   },
 }));
 const id = '11111111-2222-3333-4444-555555555555',
@@ -38,7 +45,14 @@ const file = {
   sha256: 'a'.repeat(64),
   createdAt: '2026-03-08T10:00:00Z',
 };
-const stubs = { AppInput: true, AppDropdown: true, EducationState: true };
+const stubs = { AppInput: true, AppDropdown: true, EducationState: true, RouterLink: true };
+const page = (items: StorageDirectory['items'] = [], folders: string[] = []): StorageDirectory => ({
+  items,
+  folders,
+  offset: 0,
+  limit: 50,
+  nextOffset: null,
+});
 let wrapper: ReturnType<typeof mount> | null = null;
 beforeEach(() => {
   vi.clearAllMocks();
@@ -50,6 +64,7 @@ beforeEach(() => {
     sessionId: id,
   });
   studentSession.organizationId = org;
+  studentSession.personId = id;
   vi.mocked(storageApi.space).mockResolvedValue({
     id,
     studentId: id,
@@ -59,7 +74,12 @@ beforeEach(() => {
     totalBytes: 3,
     createdAt: file.createdAt,
   });
-  vi.mocked(storageApi.allFiles).mockResolvedValue([file]);
+  vi.mocked(storageApi.directory).mockImplementation(async (_, path) => {
+    if (!path) return page([], ['projects']);
+    if (path === 'projects') return page([], ['projects/week1']);
+    return page([file]);
+  });
+  vi.mocked(storageApi.fileVersions).mockResolvedValue({ items: [] });
   vi.mocked(storageApi.conflicts).mockResolvedValue({
     items: [],
     offset: 0,
@@ -72,6 +92,7 @@ afterEach(() => {
   wrapper = null;
   coreAdminSession.clear();
   studentSession.organizationId = '';
+  studentSession.personId = '';
 });
 describe('student documents', () => {
   it('opens without a teacher workspace and browses actual nested paths', async () => {
@@ -83,13 +104,15 @@ describe('student documents', () => {
       .find((button) => button.text().endsWith(': projects'));
     expect(folderButton).toBeDefined();
     await folderButton!.trigger('click');
+    await flushPromises();
     const child = wrapper.findAll('button').find((button) => button.text().endsWith(': week1'));
     await child!.trigger('click');
+    await flushPromises();
     expect(wrapper.text()).toContain('code.txt');
   });
   it('clears loaded documents and ignores a pending response after logout', async () => {
-    let finish: (value: (typeof file)[]) => void = () => undefined;
-    vi.mocked(storageApi.allFiles).mockImplementation(
+    let finish: (value: StorageDirectory) => void = () => undefined;
+    vi.mocked(storageApi.directory).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finish = resolve;
@@ -98,13 +121,13 @@ describe('student documents', () => {
     wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
     coreAdminSession.clear();
-    finish([file]);
+    finish(page([file], ['projects']));
     await flushPromises();
     expect(wrapper.text()).not.toContain('projects');
-    expect(storageApi.allFiles).toHaveBeenCalledTimes(1);
+    expect(storageApi.directory).toHaveBeenCalledTimes(1);
   });
   it('shows API failures and permits retry without displaying a previous student list', async () => {
-    vi.mocked(storageApi.allFiles).mockRejectedValueOnce(new NetworkError());
+    vi.mocked(storageApi.directory).mockRejectedValueOnce(new NetworkError());
     wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain('Request failed');
@@ -128,6 +151,48 @@ describe('student documents', () => {
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.find('input[type=file]').exists()).toBe(true);
+  });
+  it('loads one page of a 1001-file directory and keeps its focused row during Realtime refresh', async () => {
+    const files = Array.from({ length: 1001 }, (_, index) => ({
+      ...file,
+      id: `${id}-${index}`,
+      path: `document-${index}.txt`,
+    }));
+    const firstPage = { ...page(files.slice(0, 50)), nextOffset: 50 };
+    vi.mocked(storageApi.directory).mockResolvedValueOnce(firstPage);
+    wrapper = mount(StudentDocumentsView, {
+      attachTo: document.body,
+      global: { plugins: [i18n], stubs },
+    });
+    await flushPromises();
+    expect(storageApi.directory).toHaveBeenCalledExactlyOnceWith(
+      org,
+      '',
+      0,
+      expect.any(AbortSignal),
+    );
+    expect(wrapper.findAll('.edu-list__main')).toHaveLength(50);
+    const button = wrapper.get<HTMLButtonElement>('button[aria-label="media.preview"]').element;
+    button.focus();
+    let finish: (value: StorageDirectory) => void = () => undefined;
+    vi.mocked(storageApi.directory).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const callback = vi.mocked(realtimeClient.subscribe).mock.calls[0]?.[1];
+    expect(callback).toBeDefined();
+    callback?.({ organizationId: org, eventType: 'storage.file.changed' } as Parameters<
+      NonNullable<typeof callback>
+    >[0]);
+    await flushPromises();
+    expect(document.activeElement).toBe(button);
+    finish({ ...firstPage, items: firstPage.items.map((item) => ({ ...item, version: 3 })) });
+    await flushPromises();
+    expect(document.activeElement).toBe(button);
+    expect(wrapper.text()).toContain('v3');
+    expect(storageApi.directory).toHaveBeenCalledTimes(2);
   });
   it('retries a failed transfer with the original file and path without reopening the picker', async () => {
     vi.mocked(storageApi.uploadFile)

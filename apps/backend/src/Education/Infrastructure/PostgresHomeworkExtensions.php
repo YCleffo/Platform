@@ -46,6 +46,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                    AND r.student_id = CAST(:student AS uuid)
                    AND a.assignment_id = r.activity_assignment_id
                    AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')
+                   AND a.results_published_at IS NOT NULL
                    AND COALESCE(a.passed, false) = true
                    AND l.answer_sequence = (
                        SELECT count(*) + 1
@@ -66,7 +67,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
             }
             $this->access->assertResource($scope, 'attempt', (string) $row['id']);
             $attemptConfig = Input::json($row['runtime_config']);
-            $proof = $this->activityResults->forAttempt($scope->organizationId, (string) $row['id']);
+            $proof = $this->activityResults->forAttempt($scope->organizationId, (string) $row['id'], publishedOnly: true);
             if (
                 $proof === null
                 || !ActivityCode::matchesHomeworkConfig(

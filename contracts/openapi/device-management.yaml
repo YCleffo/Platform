@@ -1434,6 +1434,7 @@
       "post": {
         "operationId": "device_agent_event",
         "summary": "Событие агента",
+        "description": "Событие assignment_cancelled создаётся только сервером при отмене назначения и отклоняется в этом запросе с 422.",
         "parameters": [],
         "responses": {
           "200": {
@@ -1849,7 +1850,8 @@
     "/devices/{id}/session/cancel": {
       "post": {
         "operationId": "device_cancel_assignment",
-        "summary": "Штатно завершить сессию",
+        "summary": "Отменить назначение до начала подготовки устройства",
+        "description": "Отменяет назначение в состоянии AUTHORIZED. Для начатой или штатно завершённой сессии возвращает 409 assignment_already_started. Для ещё не отменённого назначения устаревшая версия устройства возвращает 409 state_version_conflict.",
         "parameters": [
           {
             "name": "X-Education-Organization",
@@ -1872,7 +1874,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Назначение отменено. Повтор запроса возвращает тот же результат для ранее отменённого назначения, даже если версия устройства изменилась.",
             "headers": {
               "Cache-Control": {
                 "schema": {

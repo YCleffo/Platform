@@ -2,11 +2,14 @@ import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { groups } from './browser-verification-groups.mjs';
+import { evidenceContext } from './frontend09-provenance.mjs';
 
 const baseUrl = process.env.BASE_URL ?? 'http://127.0.0.1:4174';
 const concurrency = Math.max(1, Number.parseInt(process.env.VERIFY_CONCURRENCY ?? '4', 10) || 4);
 const timeoutMs = Math.max(30_000, Number.parseInt(process.env.VERIFY_TIMEOUT_MS ?? '600000', 10) || 600_000);
 const logDirectory = join('screenshots', 'verify-logs');
+const evidence = process.env.FRONTEND09_PROFILE && evidenceContext('screenshots', process.env.FRONTEND09_PROFILE);
+const { FRONTEND09_PROFILE, ...suiteEnv } = process.env;
 
 const tasks = groups.flatMap((group) => group.scripts.map((script) => ({ group: group.name, script })));
 
@@ -43,7 +46,10 @@ function runTask(task) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [join('scripts', task.script)], {
       cwd: process.cwd(),
-      env: { ...process.env, BASE_URL: baseUrl },
+      env: {
+        ...suiteEnv, BASE_URL: baseUrl,
+        ...(/^verify-frontend09(?:-navigation)?\.mjs$/.test(task.script) && FRONTEND09_PROFILE ? { FRONTEND09_PROFILE } : {}),
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
       windowsHide: true,
@@ -111,7 +117,7 @@ results.sort((left, right) => right.durationMs - left.durationMs);
 const serialMs = results.reduce((total, result) => total + result.durationMs, 0);
 writeFileSync(
   join('screenshots', 'verify-timings.json'),
-  JSON.stringify({ baseUrl, concurrency, serialMs, wallMs, results }, null, 2),
+  JSON.stringify({ evidence, baseUrl, concurrency, serialMs, wallMs, results }, null, 2),
 );
 
 console.log('\nVerification timing summary:');

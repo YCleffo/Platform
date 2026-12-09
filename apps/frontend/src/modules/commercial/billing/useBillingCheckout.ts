@@ -2,6 +2,7 @@ import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import type { CommercialBillingApi } from '@/shared/api/commercial/billing';
 import type { BillingState } from '@/shared/api/commercial/billingState';
 import { createIdempotencyKey } from '@/shared/api/idempotency';
+import { sessionEpoch } from '@/core/auth/session';
 import { formatMoney } from '@/shared/formatting/money';
 import type {
   CheckoutResult,
@@ -81,6 +82,7 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   const checkoutFlow = ref<CheckoutFlow | null>(null);
   const invoiceFlow = ref<InvoiceFlow | null>(null);
   const planChangeKey = ref<string | null>(null);
+  const continueCheckout = ref<{ target: string; key: string } | null>(null);
 
   const priceOptions = computed(() =>
     catalogPlans.value.flatMap((plan) =>
@@ -118,9 +120,13 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     }
   });
 
-  watch(checkoutMethod, () => {
+  watch([checkoutMethod, savePaymentMethod], () => {
     if (checkoutFlow.value !== null && !actionBusy.value) {
       checkoutFlow.value.checkoutKey = createIdempotencyKey();
+      checkoutResult.value = null;
+    }
+    if (invoiceFlow.value !== null && !actionBusy.value) {
+      invoiceFlow.value.checkoutKey = createIdempotencyKey();
       checkoutResult.value = null;
     }
   });
@@ -157,6 +163,11 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     ) {
       return;
     }
+    const account = accountId.value;
+    const price = selectedPriceId.value;
+    const units = quantity.value;
+    const method = checkoutMethod.value;
+    const save = savePaymentMethod.value;
     await perform(async () => {
       const current = checkoutFlow.value ?? {
         subscriptionKey: createIdempotencyKey(),
@@ -171,16 +182,16 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
 
       if (current.subscriptionId === null) {
         const created = await billingApi.createSubscription(
-          accountId.value,
-          selectedPriceId.value,
-          quantity.value,
+          account,
+          price,
+          units,
           current.subscriptionKey,
         );
         current.subscriptionId = created.id;
       }
       if (current.invoice === null) {
         current.invoice = await billingApi.issueInvoice(
-          accountId.value,
+          account,
           current.subscriptionId,
           current.invoiceKey,
         );
@@ -188,7 +199,7 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
       }
       if (current.payment === null) {
         current.payment = await billingApi.createPayment(
-          accountId.value,
+          account,
           current.invoice.id,
           current.paymentKey,
         );
@@ -198,24 +209,28 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
         current.payment.status === 'succeeded'
           ? null
           : await billingApi.checkout(
-              accountId.value,
+              account,
               current.payment.id,
-              checkoutMethod.value,
-              savePaymentMethod.value,
+              method,
+              save,
               current.checkoutKey,
             );
-      subscription.value = await billingApi.subscription(accountId.value, current.subscriptionId);
-      entitlements.value = await billingApi.entitlements(accountId.value);
+      subscription.value = await billingApi.subscription(account, current.subscriptionId);
+      entitlements.value = await billingApi.entitlements(account);
     }, translate('billing.checkoutReady'));
   }
 
   async function payInvoiceById(invoiceId: string): Promise<void> {
+    const account = accountId.value;
+    const epoch = sessionEpoch.value;
     if (!canManage.value) {
       await loadAccount(accountId.value);
     }
-    if (!canManage.value) {
+    if (!canManage.value || accountId.value !== account || sessionEpoch.value !== epoch) {
       return;
     }
+    const method = checkoutMethod.value;
+    const save = savePaymentMethod.value;
     await perform(async () => {
       const current =
         invoiceFlow.value?.invoiceId === invoiceId
@@ -227,31 +242,29 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
               payment: null,
             };
       invoiceFlow.value = current;
-      current.payment ??= await billingApi.createPayment(
-        accountId.value,
-        invoiceId,
-        current.paymentKey,
-      );
+      current.payment ??= await billingApi.createPayment(account, invoiceId, current.paymentKey);
       checkoutResult.value =
         current.payment.status === 'succeeded'
           ? null
           : await billingApi.checkout(
-              accountId.value,
+              account,
               current.payment.id,
-              checkoutMethod.value,
-              savePaymentMethod.value,
+              method,
+              save,
               current.checkoutKey,
             );
-      lastInvoice.value = await billingApi.invoice(accountId.value, invoiceId);
+      lastInvoice.value = await billingApi.invoice(account, invoiceId);
       lastPayment.value = current.payment;
     }, translate('billing.checkoutReady'));
   }
 
   async function payPlanChange(): Promise<void> {
+    const account = accountId.value;
+    const epoch = sessionEpoch.value;
     if (!canManage.value) {
       await loadAccount(accountId.value);
     }
-    if (!canManage.value) {
+    if (!canManage.value || accountId.value !== account || sessionEpoch.value !== epoch) {
       return;
     }
     const paymentId = planChange.value?.payment_id;
@@ -266,21 +279,28 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   }
 
   async function continuePayment(paymentId: string): Promise<void> {
+    const account = accountId.value;
+    const epoch = sessionEpoch.value;
     if (!canManage.value) {
       await loadAccount(accountId.value);
     }
-    if (!canManage.value) {
+    if (!canManage.value || accountId.value !== account || sessionEpoch.value !== epoch) {
       return;
     }
+    const method = checkoutMethod.value;
+    const save = savePaymentMethod.value;
+    const target = JSON.stringify([account, paymentId, method, save]);
     await perform(async () => {
+      if (continueCheckout.value?.target !== target)
+        continueCheckout.value = { target, key: createIdempotencyKey() };
       checkoutResult.value = await billingApi.checkout(
-        accountId.value,
+        account,
         paymentId,
-        checkoutMethod.value,
-        savePaymentMethod.value,
-        createIdempotencyKey(),
+        method,
+        save,
+        continueCheckout.value.key,
       );
-      lastPayment.value = await billingApi.payment(accountId.value, paymentId);
+      lastPayment.value = await billingApi.payment(account, paymentId);
     }, translate('billing.checkoutReady'));
   }
 
@@ -308,16 +328,14 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     if (!canManage.value || subscription.value === null || changeTargetPriceId.value === '') {
       return;
     }
+    const account = accountId.value;
+    const from = subscription.value.id;
+    const price = changeTargetPriceId.value;
+    const units = changeQuantity.value;
     await perform(async () => {
-      planChangeKey.value ??= createIdempotencyKey();
-      const requested = await billingApi.requestPlanChange(
-        accountId.value,
-        subscription.value!.id,
-        changeTargetPriceId.value,
-        changeQuantity.value,
-        planChangeKey.value,
-      );
-      planChange.value = await billingApi.planChange(accountId.value, requested.id);
+      const key = (planChangeKey.value ??= createIdempotencyKey());
+      const requested = await billingApi.requestPlanChange(account, from, price, units, key);
+      planChange.value = await billingApi.planChange(account, requested.id);
     }, translate('billing.planChangeRequested'));
   }
 
@@ -325,38 +343,24 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     if (planChange.value === null) {
       return;
     }
+    const account = accountId.value;
+    const id = planChange.value.id;
+    const key = createIdempotencyKey();
     await perform(async () => {
-      await billingApi.cancelPlanChange(
-        accountId.value,
-        planChange.value!.id,
-        createIdempotencyKey(),
-      );
+      await billingApi.cancelPlanChange(account, id, key);
       planChange.value = null;
     }, translate('billing.planChangeCancelled'));
   }
 
-  async function cancelAutoRenew(): Promise<void> {
-    if (subscription.value === null) {
-      return;
-    }
-    await billingApi.disableAutoRenewal(
-      accountId.value,
-      subscription.value!.id,
-      createIdempotencyKey(),
-    );
-    subscription.value = await billingApi.subscription(accountId.value, subscription.value!.id);
-  }
-
-  async function cancelSubscription(): Promise<void> {
-    if (subscription.value === null) {
-      return;
-    }
-    await billingApi.cancelSubscription(
-      accountId.value,
-      subscription.value!.id,
-      createIdempotencyKey(),
-    );
-    subscription.value = await billingApi.subscription(accountId.value, subscription.value!.id);
+  function prepareCancellation(kind: 'renewal' | 'subscription'): (() => Promise<void>) | null {
+    if (!canManage.value || subscription.value === null) return null;
+    const id = subscription.value.id;
+    const account = accountId.value;
+    const key = createIdempotencyKey();
+    return async () => {
+      if (kind === 'renewal') await billingApi.disableAutoRenewal(account, id, key);
+      else await billingApi.cancelSubscription(account, id, key);
+    };
   }
 
   function openCheckout(): void {
@@ -377,6 +381,8 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   function reset(): void {
     checkoutFlow.value = null;
     invoiceFlow.value = null;
+    continueCheckout.value = null;
+    planChangeKey.value = null;
     checkoutResult.value = null;
     selectedPriceId.value = '';
     changeTargetPriceId.value = '';
@@ -403,8 +409,7 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     continuePayment,
     requestPlanChange,
     cancelPlanChange,
-    cancelAutoRenew,
-    cancelSubscription,
+    prepareCancellation,
     openCheckout,
     resumeBilling,
     reset,

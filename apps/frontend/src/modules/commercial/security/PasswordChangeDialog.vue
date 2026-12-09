@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/core/auth/authStore';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import ReauthenticateDialog from './ReauthenticateDialog.vue';
-import { useSensitiveAction } from './useSensitiveAction';
+import { useSensitiveAction } from '@/shared/composables/useSensitiveAction';
+import { resolveErrorMessage } from '@/shared/errors/humanize';
 
 const open = defineModel<boolean>({ default: false });
 const emit = defineEmits<{
@@ -22,20 +23,26 @@ const serverError = ref('');
 const error = reactive({ current: '', password: '', confirmation: '' });
 const form = reactive({ current: '', password: '', confirmation: '' });
 
-const { reauthOpen, runSensitive, onReauthenticated } = useSensitiveAction(
-  (message) => {
-    serverError.value = message;
-  },
-  () => {
+const sensitive = useSensitiveAction();
+const { reauthOpen } = sensitive;
+watch(sensitive.error, (failure) => {
+  if (!failure) return;
+  if (sensitive.needsMfaEnrollment.value) {
     emit('enrollmentRequired');
     open.value = false;
-  },
-);
+  } else {
+    serverError.value = resolveErrorMessage(failure);
+  }
+});
+onScopeDispose(sensitive.reset);
 
 const stepLabel = computed(() => t('security.passwordStepOf', { current: step.value, total: 3 }));
 
 watch(open, (value) => {
-  if (!value) return;
+  if (!value) {
+    sensitive.reset();
+    return;
+  }
   step.value = 1;
   submitting.value = false;
   serverError.value = '';
@@ -81,10 +88,12 @@ function next(): void {
 }
 
 async function submit(): Promise<void> {
+  if (submitting.value) return;
   submitting.value = true;
+  const { current, password } = form;
   try {
-    const completed = await runSensitive(async () => {
-      await auth.changePassword(form.current, form.password);
+    const completed = await sensitive.run(async () => {
+      await auth.changePassword(current, password);
     });
     if (completed) {
       open.value = false;
@@ -167,7 +176,8 @@ async function submit(): Promise<void> {
 
     <ReauthenticateDialog
       v-model="reauthOpen"
-      @authenticated="onReauthenticated"
+      @authenticated="sensitive.resume"
+      @cancelled="sensitive.cancel"
     />
   </AppDialog>
 </template>

@@ -17,6 +17,7 @@ import { educationApi } from './api';
 import { calendarWeek } from '@/shared/formatting/calendar';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { teacherCourseLinks, teacherWorkspaceLinks } from './secondaryNavigation';
 import './education.css';
 const workspace = useEducationWorkspace();
 const operations = useOperationsCenter();
@@ -161,14 +162,14 @@ onBeforeUnmount(() => {
         class="edu-sidebar__nav"
       >
         <RouterLink
-          to="/homework"
+          :to="{ name: teacherCourseLinks[0].route }"
           :aria-current="route.meta.educationTab === 'homework' ? 'page' : undefined"
         >
           <Book
             :size="21"
             aria-hidden="true"
           />
-          <span>{{ t('education.homework') }}</span>
+          <span>{{ t(teacherCourseLinks[0].label) }}</span>
         </RouterLink>
         <RouterLink
           v-for="item in navigation.slice(0, 3)"
@@ -186,7 +187,7 @@ onBeforeUnmount(() => {
           <span>{{ t(`education.${item.key}`) }}</span>
         </RouterLink>
         <RouterLink
-          to="/programs"
+          :to="{ name: teacherCourseLinks[1].route }"
           :aria-current="route.path.startsWith('/programs') ? 'page' : undefined"
           @pointerenter="prefetch('/programs')"
           @focus="prefetch('/programs')"
@@ -195,7 +196,7 @@ onBeforeUnmount(() => {
             :size="21"
             aria-hidden="true"
           />
-          <span>{{ t('education.programs') }}</span>
+          <span>{{ t(teacherCourseLinks[1].label) }}</span>
         </RouterLink>
         <RouterLink
           v-for="item in navigation.slice(3)"
@@ -217,22 +218,12 @@ onBeforeUnmount(() => {
       </nav>
       <div class="edu-sidebar__footer">
         <RouterLink
-          to="/workspace"
+          v-for="link in teacherWorkspaceLinks"
+          :key="link.route"
+          :to="{ name: link.route }"
           class="edu-link"
         >
-          {{ $t('nav.workspace') }}
-        </RouterLink>
-        <RouterLink
-          to="/search"
-          class="edu-link"
-        >
-          {{ $t('nav.search') }}
-        </RouterLink>
-        <RouterLink
-          to="/trash"
-          class="edu-link"
-        >
-          {{ $t('nav.trash') }}
+          {{ t(link.label) }}
         </RouterLink>
         <RouterLink
           to="/education/contexts"

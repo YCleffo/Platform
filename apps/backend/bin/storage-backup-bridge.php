@@ -14,8 +14,8 @@ function objectLocation(string $kind, string $id, S3Config $config): array
 {
     if (!BrandingSettings::uuid($id)) throw new RuntimeException('Invalid backup object identifier.');
     return match ($kind) {
-        'storage' => [$config->bucketStorage, 'objects/' . $id],
-        'education', 'homework' => [$config->bucketEducation, 'objects/' . $id],
+        'storage', 'media-asset', 'media-variant' => [$config->bucketStorage, S3Objects::objectKey($id)],
+        'education', 'homework' => [$config->bucketEducation, S3Objects::objectKey($id)],
         'branding' => [$config->bucketStorage, 'branding/' . $id],
         default => throw new RuntimeException('Unknown backup object category.'),
     };
@@ -41,6 +41,9 @@ try {
         echo json_encode(['snapshot' => $snapshot, 'database' => $pdo->query('SELECT current_database()')->fetchColumn()], JSON_THROW_ON_ERROR), PHP_EOL;
         $queries = [
             'storage' => 'SELECT storage_key::text AS id,size_bytes AS size,sha256 FROM storage.versions',
+            // READY originals and variants are committed objects, including those recoverable from Trash.
+            'media-asset' => "SELECT storage_key::text AS id,size_bytes AS size,sha256 FROM media.assets WHERE status='READY'",
+            'media-variant' => "SELECT storage_key::text AS id,size_bytes AS size,sha256 FROM media.variants WHERE state='READY'",
             'education' => 'SELECT storage_key::text AS id,size_bytes AS size,sha256 FROM education.files',
             'homework' => 'SELECT storage_key::text AS id,size_bytes AS size,sha256 FROM education.homework_files',
             'branding' => "SELECT value->>'id' AS id,(value->>'sizeBytes')::bigint AS size,value->>'sha256' AS sha256

@@ -265,6 +265,9 @@ final readonly class DeviceService
     {
         self::only($body, ['kind', 'payload']);
         $kind = self::text($body['kind'] ?? null, 60);
+        if ($kind === 'assignment_cancelled') {
+            throw new DeviceError(422, 'invalid_input');
+        }
         /** @var array<string,mixed> $payload */
         $payload = is_array($body['payload'] ?? null) ? $body['payload'] : [];
         $this->store->recordEvent($deviceId, $kind, $payload);

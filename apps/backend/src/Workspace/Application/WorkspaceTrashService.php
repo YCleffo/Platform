@@ -8,14 +8,16 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageFileAdapter;
+use App\Storage\Application\WorkspaceStorageTrash;
 use App\Storage\Infrastructure\S3Config;
 use App\Storage\Infrastructure\S3Objects;
 use App\Storage\Infrastructure\S3StorageFileAdapter;
 use App\Workspace\Domain\WorkspaceAccess;
 use Throwable;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 
-final readonly class WorkspaceTrashService
+final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
 {
     public function __construct(
         private ConnectionInterface $db,
@@ -27,6 +29,64 @@ final readonly class WorkspaceTrashService
         private ?S3Objects $s3Objects = null,
         private ?S3Config $s3Config = null,
     ) {}
+
+    public function trashStorageFile(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $spaceId,
+        string $path,
+        ?string $liveFileId,
+        ?string $requestedFileId,
+    ): ?string {
+        if ($liveFileId !== null) {
+            $item = $this->moveToTrash($identity, $organizationId, 'storage.file', $liveFileId);
+            return (string) $item['id'];
+        }
+        $personId = $this->access->assertAccess($identity, $organizationId);
+        $item = $this->findStorageTombstone(
+            $organizationId,
+            $spaceId,
+            $path,
+            $requestedFileId,
+            $identity->accountId,
+            $personId,
+        );
+        return $item['trashId'] ?? null;
+    }
+
+    public function storageTombstone(string $organizationId, string $spaceId, string $path): ?array
+    {
+        return $this->findStorageTombstone($organizationId, $spaceId, $path);
+    }
+
+    /** @return array{trashId:string,fileId:string}|null */
+    private function findStorageTombstone(
+        string $organizationId,
+        string $spaceId,
+        string $path,
+        ?string $fileId = null,
+        ?string $accountId = null,
+        ?string $personId = null,
+    ): ?array {
+        $where = "organization_id=CAST(:org AS uuid) AND entity_type='storage.file'
+                  AND restore_status='trashed' AND payload->>'spaceId'=:space AND payload->>'path'=:path";
+        $params = [':org' => $organizationId, ':space' => $spaceId, ':path' => $path];
+        if ($fileId !== null) {
+            $where .= ' AND entity_id=CAST(:file AS uuid)';
+            $params[':file'] = $fileId;
+        }
+        if ($accountId !== null) {
+            $where .= ' AND (deleted_by_account_id=CAST(:account AS uuid) OR deleted_by_person_id=CAST(:person AS uuid))';
+            $params[':account'] = $accountId;
+            $params[':person'] = $personId;
+        }
+        $row = $this->db->createCommand(
+            "SELECT id::text AS \"trashId\", entity_id::text AS \"fileId\"
+             FROM workspace.trash_items WHERE {$where} ORDER BY deleted_at DESC, id DESC LIMIT 1",
+            $params,
+        )->queryOne();
+        return is_array($row) ? ['trashId' => (string) $row['trashId'], 'fileId' => (string) $row['fileId']] : null;
+    }
 
     /**
      * @param array<string, mixed> $query
@@ -120,32 +180,36 @@ final readonly class WorkspaceTrashService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $eid = RealtimeService::assertUuid($entityId, 'entityId');
 
-        $row = $this->db->transaction(fn(): array => $this->moveToTrashInTransaction($identity, $orgId, $personId, $entityType, $eid));
-
-        $this->audit->record(
-            action: 'workspace.trash.moved',
-            actorAccountId: $identity->accountId,
-            resourceType: $entityType,
-            resourceId: $eid,
-            metadata: [
-                'organizationId' => $orgId,
-                'entityType' => $entityType,
-                'entityId' => $eid,
-                'moduleCode' => (string) $row['moduleCode'],
-            ],
-        );
-
-        $this->realtime->publish(
-            organizationId: $orgId,
-            channel: 'user:' . $personId,
-            eventType: 'workspace.trash.updated',
-            payload: ['action' => 'moved', 'trashItem' => $row],
-            actorAccountId: $identity->accountId,
-            actorPersonId: $personId,
-            targetPersonIds: [$personId],
-            aggregateType: 'workspace_trash',
-            aggregateId: (string) $row['id'],
-        );
+        [$row, $event] = $this->db->transaction(function () use ($identity, $orgId, $personId, $entityType, $eid): array {
+            $row = $this->moveToTrashInTransaction($identity, $orgId, $personId, $entityType, $eid);
+            $this->audit->record(
+                action: 'workspace.trash.moved',
+                actorAccountId: $identity->accountId,
+                resourceType: $entityType,
+                resourceId: $eid,
+                metadata: [
+                    'organizationId' => $orgId,
+                    'entityType' => $entityType,
+                    'entityId' => $eid,
+                    'moduleCode' => (string) $row['moduleCode'],
+                ],
+            );
+            $event = $this->realtime->publish(
+                organizationId: $orgId,
+                channel: 'user:' . $personId,
+                eventType: 'workspace.trash.updated',
+                payload: ['action' => 'moved', 'trashItem' => $row],
+                actorAccountId: $identity->accountId,
+                actorPersonId: $personId,
+                targetPersonIds: [$personId],
+                aggregateType: 'workspace_trash',
+                aggregateId: (string) $row['id'],
+            );
+            return [$row, $event];
+        });
+        if ($this->db instanceof PdoConnectionInterface && !$this->db->getActivePdo()->inTransaction()) {
+            $this->realtime->tryPushEvents([$event]);
+        }
 
         return $row;
     }
@@ -218,38 +282,36 @@ final readonly class WorkspaceTrashService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $tid = RealtimeService::assertUuid($trashId, 'trashId');
 
-        $result = $this->db->transaction(fn(): array => $this->restoreInTransaction(
-            $identity,
-            $orgId,
-            $personId,
-            $tid,
-            $renameOnConflict,
-        ));
-
-        $this->audit->record(
-            action: 'workspace.trash.restored',
-            actorAccountId: $identity->accountId,
-            resourceType: (string) $result['entityType'],
-            resourceId: (string) $result['entityId'],
-            metadata: [
-                'organizationId' => $orgId,
-                'entityType' => (string) $result['entityType'],
-                'entityId' => (string) $result['entityId'],
-                'renamed' => (bool) $result['renamed'],
-            ],
-        );
-
-        $this->realtime->publish(
-            organizationId: $orgId,
-            channel: 'user:' . $personId,
-            eventType: 'workspace.trash.updated',
-            payload: ['action' => 'restored', 'trashId' => $tid, ...$result],
-            actorAccountId: $identity->accountId,
-            actorPersonId: $personId,
-            targetPersonIds: [$personId],
-            aggregateType: 'workspace_trash',
-            aggregateId: $tid,
-        );
+        [$result, $event] = $this->db->transaction(function () use ($identity, $orgId, $personId, $tid, $renameOnConflict): array {
+            $result = $this->restoreInTransaction($identity, $orgId, $personId, $tid, $renameOnConflict);
+            $this->audit->record(
+                action: 'workspace.trash.restored',
+                actorAccountId: $identity->accountId,
+                resourceType: (string) $result['entityType'],
+                resourceId: (string) $result['entityId'],
+                metadata: [
+                    'organizationId' => $orgId,
+                    'entityType' => (string) $result['entityType'],
+                    'entityId' => (string) $result['entityId'],
+                    'renamed' => (bool) $result['renamed'],
+                ],
+            );
+            $event = $this->realtime->publish(
+                organizationId: $orgId,
+                channel: 'user:' . $personId,
+                eventType: 'workspace.trash.updated',
+                payload: ['action' => 'restored', 'trashId' => $tid, ...$result],
+                actorAccountId: $identity->accountId,
+                actorPersonId: $personId,
+                targetPersonIds: [$personId],
+                aggregateType: 'workspace_trash',
+                aggregateId: $tid,
+            );
+            return [$result, $event];
+        });
+        if ($this->db instanceof PdoConnectionInterface && !$this->db->getActivePdo()->inTransaction()) {
+            $this->realtime->tryPushEvents([$event]);
+        }
 
         return $result;
     }

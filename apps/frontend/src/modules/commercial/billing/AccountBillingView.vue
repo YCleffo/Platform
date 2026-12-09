@@ -1,6 +1,6 @@
 ﻿<script setup lang="ts">
-import { computed, onMounted, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { commercialBilling } from '@/core/api';
 import { useAccountStore } from '@/core/account/accountStore';
@@ -92,7 +92,8 @@ const billingDocuments = useBillingDocuments({
   actionBusy: command.actionBusy,
   askConfirm: command.askConfirm,
   showToast: (message) => toast.show(message, 'success'),
-  translate: (key) => t(key),
+  locale,
+  translate: (key, values) => (values ? t(key, values) : t(key)),
 });
 const billingHistory = useBillingHistory({
   accountId,
@@ -126,7 +127,7 @@ const {
 } = overview;
 const {
   actionError,
-  actionBusy,
+  actionFailure,
   confirmOpen,
   confirmTitle,
   confirmDescription,
@@ -157,8 +158,7 @@ const {
   continuePayment,
   requestPlanChange,
   cancelPlanChange,
-  cancelAutoRenew,
-  cancelSubscription,
+  prepareCancellation,
   openCheckout,
   resumeBilling,
 } = checkout;
@@ -189,44 +189,67 @@ const {
 const { historyQuery, historyBusy, historyError, loadHistory, openHistory } = billingHistory;
 
 const showCheckout = computed(() => Boolean(checkoutResult.value?.confirmation));
+const actionBusy = command.actionBusy;
+const canAct = computed(() => canManage.value && actionFailure.value !== 'network');
+const reconciling = ref(false);
+
+async function recheckOperation(): Promise<void> {
+  if (reconciling.value) return;
+  reconciling.value = true;
+  const account = accountId.value;
+  try {
+    await load();
+    if (accountId.value === account && !loadError.value) command.clearFailure();
+  } finally {
+    reconciling.value = false;
+  }
+}
 
 async function setDefaultMethod(method: SavedPaymentMethod): Promise<void> {
+  const account = accountId.value;
+  const key = createIdempotencyKey();
   await perform(async () => {
-    await billingApi.setDefaultPaymentMethod(accountId.value, method.id, createIdempotencyKey());
-    const list = await billingApi.paymentMethods(accountId.value);
+    await billingApi.setDefaultPaymentMethod(account, method.id, key);
+    const list = await billingApi.paymentMethods(account);
     methods.value = list.items;
   }, t('billing.defaultMethodSaved'));
 }
 
 function disableMethod(method: SavedPaymentMethod): void {
+  const account = accountId.value;
+  const key = createIdempotencyKey();
   askConfirm(
     t('billing.disableMethodTitle'),
     t('billing.disableMethodText'),
     t('billing.disableMethod'),
     async () => {
-      await billingApi.disablePaymentMethod(accountId.value, method.id, createIdempotencyKey());
-      const list = await billingApi.paymentMethods(accountId.value);
+      await billingApi.disablePaymentMethod(account, method.id, key);
+      const list = await billingApi.paymentMethods(account);
       methods.value = list.items;
     },
   );
 }
 
 function onCancelAutoRenew(): void {
+  const action = prepareCancellation('renewal');
+  if (!action) return;
   askConfirm(
     t('billing.cancelAutoRenewTitle'),
     t('billing.cancelAutoRenewText'),
     t('billing.cancelAutoRenew'),
-    cancelAutoRenew,
+    action,
     t('billing.autoRenewCancelled'),
   );
 }
 
 function onCancelSubscription(): void {
+  const action = prepareCancellation('subscription');
+  if (!action) return;
   askConfirm(
     t('billing.cancelSubscriptionTitle'),
     t('billing.cancelSubscriptionText'),
     t('billing.cancelSubscription'),
-    cancelSubscription,
+    action,
     t('billing.subscriptionCancelled'),
   );
 }
@@ -256,28 +279,32 @@ watch(
 
 <template>
   <section class="billing">
-    <AppPageSection
-      :title="$t('billing.title')"
-      title-class="billing__title"
-    >
-      <template #actions>
-        <AppButton
-          variant="secondary"
-          :to="{ name: 'security' }"
-        >
-          {{ $t('security.goToSecurity') }}
-        </AppButton>
-      </template>
-    </AppPageSection>
-
-    <p
+    <AppErrorState
       v-if="actionError"
-      class="billing__error"
-      role="alert"
+      :message="
+        actionFailure === 'network'
+          ? $t('billing.operationUncertain')
+          : actionFailure === 'step-up'
+            ? $t('billing.reauthenticationFailed')
+            : actionError
+      "
     >
-      {{ actionError }}
-      <RouterLink :to="{ name: 'security' }">{{ $t('security.mfaRequired') }}</RouterLink>
-    </p>
+      <AppButton
+        v-if="actionFailure === 'enrollment'"
+        :to="{ name: 'security', query: { billingAccount: accountId }, hash: '#commercial-mfa' }"
+        variant="secondary"
+      >
+        {{ $t('security.goToSecurity') }}
+      </AppButton>
+      <AppButton
+        v-else-if="actionFailure === 'network'"
+        variant="secondary"
+        :loading="reconciling"
+        @click="recheckOperation"
+      >
+        {{ $t('billing.recheckStatus') }}
+      </AppButton>
+    </AppErrorState>
 
     <AppSkeleton
       v-if="loading"
@@ -309,7 +336,7 @@ watch(
         <p class="billing__muted">{{ $t('billing.unfinishedHint') }}</p>
         <div class="billing__actions">
           <AppButton
-            :disabled="!canManage || actionBusy"
+            :disabled="!canAct || actionBusy"
             :loading="actionBusy"
             @click="resumeBilling"
           >
@@ -343,7 +370,7 @@ watch(
       <SubscriptionCard
         v-if="subscription"
         :subscription="subscription"
-        :can-manage="canManage"
+        :can-manage="canAct"
         :action-busy="actionBusy"
         @view-invoice="viewInvoice"
         @view-payment="viewPayment"
@@ -356,8 +383,8 @@ watch(
       <PlanChangeCard
         v-if="planChangeRequested && planChange"
         :plan-change="planChange"
-        :can-pay="canPayPlanChange"
-        :can-manage="canManage"
+        :can-pay="canPayPlanChange && canAct"
+        :can-manage="canAct"
         :action-busy="actionBusy"
         :show-checkout="showCheckout"
         @pay="payPlanChange"
@@ -371,7 +398,7 @@ watch(
         v-model:save-payment-method="savePaymentMethod"
         :subscription="subscription"
         :ready-for-subscription="readyForSubscription"
-        :can-manage="canManage"
+        :can-manage="canAct"
         :action-busy="actionBusy"
         :price-options="priceOptions"
         :selected-price-id="selectedPriceId"
@@ -408,7 +435,7 @@ watch(
         v-model:city="profile.city"
         v-model:line1="profile.line1"
         v-model:postal-code="profile.postal_code"
-        :can-manage="canManage"
+        :can-manage="canAct"
         :action-busy="actionBusy"
         :profile-error="profileError"
         :show-catalog-review="
@@ -420,7 +447,7 @@ watch(
 
       <PaymentMethodsCard
         :methods="methods"
-        :can-manage="canManage"
+        :can-manage="canAct"
         :action-busy="actionBusy"
         @set-default="setDefaultMethod"
         @disable="disableMethod"
@@ -436,7 +463,7 @@ watch(
         :plan-change-doc="planChangeDoc"
         :document-loading="documentLoading"
         :document-error="documentError"
-        :can-manage="canManage"
+        :can-manage="canAct"
         :action-busy="actionBusy"
         @view-receipt="viewReceipt"
         @view-refunds="viewRefunds"
@@ -462,6 +489,7 @@ watch(
       :title="confirmTitle"
       :description="confirmDescription"
       :confirm-label="confirmLabel"
+      danger
       :busy="actionBusy"
       @confirm="confirm"
     />
@@ -493,16 +521,5 @@ watch(
   flex-wrap: wrap;
   gap: var(--space-8);
   margin-top: var(--space-12);
-}
-.billing__error {
-  padding: var(--space-12);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-control-m);
-  background: var(--danger-soft);
-  color: var(--danger-text);
-  font-size: var(--type-body-medium-size);
-  font-weight: var(--type-body-medium-weight);
-  letter-spacing: var(--type-body-medium-tracking);
-  line-height: var(--type-body-medium-line);
 }
 </style>

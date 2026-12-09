@@ -98,6 +98,7 @@ const dropdown = defineComponent({
 function open(component: typeof ParentSectionView | typeof StudentFamilyPanel, props = {}) {
   const wrapper = mount(component, {
     props,
+    attachTo: document.body,
     global: {
       plugins: [i18n],
       stubs: { RouterLink: { template: '<a><slot /></a>' }, AppDropdown: dropdown },
@@ -345,10 +346,12 @@ describe('teacher family card', () => {
     vi.mocked(parentApi.familyAction).mockResolvedValue({ revoked: true });
     const wrapper = open(StudentFamilyPanel, { studentId: child.id });
     await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((item) => item.text() === 'education.familyRevoke')!
-      .trigger('click');
+    await wrapper.get('button[aria-haspopup="menu"]').trigger('click');
+    await flushPromises();
+    const item = document.querySelector<HTMLElement>('[role="menuitem"][data-menu-id="revoke"]');
+    expect(item).not.toBeNull();
+    item!.click();
+    await flushPromises();
     expect(parentApi.familyAction).not.toHaveBeenCalled();
     await wrapper
       .findAll('button')

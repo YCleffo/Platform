@@ -10,6 +10,8 @@ interface StorageStore
     public function space(StorageScope $scope): array;
     /** @return list<array<string,mixed>> */
     public function files(StorageScope $scope, int $offset): array;
+    /** @return array{items:list<array<string,mixed>>,folders:list<string>} */
+    public function directory(StorageScope $scope, string $folder, int $offset): array;
     /** @return array<string,mixed>|null */
     public function spaceById(string $spaceId): ?array;
     /** @return array<string,mixed>|null */
@@ -47,7 +49,8 @@ interface StorageStore
      * @return array<string,mixed>
      */
     public function restoreVersion(StorageScope $scope, string $path, int $version, string $newStorageKey): array;
-    public function deleteFile(StorageScope $scope, string $path): void;
+    /** @param callable(string,?string):?string $trash */
+    public function withFileDeletionTarget(StorageScope $scope, string $path, ?string $fileId, callable $trash): ?string;
     /**
      * @return array<string,mixed>
      */

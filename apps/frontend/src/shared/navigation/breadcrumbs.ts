@@ -57,17 +57,10 @@ export function breadcrumbs(
       item('navigation.' + route.slice(8)),
     ];
   }
-  if (['security', 'privacy', 'settings-components', 'settings-developer'].includes(route))
+  if (['security', 'privacy', 'settings-developer'].includes(route))
     return [
       item('nav.settings', { name: 'settings' }),
-      item(
-        'navigation.' +
-          (route === 'settings-components'
-            ? 'components'
-            : route === 'settings-developer'
-              ? 'developer'
-              : route),
-      ),
+      item('navigation.' + (route === 'settings-developer' ? 'developer' : route)),
     ];
   if (route === 'operator-console')
     return [item('app.name', { name: 'catalog' }), item('navigation.operator')];

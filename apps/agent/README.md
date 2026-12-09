@@ -62,7 +62,7 @@ $fixture = python apps/backend/tests/Classroom/http-launch.py `
 dotnet run --project apps/agent/Platform.Agent.HttpScenario -- $fixture.fixturePath
 ```
 
-The scenario verifies student switching, Storage confirmation before cleanup, conflict recovery from a reloaded Agent journal and revocation of the device credential. Keep the fixture JSON private because it contains synthetic device enrollment material.
+The scenario verifies student switching, Storage confirmation before cleanup, conflict recovery from a reloaded Agent journal and revocation of the device credential. It drops a successful Storage confirmation response on the first session's sync-out and verifies that the Agent keeps the local bytes, reloads its journal and recovers the receipt before cleaning up. Keep the fixture JSON private because it contains synthetic device enrollment material.
 
 ## Configuration
 

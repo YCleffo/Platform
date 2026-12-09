@@ -194,7 +194,8 @@ async function stopAutoRenew(accountId, subscriptionId) {
   const action = { name: 'Cancel auto-renewal', exact: true };
   const subscription = await get(path);
   if (subscription.auto_renew_enabled) {
-    await page.getByRole('button', action).click();
+    await page.locator('.billing').getByRole('button', { name: 'Actions', exact: true }).click();
+    await page.getByRole('menuitem', action).click();
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === 'POST' &&
         new URL(r.url()).pathname === `${path}/auto-renew/cancel`),
@@ -405,7 +406,7 @@ try {
 } catch (error) {
   console.error('Last Commercial mutation responses:', billingResponses.slice(-12));
   if (errors.length) console.error('Browser exceptions:', errors);
-  const diagnostic = await page.locator('.billing__error').allTextContents();
+  const diagnostic = await page.locator('.billing').getByRole('alert').allTextContents();
   if (diagnostic.length) console.error('Billing view error:', diagnostic.join(' '));
   await stableScreenshot(page, 'screenshots/billing-periodic-failure.png');
   throw error;

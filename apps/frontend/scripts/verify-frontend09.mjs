@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
+import { browserEvidence } from '../../../scripts/ci/frontend09-provenance.mjs';
 import { launchBrowser } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:4174';
@@ -15,6 +16,7 @@ const variants = [
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const captures = [];
 const errors = [];
+let evidence;
 const browser = await launchBrowser();
 mkdirSync(output, { recursive: true });
 
@@ -25,6 +27,7 @@ async function open(page, path, expected = path) {
 }
 
 async function capture(page, variant, label) {
+  evidence ??= await browserEvidence(page);
   const layout = await page.evaluate(async () => {
     await document.fonts.ready;
     const root = document.documentElement;
@@ -97,19 +100,18 @@ try {
 
       await open(page, '/settings');
       await capture(page, variant, 'public-settings');
-      const tabs = page.locator('.app-tabs:has(a[href="/settings/components"])');
-      const components = tabs.locator('a[href="/settings/components"]');
-      await components.click();
-      await page.waitForURL('**/settings/components');
-      assert.equal(await components.getAttribute('aria-current'), 'page');
+      const appearance = page.locator('.app-tabs a[href="/settings"]');
+      assert.equal(await appearance.getAttribute('aria-current'), 'page');
+      assert.equal(await page.locator('a[href="/__dev/components"]').count(), 0);
+      await open(page, '/__dev/components');
+      await page.locator('.components-view').waitFor();
       await page.goBack();
       await page.waitForURL('**/settings');
-      assert.equal(await tabs.locator('a[href="/settings"]').getAttribute('aria-current'), 'page');
+      assert.equal(await appearance.getAttribute('aria-current'), 'page');
       await page.goForward();
-      await page.waitForURL('**/settings/components');
+      await page.waitForURL('**/__dev/components');
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await components.waitFor();
-      assert.equal(await components.getAttribute('aria-current'), 'page');
+      await page.locator('.components-view').waitFor();
 
       await open(page, '/login');
       await capture(page, variant, 'commercial-login');
@@ -138,7 +140,7 @@ try {
     }
   }
 } finally {
-  const report = { browserVersion: browser.version(), tags, captures, pageErrors: errors };
+  const report = { evidence, browserVersion: browser.version(), tags, captures, pageErrors: errors };
   writeFileSync(`${output}/visual-report.json`, JSON.stringify(report, null, 2) + '\n');
   await browser.close();
 }

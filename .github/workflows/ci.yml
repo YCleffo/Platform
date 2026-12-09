@@ -826,8 +826,6 @@ jobs:
         env:
           PLAYWRIGHT_DOCKER_NETWORK: bridge
         run: bash ../../scripts/ci/playwright-run.sh node scripts/e2e-media.mjs
-      - name: Verify and seal required frontend evidence
-        run: node ../../scripts/ci/frontend09-artifacts.mjs seal frontend
       - name: Upload browser verification evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -844,6 +842,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      FRONTEND09_PROFILE: core
       COMPOSE_PROJECT_NAME: platform-core-browser-ci
       POSTGRES_DB: platform_test
       POSTGRES_TEST_DB: platform_test
@@ -926,7 +925,7 @@ jobs:
           else
             npx playwright install chromium
           fi
-      - name: Start Core frontend
+      - name: Start Core frontend preview
         working-directory: apps/frontend
         env:
           VITE_CORE_PROXY_TARGET: http://127.0.0.1:8081
@@ -936,7 +935,11 @@ jobs:
         run: |
           mkdir -p /tmp/e2e-core-cert
           openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes -keyout /tmp/e2e-core-cert/key.pem -out /tmp/e2e-core-cert/cert.pem -subj '/CN=e2e.platform.test' -addext 'subjectAltName=DNS:e2e.platform.test'
-          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4175 --strictPort > /tmp/vite-core-auth.log 2>&1 &
+          node ../../scripts/ci/frontend09-artifacts.mjs start core
+          npm run build
+          node ../../scripts/ci/frontend09-artifacts.mjs bind-build core screenshots dist
+          node ../../scripts/ci/frontend09-artifacts.mjs route-audit core
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4175 --strictPort > /tmp/vite-core-auth.log 2>&1 &
           echo $! > /tmp/vite-core-auth.pid
           for _attempt in $(seq 1 60); do
             if curl -kfsS https://127.0.0.1:4175/ >/dev/null; then break; fi
@@ -945,9 +948,7 @@ jobs:
           curl -kfsS https://127.0.0.1:4175/ >/dev/null
       - name: Verify Core invitation, password reset, MFA recovery and required password change
         working-directory: apps/frontend
-        run: |
-          node ../../scripts/ci/frontend09-artifacts.mjs start core
-          npm run test:e2e:core-auth
+        run: npm run test:e2e:core-auth
       - name: Summarize Core auth failure
         if: failure()
         run: echo 'Core account browser E2E failed. Open the failed step for the original Playwright error and the browser evidence artifact for the trace.' >> "$GITHUB_STEP_SUMMARY"
@@ -981,6 +982,7 @@ jobs:
           name: core-auth-browser-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
             apps/frontend/screenshots/frontend09-final/authenticated
+            apps/frontend/screenshots/frontend09-route-audit.json
             apps/frontend/screenshots/frontend09-core-manifest.json
             apps/frontend/screenshots/core-auth-*
             apps/frontend/screenshots/core-security-*
@@ -1008,6 +1010,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
+      FRONTEND09_PROFILE: education
       COMPOSE_PROJECT_NAME: platform-edu-roles-ci
       EDUCATION_ENABLED: "1"
       POSTGRES_DB: platform_test
@@ -1124,7 +1127,10 @@ jobs:
         run: |
           mkdir -p /tmp/e2e-core-cert
           openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes -keyout /tmp/e2e-core-cert/key.pem -out /tmp/e2e-core-cert/cert.pem -subj '/CN=e2e.platform.test' -addext 'subjectAltName=DNS:e2e.platform.test'
+          node ../../scripts/ci/frontend09-artifacts.mjs start education
           npm run build
+          node ../../scripts/ci/frontend09-artifacts.mjs bind-build education screenshots dist
+          node ../../scripts/ci/frontend09-artifacts.mjs route-audit education
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4175 --strictPort > /tmp/vite-education.log 2>&1 &
           echo $! > /tmp/vite-education.pid
           for _attempt in $(seq 1 60); do
@@ -1132,9 +1138,6 @@ jobs:
             sleep 1
           done
           curl -kfsS https://127.0.0.1:4175/ >/dev/null
-      - name: Start Education evidence window
-        working-directory: apps/frontend
-        run: node ../../scripts/ci/frontend09-artifacts.mjs start education
       - name: Start isolated Realtime server
         run: |
           docker exec -d "$CORE_TEST_CONTAINER" php yii realtime:serve --host=127.0.0.1 --port=8084
@@ -1169,6 +1172,7 @@ jobs:
           path: |
             apps/frontend/screenshots/education-real
             apps/frontend/screenshots/frontend09-final/authenticated
+            apps/frontend/screenshots/frontend09-route-audit.json
             apps/frontend/screenshots/frontend09-education-manifest.json
             apps/backend/tests/_output/*.xml
             apps/backend/tests/_output/migrations*.log
@@ -1465,6 +1469,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      FRONTEND09_PROFILE: commercial-account
       COMPOSE_FILE: compose.yaml:compose.ci.yaml:compose.browser.yaml
       COMPOSE_PROJECT_NAME: platform-comm-account-ci
       POSTGRES_DB: platform_test
@@ -1545,7 +1550,7 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes \
             -keyout /tmp/e2e-cert/key.pem -out /tmp/e2e-cert/cert.pem \
             -subj "/CN=e2e.platform.test"
-      - name: Start disposable frontend runtime
+      - name: Start disposable frontend preview
         working-directory: apps/frontend
         env:
           VITE_CORE_BRANDING_ENABLED: '0'
@@ -1553,7 +1558,11 @@ jobs:
           VITE_HTTPS_KEY: /tmp/e2e-cert/key.pem
           VITE_HTTPS_CERT: /tmp/e2e-cert/cert.pem
         run: |
-          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-e2e.log 2>&1 &
+          node ../../scripts/ci/frontend09-artifacts.mjs start commercial-account
+          npm run build
+          node ../../scripts/ci/frontend09-artifacts.mjs bind-build commercial-account screenshots dist
+          node ../../scripts/ci/frontend09-artifacts.mjs route-audit commercial-account
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-e2e.log 2>&1 &
           echo $! > /tmp/vite-e2e.pid
           for _attempt in $(seq 1 60); do
             if curl -kfsS https://127.0.0.1:4173/ >/dev/null; then break; fi
@@ -1566,9 +1575,7 @@ jobs:
         working-directory: apps/frontend
         env:
           FRONTEND09_AUTH_EVIDENCE: '1'
-        run: |
-          node ../../scripts/ci/frontend09-artifacts.mjs start commercial-account
-          node scripts/e2e-account-workspace.mjs
+        run: node scripts/e2e-account-workspace.mjs
       - name: Reset disposable Commercial fixtures before invitation flow
         run: |
           docker compose --profile control-test stop control-plane-test
@@ -1620,6 +1627,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      FRONTEND09_PROFILE: commercial-billing
       COMPOSE_FILE: compose.yaml:compose.ci.yaml:compose.browser.yaml
       COMPOSE_PROJECT_NAME: platform-comm-billing-ci
       POSTGRES_DB: platform_test
@@ -1669,18 +1677,18 @@ jobs:
         run: bash ./scripts/ci/control-test-start.sh
       - name: Reset disposable Commercial fixtures
         run: env APP_ENV=test bash ./scripts/ci/control-test-reset.sh
-      - name: Seed demo catalog for browser flows
-        run: bash ./scripts/ci/control-test-seed-catalog.sh
-      - name: Start Commercial HTTP runtime and Mailpit
-        run: docker compose --profile control-test up -d --wait control-plane-test mailpit-test
-      - name: Start the real outbox worker
-        run: bash ./scripts/ci/control-email-worker-start.sh
       - name: Set up Node for Playwright
         uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: apps/frontend/package-lock.json
+      - name: Seed demo catalog for browser flows
+        run: bash ./scripts/ci/control-test-seed-catalog.sh
+      - name: Start Commercial HTTP runtime and Mailpit
+        run: docker compose --profile control-test up -d --wait control-plane-test mailpit-test
+      - name: Start the real outbox worker
+        run: bash ./scripts/ci/control-email-worker-start.sh
       - name: Cache Playwright browser binaries
         uses: actions/cache@v5
         id: playwright-cache
@@ -1702,7 +1710,7 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes \
             -keyout /tmp/e2e-cert/key.pem -out /tmp/e2e-cert/cert.pem \
             -subj "/CN=e2e.platform.test"
-      - name: Start disposable frontend runtime
+      - name: Start disposable frontend preview
         working-directory: apps/frontend
         env:
           VITE_CORE_BRANDING_ENABLED: '0'
@@ -1710,7 +1718,11 @@ jobs:
           VITE_HTTPS_KEY: /tmp/e2e-cert/key.pem
           VITE_HTTPS_CERT: /tmp/e2e-cert/cert.pem
         run: |
-          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-e2e.log 2>&1 &
+          node ../../scripts/ci/frontend09-artifacts.mjs start commercial-billing
+          npm run build
+          node ../../scripts/ci/frontend09-artifacts.mjs bind-build commercial-billing screenshots dist
+          node ../../scripts/ci/frontend09-artifacts.mjs route-audit commercial-billing
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-e2e.log 2>&1 &
           echo $! > /tmp/vite-e2e.pid
           for _attempt in $(seq 1 60); do
             if curl -kfsS https://127.0.0.1:4173/ >/dev/null; then break; fi
@@ -1719,9 +1731,6 @@ jobs:
           curl -fsS http://127.0.0.1:8091/health/live
           curl -fsS 'http://127.0.0.1:8026/api/v1/messages?limit=1'
           curl -kfsS https://127.0.0.1:4173/ >/dev/null
-      - name: Start Commercial billing evidence window
-        working-directory: apps/frontend
-        run: node ../../scripts/ci/frontend09-artifacts.mjs start commercial-billing
       - name: Verify real zero-price billing, MFA and cancellation
         working-directory: apps/frontend
         run: npm run test:e2e:billing

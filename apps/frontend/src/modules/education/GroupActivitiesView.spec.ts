@@ -14,6 +14,7 @@ vi.mock('vue-router', () => ({
   RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
 }));
 vi.mock('./workspace', () => ({ useEducationWorkspace: () => ({ organizationId: 'school-a' }) }));
+vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => ({ can: () => true }) }));
 vi.mock('./i18n', () => ({
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));

@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue';
+import { useHorizontalOverflow } from '@/shared/composables/useHorizontalOverflow';
+import GroupNavigation from './GroupNavigation.vue';
+
+const tableOverflows = useHorizontalOverflow(useTemplateRef<HTMLElement>('tableRegion'));
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
@@ -308,6 +313,12 @@ function exportGradebookCsv(): void {
       :variant="viewMode === 'table' ? 'table' : 'list'"
       @retry="refresh"
     />
+    <template #navigation>
+      <GroupNavigation
+        :group-id="id"
+        active="journal"
+      />
+    </template>
     <AppPageSection v-if="data">
       <form
         class="edu-journal__filters"
@@ -397,8 +408,10 @@ function exportGradebookCsv(): void {
       <!-- Tabular Grid Mode -->
       <div
         v-else-if="viewMode === 'table'"
+        ref="tableRegion"
         class="edu-journal__matrix-wrapper edu-table-wrap"
-        tabindex="0"
+        role="region"
+        :tabindex="tableOverflows ? 0 : undefined"
         :aria-label="t('education.journalTable')"
       >
         <table class="edu-journal__matrix edu-table">
@@ -592,7 +605,7 @@ function exportGradebookCsv(): void {
         </div>
       </div>
       <p
-        v-if="viewMode === 'table'"
+        v-if="viewMode === 'table' && tableOverflows"
         class="edu-table-scroll-hint"
       >
         {{ t('education.tableScrollHint') }}
@@ -600,7 +613,7 @@ function exportGradebookCsv(): void {
 
       <!-- Classic Cards/List Mode -->
       <ul
-        v-else
+        v-if="viewMode !== 'table' && data.journal.items.length"
         class="edu-list"
       >
         <li

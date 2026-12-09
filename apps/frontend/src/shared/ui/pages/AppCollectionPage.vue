@@ -152,6 +152,12 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
     </template>
 
     <template
+      v-if="$slots.navigation"
+      #navigation
+    >
+      <slot name="navigation" />
+    </template>
+    <template
       v-if="$slots.toolbar"
       #toolbar
     >

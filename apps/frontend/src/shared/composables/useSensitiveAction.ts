@@ -1,7 +1,24 @@
 import { ref } from 'vue';
-import { ApiError } from '@/shared/api/errors';
+import {
+  ApiError,
+  ApiResponseError,
+  NetworkError,
+  RequestAbortedError,
+  SupersededOperationError,
+} from '@/shared/api/errors';
 
 const STEP_UP_CODES = new Set(['recent_authentication_required', 'recent_mfa_required']);
+
+export function sensitiveFailure(failure: unknown) {
+  if (failure instanceof RequestAbortedError || failure instanceof SupersededOperationError)
+    return 'cancelled';
+  if (failure instanceof NetworkError || failure instanceof ApiResponseError) return 'network';
+  if (failure instanceof ApiError && failure.code === 'mfa_enrollment_required')
+    return 'enrollment';
+  if (failure instanceof ApiError && STEP_UP_CODES.has(failure.code)) return 'step-up';
+  if (failure instanceof ApiError && [502, 504].includes(failure.status)) return 'network';
+  return 'domain';
+}
 
 interface PendingAction {
   action: () => Promise<void>;
@@ -18,13 +35,12 @@ export function useSensitiveAction() {
   const error = ref<unknown>(null);
   const needsMfaEnrollment = ref(false);
   let pending: PendingAction | null = null;
+  let generation = 0;
 
-  function isStepUp(failure: unknown): boolean {
-    return failure instanceof ApiError && STEP_UP_CODES.has(failure.code);
-  }
-
-  function isEnrollmentRequired(failure: unknown): boolean {
-    return failure instanceof ApiError && failure.code === 'mfa_enrollment_required';
+  function recordFailure(failure: unknown): void {
+    const kind = sensitiveFailure(failure);
+    needsMfaEnrollment.value = kind === 'enrollment';
+    error.value = kind === 'cancelled' ? null : failure;
   }
 
   async function run(action: () => Promise<void>): Promise<boolean> {
@@ -32,27 +48,26 @@ export function useSensitiveAction() {
       return false;
     }
     busy.value = true;
+    const current = ++generation;
     error.value = null;
     needsMfaEnrollment.value = false;
     try {
       try {
         await action();
-        return true;
+        return current === generation;
       } catch (failure) {
-        if (isStepUp(failure)) {
+        if (current !== generation) return false;
+        if (sensitiveFailure(failure) === 'step-up') {
           return await new Promise<boolean>((resolve) => {
             pending = { action, resolve };
             reauthOpen.value = true;
           });
         }
-        if (isEnrollmentRequired(failure)) {
-          needsMfaEnrollment.value = true;
-        }
-        error.value = failure;
+        recordFailure(failure);
         return false;
       }
     } finally {
-      busy.value = false;
+      if (current === generation) busy.value = false;
     }
   }
 
@@ -63,20 +78,18 @@ export function useSensitiveAction() {
     if (current === null) {
       return;
     }
+    const started = generation;
     busy.value = true;
     error.value = null;
     needsMfaEnrollment.value = false;
     try {
       await current.action();
-      current.resolve(true);
+      current.resolve(started === generation);
     } catch (failure) {
-      if (isEnrollmentRequired(failure)) {
-        needsMfaEnrollment.value = true;
-      }
-      error.value = failure;
+      if (started === generation) recordFailure(failure);
       current.resolve(false);
     } finally {
-      busy.value = false;
+      if (started === generation) busy.value = false;
     }
   }
 
@@ -87,5 +100,13 @@ export function useSensitiveAction() {
     current?.resolve(false);
   }
 
-  return { run, resume, cancel, reauthOpen, busy, error, needsMfaEnrollment };
+  function reset(): void {
+    generation += 1;
+    cancel();
+    busy.value = false;
+    error.value = null;
+    needsMfaEnrollment.value = false;
+  }
+
+  return { run, resume, cancel, reset, reauthOpen, busy, error, needsMfaEnrollment };
 }

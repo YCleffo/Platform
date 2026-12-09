@@ -568,6 +568,30 @@ try {
   assert.deepEqual(membership.body, { user_id: id(2), role: 'technical' });
   assert.equal(membership.authorization, 'Bearer customer-fixture');
   states.push('commercial.direct-membership');
+  const notification = page.locator('.app-toast--success').last();
+  const transition = await notification.evaluateHandle((element) => ({
+    frames: new Promise((resolve) => {
+      const opacity = [];
+      function sample() {
+        if (!element.isConnected) {
+          resolve(opacity);
+          return;
+        }
+        if (element.classList.contains('toast-leave-to')) opacity.push(Number(getComputedStyle(element).opacity));
+        requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    }),
+  }));
+  try {
+    await notification.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+    const opacity = await transition.evaluate(({ frames }) => frames);
+    assert.ok(opacity.length > 0, 'Expected a frame while the notification moves out');
+    assert.ok(opacity.every((value) => value === 1), 'Notification must stay opaque and readable while leaving');
+  } finally {
+    await transition.dispose();
+  }
+  states.push('success notification stays readable throughout its dismissal');
   await navigate('/operator', '.operator-console');
   await page.locator('#operator-email').fill('operator@example.test');
   await page.locator('#operator-password').fill('Fixture-password');
@@ -584,11 +608,14 @@ try {
       .click();
     for (const key of keys) {
       const op = operatorOperations.find((o) => o.key === 'commercial.' + key);
-      await page
-        .locator('.operator-console')
-        .getByRole('button', { name: opEn[key], exact: true })
-        .first()
-        .click();
+      const console = page.locator('.operator-console');
+      if (['close', 'current', 'reject'].includes(key)) {
+        const row = key === 'close' ? id(1) : 'Review company';
+        await console.getByRole('button', { name: `Actions for ${row}`, exact: true }).click();
+        await page.getByRole('menuitem', { name: opEn[key], exact: true }).click();
+      } else {
+        await console.getByRole('button', { name: opEn[key], exact: true }).first().click();
+      }
       await fill(op);
     }
   }

@@ -20,6 +20,68 @@ final readonly class MigrationTimeline
 
     public function __construct(private PDO $db, private string $directory) {}
 
+    /** @return array{problems: list<string>, pending: list<string>} */
+    public function validateHistory(bool $education = false): array
+    {
+        $problems = [];
+        $pending = [];
+        $filesBySchema = [];
+        $historyBySchema = [];
+
+        if (!$this->db->beginTransaction()) {
+            throw new RuntimeException('Cannot start migration history validation.');
+        }
+        try {
+            if ($this->db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY') === false) {
+                throw new RuntimeException('Cannot configure read-only migration history validation.');
+            }
+            foreach ($this->plan($education) as [$schema, $before, $from]) {
+                [$ledger] = $this->ledger($schema);
+                if (!isset($filesBySchema[$schema])) {
+                    $files = $this->files($schema);
+                    $filesBySchema[$schema] = $files;
+                    if ($files === []) {
+                        $problems[] = "$ledger [$schema]: artifact_empty";
+                    }
+                    $table = $this->db->query("SELECT to_regclass('$ledger')");
+                    if ($table === false) {
+                        throw new RuntimeException('Cannot locate migration ledger: ' . $ledger);
+                    }
+                    $history = $table->fetchColumn();
+                    $historyBySchema[$schema] = $history === false || $history === null ? [] : $this->readHistory($schema);
+                    array_push($problems, ...$this->unknownEntries($schema, $files, $historyBySchema[$schema]));
+                }
+
+                $applied = $historyBySchema[$schema];
+                foreach ($this->phaseFiles($filesBySchema[$schema], $before, $from) as $name => $path) {
+                    $sql = $this->readSql($path);
+                    if ($sql === null) {
+                        $problems[] = "$ledger [$schema/$name]: artifact_unreadable";
+                        continue;
+                    }
+                    if (!array_key_exists($name, $applied)) {
+                        $pending[] = "$schema/$name";
+                        continue;
+                    }
+                    $problem = $this->checksumProblem($schema, $name, $applied[$name], hash('sha256', $sql));
+                    if ($problem !== null) {
+                        $problems[] = $problem;
+                    }
+                }
+            }
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Cannot finish migration history validation.');
+            }
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+
+        return ['problems' => $problems, 'pending' => $pending];
+    }
+
     public function apply(bool $education = false, bool $adoptEducationFixtureHistory = false): void
     {
         $this->db->beginTransaction();
@@ -28,41 +90,22 @@ final readonly class MigrationTimeline
             if ($adoptEducationFixtureHistory) {
                 $this->adoptEducationFixtureHistory();
             }
-            $this->applyDirectory('sql');
-
-            // These migrations define the legacy sources for the cross-schema backfills.
-            // After 023, Education requires the canonical Activity and Workspace schemas.
-            if ($education) {
-                $this->applyDirectory('education', before: '024_');
-                $this->applyDirectory('device_management');
-            }
-            $repairLegacyImports = $education && $this->isPendingEducationRecovery();
-
-            $this->applyDirectory('storage'); // Also owns the media schema.
-            $this->applyDirectory('activity', before: '004_');
-            if ($repairLegacyImports) {
-                $this->reconcileActivityImports();
-            }
-            $this->applyDirectory('activity', from: '004_');
-            $this->applyDirectory('realtime');
-            $this->applyDirectory('notifications');
-            $this->applyDirectory('chat');
-            $this->applyDirectory('workspace');
-
-            if ($education) {
-                $resumeReconciliation = $this->db->query(<<<'SQL'
-SELECT to_regclass('education.notifications') IS NOT NULL
-    AND EXISTS (SELECT 1 FROM education.module_migrations WHERE name = '026_reconcile_notifications.sql')
-    AND NOT EXISTS (SELECT 1 FROM education.module_migrations WHERE name = '028_drop_reconciled_messaging.sql')
-SQL);
-                $this->applyDirectory('education', before: '027_', from: '024_');
-                if ($resumeReconciliation !== false && $resumeReconciliation->fetchColumn() === true) {
+            $repairLegacyImports = false;
+            foreach ($this->plan($education) as [$schema, $before, $from]) {
+                if ($schema === 'storage' && $education) {
+                    $repairLegacyImports = $this->isPendingEducationRecovery();
+                }
+                $resumeReconciliation = $schema === 'education' && $from === '024_' && $this->shouldResumeEducationReconciliation();
+                $this->applyDirectory($schema, $before, $from);
+                if ($schema === 'activity' && $before === '004_' && $repairLegacyImports) {
+                    $this->reconcileActivityImports();
+                }
+                if ($resumeReconciliation) {
                     // A database may have run the backfill before the old writers were retired.
                     // Reacquire the legacy write locks and repeat every reconciliation before DROP.
                     $this->replayIfMissing('education/025a_reconcile_chat_history.sql', 'SELECT true');
                     $this->replayIfMissing('education/026_reconcile_notifications.sql', 'SELECT true');
                 }
-                $this->applyDirectory('education', from: '027_');
             }
 
             $this->db->commit();
@@ -72,6 +115,39 @@ SQL);
             }
             throw $error;
         }
+    }
+
+    /** @return iterable<array{string, string|null, string|null}> */
+    private function plan(bool $education): iterable
+    {
+        yield ['sql', null, null];
+        // These phases define the legacy sources for the cross-schema backfills.
+        // After 023, Education requires the canonical Activity and Workspace schemas.
+        if ($education) {
+            yield ['education', '024_', null];
+            yield ['device_management', null, null];
+        }
+        yield ['storage', null, null]; // Also owns the media schema.
+        yield ['activity', '004_', null];
+        yield ['activity', null, '004_'];
+        yield ['realtime', null, null];
+        yield ['notifications', null, null];
+        yield ['chat', null, null];
+        yield ['workspace', null, null];
+        if ($education) {
+            yield ['education', '027_', '024_'];
+            yield ['education', null, '027_'];
+        }
+    }
+
+    private function shouldResumeEducationReconciliation(): bool
+    {
+        $history = $this->db->query(<<<'SQL'
+SELECT to_regclass('education.notifications') IS NOT NULL
+    AND EXISTS (SELECT 1 FROM education.module_migrations WHERE name = '026_reconcile_notifications.sql')
+    AND NOT EXISTS (SELECT 1 FROM education.module_migrations WHERE name = '028_drop_reconciled_messaging.sql')
+SQL);
+        return $history !== false && $history->fetchColumn() === true;
     }
 
     private function isPendingEducationRecovery(): bool
@@ -149,47 +225,34 @@ SQL);
 
     private function applyDirectory(string $schema, ?string $before = null, ?string $from = null): void
     {
-        $files = glob($this->directory . '/' . $schema . '/*.sql') ?: [];
+        $files = $this->files($schema);
         if ($files === []) {
             throw new RuntimeException('Migration directory is empty: ' . $schema);
         }
-        sort($files, SORT_STRING);
-
-        $core = $schema === 'sql';
-        $ledger = $core ? 'public.platform_migrations' : $schema . '.module_migrations';
-        $column = $core ? 'migration_name' : 'name';
+        [$ledger, $column, $hasChecksums] = $this->ledger($schema);
+        $core = !$hasChecksums;
         if (!$core) {
             $this->db->exec('CREATE SCHEMA IF NOT EXISTS ' . $schema);
         }
         $hashColumn = $core ? '' : 'sha256 char(64) NOT NULL, ';
         $this->db->exec("CREATE TABLE IF NOT EXISTS $ledger ($column text PRIMARY KEY, {$hashColumn}applied_at timestamptz NOT NULL DEFAULT now())");
-        $history = $this->db->query("SELECT $column, " . ($core ? "NULL AS sha256" : 'sha256') . " FROM $ledger");
-        if ($history === false) {
-            throw new RuntimeException('Cannot read migration history: ' . $schema);
-        }
-        /** @var array<string, string|null> $applied */
-        $applied = $history->fetchAll(PDO::FETCH_KEY_PAIR);
-        if (array_diff(array_keys($applied), array_map('basename', $files)) !== []) {
-            throw new RuntimeException('Applied migration is absent from target artifact: ' . $schema);
+        $applied = $this->readHistory($schema);
+        $unknownEntries = $this->unknownEntries($schema, $files, $applied);
+        if ($unknownEntries !== []) {
+            throw new RuntimeException($unknownEntries[0]);
         }
 
-        foreach ($files as $path) {
-            $name = basename($path);
-            if (($before !== null && $name >= $before) || ($from !== null && $name < $from)) {
-                continue;
-            }
-            $sql = file_get_contents($path);
-            if ($sql === false || trim($sql) === '') {
+        foreach ($this->phaseFiles($files, $before, $from) as $name => $path) {
+            $sql = $this->readSql($path);
+            if ($sql === null) {
                 throw new RuntimeException('Cannot read migration: ' . $schema . '/' . $name);
             }
             // Hash the exact bytes already read for execution.
             $hash = hash('sha256', $sql);
             if (array_key_exists($name, $applied)) {
-                $originalStorage = $schema === 'storage' && $name === '003_lifecycle_consistency.sql'
-                    && $hash === self::PORTABLE_STORAGE_003
-                    && $applied[$name] === self::ORIGINAL_STORAGE_003;
-                if (!$core && !$originalStorage && (!is_string($applied[$name]) || !hash_equals($applied[$name], $hash))) {
-                    throw new RuntimeException('Applied migration has changed: ' . $schema . '/' . $name);
+                $problem = $this->checksumProblem($schema, $name, $applied[$name], $hash);
+                if ($problem !== null) {
+                    throw new RuntimeException($problem);
                 }
                 continue;
             }
@@ -205,5 +268,83 @@ SQL);
                 throw new RuntimeException('Migration failed: ' . $schema . '/' . $name, 0, $error);
             }
         }
+    }
+
+    /** @return array{string, string, bool} */
+    private function ledger(string $schema): array
+    {
+        return $schema === 'sql' ? ['public.platform_migrations', 'migration_name', false] : ["$schema.module_migrations", 'name', true];
+    }
+
+    /** @return array<string, string|null> */
+    private function readHistory(string $schema): array
+    {
+        [$ledger, $column, $hasChecksums] = $this->ledger($schema);
+        $history = $this->db->query("SELECT $column, " . ($hasChecksums ? 'sha256' : 'NULL AS sha256') . " FROM $ledger");
+        if ($history === false) {
+            throw new RuntimeException('Cannot read migration history: ' . $ledger);
+        }
+        /** @var array<string, string|null> */
+        return $history->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    /** @return array<string, string> */
+    private function files(string $schema): array
+    {
+        $paths = glob($this->directory . '/' . $schema . '/*.sql') ?: [];
+        $files = array_combine(array_map('basename', $paths), $paths);
+        ksort($files, SORT_STRING);
+        return $files;
+    }
+
+    /**
+     * @param array<string, string> $files
+     * @return iterable<string, string>
+     */
+    private function phaseFiles(array $files, ?string $before, ?string $from): iterable
+    {
+        foreach ($files as $name => $path) {
+            if (($before === null || $name < $before) && ($from === null || $name >= $from)) {
+                yield $name => $path;
+            }
+        }
+    }
+
+    private function readSql(string $path): ?string
+    {
+        $sql = is_readable($path) ? file_get_contents($path) : false;
+        return $sql === false || trim($sql) === '' ? null : $sql;
+    }
+
+    /**
+     * @param array<string, string> $files
+     * @param array<string, string|null> $applied
+     * @return list<string>
+     */
+    private function unknownEntries(string $schema, array $files, array $applied): array
+    {
+        [$ledger] = $this->ledger($schema);
+        $names = array_keys(array_diff_key($applied, $files));
+        sort($names, SORT_STRING);
+        return array_map(static function (string $name) use ($ledger, $schema): string {
+            $name = preg_match('/\A[0-9]{3}[a-z]?_[a-z0-9_]+\.sql\z/', $name) ? $name : '(invalid migration name)';
+            return "$ledger [$schema/$name]: unknown_applied_migration";
+        }, $names);
+    }
+
+    private function checksumProblem(string $schema, string $name, ?string $applied, string $current): ?string
+    {
+        [$ledger, , $hasChecksums] = $this->ledger($schema);
+        if (!$hasChecksums || $applied === $current) {
+            return null;
+        }
+        if ($schema === 'storage' && $name === '003_lifecycle_consistency.sql'
+            && $current === self::PORTABLE_STORAGE_003 && $applied === self::ORIGINAL_STORAGE_003) {
+            return null;
+        }
+        if ($applied === null || !preg_match('/\A[a-f0-9]{64}\z/', $applied)) {
+            return "$ledger [$schema/$name]: invalid_recorded_checksum (artifact $current)";
+        }
+        return "$ledger [$schema/$name]: checksum_mismatch (recorded $applied, artifact $current)";
     }
 }

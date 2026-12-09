@@ -1407,6 +1407,10 @@ paths:
         - serviceCredential: []
       operationId: listDeploymentBillingEvents
       parameters:
+        - name: recipient_contract
+          in: query
+          description: Send 1 to use confirmed recipient bindings. Legacy clients receive an empty page.
+          schema: { type: string, enum: ['1'] }
         - name: after
           in: query
           schema:
@@ -1422,7 +1426,7 @@ paths:
             default: 100
       responses:
         "200":
-          description: Canonical billing events for the deployment commercial account.
+          description: Canonical billing events for the deployment's current confirmed recipient only.
           content:
             application/json:
               schema:
@@ -1467,12 +1471,95 @@ paths:
                   next_cursor:
                     type: string
                     pattern: "^[0-9]+$"
+                  recipient:
+                    $ref: "#/components/schemas/DeploymentBillingRecipient"
         "401":
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/m2m/billing/recipient:
+    get:
+      security:
+        - serviceCredential: []
+      operationId: getDeploymentBillingRecipient
+      responses:
+        "200":
+          description: Current confirmed binding, or null when not available.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recipient]
+                properties:
+                  recipient: { $ref: "#/components/schemas/DeploymentBillingRecipient" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/m2m/billing/recipient/confirm:
+    post:
+      security:
+        - serviceCredential: []
+      operationId: confirmDeploymentBillingRecipient
+      description: Requires entitlements.read and usage.write, and the exact granted tuple in the authenticated deployment.
+      requestBody:
+        $ref: "#/components/requestBodies/DeploymentBillingRecipientChange"
+      responses:
+        "200": { description: Recipient confirmed idempotently. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/m2m/billing/recipient/revoke:
+    post:
+      security:
+        - serviceCredential: []
+      operationId: revokeLocalDeploymentBillingRecipient
+      requestBody:
+        $ref: "#/components/requestBodies/DeploymentBillingRecipientChange"
+      responses:
+        "200": { description: The exact previously confirmed recipient is revoked. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+      - { name: deploymentId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: grantDeploymentBillingRecipient
+      description: Commercial owner with recent MFA grants a pending binding to one Core organization and account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization_id, account_id]
+              properties:
+                organization_id: { type: string, format: uuid }
+                account_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Binding identifier for Core confirmation. The same active grant returns the same identifier.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [binding_id]
+                properties:
+                  binding_id: { type: string, format: uuid }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/control/accounts/{accountId}/deployments/{deploymentId}/billing-recipient/{bindingId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+      - { name: deploymentId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: bindingId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokeDeploymentBillingRecipient
+      description: Commercial owner with recent MFA revokes the exact binding.
+      responses:
+        "204": { description: Binding absent or revoked. }
+        "403": { $ref: "#/components/responses/Error" }
   /api/m2m/usage:
     post:
       security:
@@ -1599,6 +1686,18 @@ components:
         type: string
         format: uuid
   requestBodies:
+    DeploymentBillingRecipientChange:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [binding_id, installation_id, organization_id, account_id]
+            properties:
+              binding_id: { type: string, format: uuid }
+              installation_id: { type: string, format: uuid }
+              organization_id: { type: string, format: uuid }
+              account_id: { type: string, format: uuid }
     Object:
       required: true
       content:
@@ -2269,6 +2368,17 @@ components:
           schema:
             $ref: "#/components/schemas/CommercialMembershipList"
   schemas:
+    DeploymentBillingRecipient:
+      type: object
+      nullable: true
+      required: [binding_id, deployment_id, installation_id, organization_id, account_id, start_cursor]
+      properties:
+        binding_id: { type: string, format: uuid }
+        deployment_id: { type: string, format: uuid }
+        installation_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        start_cursor: { type: string, pattern: "^[0-9]+$" }
     ExternalCompensation:
       type: object
       additionalProperties: false

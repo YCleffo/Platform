@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Education\Application;
 
 use App\Activity\Application\ActivityPluginRegistry;
+use App\Activity\Application\ActivityPayload;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-final readonly class HomeworkAttemptLinker implements ActivityResultSink
+final readonly class HomeworkAttemptLinker
 {
     public function __construct(
         private ConnectionInterface $db,
@@ -23,38 +24,53 @@ final readonly class HomeworkAttemptLinker implements ActivityResultSink
             'SELECT r.assignment_id::text
              FROM activity.attempts a
              JOIN education.homework_recipients r ON r.activity_assignment_id = a.assignment_id
+             JOIN education.homework_assignments h ON h.id = r.assignment_id AND h.organization_id = r.organization_id
              WHERE a.id = CAST(:id AS uuid)
                AND a.organization_id = CAST(:org AS uuid)
-               AND a.participant_person_id = CAST(:person AS uuid)',
-            [':id' => $attemptId, ':org' => $scope->organizationId, ':person' => $scope->personId],
+               AND a.participant_person_id = CAST(:person AS uuid)
+               AND r.organization_id = a.organization_id
+               AND r.student_id = CAST(:student AS uuid)
+               AND r.person_id = a.participant_person_id AND h.status = \'PUBLISHED\'',
+            [':id' => $attemptId, ':org' => $scope->organizationId, ':person' => $scope->personId, ':student' => $scope->studentId],
         )->queryOne();
 
         if (is_array($row)) {
-            $detail = $this->homework->read('student_detail', $scope, [], (string) $row['assignment_id']);
-            if (
-                $detail['assignment']['status'] === 'PUBLISHED'
-                && in_array($detail['submission']['state'], ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'], true)
-            ) {
-                $this->attach($scope, (string) $row['assignment_id'], $attemptId);
-            }
+            $this->attachResult($scope, (string) $row['assignment_id'], $attemptId, automatic: true);
         }
     }
 
     public function attach(Scope $scope, string $assignmentId, string $attemptId): array
     {
-        return $this->db->transaction(function () use ($scope, $assignmentId, $attemptId): array {
-            $this->db->createCommand(
-                'SELECT id FROM education.homework_assignments WHERE id=CAST(:id AS uuid)
-                 AND organization_id=CAST(:org AS uuid) FOR UPDATE',
+        return $this->attachResult($scope, $assignmentId, $attemptId, automatic: false);
+    }
+
+    private function attachResult(Scope $scope, string $assignmentId, string $attemptId, bool $automatic): array
+    {
+        return $this->db->transaction(function () use ($scope, $assignmentId, $attemptId, $automatic): array {
+            // Starting a homework attempt takes the homework locks first. The
+            // result path already holds the Activity lock: fail and roll back
+            // instead of waiting in the opposite order.
+            $lock = $automatic ? ' FOR UPDATE NOWAIT' : ' FOR UPDATE';
+            $assignment = $this->db->createCommand(
+                'SELECT status FROM education.homework_assignments WHERE id=CAST(:id AS uuid)
+                 AND organization_id=CAST(:org AS uuid)' . $lock,
                 [':id' => $assignmentId, ':org' => $scope->organizationId],
-            )->queryOne();
+            )->queryScalar();
+            if ($automatic && $assignment !== 'PUBLISHED') {
+                return []; // No longer applicable, for example after an archive.
+            }
             $detail = $this->homework->read('student_detail', $scope, [], $assignmentId);
+            $submission = ActivityPayload::assoc($detail['submission'] ?? null);
+            $editable = $assignment === 'PUBLISHED' && in_array($submission['state'] ?? null, ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'], true);
+            if ($automatic && !$editable) {
+                return $detail;
+            }
             $this->access->assertResource($scope, 'attempt', $attemptId);
-            $recipient = (string) $detail['recipient']['id'];
+            $recipient = (string) ActivityPayload::assoc($detail['recipient'] ?? null)['id'];
 
             // The same lock serializes attach, submit and attempt-start limits.
             $this->db->createCommand(
-                'SELECT id FROM education.homework_recipients WHERE id=CAST(:id AS uuid) FOR UPDATE',
+                'SELECT id FROM education.homework_recipients WHERE id=CAST(:id AS uuid)' . $lock,
                 [':id' => $recipient],
             )->queryOne();
 
@@ -70,6 +86,8 @@ final readonly class HomeworkAttemptLinker implements ActivityResultSink
                    AND r.id = CAST(:recipient AS uuid)
                    AND a.organization_id = CAST(:org AS uuid)
                    AND a.participant_person_id = CAST(:person AS uuid)
+                   AND r.organization_id = a.organization_id AND r.person_id = a.participant_person_id
+                   AND a.results_published_at IS NOT NULL
                    AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')",
                 [
                     ':attempt' => $cleanAttemptId,
@@ -93,7 +111,7 @@ final readonly class HomeworkAttemptLinker implements ActivityResultSink
                     $attemptConfig,
                     $assignedConfig,
                 )
-                || $this->activityResults->forAttempt($scope->organizationId, $cleanAttemptId) === null
+                || $this->activityResults->forAttempt($scope->organizationId, $cleanAttemptId, publishedOnly: true) === null
             ) {
                 throw new EducationError(404, 'activity_result_not_found');
             }
@@ -114,10 +132,22 @@ final readonly class HomeworkAttemptLinker implements ActivityResultSink
                 throw new EducationError(409, 'activity_result_used');
             }
 
-            if ($detail['assignment']['status'] !== 'PUBLISHED' || !in_array($detail['submission']['state'], ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'], true)) {
+            if (!$editable) {
                 throw new EducationError(409, 'submission_not_editable');
             }
-            if ($detail['submission']['id'] === null) {
+            if (($submission['state'] ?? null) === 'RETURNED' && $this->db->createCommand(
+                "SELECT 1 FROM education.homework_reviews r
+                 JOIN activity.attempts a ON a.id = CAST(:attempt AS uuid) AND a.organization_id = r.organization_id
+                 WHERE r.submission_id = CAST(:submission AS uuid) AND r.decision = 'returned' AND a.started_at <= r.created_at
+                 LIMIT 1",
+                [':attempt' => $cleanAttemptId, ':submission' => $submission['id'] ?? null],
+            )->queryScalar() !== false) {
+                if ($automatic) {
+                    return $detail; // A delayed publication is not new work after a return.
+                }
+                throw new EducationError(409, 'activity_result_used');
+            }
+            if (($submission['id'] ?? null) === null) {
                 $detail = $this->homework->write('save_draft', $scope, ['version' => 0, 'text' => ''], $assignmentId);
             }
 
@@ -131,12 +161,35 @@ final readonly class HomeworkAttemptLinker implements ActivityResultSink
             )->execute();
 
             $this->db->createCommand(
-                'UPDATE education.homework_submissions SET selected_activity_attempt_id=CAST(:attempt AS uuid)
-                 WHERE recipient_id=CAST(:recipient AS uuid)',
-                [':attempt' => $cleanAttemptId, ':recipient' => $recipient],
+                'UPDATE education.homework_submissions s SET selected_activity_attempt_id=CAST(:attempt AS uuid)
+                 WHERE s.recipient_id=CAST(:recipient AS uuid)
+                   AND EXISTS (
+                     SELECT 1 FROM education.homework_attempt_links l
+                     WHERE l.attempt_id=CAST(:attempt AS uuid) AND l.recipient_id=s.recipient_id
+                     AND l.answer_sequence=(SELECT count(*)+1 FROM education.homework_submission_versions v WHERE v.submission_id=s.id)
+                   )
+                   AND (NOT :automatic OR NOT EXISTS (
+                     SELECT 1 FROM activity.attempts newer JOIN activity.attempts delivered ON delivered.id=CAST(:attempt AS uuid)
+                     WHERE newer.id=s.selected_activity_attempt_id
+                       AND (newer.started_at, newer.id) > (delivered.started_at, delivered.id)
+                   ))',
+                [':attempt' => $cleanAttemptId, ':recipient' => $recipient, ':automatic' => $automatic],
             )->execute();
 
             return $this->homework->read('student_detail', $scope, [], $assignmentId);
         });
+    }
+
+    public function retract(string $organizationId, string $attemptId): void
+    {
+        $this->db->createCommand(
+            'UPDATE education.homework_submissions SET selected_activity_attempt_id = NULL
+             WHERE id IN (
+                SELECT id FROM education.homework_submissions
+                WHERE organization_id = CAST(:org AS uuid) AND selected_activity_attempt_id = CAST(:attempt AS uuid)
+                FOR UPDATE NOWAIT
+             )',
+            [':org' => $organizationId, ':attempt' => $attemptId],
+        )->execute();
     }
 }

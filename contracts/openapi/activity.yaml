@@ -306,6 +306,11 @@ paths:
     post:
       operationId: submitActivityAttempt
       summary: Submit an attempt at the expected revision and evaluate on the server
+      description: >-
+        The persisted result and applicable Education projections commit together. A request
+        rejected with activity_result_retry has not committed its result and may be repeated
+        with the same submission and idempotency key. Published results and review status
+        are distinct, and learners do not see scores before publication.
       requestBody:
         required: true
         content:

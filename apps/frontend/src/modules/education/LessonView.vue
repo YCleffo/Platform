@@ -6,6 +6,8 @@ import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
@@ -64,6 +66,35 @@ const { data, loading, error, refresh } = useEducationResource(
 );
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
+const homeworkRoute = computed(() => {
+  const lesson = data.value?.lesson;
+  return lesson
+    ? { path: '/homework/new', query: { lessonId: lesson.id, groupId: lesson.groupId } }
+    : undefined;
+});
+const lessonActions = computed<MenuItem[]>(() => {
+  const lesson = data.value?.lesson;
+  if (!lesson) return [];
+  const actions: MenuItem[] = [];
+  if (lesson.status !== 'completed' && homeworkRoute.value)
+    actions.push({
+      id: 'homework',
+      label: t('education.homeworkCreateFromLesson'),
+      to: homeworkRoute.value,
+    });
+  if (lesson.status === 'scheduled')
+    actions.push(
+      { id: 'edit', label: t('education.editLesson'), to: `/lessons/${lesson.id}/edit` },
+      { id: 'separator', kind: 'separator', label: '' },
+      {
+        id: 'cancel',
+        label: t('education.cancelLesson'),
+        danger: true,
+        disabled: busy.value || uncertain.value,
+      },
+    );
+  return actions;
+});
 const started = computed(
   () => !!data.value?.lesson && lessonStarted(data.value.lesson, workspace.header!.now),
 );
@@ -254,20 +285,25 @@ async function saveResult(studentId: string): Promise<void> {
   >
     <template
       v-if="data?.lesson"
+      #status
+    >
+      <EducationStatusBadge
+        data-lesson-status
+        :status="displayStatus"
+      >
+        {{ statusLabel(displayStatus) }}
+      </EducationStatusBadge>
+    </template>
+    <template
+      v-if="data?.lesson"
       #actions
     >
       <AppButton
-        :to="`/homework/new?lessonId=${data.lesson.id}&groupId=${data.lesson.groupId}`"
-        variant="soft"
+        v-if="data.lesson.status === 'completed'"
+        :to="homeworkRoute"
+        variant="primary"
       >
         {{ t('education.homeworkCreateFromLesson') }}
-      </AppButton>
-      <AppButton
-        v-if="data.lesson.status === 'scheduled'"
-        :to="`/lessons/${data.lesson.id}/edit`"
-        variant="soft"
-      >
-        {{ t('education.editLesson') }}
       </AppButton>
       <AppButton
         v-if="data.lesson.status === 'scheduled'"
@@ -278,15 +314,22 @@ async function saveResult(studentId: string): Promise<void> {
       >
         {{ t('education.completeLesson') }}
       </AppButton>
-      <AppButton
-        v-if="data.lesson.status === 'scheduled'"
-        type="button"
-        :disabled="busy || uncertain"
-        variant="soft"
-        @click="ask('cancel')"
-      >
-        {{ t('education.cancelLesson') }}
-      </AppButton>
+    </template>
+    <template
+      v-if="lessonActions.length"
+      #menu
+    >
+      <AppContextMenu
+        show-trigger
+        :contextual="false"
+        :items="lessonActions"
+        :label="t('menus.actionsFor', { name: data?.lesson?.title ?? '' })"
+        @select="
+          (item) => {
+            if (item.id === 'cancel') ask('cancel');
+          }
+        "
+      />
     </template>
 
     <AppEmptyState
@@ -303,14 +346,6 @@ async function saveResult(studentId: string): Promise<void> {
     </AppEmptyState>
     <template v-if="data?.lesson">
       <AppPageSection>
-        <p>
-          <EducationStatusBadge
-            data-lesson-status
-            :status="displayStatus"
-          >
-            {{ statusLabel(displayStatus) }}
-          </EducationStatusBadge>
-        </p>
         <p>
           <RouterLink
             :to="`/groups/${data.lesson.groupId}`"

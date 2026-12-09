@@ -22,6 +22,7 @@ final readonly class EmailOutboxProcessor
         private EmailOutboxPolicy $policy,
         private SupportedLocales $supportedLocales,
         private ?AuthenticationPayloadCipher $cipher = null,
+        private ?ProductNotificationEmailGuard $notificationGuard = null,
     ) {}
 
     public function process(string $worker, int $limit = 50): EmailProcessingReport
@@ -56,6 +57,17 @@ final readonly class EmailOutboxProcessor
             }
 
             try {
+                if ($event->producerModule === 'core.notifications'
+                    && $this->notificationGuard?->allowed($event, $message->recipientAddress) !== true) {
+                    $updated = $this->outbox->markFailed(
+                        id: $event->id,
+                        error: 'notification_recipient_unavailable',
+                        dead: true,
+                        worker: $worker,
+                    );
+                    $updated ? ++$dead : ++$stateConflicts;
+                    continue;
+                }
                 $result = $this->sender->send($message);
             } catch (Throwable $exception) {
                 $result = EmailDeliveryResult::failure('email_delivery_failed');

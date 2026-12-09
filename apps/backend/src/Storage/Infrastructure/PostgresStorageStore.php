@@ -9,6 +9,7 @@ use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageScope;
 use App\Storage\Application\StorageStore;
+use App\Storage\Application\WorkspaceStorageTrash;
 use DateTimeImmutable;
 use DateTimeZone;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -22,6 +23,7 @@ final readonly class PostgresStorageStore implements StorageStore
         private ?\App\Core\Privacy\Application\PrivacyResourceUsePolicy $privacy = null,
         private ?RealtimeService $realtime = null,
         private ?NotificationsService $notifications = null,
+        private ?WorkspaceStorageTrash $trash = null,
     ) {}
 
     /**
@@ -117,6 +119,37 @@ final readonly class PostgresStorageStore implements StorageStore
             ORDER BY f.path LIMIT 51 OFFSET :offset',
             [':space' => $space['id'], ':offset' => $offset],
         );
+    }
+
+    public function directory(StorageScope $scope, string $folder, int $offset): array
+    {
+        $space = $this->space($scope);
+        $params = [':space' => $space['id'], ':prefix' => $folder === '' ? '' : $folder . '/'];
+        $items = $this->all(
+            'SELECT f.id::text,f.path,f.deleted_at::text AS "deletedAt",v.version,v.size_bytes AS "sizeBytes",
+                    v.sha256,v.created_at::text AS "createdAt"
+             FROM storage.files f
+             CROSS JOIN (SELECT CAST(:prefix AS text) AS path_prefix) p
+             LEFT JOIN storage.versions v ON v.id=f.current_version_id
+             WHERE f.space_id=CAST(:space AS uuid) AND f.deleted_at IS NULL
+               AND starts_with(f.path,p.path_prefix)
+               AND strpos(substring(f.path FROM length(p.path_prefix)+1),\'/\')=0
+             ORDER BY f.path LIMIT 51 OFFSET :offset',
+            [...$params, ':offset' => $offset],
+        );
+        /** @var list<string> $folders */
+        $folders = $this->db->createCommand(
+            'SELECT DISTINCT p.path_prefix || split_part(substring(f.path FROM length(p.path_prefix)+1),\'/\',1) AS folder
+             FROM storage.files f
+             CROSS JOIN (SELECT CAST(:prefix AS text) AS path_prefix) p
+             WHERE f.space_id=CAST(:space AS uuid) AND f.deleted_at IS NULL
+               AND starts_with(f.path,p.path_prefix)
+               AND strpos(substring(f.path FROM length(p.path_prefix)+1),\'/\')>0
+             ORDER BY folder',
+            $params,
+        )->queryColumn();
+
+        return ['items' => $items, 'folders' => $folders];
     }
 
     public function spaceById(string $spaceId): ?array
@@ -261,13 +294,17 @@ final readonly class PostgresStorageStore implements StorageStore
     public function fileVersions(StorageScope $scope, string $path): array
     {
         $space = $this->space($scope);
+        $trashed = $this->trash?->storageTombstone($scope->organizationId, (string) $space['id'], $path);
         return $this->all(
             'SELECT v.id::text, v.version, v.size_bytes AS "sizeBytes", v.sha256, v.created_at::text AS "createdAt"
             FROM storage.versions v
             JOIN storage.files f ON f.id=v.file_id
-            WHERE f.space_id=CAST(:space AS uuid) AND f.path=:path
+            WHERE f.space_id=CAST(:space AS uuid) AND f.id=coalesce(
+                (SELECT id FROM storage.files WHERE space_id=CAST(:space AS uuid) AND path=:path),
+                CAST(:trashed AS uuid)
+            )
             ORDER BY v.version DESC',
-            [':space' => $space['id'], ':path' => $path],
+            [':space' => $space['id'], ':path' => $path, ':trashed' => $trashed['fileId'] ?? null],
         );
     }
 
@@ -326,19 +363,18 @@ final readonly class PostgresStorageStore implements StorageStore
         });
     }
 
-    public function deleteFile(StorageScope $scope, string $path): void
+    public function withFileDeletionTarget(StorageScope $scope, string $path, ?string $fileId, callable $trash): ?string
     {
-        $this->db->transaction(function () use ($scope, $path): void {
+        return $this->db->transaction(function () use ($scope, $path, $fileId, $trash): ?string {
             $space = $this->space($scope);
-            $this->lockSpace((string) $space['id']);
-            $deleted = $this->db->createCommand(
-                'UPDATE storage.files SET deleted_at=now(),deleted_by_manifest_id=NULL
-                WHERE space_id=CAST(:space AS uuid) AND path=:path AND deleted_at IS NULL RETURNING id::text',
+            $spaceId = (string) $space['id'];
+            $this->lockSpace($spaceId);
+            $target = $this->db->createCommand(
+                'SELECT id::text FROM storage.files
+                 WHERE space_id=CAST(:space AS uuid) AND path=:path AND deleted_at IS NULL',
                 [':space' => $space['id'], ':path' => $path],
             )->queryScalar();
-            if (is_string($deleted)) {
-                $this->fileChanged($scope, $deleted, $space['subjectPersonId'] ?? null);
-            }
+            return $trash($spaceId, is_string($target) && ($fileId === null || strcasecmp($target, $fileId) === 0) ? $target : null);
         });
     }
 
@@ -367,6 +403,10 @@ final readonly class PostgresStorageStore implements StorageStore
                 ) ?? throw new StorageError(409, 'write_not_confirmed');
                 $current = null;
             } else {
+                // A parked Workspace file is addressed only through Trash, not by uploading to its internal path.
+                if ($file['deletedAt'] !== null && str_starts_with($path, '.trashed/' . (string) $file['id'] . '/')) {
+                    throw new StorageError(409, 'path_conflict');
+                }
                 $current = $file['currentVersionId'] === null ? null : $this->one(
                     'SELECT id::text,version,sha256,storage_key::text AS "storageKey",size_bytes AS "sizeBytes" FROM storage.versions
                     WHERE id=CAST(:id AS uuid)',
@@ -429,19 +469,7 @@ final readonly class PostgresStorageStore implements StorageStore
 
     private function fileChanged(StorageScope $scope, string $fileId, mixed $personId): void
     {
-        if (!is_string($personId) || $personId === '') {
-            return;
-        }
-        $this->realtime?->publish(
-            organizationId: $scope->organizationId,
-            channel: 'user:' . $personId,
-            eventType: 'storage.file.changed',
-            payload: ['fileId' => $fileId],
-            actorAccountId: $scope->accountId !== '' ? $scope->accountId : null,
-            targetPersonIds: [$personId],
-            aggregateType: 'storage.file',
-            aggregateId: $fileId,
-        );
+        StorageFileEvents::changed($this->realtime, $scope->organizationId, $fileId, $personId, $scope->accountId ?: null);
     }
 
     public function commitUpload(
@@ -566,6 +594,17 @@ final readonly class PostgresStorageStore implements StorageStore
                     WHERE f.space_id=CAST(:space AS uuid) AND f.path=:path FOR UPDATE OF f',
                     [':space' => $spaceId, ':path' => $path],
                 );
+                if ($file === null && $entry['op'] !== 'delete') {
+                    $trashed = $this->trash?->storageTombstone($scope->organizationId, $spaceId, $path);
+                    if ($trashed !== null) {
+                        $file = $this->one(
+                            'SELECT f.deleted_at::text AS "deletedAt", v.version, v.sha256
+                             FROM storage.files f JOIN storage.versions v ON v.id=f.current_version_id
+                             WHERE f.id=CAST(:id AS uuid) AND f.space_id=CAST(:space AS uuid) AND f.deleted_at IS NOT NULL',
+                            [':id' => $trashed['fileId'], ':space' => $spaceId],
+                        );
+                    }
+                }
                 if ($file !== null && $file['deletedAt'] !== null && $entry['op'] !== 'delete') {
                     $state = 'conflict';
                     $this->recordConflict($spaceId, $manifestId, $path, $file, $entry['sha256']);

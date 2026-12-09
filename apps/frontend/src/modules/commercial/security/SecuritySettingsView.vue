@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -8,7 +9,7 @@ import { formatDateTime } from '@/shared/formatting/date';
 import type { ControlSession } from '@/shared/types';
 import { useMfaStatus } from './useMfaStatus';
 import { useSessions } from './useSessions';
-import { useSensitiveAction } from './useSensitiveAction';
+import { useSensitiveAction } from '@/shared/composables/useSensitiveAction';
 import MfaSetupDialog from './MfaSetupDialog.vue';
 import PasswordChangeDialog from './PasswordChangeDialog.vue';
 import ReauthenticateDialog from './ReauthenticateDialog.vue';
@@ -21,6 +22,7 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 
 const auth = useAuthStore();
+const route = useRoute();
 const { t, locale } = useI18n();
 const toast = useToast();
 
@@ -49,21 +51,26 @@ const confirmDescription = ref('');
 const confirmLabel = ref('');
 const confirmAction = ref<null | (() => Promise<void>)>(null);
 
-const {
-  reauthOpen: sensitiveReauthOpen,
-  runSensitive,
-  onReauthenticated: retryPending,
-} = useSensitiveAction(
-  (message) => {
-    toast.show(message, 'error', 7000);
-  },
-  () => {
+const sensitive = useSensitiveAction();
+const { reauthOpen: sensitiveReauthOpen, run: runSensitive } = sensitive;
+watch(sensitive.error, (failure) => {
+  if (!failure) return;
+  if (sensitive.needsMfaEnrollment.value) {
     setupOpen.value = true;
     toast.show(t('security.mfaRequired'), 'error', 7000);
-  },
-);
+  } else {
+    toast.show(resolveErrorMessage(failure), 'error', 7000);
+  }
+});
+onScopeDispose(sensitive.reset);
 
 const otherSessions = computed(() => sessions.value.filter((session) => !session.current));
+const billingReturn = computed(() => {
+  const id = route.query.billingAccount;
+  return typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+    ? { name: 'account-billing', params: { accountId: id } }
+    : undefined;
+});
 
 onMounted(() => {
   void loadStatus();
@@ -79,7 +86,7 @@ function deviceLabel(session: ControlSession): string {
 }
 
 async function onSensitiveReauthenticated(): Promise<void> {
-  await retryPending();
+  await sensitive.resume();
   await Promise.all([loadStatus(), loadSessions()]);
 }
 
@@ -199,7 +206,17 @@ function revokeOtherSessions(): void {
 
 <template>
   <div class="security-view">
-    <AppSettingsSection :title="$t('security.mfaTitle')">
+    <AppSettingsSection
+      id="commercial-mfa"
+      :title="$t('security.mfaTitle')"
+    >
+      <AppButton
+        v-if="billingReturn"
+        :to="billingReturn"
+        variant="secondary"
+      >
+        {{ $t('billing.returnToBilling') }}
+      </AppButton>
       <AppSkeleton
         v-if="statusLoading"
         variant="text"
@@ -361,6 +378,7 @@ function revokeOtherSessions(): void {
     <ReauthenticateDialog
       v-model="sensitiveReauthOpen"
       @authenticated="onSensitiveReauthenticated"
+      @cancelled="sensitive.cancel"
     />
     <AppConfirmDialog
       v-model="confirmOpen"

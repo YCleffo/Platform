@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Core\Auth\Application\AccountSecurityNotifier;
 use App\Core\Communication\Application\EmailService;
+use App\Core\Communication\Application\ProductNotificationEmailGuard;
 use App\Core\Notification\Application\SecurityNotificationPort;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
@@ -23,6 +24,10 @@ use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Education\Infrastructure\EducationMediaAccessAuthorizer;
 use App\Media\Application\MediaAccessAuthorizer;
 use App\Notifications\Application\NotificationsService;
+use App\Notifications\Application\BillingNotificationFeedClient;
+use App\Notifications\Application\BillingNotificationRecipientPolicy;
+use App\Notifications\Application\NotificationEmailGuard;
+use App\Notifications\Infrastructure\HttpBillingNotificationFeedClient;
 use App\Notifications\Application\SecurityNotificationAdapter;
 use App\Notifications\Application\WebPushDelivery;
 use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
@@ -36,6 +41,14 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 $redis = $params['redis'] ?? [];
 
 return [
+    BillingNotificationFeedClient::class => HttpBillingNotificationFeedClient::class,
+    BillingNotificationRecipientPolicy::class => [
+        '__construct()' => [
+            'controlPlaneUrl' => $params['runtimeControlPlaneUrl'] ?? '',
+            'credentialReference' => $params['runtimeDeploymentCredentialReference'] ?? '',
+        ],
+    ],
+    ProductNotificationEmailGuard::class => NotificationEmailGuard::class,
     ChatAccess::class => ChatAccess::class,
     ChatAfterCommit::class => ChatAfterCommit::class,
     ChatMessageService::class => ChatMessageService::class,
@@ -51,7 +64,8 @@ return [
         ],
     ],
     WebPushDelivery::class => [
-        '__construct()' => ['notifications' => \Yiisoft\Definitions\Reference::to(NotificationsService::class)],
+        '__construct()' => ['notifications' => \Yiisoft\Definitions\Reference::to(NotificationsService::class),
+            'billing' => \Yiisoft\Definitions\Reference::to(BillingNotificationRecipientPolicy::class)],
     ],
     SecurityNotificationPort::class => SecurityNotificationAdapter::class,
     NotificationsService::class => static function (ContainerInterface $container): NotificationsService {
@@ -65,6 +79,7 @@ return [
             $container->get(RealtimeService::class),
             $education,
             $container->get(EmailService::class),
+            $container->get(BillingNotificationRecipientPolicy::class),
         );
     },
     RealtimeChannelAuthorizerInterface::class => [

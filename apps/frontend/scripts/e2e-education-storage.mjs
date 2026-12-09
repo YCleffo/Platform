@@ -312,23 +312,34 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   console.log('Storage E–G verified against an unavailable service, exhausted quota and real signed-URL expiry.');
 
   let transferPath;
-  const reconciled = page.waitForResponse((response) => transferPath && response.ok()
+  const droppedReceipt = Promise.withResolvers();
+  const reconciled = page.waitForResponse((response) => transferPath
     && response.request().method() === 'GET'
-    && new URL(response.url()).pathname === `/api/storage${transferPath.replace('/complete', '')}`, { timeout: 140000 });
-  // A later assertion or browser teardown may reject this pending wait first.
-  // Mark it as handled so the original failure is the one the runner reports.
+    && new URL(response.url()).pathname === `/api/storage${transferPath.replace('/complete', '')}`);
+  // Preserve a specific server/transport failure if the browser closes before reconciliation.
   reconciled.catch(() => {});
+  droppedReceipt.promise.catch(() => {});
   await page.route(completeRoute, async (route) => {
-    const response = await route.fetch();
-    if (response.ok()) transferPath = new URL(route.request().url()).pathname.replace('/api/storage', '');
-    await route.abort('failed');
+    transferPath = new URL(route.request().url()).pathname.replace('/api/storage', '');
+    try {
+      const response = await route.fetch({ timeout: 15_000 });
+      assert.equal(response.status(), 200, 'Lost-receipt fixture must first get a successful real Core confirmation');
+      assert.equal((await response.json()).data.status, 'confirmed');
+      await route.abort('failed');
+      droppedReceipt.resolve();
+    } catch (error) {
+      droppedReceipt.reject(error);
+      await route.abort('failed').catch(() => {});
+    }
   }, { times: 1 });
   await chooseFile(name, replacement);
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Загрузить файл', exact: true })
     .click();
-  assert.equal((await (await reconciled).json()).data.status, 'confirmed');
+  const [, receipt] = await Promise.all([droppedReceipt.promise, reconciled]);
+  assert.equal(receipt.status(), 200, 'Client could not read the durable upload state after losing the receipt');
+  assert.equal((await receipt.json()).data.status, 'confirmed');
   assert.ok(transferPath, 'A real successful complete is required before dropping its response');
   const intact = await versions(name);
   assert.equal(intact.length, 2);
@@ -356,7 +367,8 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
       .getByRole('button', { name: 'Загрузить файл', exact: true })
       .click();
     await Promise.race([confirmConflict.promise, retry(name).waitFor().then(() => assert.fail('Stale upload failed before reaching completion'))]);
-    await row(name, peer.page).getByRole('button', { name: 'История версий' }).click();
+    await row(name, peer.page).getByRole('button', { name: `Действия для ${name}`, exact: true }).click();
+    await peer.page.getByRole('menuitem', { name: 'История версий', exact: true }).click();
     const version = peer.page.getByRole('dialog', { name: 'История версий' })
       .locator('li').filter({ has: peer.page.getByText(`Версия ${first.version}`, { exact: true }) });
     const restored = peer.page.waitForResponse((response) => new URL(response.url()).pathname === '/api/storage/files/restore');
@@ -425,7 +437,43 @@ export async function verifyStorageRecovery({ student, organizationId, otherOrga
   }
   await publish(reloadName, () => chooseFile(reloadName, replacement));
   await download(reloadName, replacement);
+  const beforeTrash = await versions(reloadName);
+  const toast = page.locator('.app-toast').filter({ hasText: 'Файл перемещён в корзину' });
+  async function moveToTrash() {
+    await row(reloadName).getByRole('button', { name: `Действия для ${reloadName}`, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Удалить', exact: true }).click();
+    const acknowledged = page.waitForResponse((response) =>
+      response.request().method() === 'DELETE' && new URL(response.url()).pathname === '/api/storage/files');
+    await page.getByRole('dialog', { name: 'Удалить' }).getByRole('button', { name: 'Удалить', exact: true }).click();
+    const response = await acknowledged;
+    assert.equal(response.status(), 200);
+    const { trashItemId } = (await response.json()).data;
+    assert.ok(trashItemId, 'Core must acknowledge the canonical Workspace Trash item');
+    await toast.waitFor();
+    await row(reloadName).waitFor({ state: 'hidden' });
+    return trashItemId;
+  }
+  const trashId = await moveToTrash();
+  assert.ok(await toast.getByRole('button', { name: 'Закрыть уведомление', exact: true }).isVisible());
+  const restoredFromToast = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/workspace/trash/${trashId}/restore`);
+  await toast.getByRole('button', { name: 'Отменить', exact: true }).click();
+  assert.ok((await restoredFromToast).ok());
+  await row(reloadName).waitFor();
+  assert.deepEqual(await versions(reloadName), beforeTrash);
+  await download(reloadName, replacement);
+
+  const persistentTrashId = await moveToTrash();
+  await toast.waitFor({ state: 'hidden', timeout: 15_000 });
+  assert.ok(!(await files()).some((file) => file.path === reloadName));
+  const listTrash = page.waitForResponse((candidate) =>
+    candidate.request().method() === 'GET' && new URL(candidate.url()).pathname === '/api/workspace/trash');
+  await page.locator('.edu-page-title').getByRole('link', { name: 'Корзина', exact: true }).click();
+  const trashed = await listTrash;
+  assert.ok(trashed.ok(), 'Trash must remain accessible after Undo expires');
+  assert.ok((await trashed.json()).data.items.some((item) => item.id === persistentTrashId));
+  await page.locator('.ws-trash__item-title').and(page.getByText(reloadName, { exact: true })).waitFor();
   mkdirSync('screenshots/education-real', { recursive: true });
   await page.screenshot({ path: 'screenshots/education-real/storage-recovery.png', animations: 'disabled' });
-  console.log('Verified signed S3 bytes, upload/download cancellation, network retry, quota, ambiguous and repeated completion, restore, stale conflict, interrupted reload and foreign scope denial.');
+  console.log('Verified signed S3 bytes, cancellation, retry, quota, ambiguous completion, stale conflict, organization changes and recoverable Workspace Trash with Undo and expiry.');
 }

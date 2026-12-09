@@ -1,127 +1,131 @@
 // СФОРМИРОВАНО scripts/database/export_schema.py; не редактировать вручную.
 // Только реальные объекты PostgreSQL. Полное определение SQL: schema.catalog.json.
 Project media {
-  database_type: 'PostgreSQL'
-  Note: 'Каталог PostgreSQL после миграций. Межбазовые идентификаторы не являются внешними ключами.'
+    database_type: 'PostgreSQL'
+    Note: 'Каталог PostgreSQL после миграций. Межбазовые идентификаторы не являются внешними ключами.'
 }
 
 // External reference: only the actual FK target columns are shown.
 Table core.accounts {
-  id uuid [not null]
-  Note: 'External FK target; full definition belongs to its own schema catalog.'
+    id uuid [not null]
+    Note: 'External FK target; full definition belongs to its own schema catalog.'
 }
 
 // External reference: only the actual FK target columns are shown.
 Table core.organizations {
-  id uuid [not null]
-  Note: 'External FK target; full definition belongs to its own schema catalog.'
+    id uuid [not null]
+    Note: 'External FK target; full definition belongs to its own schema catalog.'
 }
 
 // External reference: only the actual FK target columns are shown.
 Table core.persons {
-  id uuid [not null]
-  Note: 'External FK target; full definition belongs to its own schema catalog.'
+    id uuid [not null]
+    Note: 'External FK target; full definition belongs to its own schema catalog.'
 }
 
 Table media.assets {
-  id uuid [pk, not null, default: `uuidv7()`]
-  organization_id uuid [not null]
-  owner_person_id uuid [not null]
-  owner_account_id uuid [not null]
-  kind "character varying(32)" [not null]
-  original_name "character varying(255)" [not null]
-  original_mime "character varying(128)" [not null]
-  verified_mime "character varying(128)" [null]
-  size_bytes bigint [not null]
-  sha256 character(64) [not null]
-  storage_key uuid [not null]
-  duration_seconds numeric(8,2) [null]
-  width integer [null]
-  height integer [null]
-  codec "character varying(64)" [null]
-  status "character varying(32)" [not null, default: `'RESERVED'::character varying`]
-  failure_code "character varying(64)" [null]
-  metadata jsonb [not null, default: `'{}'::jsonb`]
-  created_at "timestamp with time zone" [not null, default: `now()`]
-  updated_at "timestamp with time zone" [not null, default: `now()`]
-  deleted_at "timestamp with time zone" [null]
-  media_state "character varying(16)" [not null, default: `'NONE'::character varying`]
-  media_error "character varying(64)" [null]
-  processed_at "timestamp with time zone" [null]
-  media_profile_version integer [not null, default: `0`]
-  probe jsonb [not null, default: `'{}'::jsonb`]
-  indexes {
-    storage_key [name: 'assets_storage_key_key', type: btree, unique]
-    (organization_id, owner_person_id, created_at) [name: 'media_assets_owner', type: btree]
-    (status, created_at) [name: 'media_assets_status', type: btree]
-  }
-  Note: 'assets_created_at_not_null: NOT NULL created_at\nassets_id_not_null: NOT NULL id\nassets_kind_check: CHECK (kind::text = ANY (ARRAY[\'audio\'::character varying, \'voice\'::character varying, \'video\'::character varying, \'video_note\'::character varying, \'image\'::character varying, \'document\'::character varying]::text[]))\nassets_kind_not_null: NOT NULL kind\nassets_media_profile_version_check: CHECK (media_profile_version >= 0)\nassets_media_profile_version_not_null: NOT NULL media_profile_version\nassets_media_state_check: CHECK (media_state::text = ANY (ARRAY[\'NONE\'::character varying, \'PENDING\'::character varying, \'PROCESSING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying, \'CANCELLED\'::character varying]::text[]))\nassets_media_state_not_null: NOT NULL media_state\nassets_metadata_not_null: NOT NULL metadata\nassets_organization_id_fkey: FOREIGN KEY (organization_id) REFERENCES core.organizations(id)\nassets_organization_id_not_null: NOT NULL organization_id\nassets_original_mime_not_null: NOT NULL original_mime\nassets_original_name_not_null: NOT NULL original_name\nassets_owner_account_id_fkey: FOREIGN KEY (owner_account_id) REFERENCES core.accounts(id)\nassets_owner_account_id_not_null: NOT NULL owner_account_id\nassets_owner_person_id_fkey: FOREIGN KEY (owner_person_id) REFERENCES core.persons(id)\nassets_owner_person_id_not_null: NOT NULL owner_person_id\nassets_probe_check: CHECK (jsonb_typeof(probe) = \'object\'::text)\nassets_probe_not_null: NOT NULL probe\nassets_sha256_check: CHECK (sha256 ~ \'^[0-9a-f]{64}$\'::text)\nassets_sha256_not_null: NOT NULL sha256\nassets_size_bytes_check: CHECK (size_bytes >= 0)\nassets_size_bytes_not_null: NOT NULL size_bytes\nassets_status_check: CHECK (status::text = ANY (ARRAY[\'RESERVED\'::character varying, \'UPLOADING\'::character varying, \'UPLOADED\'::character varying, \'PROCESSING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying, \'QUARANTINED\'::character varying, \'EXPIRED\'::character varying, \'CANCELLED\'::character varying]::text[]))\nassets_status_not_null: NOT NULL status\nassets_storage_key_key: UNIQUE (storage_key)\nassets_storage_key_not_null: NOT NULL storage_key\nassets_updated_at_not_null: NOT NULL updated_at\nCREATE UNIQUE INDEX assets_storage_key_key ON media.assets USING btree (storage_key)\nCREATE INDEX media_assets_name_trgm_idx ON media.assets USING gin (original_name gin_trgm_ops)\nCREATE INDEX media_assets_owner ON media.assets USING btree (organization_id, owner_person_id, created_at DESC)\nCREATE INDEX media_assets_processing ON media.assets USING btree (media_state, updated_at) WHERE ((media_state)::text = ANY ((ARRAY[\'PENDING\'::character varying, \'PROCESSING\'::character varying])::text[]))\nCREATE INDEX media_assets_status ON media.assets USING btree (status, created_at)'
+    id uuid [pk, not null, default: `uuidv7()`]
+    organization_id uuid [not null]
+    owner_person_id uuid [not null]
+    owner_account_id uuid [not null]
+    kind "character varying(32)" [not null]
+    original_name "character varying(255)" [not null]
+    original_mime "character varying(128)" [not null]
+    verified_mime "character varying(128)" [null]
+    size_bytes bigint [not null]
+    sha256 character(64) [not null]
+    storage_key uuid [not null]
+    duration_seconds numeric(8,2) [null]
+    width integer [null]
+    height integer [null]
+    codec "character varying(64)" [null]
+    status "character varying(32)" [not null, default: `'RESERVED'::character varying`]
+    failure_code "character varying(64)" [null]
+    metadata jsonb [not null, default: `'{}'::jsonb`]
+    created_at "timestamp with time zone" [not null, default: `now()`]
+    updated_at "timestamp with time zone" [not null, default: `now()`]
+    deleted_at "timestamp with time zone" [null]
+    media_state "character varying(16)" [not null, default: `'NONE'::character varying`]
+    media_error "character varying(64)" [null]
+    processed_at "timestamp with time zone" [null]
+    media_profile_version integer [not null, default: `0`]
+    probe jsonb [not null, default: `'{}'::jsonb`]
+    indexes {
+        storage_key [name: 'assets_storage_key_key', type: btree, unique]
+        (organization_id, owner_person_id, created_at) [name: 'media_assets_owner', type: btree]
+        (status, created_at) [name: 'media_assets_status', type: btree]
+    }
+
+    Note: 'assets_created_at_not_null: NOT NULL created_at\nassets_id_not_null: NOT NULL id\nassets_kind_check: CHECK (kind::text = ANY (ARRAY[\'audio\'::character varying, \'voice\'::character varying, \'video\'::character varying, \'video_note\'::character varying, \'image\'::character varying, \'document\'::character varying]::text[]))\nassets_kind_not_null: NOT NULL kind\nassets_media_profile_version_check: CHECK (media_profile_version >= 0)\nassets_media_profile_version_not_null: NOT NULL media_profile_version\nassets_media_state_check: CHECK (media_state::text = ANY (ARRAY[\'NONE\'::character varying, \'PENDING\'::character varying, \'PROCESSING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying, \'CANCELLED\'::character varying]::text[]))\nassets_media_state_not_null: NOT NULL media_state\nassets_metadata_not_null: NOT NULL metadata\nassets_organization_id_fkey: FOREIGN KEY (organization_id) REFERENCES core.organizations(id)\nassets_organization_id_not_null: NOT NULL organization_id\nassets_original_mime_not_null: NOT NULL original_mime\nassets_original_name_not_null: NOT NULL original_name\nassets_owner_account_id_fkey: FOREIGN KEY (owner_account_id) REFERENCES core.accounts(id)\nassets_owner_account_id_not_null: NOT NULL owner_account_id\nassets_owner_person_id_fkey: FOREIGN KEY (owner_person_id) REFERENCES core.persons(id)\nassets_owner_person_id_not_null: NOT NULL owner_person_id\nassets_probe_check: CHECK (jsonb_typeof(probe) = \'object\'::text)\nassets_probe_not_null: NOT NULL probe\nassets_sha256_check: CHECK (sha256 ~ \'^[0-9a-f]{64}$\'::text)\nassets_sha256_not_null: NOT NULL sha256\nassets_size_bytes_check: CHECK (size_bytes >= 0)\nassets_size_bytes_not_null: NOT NULL size_bytes\nassets_status_check: CHECK (status::text = ANY (ARRAY[\'RESERVED\'::character varying, \'UPLOADING\'::character varying, \'UPLOADED\'::character varying, \'PROCESSING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying, \'QUARANTINED\'::character varying, \'EXPIRED\'::character varying, \'CANCELLED\'::character varying]::text[]))\nassets_status_not_null: NOT NULL status\nassets_storage_key_key: UNIQUE (storage_key)\nassets_storage_key_not_null: NOT NULL storage_key\nassets_updated_at_not_null: NOT NULL updated_at\nCREATE UNIQUE INDEX assets_storage_key_key ON media.assets USING btree (storage_key)\nCREATE INDEX media_assets_name_trgm_idx ON media.assets USING gin (original_name gin_trgm_ops)\nCREATE INDEX media_assets_owner ON media.assets USING btree (organization_id, owner_person_id, created_at DESC)\nCREATE INDEX media_assets_processing ON media.assets USING btree (media_state, updated_at) WHERE ((media_state)::text = ANY ((ARRAY[\'PENDING\'::character varying, \'PROCESSING\'::character varying])::text[]))\nCREATE INDEX media_assets_status ON media.assets USING btree (status, created_at)'
 }
 
 Table media.processing_jobs {
-  id uuid [pk, not null, default: `uuidv7()`]
-  asset_id uuid [not null]
-  profile "character varying(64)" [not null, default: `'canonical'::character varying`]
-  profile_version integer [not null, default: `1`]
-  state "character varying(16)" [not null, default: `'PENDING'::character varying`]
-  attempt_count integer [not null, default: `0`]
-  max_attempts integer [not null, default: `3`]
-  available_at "timestamp with time zone" [not null, default: `now()`]
-  lease_expires_at "timestamp with time zone" [null]
-  worker_id "character varying(128)" [null]
-  started_at "timestamp with time zone" [null]
-  finished_at "timestamp with time zone" [null]
-  error_code "character varying(64)" [null]
-  error_detail "character varying(512)" [null]
-  progress smallint [not null, default: `0`]
-  result jsonb [not null, default: `'{}'::jsonb`]
-  created_at "timestamp with time zone" [not null, default: `now()`]
-  updated_at "timestamp with time zone" [not null, default: `now()`]
-  indexes {
-    (asset_id, created_at) [name: 'media_processing_jobs_asset', type: btree]
-    (asset_id, profile) [name: 'processing_jobs_asset_id_profile_key', type: btree, unique]
-  }
-  Note: 'processing_jobs_asset_id_fkey: FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE\nprocessing_jobs_asset_id_not_null: NOT NULL asset_id\nprocessing_jobs_asset_id_profile_key: UNIQUE (asset_id, profile)\nprocessing_jobs_attempt_count_check: CHECK (attempt_count >= 0)\nprocessing_jobs_attempt_count_not_null: NOT NULL attempt_count\nprocessing_jobs_available_at_not_null: NOT NULL available_at\nprocessing_jobs_check: CHECK (state::text <> \'RUNNING\'::text OR lease_expires_at IS NOT NULL)\nprocessing_jobs_created_at_not_null: NOT NULL created_at\nprocessing_jobs_id_not_null: NOT NULL id\nprocessing_jobs_max_attempts_check: CHECK (max_attempts >= 1 AND max_attempts <= 10)\nprocessing_jobs_max_attempts_not_null: NOT NULL max_attempts\nprocessing_jobs_profile_check: CHECK (btrim(profile::text) <> \'\'::text)\nprocessing_jobs_profile_not_null: NOT NULL profile\nprocessing_jobs_profile_version_check: CHECK (profile_version >= 1)\nprocessing_jobs_profile_version_not_null: NOT NULL profile_version\nprocessing_jobs_progress_check: CHECK (progress >= 0 AND progress <= 100)\nprocessing_jobs_progress_not_null: NOT NULL progress\nprocessing_jobs_result_check: CHECK (jsonb_typeof(result) = \'object\'::text)\nprocessing_jobs_result_not_null: NOT NULL result\nprocessing_jobs_state_check: CHECK (state::text = ANY (ARRAY[\'PENDING\'::character varying, \'RUNNING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying, \'CANCELLED\'::character varying]::text[]))\nprocessing_jobs_state_not_null: NOT NULL state\nprocessing_jobs_updated_at_not_null: NOT NULL updated_at\nCREATE INDEX media_processing_jobs_asset ON media.processing_jobs USING btree (asset_id, created_at DESC)\nCREATE INDEX media_processing_jobs_claim ON media.processing_jobs USING btree (state, available_at, id) WHERE ((state)::text = ANY ((ARRAY[\'PENDING\'::character varying, \'RUNNING\'::character varying])::text[]))\nCREATE INDEX media_processing_jobs_lease ON media.processing_jobs USING btree (lease_expires_at) WHERE ((state)::text = \'RUNNING\'::text)\nCREATE UNIQUE INDEX processing_jobs_asset_id_profile_key ON media.processing_jobs USING btree (asset_id, profile)'
+    id uuid [pk, not null, default: `uuidv7()`]
+    asset_id uuid [not null]
+    profile "character varying(64)" [not null, default: `'canonical'::character varying`]
+    profile_version integer [not null, default: `1`]
+    state "character varying(16)" [not null, default: `'PENDING'::character varying`]
+    attempt_count integer [not null, default: `0`]
+    max_attempts integer [not null, default: `3`]
+    available_at "timestamp with time zone" [not null, default: `now()`]
+    lease_expires_at "timestamp with time zone" [null]
+    worker_id "character varying(128)" [null]
+    started_at "timestamp with time zone" [null]
+    finished_at "timestamp with time zone" [null]
+    error_code "character varying(64)" [null]
+    error_detail "character varying(512)" [null]
+    progress smallint [not null, default: `0`]
+    result jsonb [not null, default: `'{}'::jsonb`]
+    created_at "timestamp with time zone" [not null, default: `now()`]
+    updated_at "timestamp with time zone" [not null, default: `now()`]
+    indexes {
+        (asset_id, created_at) [name: 'media_processing_jobs_asset', type: btree]
+        (asset_id, profile) [name: 'processing_jobs_asset_id_profile_key', type: btree, unique]
+    }
+
+    Note: 'processing_jobs_asset_id_fkey: FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE\nprocessing_jobs_asset_id_not_null: NOT NULL asset_id\nprocessing_jobs_asset_id_profile_key: UNIQUE (asset_id, profile)\nprocessing_jobs_attempt_count_check: CHECK (attempt_count >= 0)\nprocessing_jobs_attempt_count_not_null: NOT NULL attempt_count\nprocessing_jobs_available_at_not_null: NOT NULL available_at\nprocessing_jobs_check: CHECK (state::text <> \'RUNNING\'::text OR lease_expires_at IS NOT NULL)\nprocessing_jobs_created_at_not_null: NOT NULL created_at\nprocessing_jobs_id_not_null: NOT NULL id\nprocessing_jobs_max_attempts_check: CHECK (max_attempts >= 1 AND max_attempts <= 10)\nprocessing_jobs_max_attempts_not_null: NOT NULL max_attempts\nprocessing_jobs_profile_check: CHECK (btrim(profile::text) <> \'\'::text)\nprocessing_jobs_profile_not_null: NOT NULL profile\nprocessing_jobs_profile_version_check: CHECK (profile_version >= 1)\nprocessing_jobs_profile_version_not_null: NOT NULL profile_version\nprocessing_jobs_progress_check: CHECK (progress >= 0 AND progress <= 100)\nprocessing_jobs_progress_not_null: NOT NULL progress\nprocessing_jobs_result_check: CHECK (jsonb_typeof(result) = \'object\'::text)\nprocessing_jobs_result_not_null: NOT NULL result\nprocessing_jobs_state_check: CHECK (state::text = ANY (ARRAY[\'PENDING\'::character varying, \'RUNNING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying, \'CANCELLED\'::character varying]::text[]))\nprocessing_jobs_state_not_null: NOT NULL state\nprocessing_jobs_updated_at_not_null: NOT NULL updated_at\nCREATE INDEX media_processing_jobs_asset ON media.processing_jobs USING btree (asset_id, created_at DESC)\nCREATE INDEX media_processing_jobs_claim ON media.processing_jobs USING btree (state, available_at, id) WHERE ((state)::text = ANY ((ARRAY[\'PENDING\'::character varying, \'RUNNING\'::character varying])::text[]))\nCREATE INDEX media_processing_jobs_lease ON media.processing_jobs USING btree (lease_expires_at) WHERE ((state)::text = \'RUNNING\'::text)\nCREATE UNIQUE INDEX processing_jobs_asset_id_profile_key ON media.processing_jobs USING btree (asset_id, profile)'
 }
 
 Table media.upload_sessions {
-  id uuid [pk, not null, default: `uuidv7()`]
-  asset_id uuid [not null]
-  staging_key "character varying(255)" [not null]
-  token_hash character(64) [not null]
-  expires_at "timestamp with time zone" [not null]
-  created_at "timestamp with time zone" [not null, default: `now()`]
-  indexes {
-    expires_at [name: 'media_upload_sessions_expiry', type: btree]
-    staging_key [name: 'upload_sessions_staging_key_key', type: btree, unique]
-    token_hash [name: 'upload_sessions_token_hash_key', type: btree, unique]
-  }
-  Note: 'upload_sessions_asset_id_fkey: FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE\nupload_sessions_asset_id_not_null: NOT NULL asset_id\nupload_sessions_created_at_not_null: NOT NULL created_at\nupload_sessions_expires_at_not_null: NOT NULL expires_at\nupload_sessions_id_not_null: NOT NULL id\nupload_sessions_staging_key_key: UNIQUE (staging_key)\nupload_sessions_staging_key_not_null: NOT NULL staging_key\nupload_sessions_token_hash_key: UNIQUE (token_hash)\nupload_sessions_token_hash_not_null: NOT NULL token_hash\nCREATE INDEX media_upload_sessions_expiry ON media.upload_sessions USING btree (expires_at)\nCREATE UNIQUE INDEX upload_sessions_staging_key_key ON media.upload_sessions USING btree (staging_key)\nCREATE UNIQUE INDEX upload_sessions_token_hash_key ON media.upload_sessions USING btree (token_hash)'
+    id uuid [pk, not null, default: `uuidv7()`]
+    asset_id uuid [not null]
+    staging_key "character varying(255)" [not null]
+    token_hash character(64) [not null]
+    expires_at "timestamp with time zone" [not null]
+    created_at "timestamp with time zone" [not null, default: `now()`]
+    indexes {
+        expires_at [name: 'media_upload_sessions_expiry', type: btree]
+        staging_key [name: 'upload_sessions_staging_key_key', type: btree, unique]
+        token_hash [name: 'upload_sessions_token_hash_key', type: btree, unique]
+    }
+
+    Note: 'upload_sessions_asset_id_fkey: FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE\nupload_sessions_asset_id_not_null: NOT NULL asset_id\nupload_sessions_created_at_not_null: NOT NULL created_at\nupload_sessions_expires_at_not_null: NOT NULL expires_at\nupload_sessions_id_not_null: NOT NULL id\nupload_sessions_staging_key_key: UNIQUE (staging_key)\nupload_sessions_staging_key_not_null: NOT NULL staging_key\nupload_sessions_token_hash_key: UNIQUE (token_hash)\nupload_sessions_token_hash_not_null: NOT NULL token_hash\nCREATE INDEX media_upload_sessions_expiry ON media.upload_sessions USING btree (expires_at)\nCREATE UNIQUE INDEX upload_sessions_staging_key_key ON media.upload_sessions USING btree (staging_key)\nCREATE UNIQUE INDEX upload_sessions_token_hash_key ON media.upload_sessions USING btree (token_hash)'
 }
 
 Table media.variants {
-  id uuid [pk, not null, default: `uuidv7()`]
-  asset_id uuid [not null]
-  variant_key "character varying(64)" [not null]
-  storage_key uuid [not null]
-  mime_type "character varying(128)" [not null]
-  size_bytes bigint [not null]
-  width integer [null]
-  height integer [null]
-  metadata jsonb [not null, default: `'{}'::jsonb`]
-  created_at "timestamp with time zone" [not null, default: `now()`]
-  profile "character varying(64)" [not null, default: `'legacy'::character varying`]
-  profile_version integer [not null, default: `0`]
-  sha256 character(64) [null]
-  duration_seconds numeric(10,2) [null]
-  state "character varying(16)" [not null, default: `'READY'::character varying`]
-  indexes {
-    asset_id [name: 'media_variants_asset', type: btree]
-    (asset_id, profile, profile_version) [name: 'media_variants_profile', type: btree]
-    (asset_id, variant_key) [name: 'variants_asset_id_variant_key_key', type: btree, unique]
-    storage_key [name: 'variants_storage_key_key', type: btree, unique]
-  }
-  Note: 'variants_asset_id_fkey: FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE\nvariants_asset_id_not_null: NOT NULL asset_id\nvariants_asset_id_variant_key_key: UNIQUE (asset_id, variant_key)\nvariants_created_at_not_null: NOT NULL created_at\nvariants_id_not_null: NOT NULL id\nvariants_metadata_not_null: NOT NULL metadata\nvariants_mime_type_not_null: NOT NULL mime_type\nvariants_profile_not_null: NOT NULL profile\nvariants_profile_version_check: CHECK (profile_version >= 0)\nvariants_profile_version_not_null: NOT NULL profile_version\nvariants_size_bytes_check: CHECK (size_bytes >= 0)\nvariants_size_bytes_not_null: NOT NULL size_bytes\nvariants_state_check: CHECK (state::text = ANY (ARRAY[\'PENDING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying]::text[]))\nvariants_state_not_null: NOT NULL state\nvariants_storage_key_key: UNIQUE (storage_key)\nvariants_storage_key_not_null: NOT NULL storage_key\nvariants_variant_key_not_null: NOT NULL variant_key\nCREATE INDEX media_variants_asset ON media.variants USING btree (asset_id)\nCREATE INDEX media_variants_profile ON media.variants USING btree (asset_id, profile, profile_version)\nCREATE UNIQUE INDEX variants_asset_id_variant_key_key ON media.variants USING btree (asset_id, variant_key)\nCREATE UNIQUE INDEX variants_storage_key_key ON media.variants USING btree (storage_key)'
+    id uuid [pk, not null, default: `uuidv7()`]
+    asset_id uuid [not null]
+    variant_key "character varying(64)" [not null]
+    storage_key uuid [not null]
+    mime_type "character varying(128)" [not null]
+    size_bytes bigint [not null]
+    width integer [null]
+    height integer [null]
+    metadata jsonb [not null, default: `'{}'::jsonb`]
+    created_at "timestamp with time zone" [not null, default: `now()`]
+    profile "character varying(64)" [not null, default: `'legacy'::character varying`]
+    profile_version integer [not null, default: `0`]
+    sha256 character(64) [null]
+    duration_seconds numeric(10,2) [null]
+    state "character varying(16)" [not null, default: `'READY'::character varying`]
+    indexes {
+        asset_id [name: 'media_variants_asset', type: btree]
+        (asset_id, profile, profile_version) [name: 'media_variants_profile', type: btree]
+        (asset_id, variant_key) [name: 'variants_asset_id_variant_key_key', type: btree, unique]
+        storage_key [name: 'variants_storage_key_key', type: btree, unique]
+    }
+
+    Note: 'variants_asset_id_fkey: FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE\nvariants_asset_id_not_null: NOT NULL asset_id\nvariants_asset_id_variant_key_key: UNIQUE (asset_id, variant_key)\nvariants_created_at_not_null: NOT NULL created_at\nvariants_id_not_null: NOT NULL id\nvariants_metadata_not_null: NOT NULL metadata\nvariants_mime_type_not_null: NOT NULL mime_type\nvariants_profile_not_null: NOT NULL profile\nvariants_profile_version_check: CHECK (profile_version >= 0)\nvariants_profile_version_not_null: NOT NULL profile_version\nvariants_size_bytes_check: CHECK (size_bytes >= 0)\nvariants_size_bytes_not_null: NOT NULL size_bytes\nvariants_state_check: CHECK (state::text = ANY (ARRAY[\'PENDING\'::character varying, \'READY\'::character varying, \'FAILED\'::character varying]::text[]))\nvariants_state_not_null: NOT NULL state\nvariants_storage_key_key: UNIQUE (storage_key)\nvariants_storage_key_not_null: NOT NULL storage_key\nvariants_variant_key_not_null: NOT NULL variant_key\nCREATE INDEX media_variants_asset ON media.variants USING btree (asset_id)\nCREATE INDEX media_variants_profile ON media.variants USING btree (asset_id, profile, profile_version)\nCREATE UNIQUE INDEX variants_asset_id_variant_key_key ON media.variants USING btree (asset_id, variant_key)\nCREATE UNIQUE INDEX variants_storage_key_key ON media.variants USING btree (storage_key)'
 }
 
 Ref: media.assets.organization_id > core.organizations.id [delete: no action, update: no action]

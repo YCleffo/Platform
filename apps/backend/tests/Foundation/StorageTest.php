@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
@@ -15,16 +16,24 @@ use App\Education\Application\EducationService;
 use App\Education\Application\EducationStore;
 use App\Education\Application\FileStore;
 use App\Environment;
+use App\Shared\Application\HttpError;
+use App\Storage\Api\StorageAction;
 use App\Storage\Application\StorageAccess;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageScope;
 use App\Storage\Application\StorageService;
 use App\Storage\Application\StorageStore;
+use App\Storage\Infrastructure\StorageTransferService;
+use App\Workspace\Application\WorkspaceTrashService;
 use DateTimeImmutable;
+use HttpSoft\Message\ServerRequest;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
+use Yiisoft\DataResponse\DataStream\DataStream;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Transaction\TransactionInterface;
+use Yiisoft\Router\CurrentRoute;
+use Yiisoft\Router\Route;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
 final class StorageTest extends TestCase
@@ -166,6 +175,238 @@ final class StorageTest extends TestCase
         self::assertSame('nested/folder/a.txt', $this->service->read('files', $this->studentScope, [])['items'][0]['path']);
     }
 
+    public function testDirectoryPagesDoNotFlattenSubfoldersOrTreatWildcardsAsPatterns(): void
+    {
+        $space = $this->store->space($this->studentScope);
+        $this->db->createCommand(
+            "INSERT INTO storage.files(space_id,path)
+             SELECT CAST(:space AS uuid), path FROM (
+                SELECT 'work_%/file-' || lpad(i::text,4,'0') || '.txt' AS path FROM generate_series(1,1001) i
+                UNION ALL VALUES ('work_%/child/a.txt'), ('work_%/child/deep/b.txt'), ('work_%/other/c.txt'),
+                                 ('work_foo/not-a-match.txt'), ('root.txt')
+             ) source",
+            [':space' => $space['id']],
+        )->execute();
+        [$code, $root] = $this->storageRequest('files', 'GET', query: ['folder' => '']);
+        self::assertSame(200, $code);
+        self::assertSame(['root.txt'], array_column($root['items'], 'path'));
+        self::assertSame(['work_%', 'work_foo'], $root['folders']);
+        self::assertNull($root['nextOffset']);
+
+        [$code, $first] = $this->storageRequest('files', 'GET', query: ['folder' => 'work_%']);
+        self::assertSame(200, $code);
+        self::assertCount(50, $first['items']);
+        self::assertSame('work_%/file-0001.txt', $first['items'][0]['path']);
+        self::assertSame('work_%/file-0050.txt', $first['items'][49]['path']);
+        self::assertSame(['work_%/child', 'work_%/other'], $first['folders']);
+        self::assertSame(50, $first['nextOffset']);
+
+        [$code, $last] = $this->storageRequest('files', 'GET', query: ['folder' => 'work_%', 'offset' => '1000']);
+        self::assertSame(200, $code);
+        self::assertSame(['work_%/file-1001.txt'], array_column($last['items'], 'path'));
+        self::assertSame($first['folders'], $last['folders']);
+        self::assertNull($last['nextOffset']);
+
+        [, $flat] = $this->storageRequest('files', 'GET');
+        self::assertCount(50, $flat['items']);
+        self::assertArrayNotHasKey('folders', $flat);
+        self::assertContains('work_%/child/a.txt', array_column($flat['items'], 'path'));
+    }
+
+    public function testStudentDeleteUsesWorkspaceAndRestorePreservesVersionsBytesAndQuota(): void
+    {
+        $path = 'course/work.txt';
+        $v1 = 'first version of the original document';
+        $v2 = 'verified second version';
+        $this->uploadDocument($path, $v1);
+        $this->uploadDocument($path, $v2);
+        $file = $this->store->fileByPath($this->studentScope, $path);
+        self::assertNotNull($file);
+        $body = ['path' => $path, 'fileId' => $file['id']];
+        $before = $this->outboxCount('storage.file.changed', $file['id']);
+        [$code, $deleted] = $this->storageRequest('delete_file', 'DELETE', $body);
+        self::assertSame(200, $code);
+        self::assertTrue($deleted['deleted']);
+        self::assertSame($path, $deleted['path']);
+        $trashId = $deleted['trashItemId'];
+        self::assertSame([$code, $deleted], $this->storageRequest('delete_file', 'DELETE', $body));
+        self::assertSame([200, ['path' => $path, 'deleted' => true]], $this->storageRequest('delete_file', 'DELETE', ['path' => $path]));
+        self::assertNull($this->store->fileByPath($this->studentScope, $path));
+        self::assertSame(0, $this->store->space($this->studentScope)['fileCount']);
+        self::assertSame($before + 1, $this->outboxCount('storage.file.changed', $file['id']));
+        self::assertSame(1, $this->outboxCount('workspace.trash.updated', $trashId));
+
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $items = $trash->listTrash($this->studentIdentity, $this->organization, ['category' => 'files'])['items'];
+        self::assertSame([$trashId], array_column($items, 'id'));
+        self::assertSame(hash('sha256', $v2), $items[0]['metadata']['sha256']);
+        self::assertSame([2, 1], array_column($this->store->fileVersions($this->studentScope, $path), 'version'));
+        // An offline Agent still sees the original path as deleted, not as a vacant upload target.
+        $device = $this->devices->write('create_device', $this->deviceScope(), ['name' => 'Stale sync PC', 'number' => '6']);
+        $manifest = $this->store->mergeManifest($this->studentScope, 1, [[
+            'path' => $path, 'op' => 'update', 'sha256' => hash('sha256', $v1),
+            'size' => strlen($v1), 'baseSha256' => hash('sha256', $v2),
+        ]], $device['id']);
+        self::assertCount(1, $manifest['conflicts']);
+        self::assertTrue($manifest['conflicts'][0]['serverDeleted']);
+        self::assertSame(hash('sha256', $v2), $this->store->conflicts($this->studentScope, 0)[0]['serverSha256']);
+        self::assertSame([], $manifest['uploads']);
+
+        $this->uploadDocument($path, 'same-name replacement');
+        $replacement = $this->store->fileByPath($this->studentScope, $path);
+        self::assertNotNull($replacement);
+        self::assertNotSame($file['id'], $replacement['id']);
+        self::assertSame([$code, $deleted], $this->storageRequest('delete_file', 'DELETE', $body));
+        self::assertSame($replacement['id'], $this->store->fileByPath($this->studentScope, $path)['id']);
+        $otherOrganization = $this->id();
+        [$wrongOrganizationCode] = $this->storageRequest('delete_file', 'DELETE', $body, organization: $otherOrganization);
+        self::assertContains($wrongOrganizationCode, [403, 404]);
+        try {
+            $trash->restore($this->studentIdentity, $otherOrganization, $trashId);
+            self::fail('Cross-organization restore was authorized.');
+        } catch (HttpError $error) {
+            self::assertSame(403, $error->status);
+        }
+
+        try {
+            $trash->restore($this->studentIdentity, $this->organization, $trashId);
+            self::fail('Restore silently overwrote a replacement.');
+        } catch (HttpError $error) {
+            self::assertSame(409, $error->status);
+            self::assertSame('restore_conflict', $error->reason);
+            self::assertSame($replacement['id'], $error->meta['existingId']);
+        }
+        $space = $this->store->space($this->studentScope);
+        $this->db->createCommand('UPDATE storage.spaces SET max_files=1 WHERE id=CAST(:id AS uuid)', [':id' => $space['id']])->execute();
+        try {
+            $trash->restore($this->studentIdentity, $this->organization, $trashId, true);
+            self::fail('Restore exceeded the space quota.');
+        } catch (HttpError $error) {
+            self::assertSame(409, $error->status);
+            self::assertSame('quota_exceeded', $error->reason);
+        }
+        self::assertSame(1, $this->outboxCount('workspace.trash.updated', $trashId));
+
+        $this->db->createCommand(
+            'UPDATE storage.spaces SET max_files=2,max_bytes=:max WHERE id=CAST(:id AS uuid)',
+            [':id' => $space['id'], ':max' => strlen('same-name replacement') + strlen($v2) - 1],
+        )->execute();
+        try {
+            $trash->restore($this->studentIdentity, $this->organization, $trashId, true);
+            self::fail('Restore exceeded the byte quota.');
+        } catch (HttpError $error) {
+            self::assertSame(409, $error->status);
+            self::assertSame('quota_exceeded', $error->reason);
+        }
+        $this->db->createCommand(
+            'UPDATE storage.spaces SET max_bytes=:max WHERE id=CAST(:id AS uuid)',
+            [':id' => $space['id'], ':max' => strlen('same-name replacement') + strlen($v2)],
+        )->execute();
+        $restored = $trash->restore($this->studentIdentity, $this->organization, $trashId, true);
+        self::assertTrue($restored['renamed']);
+        $restorePath = 'course/' . $restored['restoredTitle'];
+        self::assertSame($file['id'], $this->store->fileByPath($this->studentScope, $restorePath)['id']);
+        $versions = $this->store->fileVersions($this->studentScope, $restorePath);
+        self::assertSame([2, 1], array_column($versions, 'version'));
+        self::assertSame([hash('sha256', $v2), hash('sha256', $v1)], array_column($versions, 'sha256'));
+        self::assertSame(2, $this->outboxCount('workspace.trash.updated', $trashId));
+        self::assertSame($before + 2, $this->outboxCount('storage.file.changed', $file['id']));
+        $ticket = $this->service->write('ticket', $this->studentScope, ['path' => $restorePath, 'purpose' => 'download']);
+        $download = $this->service->downloadWithTicket($ticket['token'], actorScope: $this->studentScope);
+        try {
+            self::assertSame($v2, stream_get_contents($download['stream']));
+        } finally {
+            fclose($download['stream']);
+        }
+    }
+
+    public function testWorkspaceOutboxFailureRollsBackStorageDeletionAndAllowsRetry(): void
+    {
+        $path = 'failure.txt';
+        $this->uploadDocument($path, 'must remain visible');
+        $file = $this->store->fileByPath($this->studentScope, $path);
+        self::assertNotNull($file);
+        $body = ['path' => $path, 'fileId' => $file['id']];
+        $before = $this->outboxCount('storage.file.changed', $file['id']);
+        $this->db->createCommand(<<<'SQL'
+            CREATE FUNCTION pg_temp.fixture_workspace_outbox_failure() RETURNS trigger AS $$
+            BEGIN
+                IF NEW.event_type='workspace.trash.updated' THEN
+                    RAISE EXCEPTION 'fixture_workspace_outbox_failure';
+                END IF;
+                RETURN NEW;
+            END;
+            $$ LANGUAGE plpgsql
+            SQL)->execute();
+        $this->db->createCommand(
+            'CREATE TRIGGER fixture_workspace_outbox_failure BEFORE INSERT ON realtime.outbox_events
+             FOR EACH ROW EXECUTE FUNCTION pg_temp.fixture_workspace_outbox_failure()',
+        )->execute();
+
+        try {
+            $this->storageRequest('delete_file', 'DELETE', $body);
+            self::fail('The deliberately broken outbox event did not abort the mutation.');
+        } catch (\Yiisoft\Db\Exception\Exception $error) {
+            self::assertStringContainsString('fixture_workspace_outbox_failure', $error->getMessage());
+        }
+        self::assertSame($file['id'], $this->store->fileByPath($this->studentScope, $path)['id']);
+        self::assertSame($before, $this->outboxCount('storage.file.changed', $file['id']));
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        self::assertSame([], $trash->listTrash($this->studentIdentity, $this->organization)['items']);
+
+        $this->db->createCommand('DROP TRIGGER fixture_workspace_outbox_failure ON realtime.outbox_events')->execute();
+        [$code, $result] = $this->storageRequest('delete_file', 'DELETE', $body);
+        self::assertSame(200, $code);
+        self::assertSame(1, $this->outboxCount('workspace.trash.updated', $result['trashItemId']));
+    }
+
+    private function uploadDocument(string $path, string $contents): void
+    {
+        $ticket = $this->service->write('ticket', $this->studentScope, ['path' => $path, 'purpose' => 'upload']);
+        $stream = $this->stream($contents);
+        try {
+            $this->service->uploadWithTicket($ticket['token'], $stream, hash('sha256', $contents), actorScope: $this->studentScope);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    private function outboxCount(string $event, string $resource): int
+    {
+        return (int) $this->db->createCommand(
+            'SELECT count(*) FROM realtime.outbox_events WHERE event_type=:event AND aggregate_id=:resource',
+            [':event' => $event, ':resource' => $resource],
+        )->queryScalar();
+    }
+
+    /** @return array{int,array} */
+    private function storageRequest(
+        string $operation,
+        string $method,
+        array $body = [],
+        array $query = [],
+        ?string $organization = null,
+        ?AuthenticatedIdentity $identity = null,
+    ): array {
+        $route = new CurrentRoute();
+        $route->setRouteWithArguments(Route::get('/files'), ['operation' => $operation]);
+        $request = (new ServerRequest(method: $method, queryParams: $query, headers: ['X-Education-Organization' => $organization ?? $this->organization]))
+            ->withParsedBody($body)
+            ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $identity ?? $this->studentIdentity);
+        $response = (new StorageAction())(
+            $request,
+            $route,
+            $this->access,
+            $this->service,
+            $this->container->get(StorageTransferService::class),
+            $this->container->get(ResponseFactory::class),
+        );
+        $stream = $response->getBody();
+        self::assertInstanceOf(DataStream::class, $stream);
+        $json = $stream->getData();
+        return [$response->getStatusCode(), $json['data'] ?? $json];
+    }
+
     public function testAgentManifestUploadAndConflictResolution(): void
     {
         $device = $this->devices->write('create_device', $this->deviceScope(), ['name' => 'Sync PC', 'number' => '5']);
@@ -212,6 +453,12 @@ final class StorageTest extends TestCase
 
         $ticket = $this->service->write('ticket', $this->studentScope, ['purpose' => 'upload', 'path' => 'mine.txt']);
         $this->service->uploadWithTicket($ticket['token'], $this->stream('mine'), hash('sha256', 'mine'));
+        $file = $this->store->fileByPath($this->studentScope, 'mine.txt');
+        self::assertNotNull($file);
+        [$code] = $this->storageRequest('delete_file', 'DELETE', ['path' => 'mine.txt', 'fileId' => $file['id']], identity: $secondIdentity);
+        self::assertSame(404, $code);
+        [$code] = $this->storageRequest('delete_file', 'DELETE', ['path' => 'mine.txt', 'fileId' => $file['id']], identity: $this->teacher);
+        self::assertSame(403, $code);
         $secondSpace = $this->service->read('space', $secondScope, []);
         $this->assertError(404, fn() => $this->service->agentSpace($this->id()));
         self::assertSame(0, $secondSpace['fileCount']);

@@ -57,7 +57,7 @@ try {
     if (message.type() === 'error' && !message.location().url?.includes('/api/'))
       errors.push(message.text());
   });
-  await page.goto(`${base}/settings/components`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
   await selectDropdown(page, 'demo-single', 'en');
   check(
     (await page.locator('#demo-single').innerText()) === 'English',
@@ -251,7 +251,7 @@ try {
     !native && (await page.locator('.app-menu').count()) === 0,
     'Native link menu was intercepted',
   );
-  await page.locator('.settings-layout h1').click({ button: 'right' });
+  await page.locator('.components-view').getByRole('heading', { level: 1 }).click({ button: 'right' });
   const pageActions = page.getByRole('menu', { name: 'Page actions', exact: true });
   await pageActions.waitFor();
   const actionIcons = await pageActions
@@ -325,7 +325,7 @@ try {
   await page.locator('#appearance-spacing-scale').focus();
   await page.keyboard.press('End');
   await page.getByRole('radio', { name: 'Spacious', exact: true }).check();
-  await page.getByRole('link', { name: 'Components', exact: true }).click();
+  await page.goto(`${base}/__dev/components`);
   await page.setViewportSize({ width: 320, height: 852 });
   await page.locator('#demo-hierarchy').click();
   await page.locator('[data-menu-id="tools"]').click();

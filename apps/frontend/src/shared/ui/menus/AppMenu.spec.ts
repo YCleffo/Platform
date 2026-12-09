@@ -26,6 +26,11 @@ function key(key: string) {
     new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
   );
 }
+function getNativeContext(selector: string): MouseEvent {
+  const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+  document.querySelector(selector)!.dispatchEvent(event);
+  return event;
+}
 
 describe('shared menus', () => {
   it('returns focus to the dropdown trigger after clearing the selection', async () => {
@@ -315,6 +320,102 @@ describe('shared menus', () => {
     }
   });
 
+  it('shares items between the visible trigger and contextual open in a dialog', async () => {
+    const dialog = document.createElement('section');
+    dialog.setAttribute('role', 'dialog');
+    document.body.appendChild(dialog);
+    const wrapper = mount(AppContextMenu, {
+      attachTo: dialog,
+      props: {
+        showTrigger: true,
+        items: [
+          { id: 'edit', label: 'Edit' },
+          { id: 'blocked', label: 'Transfer', disabled: true, description: 'No targets' },
+          { id: 'line', kind: 'separator', label: '' },
+          { id: 'delete', label: 'Delete', danger: true },
+        ],
+        label: 'Actions for Lynn',
+      },
+      slots: { default: '<div id="context-area">Area <input id="native-input"></div>' },
+      global,
+    });
+    try {
+      const trigger = wrapper.get<HTMLButtonElement>('button[aria-haspopup="menu"]').element;
+      expect(trigger.getAttribute('aria-label')).toBe('Actions for Lynn');
+      trigger.focus();
+      key('ArrowDown');
+      await flush();
+      const menuId = trigger.getAttribute('aria-controls');
+      expect(dialog.querySelector(`[id="${menuId}"]`)).not.toBeNull();
+      expect(document.activeElement?.getAttribute('data-menu-id')).toBe('edit');
+      key('ArrowDown');
+      expect(document.activeElement?.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement?.textContent).toContain('No targets');
+      key('Escape');
+      await flush();
+      expect(document.activeElement).toBe(trigger);
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      const input = getNativeContext('#native-input');
+      expect(input.defaultPrevented).toBe(false);
+      const area = getNativeContext('#context-area');
+      expect(area.defaultPrevented).toBe(true);
+      await flush();
+      const choice = dialog.querySelector<HTMLButtonElement>('[data-menu-id="delete"]')!;
+      choice.click();
+      choice.click();
+      await flush();
+      expect(wrapper.emitted('select')).toHaveLength(1);
+      expect(document.activeElement).toBe(trigger);
+      await wrapper.setProps({ items: [{ kind: 'separator', id: 'none', label: '' }] });
+      expect(wrapper.find('button[aria-haspopup="menu"]').exists()).toBe(false);
+      expect(getNativeContext('#context-area').defaultPrevented).toBe(false);
+    } finally {
+      wrapper.unmount();
+      dialog.remove();
+    }
+  });
+
+  it('renders real hrefs for the allowed navigation and activates a focused link with Space', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'start', component: { template: '<div />' } },
+        { path: '/edit/:id', name: 'edit', component: { template: '<div />' } },
+      ],
+    });
+    await router.push('/');
+    await router.isReady();
+    const wrapper = mount(AppContextMenu, {
+      attachTo: document.body,
+      props: {
+        label: 'Actions',
+        showTrigger: true,
+        items: [
+          { id: 'allowed', label: 'Edit', to: { name: 'edit', params: { id: 'l-42' } } },
+          { id: 'blocked', label: 'Blocked', disabled: true, to: '/edit/l-43' },
+        ],
+      },
+      global: { plugins: [router, i18n] },
+    });
+    try {
+      await wrapper.get('button[aria-haspopup="menu"]').trigger('click');
+      await flush();
+      expect(document.querySelector('a[data-menu-id="allowed"]')?.getAttribute('href')).toBe(
+        '/edit/l-42',
+      );
+      expect(document.querySelector('button[data-menu-id="blocked"]')?.hasAttribute('href')).toBe(
+        false,
+      );
+      key(' ');
+      await flush();
+      expect(router.currentRoute.value.fullPath).toBe('/edit/l-42');
+      expect(wrapper.emitted('select')).toHaveLength(1);
+      expect(wrapper.get('button[aria-haspopup="menu"]').attributes('aria-expanded')).toBe('false');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('renders a visible label and supports sizes s, m, l on dropdown', async () => {
     const wrapper = mount(AppDropdown, {
       props: {
@@ -488,6 +589,37 @@ describe('shared menus', () => {
       await vi.advanceTimersByTimeAsync(500);
       await nextTick();
       expect(document.querySelector('[data-menu-id="act"]')).toBeNull();
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives a long press to the nearest context and leaves native scrolling enabled', async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(
+      {
+        components: { AppContextMenu },
+        template: `<AppContextMenu label="Global" :items="[{id:'global',label:'Global'}]">
+        <AppContextMenu label="Local" :items="[{id:'local',label:'Local'}]"><div id="local-touch">row</div></AppContextMenu>
+      </AppContextMenu>`,
+      },
+      { attachTo: document.body, global },
+    );
+    try {
+      const event = new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        pointerType: 'touch',
+        pointerId: 2,
+        button: 0,
+      });
+      document.querySelector('#local-touch')?.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      await vi.advanceTimersByTimeAsync(500);
+      await nextTick();
+      expect(document.querySelector('[data-menu-id="local"]')).not.toBeNull();
+      expect(document.querySelector('[data-menu-id="global"]')).toBeNull();
     } finally {
       wrapper.unmount();
       vi.useRealTimers();

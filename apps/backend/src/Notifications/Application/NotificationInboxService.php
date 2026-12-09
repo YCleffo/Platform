@@ -171,8 +171,10 @@ final readonly class NotificationInboxService
     {
         return $this->access->countUnread(
             'organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)
-             AND (account_id IS NULL OR account_id = CAST(:account AS uuid)) AND ' . NotificationAccess::PERSONAL_VISIBILITY,
-            [':org' => $organizationId, ':person' => $personId, ':account' => $accountId],
+             AND (account_id IS NULL OR account_id = CAST(:account AS uuid)) AND ' . NotificationAccess::PERSONAL_VISIBILITY
+                . ' AND ' . NotificationAccess::BILLING_VISIBILITY,
+            [':org' => $organizationId, ':person' => $personId, ':account' => $accountId,
+                ':billingBinding' => $this->access->billingBinding($organizationId, $accountId)],
         );
     }
 

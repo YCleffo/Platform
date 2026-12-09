@@ -6,6 +6,8 @@ import { request as pwRequest } from 'playwright';
 import { launchBrowser, navigateClientSide } from './e2e-support.mjs';
 import { requireCoreE2ERuntime } from './core-e2e-runtime.mjs';
 
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
 const {
   backendUrl: BACKEND_URL,
   frontendUrl: FRONTEND_URL,
@@ -98,7 +100,7 @@ async function loginBrowser(browser, actor, targetPath) {
 }
 
 async function uploadMedia(apiCtx, token, orgId, kind, name, mime, bytes) {
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const sha256 = digest(bytes);
   const reserve = await apiReq(apiCtx, '/api/media/reserve', {
     method: 'POST',
     token,
@@ -129,6 +131,42 @@ async function uploadMedia(apiCtx, token, orgId, kind, name, mime, bytes) {
     assert.equal(confirmRes.status, 200, `media confirm failed: ${confirmRes.text}`);
   }
   return id;
+}
+
+async function publishAndPreviewStudentDocument(page, name, input) {
+  const signedResponse = (method) => (response) =>
+    response.request().method() === method &&
+    [...new URL(response.url()).searchParams.keys()].some((key) => key.toLowerCase() === 'x-amz-signature');
+  await navigateClientSide(page, '/student/documents');
+  const [put, confirmation] = await Promise.all([
+    page.waitForResponse(signedResponse('PUT')),
+    page.waitForResponse((response) =>
+      response.request().method() === 'POST' &&
+      /^\/api\/storage\/transfers\/[^/]+\/complete$/.test(new URL(response.url()).pathname)),
+    page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: input }),
+  ]);
+  assert.ok(put.ok(), `Signed Documents PUT failed with ${put.status()}`);
+  assert.equal(confirmation.status(), 200, 'Documents upload was not confirmed');
+  const { data: transfer } = await confirmation.json();
+  assert.equal(transfer.status, 'confirmed');
+  assert.equal(transfer.result.path, name);
+  assert.equal(transfer.result.version, 1);
+  assert.equal(transfer.result.sha256, digest(input));
+  assert.equal(transfer.result.size, input.length);
+
+  const row = page.locator('.edu-list__item').filter({ has: page.getByText(name, { exact: true }) });
+  const [response] = await Promise.all([
+    page.waitForResponse(signedResponse('GET')),
+    row.getByRole('button', { name: /^(Preview|Предпросмотр)$/ }).click(),
+  ]);
+  assert.ok(response.ok(), `Signed Documents preview failed with ${response.status()}`);
+  const bytes = await response.body();
+  assert.deepEqual(bytes, input, 'Student Documents preview returned different bytes');
+  const preview = page.getByRole('dialog', { name });
+  await preview.getByText(input.toString('utf8'), { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await preview.waitFor({ state: 'hidden' });
+  return bytes;
 }
 
 function testVoice() {
@@ -446,15 +484,21 @@ async function main() {
     assert.equal(m2.status, 201, m2.text);
     assert.equal(m1.json.data.id, m2.json.data.id, 'Duplicate message created on retry');
 
-    // 4. Attachment & Voice message via Media Foundation
+    // 4. Publish and preview in Student Documents, then pass those verified bytes to Media.
+    // The fixture hands over the bytes explicitly. Room access does not grant access to private Storage.
+    const documentName = 'student-notes.txt';
+    const documentBytes = await publishAndPreviewStudentDocument(
+      studentCtx.page, documentName, Buffer.from(`PLATFORM_15_B student document ${nonce}`),
+    );
+    await navigateClientSide(studentCtx.page, `/student/messages/${groupRoom.id}`);
     const docId = await uploadMedia(
       apiCtx,
       teacher.token,
       orgId,
       'document',
-      'notes.txt',
+      documentName,
       'text/plain',
-      Buffer.from('PLATFORM_15_B attachment'),
+      documentBytes,
     );
     const docMsgRes = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages`, {
       method: 'POST',
@@ -569,7 +613,19 @@ async function main() {
     });
     assert.equal(ticket.status, 200, ticket.text);
     const mediaUrl = new URL(ticket.json.data.url, BACKEND_URL);
-    assert.equal((await apiCtx.get(mediaUrl.href)).status(), 200);
+    const expiresAt = Date.parse(ticket.json.data.expiresAt);
+    assert.ok(expiresAt > Date.now(), 'Media returned a ticket without a future expiry');
+    const stream = await apiCtx.get(mediaUrl.href);
+    assert.equal(stream.status(), 200);
+    const attachmentBytes = await stream.body();
+    assert.deepEqual(attachmentBytes, documentBytes, 'The Media attachment changed the Documents bytes');
+    assert.equal(digest(attachmentBytes), digest(documentBytes));
+
+    // A person can own a Media asset independently of any chat room. Sending it still needs room access.
+    const studentDraftId = await uploadMedia(
+      apiCtx, student1.token, orgId, 'document', 'student-private-draft.txt', 'text/plain',
+      Buffer.from('Student-owned draft not shared with the room'),
+    );
 
     const foreignDocTicket = await apiReq(apiCtx, `/api/media/${docId}/playback`, {
       token: student1.token,
@@ -616,8 +672,36 @@ async function main() {
     });
     assert.equal(forbiddenMsgs.status, 404, 'Removed member still had access to room messages');
 
+    const forbiddenTicket = await apiReq(apiCtx, `/api/media/${docId}/playback`, {
+      token: student1.token,
+      orgId,
+    });
+    assert.ok([403, 404].includes(forbiddenTicket.status), 'Removed member received a new playback ticket');
+    const forbiddenAttachment = await apiReq(apiCtx, `/api/chat/rooms/${groupRoom.id}/messages`, {
+      method: 'POST',
+      token: student1.token,
+      orgId,
+      jsonBody: { kind: 'file', mediaAssetId: studentDraftId, body: 'Attachment after removal' },
+    });
+    assert.equal(forbiddenAttachment.status, 404, 'Removed member could publish an attachment in the room');
+
+    assert.ok(Date.now() < expiresAt, 'Playback ticket expired before revocation could be tested');
     const deniedStream = await apiCtx.get(mediaUrl.href);
-    assert.ok([403, 404].includes(deniedStream.status()), 'Revoked attachment ticket still worked');
+    assert.ok([403, 404].includes(deniedStream.status()), 'An unexpired playback ticket bypassed room revocation');
+    const ownerTicket = await apiReq(apiCtx, `/api/media/${docId}/playback`, {
+      token: teacher.token,
+      orgId,
+    });
+    assert.equal(ownerTicket.status, 200, 'Room removal revoked the asset owner’s access as well');
+
+    const ownDocuments = await apiReq(apiCtx, `/api/storage/files/versions?path=${encodeURIComponent(documentName)}`, {
+      token: student1.token,
+      orgId,
+    });
+    assert.equal(ownDocuments.status, 200, 'Room removal affected the student’s private Documents');
+    assert.deepEqual(ownDocuments.json.data.items.map(({ version, sha256 }) => ({ version, sha256 })), [
+      { version: 1, sha256: digest(documentBytes) },
+    ]);
 
     // 7. Reconnect check: reload student page / reconnect WS
     await studentCtx.page.reload({ waitUntil: 'domcontentloaded' });

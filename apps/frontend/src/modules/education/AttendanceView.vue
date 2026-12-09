@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue';
+import { useHorizontalOverflow } from '@/shared/composables/useHorizontalOverflow';
+import GroupNavigation from './GroupNavigation.vue';
+
+const tableOverflows = useHorizontalOverflow(useTemplateRef<HTMLElement>('tableRegion'));
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -141,6 +146,12 @@ async function reconcile(): Promise<void> {
         </template>
       </AppPageHeader>
     </template>
+    <template #navigation>
+      <GroupNavigation
+        :group-id="id"
+        active="attendance"
+      />
+    </template>
     <AppToolbar>
       <template #filters>
         <div class="edu-week-nav">
@@ -204,8 +215,10 @@ async function reconcile(): Promise<void> {
     />
     <template v-if="data?.lessons.length && roster.length">
       <div
+        ref="tableRegion"
         class="edu-attendance-scroll edu-table-wrap"
-        tabindex="0"
+        role="region"
+        :tabindex="tableOverflows ? 0 : undefined"
         :aria-label="t('education.attendance')"
       >
         <table class="edu-table edu-attendance-table">
@@ -277,7 +290,12 @@ async function reconcile(): Promise<void> {
           </tbody>
         </table>
       </div>
-      <p class="edu-table-scroll-hint">{{ t('education.tableScrollHint') }}</p>
+      <p
+        v-if="tableOverflows"
+        class="edu-table-scroll-hint"
+      >
+        {{ t('education.tableScrollHint') }}
+      </p>
     </template>
   </AppPage>
 </template>

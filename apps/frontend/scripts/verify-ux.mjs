@@ -44,6 +44,12 @@ try {
       return types.get(key);
     }
     EventTarget.prototype.addEventListener = function (type, listener, options) {
+      // Browser automation lazily installs its own global hit-test listener.
+      // Measure application listeners, not the Playwright injected script.
+      if (this === window && type === 'pointerdown' && options?.capture && options?.passive === false &&
+          new Error().stack?.includes('at InjectedScript._setupHitTargetInterceptors')) {
+        return add.call(this, type, listener, options);
+      }
       const listeners = records(this, type, options);
       const signal = options?.signal;
       if (listeners && !signal?.aborted) {
@@ -149,10 +155,11 @@ try {
   );
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-  await page.getByRole('link', { name: 'Components', exact: true }).click();
-  const baseline = await page.evaluate(() => window.__overlayListenerCount());
+  await page.goto(`${base}/__dev/components`);
   const iconButton = page.locator('button.app-icon-button[aria-label]:visible').first();
   const tooltip = page.locator('[role="tooltip"]');
+  await iconButton.waitFor();
+  const baseline = await page.evaluate(() => window.__overlayListenerCount());
   const iconLabel = await iconButton.getAttribute('aria-label');
   const originalStyle = await iconButton.getAttribute('style');
   for (const edge of ['top', 'bottom']) {
@@ -257,7 +264,7 @@ try {
   await page.evaluate(() => scrollTo(0, 0));
   await overflow(page);
   await shot(page, 'ux-settings-320-large-font');
-  await page.getByRole('link', { name: 'Компоненты', exact: true }).click();
+  await page.goto(`${base}/__dev/components`);
   await page.locator('#demo-hierarchy').click();
   await page.locator('[data-menu-id="tools"]').click();
   await overflow(page);

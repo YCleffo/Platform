@@ -240,7 +240,7 @@ try {
   assert.equal(await page.locator('.app-layout__menu-button').isVisible(), true);
 
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto(`${base}/settings/components`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/__dev/components`, { waitUntil: 'domcontentloaded' });
   await page.locator('main#main-content').waitFor();
   await page.waitForTimeout(400);
   await page.evaluate(() => window.scrollTo(0, 420));
@@ -250,7 +250,7 @@ try {
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'new route did not reset scroll');
   await page.goBack();
-  await page.waitForURL(`${base}/settings/components`);
+  await page.waitForURL(`${base}/__dev/components`);
   await page.waitForTimeout(900);
   assert.ok(
     (await page.evaluate(() => window.scrollY)) > 0,

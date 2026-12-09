@@ -52,7 +52,7 @@ final readonly class NotificationDeliveryService
             return null;
         }
 
-        $prefs = $this->resolveChannelPreferences($organizationId, [$personId], $cat);
+        $prefs = $this->resolveChannelPreferences($organizationId, [$personId], $cat, $accountId);
         $personPref = $prefs[$personId] ?? ['inApp' => true, 'realtime' => true, 'email' => false];
         if (!$personPref['inApp']) {
             return null;
@@ -189,7 +189,7 @@ final readonly class NotificationDeliveryService
         $payloadJson = $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR);
         $resolvedGroupKey = $groupKey !== null && $groupKey !== '' ? mb_substr($groupKey, 0, 160) : $cat;
 
-        $prefs = $this->resolveChannelPreferences($organizationId, $cleanPersonIds, $cat);
+        $prefs = $this->resolveChannelPreferences($organizationId, $cleanPersonIds, $cat, $accountId);
         $allowedInAppIds = array_values(array_filter(
             $cleanPersonIds,
             static fn(string $pid): bool => ($prefs[$pid]['inApp'] ?? true) === true,
@@ -315,7 +315,7 @@ final readonly class NotificationDeliveryService
      * @param list<string> $personIds
      * @return array<string, array{inApp: bool, realtime: bool, email: bool}>
      */
-    private function resolveChannelPreferences(string $organizationId, array $personIds, string $category): array
+    private function resolveChannelPreferences(string $organizationId, array $personIds, string $category, ?string $accountId): array
     {
         if ($category === 'security' || $personIds === []) {
             return [];
@@ -333,13 +333,14 @@ final readonly class NotificationDeliveryService
               AND p.category = :cat
               AND p.organization_id IN (CAST(:org AS uuid), CAST(:zero AS uuid))
              WHERE a.person_id = ANY(CAST(:persons AS uuid[]))
-               AND a.status = \'active\'
+               AND a.status = \'active\' AND (CAST(:account AS uuid) IS NULL OR a.id = CAST(:account AS uuid))
              ORDER BY a.person_id, (p.organization_id = CAST(:org AS uuid)) DESC NULLS LAST',
             [
                 ':cat' => $category,
                 ':org' => $organizationId,
                 ':zero' => NotificationAccess::ZERO_ORG,
                 ':persons' => '{' . implode(',', $personIds) . '}',
+                ':account' => $accountId,
             ],
         )->queryAll();
 

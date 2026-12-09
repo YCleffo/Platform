@@ -1,4 +1,5 @@
 import type { Component } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
 
 /** IDs must be unique throughout a menu tree. Labels are plain text, never HTML. */
 export interface MenuItem {
@@ -9,6 +10,8 @@ export interface MenuItem {
   shortcut?: string;
   icon?: Component;
   disabled?: boolean;
+  danger?: boolean;
+  to?: RouteLocationRaw;
   checked?: boolean;
   checkType?: 'radio' | 'checkbox';
   children?: readonly MenuItem[];

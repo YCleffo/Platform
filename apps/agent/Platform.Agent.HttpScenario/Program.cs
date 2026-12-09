@@ -84,8 +84,26 @@ try
     Require(File.ReadAllText(aFile) == a.GetProperty("initialContent").GetString(), "A did not receive the server document.");
     File.WriteAllText(aFile, "A edited over actual HTTP");
     File.WriteAllText(Path.Combine(state.DocumentsRoot!, "A-notes.txt"), "A private notes");
-    await End(local: false);
-    Console.WriteLine("PASS HTTP A: enrollment, restoration, teacher end, verified upload and cleanup");
+    var aSession = state.SessionId!;
+    var aRoot = state.DocumentsRoot!;
+    await Control("end");
+    using (var disruptedTransport = new DropConfirmedSyncResponse())
+    using (var disruptedHttp = new HttpClient(disruptedTransport, disposeHandler: false) { BaseAddress = http.BaseAddress })
+    {
+        var disruptedLoop = new AgentLoop(state, new AgentApiClient(disruptedHttp), new TestSessionManager(profileDirectory));
+        await disruptedLoop.TickOnceAsync(cancellation.Token);
+        Require(disruptedTransport.Dropped, "No successful Storage confirmation was interrupted.");
+        Require(state.SessionStatus == SessionStateMachine.SyncPending && !state.StorageConfirmed && !state.CleanupDone,
+            "A dropped receipt must not authorize cleanup.");
+        Require(File.ReadAllText(aFile) == "A edited over actual HTTP" && File.ReadAllText(Path.Combine(aRoot, "A-notes.txt")) == "A private notes",
+            "Journal recovery must preserve local Documents byte for byte.");
+    }
+    state = StateJournal.Load(Path.Combine(temporary, "state"));
+    Require(state.SessionId == aSession && state.PendingManifestVersion > 0, "The restarted agent lost the pending manifest.");
+    loop = new AgentLoop(state, api, new TestSessionManager(profileDirectory));
+    await TickUntil(SessionStateMachine.Closed);
+    Require(!Directory.Exists(aRoot), "Profile remains after the verified receipt was recovered.");
+    Console.WriteLine("PASS HTTP A: enrollment, restoration, lost Storage receipt, restart, verified retry and cleanup");
 
     Begin("B session");
     await Start("B");
@@ -188,4 +206,26 @@ static async Task<string> Docker(CancellationToken cancellation, params string[]
     var error = await errorTask;
     if (process.ExitCode != 0) throw new InvalidOperationException("Test fixture control failed: " + error);
     return output;
+}
+
+sealed class DropConfirmedSyncResponse() : DelegatingHandler(new HttpClientHandler())
+{
+    public bool Dropped { get; private set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var response = await base.SendAsync(request, cancellationToken);
+        if (!Dropped && request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/api/device-agent/storage/sync"
+            && response.IsSuccessStatusCode)
+        {
+            using var receipt = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (receipt.RootElement.GetProperty("data").GetProperty("confirmed").GetBoolean())
+            {
+                response.Dispose();
+                Dropped = true;
+                throw new HttpRequestException("Test interruption after confirmed Storage response.");
+            }
+        }
+        return response;
+    }
 }

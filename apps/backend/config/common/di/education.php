@@ -18,7 +18,6 @@ use App\Education\Application\StudentFamily;
 use App\Education\Application\HomeworkService;
 use App\Education\Application\HomeworkStore;
 use App\Education\Application\HomeworkExtensions;
-use App\Education\Application\ActivityResultSink;
 use App\Education\Application\AchievementService;
 use App\Education\Application\ActivityResultView;
 use App\Education\Infrastructure\PostgresHomeworkStore;
@@ -41,7 +40,6 @@ return [
     CurriculumStore::class => ['class' => PostgresCurriculumStore::class],
     HomeworkStore::class => ['class' => PostgresHomeworkStore::class],
     HomeworkExtensions::class => ['class' => PostgresHomeworkExtensions::class],
-    ActivityResultSink::class => ['class' => \App\Education\Infrastructure\EducationActivityEvents::class],
     ...(getenv('EDUCATION_ENABLED') === '1' ? [
         ActivityResultListenerInterface::class => ['class' => \App\Education\Infrastructure\EducationActivityJournalAdapter::class],
     ] : []),
@@ -59,7 +57,6 @@ return [
         'achievements' => \Yiisoft\Definitions\Reference::to(AchievementService::class),
         'activityView' => \Yiisoft\Definitions\Reference::to(ActivityResultView::class),
         'pluginRegistry' => \Yiisoft\Definitions\Reference::to(ActivityPluginRegistry::class),
-        'activityResults' => \Yiisoft\Definitions\Reference::to(ActivityResultSink::class),
     ]],
     EducationRosterService::class => ['__construct()' => [
         'notificationEngine' => \Yiisoft\Definitions\Reference::to(NotificationsService::class),
@@ -67,7 +64,6 @@ return [
     EducationFileService::class => [],
     EducationService::class => ['__construct()' => [
         'curriculum' => \Yiisoft\Definitions\Reference::to(CurriculumStore::class),
-        'activityResults' => \Yiisoft\Definitions\Reference::to(ActivityResultSink::class),
         'homework' => \Yiisoft\Definitions\Reference::to(HomeworkService::class),
         'families' => \Yiisoft\Definitions\Reference::to(StudentFamily::class),
         'activityEngine' => \Yiisoft\Definitions\Reference::to(ActivityEngineService::class),

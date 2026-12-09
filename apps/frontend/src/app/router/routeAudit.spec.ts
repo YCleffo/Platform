@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { parse } from 'vue/compiler-sfc';
 import { NodeTypes, type TemplateChildNode } from '@vue/compiler-dom';
 import ts from 'typescript';
@@ -306,12 +306,13 @@ it('checks static navigation against the registered Vue Router routes', () => {
     for (const node of descriptor.template?.ast?.children ?? []) inspectTemplate(node, path);
   }
 
-  const output = join('screenshots', 'frontend09-route-audit.json');
-  mkdirSync('screenshots', { recursive: true });
+  expect(routes.length).toBeGreaterThan(0);
+  expect(results.filter(({ status }) => status === 'broken')).toEqual([]);
+  const output = process.env.FRONTEND09_ROUTE_AUDIT ?? join('screenshots', 'frontend09-route-audit.json');
+  const evidence = process.env.FRONTEND09_ROUTE_EVIDENCE && JSON.parse(process.env.FRONTEND09_ROUTE_EVIDENCE);
+  mkdirSync(dirname(output), { recursive: true });
   const runtimeLinks = results
     .filter(({ status }) => status === 'browser-verification')
     .map((link) => ({ ...link, classification: classifyRuntimeLink(link) }));
-  writeFileSync(output, JSON.stringify({ configurations, routes, links: results, runtimeLinks }, null, 2) + '\n');
-  expect(routes.length).toBeGreaterThan(0);
-  expect(results.filter(({ status }) => status === 'broken')).toEqual([]);
+  writeFileSync(output, JSON.stringify({ evidence, configurations, routes, links: results, runtimeLinks }, null, 2) + '\n');
 }, 20_000);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { commercialAuth } from '@/core/api';
 import { ApiError } from '@/shared/api/errors';
@@ -29,10 +29,15 @@ const formError = ref<string | null>(null);
 const passwordError = ref<string | null>(null);
 const codeError = ref<string | null>(null);
 let succeeded = false;
+let generation = 0;
+onScopeDispose(() => {
+  generation += 1;
+});
 
 watch(
   open,
   async (value) => {
+    const request = ++generation;
     if (value) {
       succeeded = false;
       password.value = '';
@@ -46,7 +51,7 @@ watch(
       mfaEnabled.value = false;
       try {
         const status = await commercialAuth.mfaStatus();
-        mfaEnabled.value = status.enabled;
+        if (request === generation && open.value) mfaEnabled.value = status.enabled;
       } catch {
         // Password-only reauthentication remains possible; the API is authoritative.
       }
@@ -56,7 +61,7 @@ watch(
       emit('cancelled');
     }
   },
-  { immediate: true },
+  { immediate: true, flush: 'sync' },
 );
 
 async function submit(): Promise<void> {
@@ -77,16 +82,19 @@ async function submit(): Promise<void> {
     return;
   }
   submitting.value = true;
+  const request = generation;
   try {
     await commercialAuth.reauthenticate({
       password: password.value,
       code: hasCode ? code.value.trim() : undefined,
       recoveryCode: hasRecovery ? recoveryCode.value.trim() : undefined,
     });
+    if (request !== generation || !open.value) return;
     succeeded = true;
     open.value = false;
     emit('authenticated');
   } catch (failure) {
+    if (request !== generation || !open.value) return;
     if (failure instanceof ApiError) {
       if (failure.code === 'invalid_credentials' || failure.code === 'current_password_invalid') {
         passwordError.value = t('auth.invalidCredentials');
@@ -106,7 +114,7 @@ async function submit(): Promise<void> {
       formError.value = resolveErrorMessage(failure);
     }
   } finally {
-    submitting.value = false;
+    if (request === generation) submitting.value = false;
   }
 }
 </script>

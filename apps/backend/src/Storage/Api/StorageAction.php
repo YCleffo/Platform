@@ -122,7 +122,10 @@ final readonly class StorageAction
             if ($request->getMethod() === 'GET') {
                 return $responses->success($service->read($operation, $scope, $request->getQueryParams(), $id));
             }
-            return $responses->success($service->write($operation, $scope, $body, $id))->withStatus(
+            if ($operation === 'delete_file' && !array_key_exists('path', $body) && array_key_exists('path', $request->getQueryParams())) {
+                $body['path'] = $request->getQueryParams()['path'];
+            }
+            return $responses->success($service->write($operation, $scope, $body, $id, $identity))->withStatus(
                 $operation === 'ticket' ? 201 : 200,
             );
         } catch (StorageError $error) {

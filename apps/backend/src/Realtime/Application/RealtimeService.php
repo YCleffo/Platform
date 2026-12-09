@@ -271,6 +271,12 @@ final readonly class RealtimeService
         return count($succeededSeqs);
     }
 
+    /** An API caller can nudge the relay only after any enclosing application transaction commits. */
+    public function relayCommittedPending(int $limit = 100): int
+    {
+        return $this->db->getTransaction() === null ? $this->relayPending($limit) : 0;
+    }
+
     /**
      * Claims un-dispatched durable events using lease locking (`locked_until`), publishes to Redis,
      * and sets `dispatched_at` ONLY after Redis publish succeeds. Failed events receive exponential backoff

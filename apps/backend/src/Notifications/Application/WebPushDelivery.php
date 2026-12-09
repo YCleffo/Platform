@@ -20,6 +20,7 @@ final readonly class WebPushDelivery
         private ConnectionInterface $db,
         private PermissionService $permissions,
         private ?NotificationsService $notifications = null,
+        private ?BillingNotificationRecipientPolicy $billing = null,
     ) {}
 
     public static function publicKey(): string
@@ -79,7 +80,7 @@ final readonly class WebPushDelivery
                         notifications.quiet_until(settings, now())::text AS \"quietUntil\",
                         COALESCE(preference.sound, true) AS sound, COALESCE(settings.vibrate, false) AS vibrate,
                         n.priority, n.category, n.title, n.body, n.resource_path AS \"resourcePath\",
-                        n.group_key AS \"groupKey\",
+                        n.group_key AS \"groupKey\", n.payload->>'billingBindingId' AS \"billingBindingId\",
                         d.click_token::text AS token, n.parent_student_id::text AS student,
                         s.organization_id::text AS organization, s.person_id::text AS person
                  FROM notifications.push_subscriptions s
@@ -118,7 +119,20 @@ final readonly class WebPushDelivery
             $sendable = is_array($subscription)
                 && $this->permissions->hasPermission((string) $subscription['account'], 'notifications.use')
                 && $this->canDeliverToAudience($subscription, $job['notificationId']);
-            if (!$job['exhausted'] && $sendable && is_string($subscription['quietUntil'])
+            $billingRetry = false;
+            if (!$job['exhausted'] && $sendable && $subscription['category'] === 'billing') {
+                try {
+                    $sendable = $this->billing?->noticeAllowed(
+                        $subscription['billingBindingId'],
+                        (string) $subscription['organization'],
+                        (string) $subscription['account'],
+                    ) === true;
+                } catch (\DomainException) {
+                    $sendable = false;
+                    $billingRetry = true;
+                }
+            }
+            if (!$job['exhausted'] && $sendable && is_array($subscription) && is_string($subscription['quietUntil'])
                 && $subscription['category'] !== 'security' && $subscription['priority'] !== 'urgent') {
                 $this->db->createCommand(
                     'UPDATE notifications.push_deliveries SET available_at = CAST(:quietUntil AS timestamptz),
@@ -132,6 +146,7 @@ final readonly class WebPushDelivery
             }
             $outcome = match (true) {
                 $job['exhausted'] => ['outcome' => 'failed', 'retryAfter' => null],
+                $billingRetry => ['outcome' => 'retry', 'retryAfter' => null],
                 is_array($subscription) && $sendable =>
                     self::send(
                         (string) $subscription['endpoint'],

@@ -715,6 +715,9 @@
                         },
                         {
                           "$ref": "#/components/schemas/LogicResult"
+                        },
+                        {
+                          "$ref": "#/components/schemas/PendingActivityResult"
                         }
                       ]
                     }
@@ -2131,9 +2134,46 @@
         ],
         "additionalProperties": false
       },
+      "PendingActivityResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A submission persisted by the Activity engine without a visible grade. No score or answer key is returned before publication.",
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PENDING_REVIEW",
+              "EVALUATED",
+              "COMPLETED",
+              "EXPIRED"
+            ]
+          },
+          "resultsPublished": {
+            "type": "boolean",
+            "const": false
+          }
+        },
+        "required": [
+          "attemptId",
+          "state",
+          "resultsPublished"
+        ]
+      },
       "TypingResult": {
         "type": "object",
         "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["EVALUATED", "COMPLETED", "EXPIRED"]
+          },
+          "resultsPublished": {
+            "type": "boolean",
+            "const": true
+          },
           "attemptId": {
             "type": "string",
             "format": "uuid"
@@ -2234,6 +2274,14 @@
       "LogicResult": {
         "type": "object",
         "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["EVALUATED", "COMPLETED", "EXPIRED"]
+          },
+          "resultsPublished": {
+            "type": "boolean",
+            "const": true
+          },
           "attemptId": {
             "type": "string",
             "format": "uuid"

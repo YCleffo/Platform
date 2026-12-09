@@ -9,8 +9,10 @@ use App\Media\Application\MediaAccessAuthorizer;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageFileAdapter;
+use App\Storage\Application\WorkspaceStorageTrash;
 use App\Storage\Infrastructure\S3Config;
 use App\Storage\Infrastructure\S3Objects;
+use App\Storage\Infrastructure\StorageFileTrashProvider;
 use App\Workspace\Application\DashboardProviderRegistry;
 use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\SearchProviderRegistry;
@@ -40,9 +42,9 @@ use App\Workspace\Infrastructure\Search\DeviceSearchProvider;
 use App\Workspace\Infrastructure\Search\DocumentsSearchProvider;
 use App\Workspace\Infrastructure\Search\EducationSearchProvider;
 use App\Workspace\Infrastructure\Search\SectionSearchProvider;
-use App\Workspace\Infrastructure\StorageFileTrashProvider;
 use Psr\Container\ContainerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Definitions\Reference;
 
 return [
     DashboardProviderRegistry::class => static function (
@@ -93,14 +95,16 @@ return [
     TrashProviderRegistry::class => static function (
         ConnectionInterface $db,
         WorkspaceAccess $access,
+        RealtimeService $realtime,
     ): TrashProviderRegistry {
         return new TrashProviderRegistry([
-            new StorageFileTrashProvider($db, $access),
+            new StorageFileTrashProvider($db, $access, $realtime),
             new MediaAssetTrashProvider($db, $access),
             new ActivityItemTrashProvider($db, $access),
             new EducationHomeworkTrashProvider($db, $access),
         ]);
     },
+    WorkspaceStorageTrash::class => Reference::to(WorkspaceTrashService::class),
     WorkspaceTrashService::class => static function (
         ConnectionInterface $db,
         WorkspaceAccess $access,

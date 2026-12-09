@@ -809,6 +809,336 @@
     },
     {
       "rls": false,
+      "name": "billing_notification_recipients",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": "uuidv7()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "deployment_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "core_organization_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "core_account_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "granted_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "clock_timestamp()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "confirmed_after_cursor",
+          "type": "bigint",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "int8",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "billing_notification_recipients_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX billing_notification_recipients_pkey ON commercial.billing_notification_recipients USING btree (id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "deployment_id"
+          ],
+          "name": "billing_recipient_active_deployment",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(revoked_at IS NULL)",
+          "definition": "CREATE UNIQUE INDEX billing_recipient_active_deployment ON commercial.billing_notification_recipients USING btree (deployment_id) WHERE (revoked_at IS NULL)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "deployment_id"
+          ],
+          "name": "billing_recipient_deployment_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX billing_recipient_deployment_idx ON commercial.billing_notification_recipients USING btree (deployment_id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "owner_user_id"
+          ],
+          "name": "billing_recipient_owner_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE INDEX billing_recipient_owner_idx ON commercial.billing_notification_recipients USING btree (owner_user_id)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "n",
+          "name": "billing_notification_recipients_core_account_id_not_null",
+          "columns": [
+            "core_account_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL core_account_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "billing_notification_recipients_core_organization_id_not_null",
+          "columns": [
+            "core_organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL core_organization_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "billing_notification_recipients_deployment_id_fkey",
+          "columns": [
+            "deployment_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (deployment_id) REFERENCES commercial.deployments(id) ON DELETE RESTRICT",
+          "target_table": "deployments",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "billing_notification_recipients_deployment_id_not_null",
+          "columns": [
+            "deployment_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL deployment_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "billing_notification_recipients_granted_at_not_null",
+          "columns": [
+            "granted_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL granted_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "billing_notification_recipients_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "billing_notification_recipients_owner_user_id_fkey",
+          "columns": [
+            "owner_user_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (owner_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT",
+          "target_table": "control_users",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "billing_notification_recipients_owner_user_id_not_null",
+          "columns": [
+            "owner_user_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL owner_user_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "billing_notification_recipients_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "billing_recipient_confirmation_check",
+          "columns": [
+            "confirmed_at",
+            "confirmed_after_cursor"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (confirmed_at IS NULL AND confirmed_after_cursor IS NULL OR confirmed_at IS NOT NULL AND confirmed_after_cursor >= 0 AND confirmed_after_cursor IS NOT NULL)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "billing_profiles",
       "schema": "commercial",
       "columns": [
@@ -25723,7 +26053,8 @@
     "ControlPlane\\Migrations\\Version20261023000100",
     "ControlPlane\\Migrations\\Version20261031000100",
     "ControlPlane\\Migrations\\Version20261031000200",
-    "ControlPlane\\Migrations\\Version20261106000100"
+    "ControlPlane\\Migrations\\Version20261106000100",
+    "ControlPlane\\Migrations\\Version20261209000100"
   ],
   "migration_sources": [
     {
@@ -25897,6 +26228,10 @@
     {
       "path": "apps/control-plane/migrations/Version20261106000100.php",
       "sha256": "d6e7998e068b1aaa4ab66b830ec2f24c2553f174159f3262f8f11c21d31e77cb"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261209000100.php",
+      "sha256": "00dbc8972d2315dddd82721479297003d6e9227b362f91baf53556f46892e3d5"
     }
   ]
 }

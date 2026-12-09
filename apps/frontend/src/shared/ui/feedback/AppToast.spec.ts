@@ -1,15 +1,19 @@
-import { beforeEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
-import AppToast from './AppToast.vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearToasts, useToast } from '@/shared/composables/useToast';
 import { i18n } from '@/shared/i18n';
+import AppToast from './AppToast.vue';
+
+beforeEach(() => {
+  clearToasts();
+});
+afterEach(() => {
+  clearToasts();
+  vi.useRealTimers();
+});
 
 describe('AppToast', () => {
-  beforeEach(() => {
-    clearToasts();
-  });
-
   it('renders a toast and dismisses it manually', async () => {
     const { show } = useToast();
     show('Saved', 'success', 0);
@@ -28,7 +32,6 @@ describe('AppToast', () => {
       expect(document.body.textContent).not.toContain('Saved');
     } finally {
       wrapper.unmount();
-      clearToasts();
     }
   });
 
@@ -38,8 +41,41 @@ describe('AppToast', () => {
       show(`Toast ${index}`, 'info', 0);
     }
     expect(toasts.value.length).toBeLessThanOrEqual(4);
-
     clearToasts();
     expect(toasts.value).toHaveLength(0);
+  });
+
+  it('keeps undo separate from dismiss and consumes it only once', async () => {
+    const { show, takeAction } = useToast();
+    const undo = vi.fn();
+    const wrapper = mount(AppToast, { global: { plugins: [i18n], stubs: { Teleport: true } } });
+    show('Moved to Trash', 'success', 10_000, { label: 'Undo', run: undo });
+    await nextTick();
+    const buttons = wrapper.findAll('button');
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]?.text()).toBe('Undo');
+    await buttons[1]?.trigger('click');
+    expect(wrapper.find('button').exists()).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+
+    const id = show('Moved to Trash', 'success', 10_000, { label: 'Undo', run: undo });
+    await nextTick();
+    await wrapper.get('button').trigger('click');
+    await takeAction(id);
+    expect(undo).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('expires after ten seconds without invoking the action', async () => {
+    vi.useFakeTimers();
+    const { show, takeAction, toasts } = useToast();
+    const undo = vi.fn();
+    const id = show('Moved to Trash', 'success', 10_000, { label: 'Undo', run: undo });
+    vi.advanceTimersByTime(9_999);
+    expect(toasts.value).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(toasts.value).toHaveLength(0);
+    await takeAction(id);
+    expect(undo).not.toHaveBeenCalled();
   });
 });

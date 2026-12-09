@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitForMailToken } from './e2e-support.mjs';
+import { beforeMailAction, waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
 
 test('Mailpit polling accepts a fresh link only for the exact recipient', async (t) => {
   const requests = [];
@@ -29,4 +30,38 @@ test('Mailpit HTTP errors identify the failed stage without inspecting message b
   await assert.rejects(waitForMailToken('http://mailpit.test', 'owner@example.test'), {
     message: 'Mailpit search failed: HTTP 503',
   });
+});
+
+test('a verification lookup never opens pre-existing, older, unrelated or wrong-purpose mail', async (t) => {
+  const recipient = 'owner@example.test';
+  const time = '2026-12-09T04:20:00Z';
+  const subject = 'Verify your Platform email address';
+  const summary = (ID, { Address = recipient, Subject = subject, Created = time } = {}) => ({ ID, To: [{ Address }], Created, Subject });
+  const messageReads = [];
+  let searches = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.method, undefined, 'a lookup never deletes or marks all mail');
+    if (url.pathname.endsWith('/search')) {
+      searches++;
+      const messages = [summary('existing')];
+      if (searches > 1) messages.push(
+        summary('older-outside-the-first-page', { Created: '2026-12-09T04:19:59Z' }),
+        summary('unrelated', { Address: 'other@example.test' }),
+        summary('reset', { Subject: 'Reset your password' }),
+        summary('invalidated-in-transit'),
+        summary('current'),
+      );
+      return Response.json({ messages }, { headers: { date: new Date(time).toUTCString() } });
+    }
+    messageReads.push(url.pathname);
+    const token = url.pathname.endsWith('/invalidated-in-transit') ? 'invalidated' : 'fic-token';
+    return Response.json({ Text: `https://host.test/verify-email?token=${token}` });
+  });
+
+  const boundary = await beforeMailAction('http://mailpit.test', recipient);
+  const token = await waitForVerificationToken('http://mailpit.test', recipient, {
+    boundary, matches: (message) => message.Subject === subject, accept: async (value) => value !== 'invalidated',
+  });
+  assert.equal(token, 'fic-token');
+  assert.deepEqual(messageReads, ['/api/v1/message/invalidated-in-transit', '/api/v1/message/current']);
 });

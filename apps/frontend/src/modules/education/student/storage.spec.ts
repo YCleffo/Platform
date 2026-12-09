@@ -26,23 +26,33 @@ beforeEach(() => {
   vi.mocked(uploadSigned).mockReset();
 });
 describe('storage operations', () => {
-  it('loads every file page and rejects a looping server cursor', async () => {
-    vi.mocked(coreAdminHttp.request)
-      .mockResolvedValueOnce({ items: [file], limit: 50, offset: 0, nextOffset: 50 })
-      .mockResolvedValueOnce({
-        items: [{ ...file, path: 'nested/other.txt' }],
-        limit: 50,
-        offset: 50,
-        nextOffset: null,
-      });
-    expect(await storageApi.allFiles(org)).toHaveLength(2);
+  it('loads one folder page using a literal encoded path and rejects a looping server cursor', async () => {
+    const page = {
+      items: [file],
+      folders: ['projects/assets'],
+      limit: 50,
+      offset: 0,
+      nextOffset: 50,
+    };
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(page);
+    await expect(storageApi.directory(org, 'projects', 0)).resolves.toEqual(page);
+    expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
+    expect(coreAdminHttp.request).toHaveBeenCalledWith(
+      '/storage/files?folder=projects&offset=0',
+      expect.anything(),
+    );
     vi.mocked(coreAdminHttp.request).mockResolvedValue({
       items: [],
+      folders: [],
       limit: 50,
       offset: 0,
       nextOffset: 0,
     });
-    await expect(storageApi.allFiles(org)).rejects.toBeInstanceOf(ApiResponseError);
+    await expect(storageApi.directory(org, 'a/b%_ c', 0)).rejects.toBeInstanceOf(ApiResponseError);
+    expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
+      '/storage/files?folder=a%2Fb%25_+c&offset=0',
+      expect.anything(),
+    );
   });
   it('renames using the actual API and validates deletion acknowledgements', async () => {
     vi.mocked(coreAdminHttp.request).mockResolvedValue(file);
@@ -53,6 +63,16 @@ describe('storage operations', () => {
     );
     vi.mocked(coreAdminHttp.request).mockResolvedValue({ path: 'someone-else.txt', deleted: true });
     await expect(storageApi.deleteFile(org, file.path)).rejects.toBeInstanceOf(ApiResponseError);
+    const acknowledgement = { path: file.path, deleted: true, trashItemId: org };
+    vi.mocked(coreAdminHttp.request).mockResolvedValue(acknowledgement);
+    await expect(storageApi.deleteFile(org, file.path, file.id)).resolves.toEqual(acknowledgement);
+    expect(coreAdminHttp.request).toHaveBeenLastCalledWith(
+      '/storage/files',
+      expect.objectContaining({
+        method: 'DELETE',
+        body: { path: file.path, fileId: file.id },
+      }),
+    );
   });
   it('preserves server HTTP failure status for file upload errors', async () => {
     vi.mocked(coreAdminHttp.request).mockRejectedValueOnce(

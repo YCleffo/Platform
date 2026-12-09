@@ -176,7 +176,9 @@ final class CrossPlaneHttpRuntimeTest extends RefundTestCase
                 proc_close($server);
             }
             if ($installationId !== null) {
-                $core->createCommand('TRUNCATE platform_runtime.entitlement_documents, platform_runtime.installations')->execute();
+                $core->createCommand(
+                    'TRUNCATE notifications.billing_recipient_consents, platform_runtime.entitlement_documents, platform_runtime.installations',
+                )->execute();
             }
             if ($this->connection->isTransactionActive()) { $this->connection->rollBack(); }
             $this->connection->beginTransaction();

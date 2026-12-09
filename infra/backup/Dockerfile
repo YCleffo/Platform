@@ -3,7 +3,8 @@
 ARG POSTGRES_IMAGE=platform-postgres:local
 FROM ${POSTGRES_IMAGE}
 
-RUN apt-get update && apt-get install -y --no-install-recommends jq \
+RUN apt-get -o Acquire::Retries=0 -o Acquire::http::No-Cache=true update \
+    && apt-get -o Acquire::Retries=0 -o Acquire::http::No-Cache=true install -y --no-install-recommends jq \
     && rm -rf /var/lib/apt/lists/*
 COPY backup.sh /opt/backup/backup.sh
 COPY deployment.sh /opt/backup/deployment.sh

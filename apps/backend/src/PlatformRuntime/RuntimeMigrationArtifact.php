@@ -14,33 +14,22 @@ final readonly class RuntimeMigrationArtifact
 {
     public function __construct(private ConnectionInterface $db) {}
 
-    /** @return list<string> */
-    public function validateHistory(string $directory = '/app/migrations/sql'): array
+    /** @return array{problems: list<string>, pending: list<string>} */
+    public function validateHistory(bool $education = false): array
     {
-        $files = glob(rtrim($directory, '/') . '/*.sql') ?: [];
-        $available = array_map('basename', $files);
-        sort($available, SORT_STRING);
-        if ($available === []) {
-            throw new DomainException('Migration artifact is empty.');
-        }
-        $table = $this->db->createCommand("SELECT to_regclass('public.platform_migrations')")->queryScalar();
-        if ($table === false || $table === null) {
-            return $available;
-        }
-        $applied = $this->db->createCommand('SELECT migration_name FROM public.platform_migrations ORDER BY migration_name')->queryColumn();
-        foreach ($applied as $name) {
-            if (!is_string($name) || !in_array($name, $available, true)) {
-                throw new DomainException('Applied migration is absent from target artifact.');
-            }
-        }
-        return $available;
+        return $this->timeline()->validateHistory($education);
     }
 
     public function apply(bool $education = false): void
     {
+        $this->timeline()->apply($education);
+    }
+
+    private function timeline(): MigrationTimeline
+    {
         if (!$this->db instanceof PdoConnectionInterface) {
             throw new DomainException('Runtime migrations require the PostgreSQL PDO adapter.');
         }
-        (new MigrationTimeline($this->db->getActivePdo(), dirname(__DIR__, 2) . '/migrations'))->apply($education);
+        return new MigrationTimeline($this->db->getActivePdo(), dirname(__DIR__, 2) . '/migrations');
     }
 }

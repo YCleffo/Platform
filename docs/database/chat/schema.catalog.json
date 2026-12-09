@@ -2591,7 +2591,7 @@
     "chat"
   ],
   "functions": [],
-  "server_version": "18.3",
+  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_chat_foundation.sql",
     "002_chat_consolidation.sql",

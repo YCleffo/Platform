@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace ControlPlane\Infrastructure\Http;
 
 use ControlPlane\Billing\Application\BillingNotificationFeed;
+use ControlPlane\Billing\Application\BillingNotificationRecipient;
 use ControlPlane\M2m\DeploymentCredentialService;
+use ControlPlane\M2m\DeploymentIdentity;
 use ControlPlane\M2m\DeploymentScopePolicy;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -18,10 +20,71 @@ final readonly class M2mBillingEventsController
         private DeploymentCredentialService $credentials,
         private DeploymentScopePolicy $scopes,
         private BillingNotificationFeed $feed,
+        private BillingNotificationRecipient $recipient,
     ) {}
 
     #[Route('/api/m2m/billing/events', name: 'm2m_billing_events', methods: ['GET'])]
     public function list(Request $request): JsonResponse
+    {
+        $identity = $this->identity($request);
+        if ($identity instanceof JsonResponse) {
+            return $identity;
+        }
+        $afterRaw = (string) $request->query->get('after', '0');
+        $limitRaw = (string) $request->query->get('limit', '100');
+        if (preg_match('/\A(?:0|[1-9][0-9]{0,17})\z/D', $afterRaw) !== 1
+            || preg_match('/\A(?:[1-9][0-9]{0,2})\z/D', $limitRaw) !== 1
+            || (int) $limitRaw > 100) {
+            return new JsonResponse(['error' => ['code' => 'invalid_cursor']], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        try {
+            // Older consumers do not bind individual recipients and must never receive financial data.
+            $page = $request->query->getString('recipient_contract') === '1'
+                ? $this->feed->page($identity->deploymentId, (int) $afterRaw, (int) $limitRaw)
+                : ['events' => [], 'next_cursor' => $afterRaw];
+        } catch (\InvalidArgumentException) {
+            return new JsonResponse(['error' => ['code' => 'invalid_cursor']], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        $response = new JsonResponse($page);
+        $response->headers->set('Cache-Control', 'no-store');
+        return $response;
+    }
+
+    #[Route('/api/m2m/billing/recipient', name: 'm2m_billing_recipient', methods: ['GET'])]
+    public function recipient(Request $request): JsonResponse
+    {
+        $identity = $this->identity($request);
+        return $identity instanceof JsonResponse ? $identity
+            : new JsonResponse(['recipient' => $this->recipient->active($identity->deploymentId)], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/api/m2m/billing/recipient/confirm', name: 'm2m_billing_recipient_confirm', methods: ['POST'])]
+    public function confirm(Request $request): JsonResponse
+    {
+        return $this->changeRecipient($request, false);
+    }
+
+    #[Route('/api/m2m/billing/recipient/revoke', name: 'm2m_billing_recipient_revoke', methods: ['POST'])]
+    public function revoke(Request $request): JsonResponse
+    {
+        return $this->changeRecipient($request, true);
+    }
+
+    private function changeRecipient(Request $request, bool $revoke): JsonResponse
+    {
+        $identity = $this->identity($request, true);
+        if ($identity instanceof JsonResponse) {
+            return $identity;
+        }
+        $data = ApiRequest::json($request);
+        $args = [$identity->deploymentId, ApiRequest::string($data, 'installation_id'), ApiRequest::string($data, 'binding_id'),
+            ApiRequest::string($data, 'organization_id'), ApiRequest::string($data, 'account_id')];
+        $ok = $revoke ? $this->recipient->revokeLocal(...$args) : $this->recipient->confirm(...$args);
+        return new JsonResponse($ok ? [($revoke ? 'revoked' : 'confirmed') => true] : ['error' => ['code' => 'billing_recipient_unavailable']],
+            $ok ? Response::HTTP_OK : Response::HTTP_NOT_FOUND, ['Cache-Control' => 'no-store']);
+    }
+
+    private function identity(Request $request, bool $write = false): DeploymentIdentity|JsonResponse
     {
         $identity = $this->credentials->authenticate(
             (string) $request->headers->get('Authorization', ''),
@@ -32,23 +95,12 @@ final readonly class M2mBillingEventsController
         }
         try {
             $this->scopes->requireScope($identity, 'entitlements.read');
+            if ($write) {
+                $this->scopes->requireScope($identity, 'usage.write');
+            }
         } catch (\DomainException) {
             return new JsonResponse(['error' => ['code' => 'scope_denied']], Response::HTTP_FORBIDDEN);
         }
-        $afterRaw = (string) $request->query->get('after', '0');
-        $limitRaw = (string) $request->query->get('limit', '100');
-        if (preg_match('/\A(?:0|[1-9][0-9]{0,17})\z/D', $afterRaw) !== 1
-            || preg_match('/\A(?:[1-9][0-9]{0,2})\z/D', $limitRaw) !== 1
-            || (int) $limitRaw > 100) {
-            return new JsonResponse(['error' => ['code' => 'invalid_cursor']], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-        try {
-            $page = $this->feed->page($identity->deploymentId, (int) $afterRaw, (int) $limitRaw);
-        } catch (\InvalidArgumentException) {
-            return new JsonResponse(['error' => ['code' => 'invalid_cursor']], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-        $response = new JsonResponse($page);
-        $response->headers->set('Cache-Control', 'no-store');
-        return $response;
+        return $identity;
     }
 }

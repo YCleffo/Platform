@@ -65,6 +65,8 @@ Desktop.ini
 # Local archives
 *.zip
 
+*.dbdiagram
+
 # Disposable browser verification output
 apps/frontend/screenshots/
 infra/observability/secrets/

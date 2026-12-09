@@ -76,6 +76,7 @@ let historyToken = '';
 let historySerial = 0;
 let historyReleaseUntil = 0;
 let pendingSelection: AbortController | undefined;
+let selectionCommitted = false;
 let touchStartX = 0;
 let touchStartY = 0;
 let touchDepth = 0;
@@ -84,15 +85,15 @@ let closeTimer: ReturnType<typeof setTimeout> | undefined;
 function panels(): HTMLElement[] {
   return Array.from(layer.value?.querySelectorAll<HTMLElement>('.app-menu__panel') ?? []);
 }
-function buttons(panel?: HTMLElement): HTMLButtonElement[] {
-  return Array.from(panel?.querySelectorAll<HTMLButtonElement>('[data-menu-id]') ?? []);
+function menuItems(panel?: HTMLElement): HTMLElement[] {
+  return Array.from(panel?.querySelectorAll<HTMLElement>('[data-menu-id]') ?? []);
 }
-function focusMenuItem(item: HTMLButtonElement | undefined | null): void {
+function focusMenuItem(item: HTMLElement | undefined | null): void {
   if (!item) return;
   item.focus({ preventScroll: true });
   revealMenuItem(item);
 }
-function revealMenuItem(item: HTMLButtonElement): void {
+function revealMenuItem(item: HTMLElement): void {
   const list = item.closest<HTMLElement>('.app-menu__list');
   if (!list) return;
   const row = item.getBoundingClientRect();
@@ -103,7 +104,7 @@ function revealMenuItem(item: HTMLButtonElement): void {
 }
 function focusItem(panelIndex: number, last = false): void {
   const panel = panels()[panelIndex];
-  const items = buttons(panel);
+  const items = menuItems(panel);
   focusMenuItem(last ? items.at(-1) : items[0]);
   if (!items.length)
     panel?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
@@ -113,9 +114,9 @@ async function clearSearch(): Promise<void> {
   await nextTick();
   layer.value?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
 }
-function row(id: string): HTMLButtonElement | undefined {
+function row(id: string): HTMLElement | undefined {
   return panels()
-    .flatMap(buttons)
+    .flatMap(menuItems)
     .find((button) => button.dataset.menuId === id);
 }
 function historyState(): Record<string, unknown> | null {
@@ -225,14 +226,35 @@ async function enter(item: MenuItem, depth: number, focus: boolean): Promise<voi
     if (focus) focusItem(panels().length - 1);
   }
 }
-function activate(item: MenuItem, depth: number): void {
-  if (item.disabled) return;
+function isLink(item: MenuItem): boolean {
+  return !!router && item.to !== undefined && !item.disabled && !item.children?.length;
+}
+
+function linkHref(item: MenuItem): string | undefined {
+  return isLink(item) && item.to !== undefined ? router?.resolve(item.to).href : undefined;
+}
+
+function activate(item: MenuItem, depth: number, event: MouseEvent | KeyboardEvent): void {
+  if (!open.value || selectionCommitted || item.disabled) return;
   if (item.children?.length) {
     void enter(item, depth, true);
     return;
   }
-  if (props.closeOnSelect) close(true, () => emit('select', item));
-  else emit('select', item);
+  if (isLink(item) && item.to !== undefined) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    selectionCommitted = true;
+    const destination = item.to;
+    close(true, () => {
+      emit('select', item);
+      void router?.push(destination);
+    });
+    return;
+  }
+  if (props.closeOnSelect) {
+    selectionCommitted = true;
+    close(true, () => emit('select', item));
+  } else emit('select', item);
 }
 function hover(item: MenuItem, depth: number, event: PointerEvent): void {
   // Layout changes can dispatch pointerenter under a stationary cursor. Keep
@@ -309,7 +331,11 @@ function layout(): void {
   if (heightChanged)
     void nextTick(() => {
       const focused = document.activeElement;
-      if (focused instanceof HTMLButtonElement && layer.value?.contains(focused))
+      if (
+        focused instanceof HTMLElement &&
+        focused.dataset.menuId &&
+        layer.value?.contains(focused)
+      )
         revealMenuItem(focused);
     });
 }
@@ -369,8 +395,8 @@ function onKeydown(event: KeyboardEvent): void {
   const panel = target.closest<HTMLElement>('.app-menu__panel');
   if (!panel) return;
   const panelIndex = panels().indexOf(panel);
-  const items = buttons(panel);
-  const current = items.indexOf(target as HTMLButtonElement);
+  const items = menuItems(panel);
+  const current = items.indexOf(target);
   const depth = Number(panel.dataset.menuDepth);
   if (target instanceof HTMLInputElement && !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
   let index = current;
@@ -494,6 +520,7 @@ watch(
     }
     clearCloseTimer();
     closing.value = false;
+    selectionCommitted = false;
     liveMenus.forEach((menu) => {
       if (menu !== lifecycle) menu.dismiss();
     });
@@ -515,7 +542,7 @@ watch(
     else {
       const selected =
         props.initialFocus === 'selected'
-          ? panels()[0]?.querySelector<HTMLButtonElement>('[aria-checked="true"]')
+          ? panels()[0]?.querySelector<HTMLElement>('[aria-checked="true"]')
           : null;
       if (selected) focusMenuItem(selected);
       else focusItem(0, props.initialFocus === 'last');
@@ -687,9 +714,11 @@ onBeforeUnmount(() => {
             >
               {{ item.label }}
             </span>
-            <button
+            <component
               v-else-if="item.kind !== 'separator'"
-              type="button"
+              :is="isLink(item) ? 'a' : 'button'"
+              :type="isLink(item) ? undefined : 'button'"
+              :href="linkHref(item)"
               :data-menu-id="item.id"
               tabindex="-1"
               :role="item.checkType ? `menuitem${item.checkType}` : 'menuitem'"
@@ -708,7 +737,9 @@ onBeforeUnmount(() => {
                   : undefined
               "
               class="app-menu__item"
-              @click="activate(item, level.depth)"
+              :class="{ 'app-menu__item--danger': item.danger }"
+              @click="activate(item, level.depth, $event)"
+              @keydown.space="isLink(item) && activate(item, level.depth, $event)"
               @pointerenter="hover(item, level.depth, $event)"
               @pointermove="hover(item, level.depth, $event)"
               @focus="focusedItemId = item.id"
@@ -734,7 +765,7 @@ onBeforeUnmount(() => {
                 :size="18"
                 aria-hidden="true"
               />
-            </button>
+            </component>
           </li>
         </ul>
         <p
@@ -910,6 +941,7 @@ onBeforeUnmount(() => {
   gap: var(--gap-s);
   padding: var(--space-8) var(--space-12);
   text-align: left;
+  text-decoration: none;
 }
 .app-menu__item:hover,
 .app-menu__item:focus,
@@ -923,6 +955,13 @@ onBeforeUnmount(() => {
   color: var(--accent-text);
   background: var(--accent-soft);
   transition: var(--theme-transition);
+}
+.app-menu__item--danger {
+  color: var(--danger-text);
+}
+.app-menu__item--danger:hover,
+.app-menu__item--danger:focus {
+  background: var(--danger-soft);
 }
 .app-menu__item:focus-visible,
 .app-menu__back:focus-visible {

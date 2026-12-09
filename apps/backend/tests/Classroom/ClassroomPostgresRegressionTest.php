@@ -110,6 +110,59 @@ final class ClassroomPostgresRegressionTest extends TestCase
         $this->deviceRejects('device_not_ready', fn() => $this->start($device));
     }
 
+    public function testCancellationBeforePreparationExpiresDeliveryAndCanBeRetriedAfterReassignment(): void
+    {
+        [$device] = $this->enrolledDevice();
+        $this->ready($device);
+        $session = $this->start($device)['id'];
+        $reserved = $this->devices->lifecycleDetails($this->scope, $device);
+        self::assertContains('cancel_assignment', $reserved['availableActions']);
+        self::assertNotContains('assign', $reserved['availableActions']);
+        [$start] = $this->devices->pendingCommands($device);
+        self::assertSame('start_session', $start['kind']);
+        self::assertSame('delivered', $this->devices->command($device, $start['id'])['state']);
+
+        $version = $reserved['stateVersion'];
+        $other = new Scope($this->scope->organizationId, $this->id(), $this->id(), 'en-US', 'UTC');
+        $this->deviceRejects('not_found', fn() => $this->devices->cancelAssignment($other, $device, $session, $version), 404);
+        $this->deviceRejects('state_version_conflict', fn() => $this->devices->cancelAssignment($this->scope, $device, $session, $version - 1), 409);
+        $result = ['sessionId' => $session, 'cancelled' => true];
+        self::assertSame($result, $this->devices->cancelAssignment($this->scope, $device, $session, $version));
+        self::assertNull($this->devices->activeSession($device));
+        self::assertSame('CLOSED', $this->devices->session($this->scope, $device, $session)['status']);
+        self::assertSame('expired', $this->devices->command($device, $start['id'])['state']);
+        self::assertSame([], $this->devices->pendingCommands($device));
+        $this->deviceRejects('command_expired', fn() => $this->devices->acknowledgeCommand($device, $start['id']), 409);
+        $this->deviceRejects('invalid_transition', fn() => $this->devices->transitionSession($device, $session, 'PREPARING'), 409);
+
+        $released = $this->devices->lifecycleDetails($this->scope, $device);
+        self::assertSame($version + 1, $released['stateVersion']);
+        self::assertNotContains('cancel_assignment', $released['availableActions']);
+        self::assertNotContains('assign', $released['availableActions']);
+        self::assertSame($result, $this->devices->cancelAssignment($this->scope, $device, $session, $version));
+        self::assertSame($released, $this->devices->lifecycleDetails($this->scope, $device));
+
+        $this->ready($device);
+        self::assertContains('assign', $this->devices->lifecycleDetails($this->scope, $device)['availableActions']);
+        $secondStudent = $this->id();
+        $secondPerson = $this->id();
+        self::$db->createCommand("INSERT INTO core.persons(id,given_name,family_name) VALUES(CAST(:id AS uuid),'Second','Student')", [':id' => $secondPerson])->execute();
+        self::$db->createCommand('INSERT INTO education.students(id,person_id,organization_id,owner_account_id)
+            VALUES(CAST(:student AS uuid),CAST(:person AS uuid),CAST(:org AS uuid),CAST(:owner AS uuid))', [
+            ':student' => $secondStudent, ':person' => $secondPerson, ':org' => $this->scope->organizationId, ':owner' => $this->scope->accountId,
+        ])->execute();
+        $next = $this->devices->startSession($this->scope, $device, $secondStudent, ['personId' => $secondPerson, 'name' => 'Second Student']);
+        self::assertSame($result, $this->devices->cancelAssignment($this->scope, $device, $session, $version));
+        self::assertSame($next['id'], $this->devices->activeSession($device)['id']);
+        self::assertSame($secondStudent, $this->devices->activeSession($device)['studentId']);
+        self::assertContains('cancel_assignment', $this->devices->lifecycleDetails($this->scope, $device)['availableActions']);
+        self::assertSame(1, (int) self::$db->createCommand(
+            "SELECT count(*) FROM device_management.device_events
+            WHERE device_id=CAST(:device AS uuid) AND kind='assignment_cancelled' AND payload->>'sessionId'=:session",
+            [':device' => $device, ':session' => $session],
+        )->queryScalar());
+    }
+
     public function testActiveClassroomCannotBeArchivedOrMovedAndForeignTeacherCannotEnd(): void
     {
         [$device, $classroom] = $this->enrolledDevice();
@@ -129,7 +182,10 @@ final class ClassroomPostgresRegressionTest extends TestCase
         [$device] = $this->enrolledDevice();
         $this->ready($device);
         $session = $this->start($device);
+        $reservedVersion = $this->devices->lifecycleDetails($this->scope, $device)['stateVersion'];
         $this->devices->transitionSession($device, $session['id'], 'PREPARING');
+        $this->deviceRejects('assignment_already_started', fn() => $this->devices->cancelAssignment($this->scope, $device, $session['id'], $reservedVersion), 409);
+        self::assertNotContains('cancel_assignment', $this->devices->lifecycleDetails($this->scope, $device)['availableActions']);
         $this->devices->transitionSession($device, $session['id'], 'WINDOWS_PROFILE_READY', ['profilePrepared' => true]);
         $this->devices->transitionSession($device, $session['id'], 'SYNCING_IN');
         $this->deviceRejects('logon_not_confirmed', fn() => $this->devices->transitionSession($device, $session['id'], 'ACTIVE', ['profilePrepared' => true]));
@@ -151,6 +207,12 @@ final class ClassroomPostgresRegressionTest extends TestCase
             self::assertSame($result, $this->devices->transitionSession($device, $session['id'], $status, $evidence));
         }
         self::assertNull($this->devices->activeSession($device));
+        $this->deviceRejects('assignment_already_started', fn() => $this->devices->cancelAssignment($this->scope, $device, $session['id'], $reservedVersion), 409);
+        $released = $this->devices->lifecycleDetails($this->scope, $device);
+        self::assertContains('assign', $released['availableActions']);
+        self::assertNotContains('cancel_assignment', $released['availableActions']);
+        self::assertSame(0, (int) self::$db->createCommand("SELECT count(*) FROM device_management.device_events
+            WHERE device_id=CAST(:device AS uuid) AND kind='assignment_cancelled'", [':device' => $device])->queryScalar());
         self::assertSame(1, (int) self::$db->createCommand("SELECT count(*) FROM device_management.device_events
             WHERE device_id=CAST(:device AS uuid) AND kind='session_state' AND payload->>'status'='CLOSED'", [':device' => $device])->queryScalar());
     }
@@ -274,7 +336,7 @@ final class ClassroomPostgresRegressionTest extends TestCase
     public function testSoftDeleteCannotBeReversedByStaleDeviceManifest(): void
     {
         $uploaded = $this->upload('work.txt', 'student work');
-        $this->service->write('delete_file', $this->storageScope, ['path' => 'work.txt']);
+        $this->markLegacyStorageTombstone('work.txt');
         self::assertSame([], $this->storage->confirmedManifest($this->storageScope)['entries']);
         $manifest = $this->storage->mergeManifest($this->storageScope, 1, [[
             'path' => 'work.txt', 'op' => 'update', 'sha256' => hash('sha256', 'stale work'), 'size' => strlen('stale work'), 'baseSha256' => $uploaded['sha256'],
@@ -572,6 +634,17 @@ final class ClassroomPostgresRegressionTest extends TestCase
         return $this->service->uploadWithTicket($ticket['token'], $this->stream($content), hash('sha256', $content));
     }
 
+    /** These isolated Agent regressions exercise existing pre-Workspace storage tombstones. */
+    private function markLegacyStorageTombstone(string $path): void
+    {
+        $file = $this->storage->fileByPath($this->storageScope, $path);
+        self::assertNotNull($file);
+        self::$db->createCommand(
+            'UPDATE storage.files SET deleted_at=now() WHERE id=CAST(:id AS uuid)',
+            [':id' => $file['id']],
+        )->execute();
+    }
+
     private function activateAndEndForSync(string $device, string $session, ?callable $afterSyncIn = null): void
     {
         $this->devices->transitionSession($device, $session, 'PREPARING');
@@ -599,7 +672,7 @@ final class ClassroomPostgresRegressionTest extends TestCase
         $serverBytes = 'newer browser-selected server version';
         $current = $this->upload('work.txt', $serverBytes);
         if ($deleted) {
-            $this->service->write('delete_file', $this->storageScope, ['path' => 'work.txt']);
+            $this->markLegacyStorageTombstone('work.txt');
         }
         [$device] = $this->enrolledDevice();
         $this->ready($device);
@@ -648,13 +721,16 @@ final class ClassroomPostgresRegressionTest extends TestCase
     {
         return (string) self::$db->createCommand('SELECT uuidv7()::text')->queryScalar();
     }
-    private function deviceRejects(string $reason, callable $operation): void
+    private function deviceRejects(string $reason, callable $operation, ?int $status = null): void
     {
         try {
             $operation();
             self::fail('Expected device error: ' . $reason);
         } catch (DeviceError $error) {
             self::assertSame($reason, $error->reason);
+            if ($status !== null) {
+                self::assertSame($status, $error->status);
+            }
         }
     }
     private function storageRejects(string $reason, callable $operation): void

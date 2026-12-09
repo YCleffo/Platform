@@ -178,13 +178,13 @@ async function main() {
     // Billing and usage pages are backed by the Commercial API.
     await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Billing', exact: true }).click();
     await page.waitForURL(`**/accounts/${accountA}/billing`, { timeout: 20_000 });
-    await page.waitForSelector('.billing__title', { timeout: 20_000 });
+    await page.waitForSelector('#billing-legal-name', { timeout: 20_000 });
     await assertAccountNavigation(page, billingPath);
     await page.goBack();
     await page.getByText('No invitations yet.', { exact: true }).waitFor();
     await assertAccountNavigation(page, invitationsPath);
     await page.goForward();
-    await page.locator('.billing__title').waitFor();
+    await page.locator('#billing-legal-name').waitFor();
     await assertAccountNavigation(page, billingPath);
     check(await page.getByText('Billing', { exact: true }).first().isVisible(), 'billing page renders');
     await assertNoOverflow(page, 'billing 393');
@@ -194,8 +194,22 @@ async function main() {
     await page.getByRole('heading', { name: 'Invoices and payment history', exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Billing profile', exact: true }).waitFor();
     await inspectBillingPreferences(page, billingPath);
+    // Local validation alone never reaches the protected action or offers MFA enrollment.
+    await page.locator('#billing-country').fill('RU');
+    await page.locator('#billing-contact-email').fill(emailA);
+    const enrollment = page.waitForResponse((response) =>
+      response.request().method() === 'PUT' &&
+      new URL(response.url()).pathname === `/api/control/accounts/${accountA}/billing-profile`,
+    );
+    await page.getByRole('button', { name: 'Save billing profile', exact: true }).click();
+    const enrollmentResponse = await enrollment;
+    assert.equal(enrollmentResponse.status(), 403);
+    assert.equal((await enrollmentResponse.json()).error?.code, 'mfa_enrollment_required');
     await page.getByRole('link', { name: 'Open Security Center', exact: true }).first().click();
     await page.waitForURL((url) => url.pathname === '/settings/security');
+    const enrollmentUrl = new URL(page.url());
+    assert.equal(enrollmentUrl.searchParams.get('billingAccount'), accountA);
+    assert.equal(enrollmentUrl.hash, '#commercial-mfa');
     await page.locator('.security-view__session-list').waitFor();
     await assertPrimaryNavigation(page, '/settings/security');
     await page.goBack();

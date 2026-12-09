@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import type { MenuItem } from '@/shared/ui/menus/types';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatMoney } from '@/shared/formatting/money';
 import type { Subscription } from '@/shared/types';
@@ -13,7 +17,7 @@ import {
   subscriptionStatusVariant,
 } from './billingPresentation';
 
-defineProps<{
+const props = defineProps<{
   subscription: Subscription;
   canManage: boolean;
   actionBusy: boolean;
@@ -29,6 +33,31 @@ const emit = defineEmits<{
 }>();
 
 const { t, te, locale } = useI18n();
+const subscriptionActions = computed<MenuItem[]>(() => {
+  if (!props.canManage) return [];
+  const actions: MenuItem[] = [];
+  if (props.subscription.auto_renew_enabled)
+    actions.push({
+      id: 'renewal',
+      label: t('billing.cancelAutoRenew'),
+      disabled: props.actionBusy,
+    });
+  if (!['cancelled', 'expired'].includes(props.subscription.status)) {
+    if (actions.length) actions.push({ id: 'separator', kind: 'separator', label: '' });
+    actions.push({
+      id: 'subscription',
+      label: t('billing.cancelSubscription'),
+      disabled: props.actionBusy,
+      danger: true,
+    });
+  }
+  return actions;
+});
+
+function selectAction(item: MenuItem): void {
+  if (item.id === 'renewal') emit('cancel-auto-renew');
+  if (item.id === 'subscription') emit('cancel-subscription');
+}
 
 function periodLabel(period: string): string {
   return billingPeriodLabel(period, te, t);
@@ -50,12 +79,21 @@ function statusLabel(status: string): string {
           {{ statusLabel(subscription.billing_status) }}
         </AppBadge>
       </div>
+      <AppContextMenu
+        show-trigger
+        :contextual="false"
+        :items="subscriptionActions"
+        :label="$t('menus.actions')"
+        @select="selectAction"
+      />
     </template>
 
-    <p class="billing__muted">
-      {{ $t('billing.subscriptionId') }}:
-      <code>{{ subscription.id }}</code>
-    </p>
+    <AppDisclosure :label="$t('menus.details')">
+      <p class="billing__muted">
+        {{ $t('billing.subscriptionId') }}
+        <code>{{ subscription.id }}</code>
+      </p>
+    </AppDisclosure>
     <dl class="billing__facts">
       <div>
         <dt>{{ $t('billing.period') }}</dt>
@@ -143,31 +181,11 @@ function statusLabel(status: string): string {
         </AppButton>
       </div>
     </div>
-    <div class="billing__actions">
-      <AppButton
-        v-if="subscription.auto_renew_enabled && canManage"
-        size="s"
-        variant="secondary"
-        :loading="actionBusy"
-        @click="emit('cancel-auto-renew')"
-      >
-        {{ $t('billing.cancelAutoRenew') }}
-      </AppButton>
-      <AppButton
-        v-if="subscription.status !== 'cancelled' && subscription.status !== 'expired' && canManage"
-        size="s"
-        variant="danger"
-        :loading="actionBusy"
-        @click="emit('cancel-subscription')"
-      >
-        {{ $t('billing.cancelSubscription') }}
-      </AppButton>
-    </div>
   </AppPageSection>
 </template>
 
 <style scoped>
-.billing__facts code {
+.billing__muted code {
   overflow-wrap: anywhere;
 }
 

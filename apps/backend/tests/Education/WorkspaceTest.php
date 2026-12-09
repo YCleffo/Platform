@@ -761,28 +761,32 @@ final class WorkspaceTest extends TestCase
             [':org' => $this->organization, ':author' => $this->actor->personId, ':lesson' => $lesson['id']],
         )->queryOne();
         self::assertIsArray($assignment);
-        $adapter = new EducationActivityJournalAdapter($this->db);
+        $adapter = $this->container->get(EducationActivityJournalAdapter::class);
         $attemptId = $this->id();
         $attempt = [
             'participantPersonId' => $person,
+            'participantAccountId' => null,
             'activityId' => $assignment['activity_id'],
             'assignmentId' => $assignment['id'],
             'activityTitle' => 'Published activity',
             'state' => 'EVALUATED',
+            'revision' => 2,
+            'isEvaluated' => true,
             'rawScore' => 5,
             'maxScore' => 5,
             'percentage' => 100,
             'passed' => true,
             'resultsPublished' => true,
         ];
-        $adapter->onAttemptResultsPublished($this->organization, $attemptId, $attempt, true);
+        $adapter->onResultChanged($this->organization, $attemptId, $attempt);
         $published = $this->service->read('lesson_results', $this->scope, [], $lesson['id'])['items'][0];
         self::assertSame('mastered', $published['status']);
         self::assertSame('Published activity: 5/5 (100%)', $published['comment']);
 
-        $attempt['resultsPublished'] = false;
-        $adapter->onAttemptResultsPublished($this->organization, $attemptId, $attempt, false);
-        $adapter->onAttemptResultsPublished($this->organization, $attemptId, $attempt, false);
+        $unpublished = [...$attempt, 'revision' => 3, 'resultsPublished' => false];
+        $adapter->onResultChanged($this->organization, $attemptId, $unpublished);
+        $adapter->onResultChanged($this->organization, $attemptId, $unpublished);
+        $adapter->onResultChanged($this->organization, $attemptId, $attempt);
         $retracted = $this->service->read('lesson_results', $this->scope, [], $lesson['id'])['items'][0];
         self::assertSame('developing', $retracted['status']);
         self::assertSame('Independent teacher assessment', $retracted['comment']);

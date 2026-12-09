@@ -20,166 +20,145 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
 {
     public function __construct(
         private ConnectionInterface $db,
-        private ?HomeworkAttemptLinker $homeworkLinker = null,
-        private ?ParentNotifications $parentNotifications = null,
-        private ?AchievementService $achievements = null,
+        private HomeworkAttemptLinker $homeworkLinker,
+        private ParentNotifications $parentNotifications,
+        private AchievementService $achievements,
+        private ActivityAwardNotifications $awards,
     ) {}
 
-    public function onAttemptEvaluated(string $organizationId, string $attemptId, array $attemptData): void
+    public function onResultChanged(string $organizationId, string $attemptId, array $attemptData): void
     {
-        $rawParticipant = $attemptData['participantPersonId'] ?? null;
-        $participantPersonId = is_string($rawParticipant) ? $rawParticipant : '';
-        if ($participantPersonId === '') {
-            return;
-        }
+        $participantPersonId = (string) $attemptData['participantPersonId'];
+        $activityId = (string) $attemptData['activityId'];
+        $assignmentId = $attemptData['assignmentId'] === null ? null : (string) $attemptData['assignmentId'];
+        $revision = (int) $attemptData['revision'];
 
-        $student = $this->db->createCommand(
-            'SELECT s.id::text AS id, s.owner_account_id::text AS "ownerAccountId",
-                    (SELECT sa.account_id::text FROM education.student_accounts sa WHERE sa.student_id = s.id AND sa.organization_id = s.organization_id AND sa.revoked_at IS NULL LIMIT 1) AS "studentAccountId"
-             FROM education.students s
-             WHERE s.organization_id = CAST(:org AS uuid) AND s.person_id = CAST(:person AS uuid)
-             LIMIT 1',
-            [':org' => $organizationId, ':person' => $participantPersonId],
+        // The port is called with the Activity row already locked. One committed revision
+        // covers all effects; stale or repeated delivery must not retract a later result.
+        $previous = $this->db->createCommand(
+            'SELECT delivery_key, student_id::text AS "studentId" FROM education.activity_journal_sync
+             WHERE organization_id = CAST(:org AS uuid) AND attempt_id = CAST(:attempt AS uuid)',
+            [':org' => $organizationId, ':attempt' => $attemptId],
         )->queryOne();
-
-        if (!is_array($student)) {
+        $lastDelivery = is_array($previous) ? (string) $previous['delivery_key'] : null;
+        $previousStudent = is_array($previous) ? (string) $previous['studentId'] : null;
+        if (is_string($lastDelivery) && str_starts_with($lastDelivery, $attemptId . ':')
+            && (int) substr($lastDelivery, strlen($attemptId) + 1) >= $revision) {
             return;
         }
-
-        $studentId = (string) $student['id'];
-        $state = (string) ($attemptData['state'] ?? 'EVALUATED');
-        $rawScore = is_numeric($attemptData['rawScore'] ?? null) ? round((float) $attemptData['rawScore'], 2) : null;
-        $maxScore = is_numeric($attemptData['maxScore'] ?? null) ? round((float) $attemptData['maxScore'], 2) : null;
-        $percentage = is_numeric($attemptData['percentage'] ?? null) ? round((float) $attemptData['percentage'], 2) : null;
-        $passed = (bool) ($attemptData['passed'] ?? false);
-        $activityId = is_string($attemptData['activityId'] ?? null) ? $attemptData['activityId'] : '';
-        $rawAssignment = $attemptData['assignmentId'] ?? null;
-        $assignmentId = is_string($rawAssignment) && $rawAssignment !== '' ? $rawAssignment : null;
-        $revision = is_numeric($attemptData['revision'] ?? null) ? (int) $attemptData['revision'] : 1;
-
-        $educationalGrade = self::mapEducationalGrade($state, $percentage, $passed);
-        $deliveryKey = $attemptId . ':' . $revision;
 
         $lessonId = $this->resolveLessonId($organizationId, $assignmentId);
+        $student = $this->db->createCommand(
+            'SELECT s.id::text AS id, sa.account_id::text AS "studentAccountId"
+             FROM education.students s
+             LEFT JOIN education.student_accounts sa
+                ON sa.student_id = s.id AND sa.organization_id = s.organization_id
+                AND sa.person_id = s.person_id AND sa.revoked_at IS NULL
+             LEFT JOIN education.homework_recipients r
+                ON r.activity_assignment_id = CAST(:assignment AS uuid)
+                AND r.organization_id = s.organization_id AND r.person_id = s.person_id
+             LEFT JOIN education.lessons l
+                ON l.id = CAST(:lesson AS uuid) AND l.organization_id = s.organization_id
+             WHERE s.organization_id = CAST(:org AS uuid) AND s.person_id = CAST(:person AS uuid)
+               AND CASE WHEN r.id IS NOT NULL THEN s.id = r.student_id
+                        WHEN l.id IS NOT NULL THEN s.owner_account_id = l.owner_account_id
+                        WHEN CAST(:previousStudent AS uuid) IS NOT NULL THEN s.id = CAST(:previousStudent AS uuid)
+                        ELSE sa.account_id = CAST(:participantAccount AS uuid) END
+             ORDER BY s.id
+             LIMIT 2',
+            [
+                ':org' => $organizationId, ':person' => $participantPersonId, ':assignment' => $assignmentId,
+                ':lesson' => $lessonId, ':participantAccount' => $attemptData['participantAccountId'],
+                ':previousStudent' => $previousStudent,
+            ],
+        )->queryAll();
+        if ($student === []) {
+            return; // The Activity is not bound to an Education student.
+        }
+        if (count($student) !== 1) {
+            throw new \LogicException('Activity result has an ambiguous Education student binding.');
+        }
+        $studentId = (string) $student[0]['id'];
+        $studentAccountId = $student[0]['studentAccountId'];
+        $scope = is_string($studentAccountId) ? new Scope(
+            $organizationId,
+            $studentAccountId,
+            $participantPersonId,
+            'ru-RU',
+            'UTC',
+            $studentId,
+        ) : null;
+
+        $state = (string) $attemptData['state'];
+        $isEvaluated = (bool) $attemptData['isEvaluated'];
+        $isResult = in_array($state, ['EVALUATED', 'COMPLETED'], true) || ($state === 'EXPIRED' && $isEvaluated);
+        $published = $isResult && (bool) $attemptData['resultsPublished'];
+        $rawScore = $published && is_numeric($attemptData['rawScore']) ? round((float) $attemptData['rawScore'], 2) : null;
+        $maxScore = $published && is_numeric($attemptData['maxScore']) ? round((float) $attemptData['maxScore'], 2) : null;
+        $percentage = $published && is_numeric($attemptData['percentage']) ? round((float) $attemptData['percentage'], 2) : null;
+        $grade = self::mapEducationalGrade($state, $percentage, (bool) $attemptData['passed']);
         $lessonResultId = null;
 
-        if ($lessonId !== null && ($attemptData['resultsPublished'] ?? false) === true && $educationalGrade !== 'pending') {
+        if ($scope !== null && $published && $assignmentId !== null) {
+            $this->homeworkLinker->finished($scope, $attemptId);
+        }
+        if (!$published) {
+            if ($assignmentId !== null) {
+                $this->homeworkLinker->retract($organizationId, $attemptId);
+            }
+            $this->restoreLessonResult($organizationId, $attemptId);
+        } elseif ($lessonId !== null && $grade !== 'pending') {
             $lessonResultId = $this->syncToLessonResult(
                 $organizationId,
                 $lessonId,
                 $studentId,
                 $attemptId,
-                $educationalGrade,
-                (string) ($attemptData['activityTitle'] ?? 'Activity'),
+                $grade,
+                (string) $attemptData['activityTitle'],
                 $rawScore,
                 $maxScore,
                 $percentage,
             );
         }
 
-        if ($activityId !== '') {
-            $this->db->createCommand(
-                'INSERT INTO education.activity_journal_sync (
-                    organization_id, attempt_id, activity_id, student_id, lesson_id, lesson_result_id,
-                    activity_raw_score, activity_max_score, completion_percentage, educational_grade, delivery_key, synced_at, updated_at
-                 ) VALUES (
-                    CAST(:org AS uuid), CAST(:att AS uuid), CAST(:act AS uuid), CAST(:stu AS uuid),
-                    CAST(:les AS uuid), CAST(:lres AS uuid),
-                    :raw, :max, :pct, :grade, :dkey, now(), now()
-                 )
-                 ON CONFLICT (organization_id, attempt_id) DO UPDATE SET
-                    lesson_id = COALESCE(EXCLUDED.lesson_id, education.activity_journal_sync.lesson_id),
-                    lesson_result_id = COALESCE(EXCLUDED.lesson_result_id, education.activity_journal_sync.lesson_result_id),
-                    activity_raw_score = EXCLUDED.activity_raw_score,
-                    activity_max_score = EXCLUDED.activity_max_score,
-                    completion_percentage = EXCLUDED.completion_percentage,
-                    educational_grade = EXCLUDED.educational_grade,
-                    delivery_key = EXCLUDED.delivery_key,
-                    updated_at = now()',
-                [
-                    ':org' => $organizationId,
-                    ':att' => $attemptId,
-                    ':act' => $activityId,
-                    ':stu' => $studentId,
-                    ':les' => $lessonId,
-                    ':lres' => $lessonResultId,
-                    ':raw' => $rawScore,
-                    ':max' => $maxScore,
-                    ':pct' => $percentage,
-                    ':grade' => $educationalGrade,
-                    ':dkey' => $deliveryKey,
-                ],
-            )->execute();
+        if ($scope !== null && $published && $state !== 'EXPIRED') {
+            $this->achievements->recordAttempt($scope, $attemptId);
+            $this->parentNotifications->activity($scope, $studentId, $attemptId);
+            $this->awards->notify($scope, $studentId);
+        } elseif (is_string($lastDelivery) || $state === 'INVALIDATED') {
+            $this->achievements->reconcileForStudent($organizationId, $studentId);
         }
 
-        $rawStuAcc = $student['studentAccountId'] ?? null;
-        $studentAccountId = is_string($rawStuAcc) ? $rawStuAcc : '';
-        if ($studentAccountId !== '') {
-            $scope = new Scope($organizationId, $studentAccountId, $participantPersonId, 'ru-RU', 'UTC', $studentId);
-            if ($this->achievements !== null && in_array($state, ['EVALUATED', 'COMPLETED', 'EXPIRED'], true)) {
-                try {
-                    $this->achievements->recordAttempt($scope, $attemptId);
-                } catch (\Throwable) {
-                    // Best-effort so achievement edge-cases never block journal sync
-                }
-            }
-            if ($this->homeworkLinker !== null && $assignmentId !== null) {
-                try {
-                    $this->homeworkLinker->finished($scope, $attemptId);
-                } catch (\Throwable) {
-                    // Homework linking is best-effort for standalone assessments
-                }
-            }
-        }
-    }
-
-    public function onAttemptResultsPublished(
-        string $organizationId,
-        string $attemptId,
-        array $attemptData,
-        bool $published,
-    ): void {
-        if (!$published) {
-            $this->restoreLessonResult($organizationId, $attemptId);
-        }
-        $this->onAttemptEvaluated($organizationId, $attemptId, $attemptData);
-
-        if (!$published || $this->parentNotifications === null) {
-            return;
-        }
-        $rawParticipant = $attemptData['participantPersonId'] ?? null;
-        $participantPersonId = is_string($rawParticipant) ? $rawParticipant : '';
-        if ($participantPersonId === '') {
-            return;
-        }
-        $student = $this->db->createCommand(
-            'SELECT s.id::text, s.owner_account_id::text AS "ownerAccountId"
-             FROM education.students s
-             WHERE s.organization_id = CAST(:org AS uuid) AND s.person_id = CAST(:person AS uuid)
-             LIMIT 1',
-            [':org' => $organizationId, ':person' => $participantPersonId],
-        )->queryOne();
-        if (!is_array($student)) {
-            return;
-        }
-        try {
-            $scope = new Scope(
-                $organizationId,
-                (string) $student['ownerAccountId'],
-                $participantPersonId,
-                'ru-RU',
-                'UTC',
-                (string) $student['id'],
-            );
-            $this->parentNotifications->activity($scope, (string) $student['id'], $attemptId);
-        } catch (\Throwable) {
-            // Non-blocking parent notification
-        }
+        // Persist the completion marker last. On any required failure the marker,
+        // projections, notifications and result transition roll back together.
+        $this->db->createCommand(
+            'INSERT INTO education.activity_journal_sync (
+                organization_id, attempt_id, activity_id, student_id, lesson_id, lesson_result_id,
+                activity_raw_score, activity_max_score, completion_percentage, educational_grade, delivery_key, synced_at, updated_at
+             ) VALUES (
+                CAST(:org AS uuid), CAST(:att AS uuid), CAST(:act AS uuid), CAST(:stu AS uuid),
+                CAST(:les AS uuid), CAST(:lres AS uuid), :raw, :max, :pct, :grade, :dkey, now(), now()
+             )
+             ON CONFLICT (organization_id, attempt_id) DO UPDATE SET
+                lesson_id = COALESCE(EXCLUDED.lesson_id, education.activity_journal_sync.lesson_id),
+                lesson_result_id = COALESCE(EXCLUDED.lesson_result_id, education.activity_journal_sync.lesson_result_id),
+                activity_raw_score = EXCLUDED.activity_raw_score,
+                activity_max_score = EXCLUDED.activity_max_score,
+                completion_percentage = EXCLUDED.completion_percentage,
+                educational_grade = EXCLUDED.educational_grade,
+                delivery_key = EXCLUDED.delivery_key,
+                updated_at = now()',
+            [
+                ':org' => $organizationId, ':att' => $attemptId, ':act' => $activityId, ':stu' => $studentId,
+                ':les' => $lessonId, ':lres' => $lessonResultId, ':raw' => $rawScore, ':max' => $maxScore,
+                ':pct' => $percentage, ':grade' => $grade, ':dkey' => $attemptId . ':' . $revision,
+            ],
+        )->execute();
     }
 
     public static function mapEducationalGrade(string $state, ?float $percentage, bool $passed): string
     {
-        if (!in_array($state, ['EVALUATED', 'COMPLETED'], true) || $percentage === null) {
+        if (!in_array($state, ['EVALUATED', 'COMPLETED', 'EXPIRED'], true) || $percentage === null) {
             return 'pending';
         }
         if ($passed && $percentage >= 80.0) {
@@ -250,6 +229,23 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
                 [':sid' => $studentId, ':org' => $organizationId, ':owner' => $ownerAccountId],
             )->queryScalar();
             if ($studentExists === false) {
+                return null;
+            }
+
+            // Regrading or late publication of an earlier attempt must not replace
+            // a newer already visible result for the same student and lesson.
+            $newer = $this->db->createCommand(
+                "SELECT 1 FROM education.activity_journal_sync s
+                 JOIN activity.attempts a ON a.id = s.attempt_id AND a.organization_id = s.organization_id
+                 JOIN activity.attempts delivered ON delivered.id = CAST(:att AS uuid) AND delivered.organization_id = a.organization_id
+                 WHERE s.organization_id = CAST(:org AS uuid) AND s.lesson_id = CAST(:les AS uuid)
+                   AND s.student_id = CAST(:stu AS uuid) AND s.lesson_result_id IS NOT NULL
+                   AND a.results_published_at IS NOT NULL AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')
+                   AND (a.started_at, a.id) > (delivered.started_at, delivered.id)
+                 LIMIT 1",
+                [':org' => $organizationId, ':les' => $lessonId, ':stu' => $studentId, ':att' => $attemptId],
+            )->queryScalar();
+            if ($newer !== false) {
                 return null;
             }
 
@@ -342,12 +338,14 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
             }
 
             $visible = $this->db->createCommand(
-                'SELECT v.status, v.comment, v.source_activity_attempt_id::text AS source
+                "SELECT v.status, v.comment, v.source_activity_attempt_id::text AS source
                  FROM education.result_revisions v
                  LEFT JOIN activity.attempts a ON a.id = v.source_activity_attempt_id AND a.organization_id = v.organization_id
                  WHERE v.organization_id = CAST(:org AS uuid) AND v.result_id = CAST(:result AS uuid)
-                   AND (v.source_activity_attempt_id IS NULL OR a.results_published_at IS NOT NULL)
-                 ORDER BY v.revised_at DESC, v.id DESC LIMIT 1',
+                   AND (v.source_activity_attempt_id IS NULL OR (
+                     a.results_published_at IS NOT NULL AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')
+                   ))
+                 ORDER BY v.revised_at DESC, v.id DESC LIMIT 1",
                 $params,
             )->queryOne();
             $values = [

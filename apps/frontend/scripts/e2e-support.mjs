@@ -1,4 +1,7 @@
 import { chromium } from 'playwright';
+import { waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
+
+export { waitForMailToken, waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
 
 export async function mockDefaultBranding(context) {
   await context.route('**/api/branding', (route) =>
@@ -38,48 +41,6 @@ export async function launchBrowser(options = {}) {
     headless: true,
     ...options,
     args: [...args, ...(options.args ?? [])],
-  });
-}
-
-export async function waitForMailToken(
-  mailpit,
-  email,
-  { exclude = null, pattern = /#token=([^\s"'<>&]+)/, timeout = 90_000 } = {},
-) {
-  const recipient = email.toLowerCase();
-  const baseUrl = mailpit.replace(/\/$/, '');
-  const search = new URL(`${baseUrl}/api/v1/search`);
-  search.searchParams.set('query', `to:${recipient}`);
-  const deadline = Date.now() + timeout;
-  const signal = AbortSignal.timeout(timeout);
-  const checked = new Set();
-  while (Date.now() < deadline) {
-    const response = await fetch(search, { signal });
-    if (!response.ok) throw new Error(`Mailpit search failed: HTTP ${response.status}`);
-    const { messages = [] } = await response.json();
-    for (const message of messages) {
-      if (checked.has(message.ID) || !message.To?.some((address) => address.Address?.toLowerCase() === recipient)) continue;
-      const response = await fetch(new URL(`${baseUrl}/api/v1/message/${encodeURIComponent(message.ID)}`), { signal });
-      if (response.status === 404) continue;
-      if (!response.ok) throw new Error(`Mailpit message retrieval failed: HTTP ${response.status}`);
-      const full = await response.json();
-      checked.add(message.ID);
-      const blob = `${full.Text ?? ''}\n${full.HTML ?? ''}`;
-      const match = pattern.exec(blob);
-      if (!match) continue;
-      const token = decodeURIComponent(match[1]);
-      if (token !== exclude) return token;
-    }
-    const remaining = deadline - Date.now();
-    if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(1000, remaining)));
-  }
-  throw new Error(`No usable Mailpit link after checking ${checked.size} messages for the recipient.`);
-}
-
-export async function waitForVerificationToken(mailpit, email) {
-  return waitForMailToken(mailpit, email, {
-    pattern: /verify-email\?token=([^\s"'<>&]+)/,
-    timeout: 60_000,
   });
 }
 

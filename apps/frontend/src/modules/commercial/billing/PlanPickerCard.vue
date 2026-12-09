@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { RouterLink } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import type { RadioOption } from '@/shared/ui/fields/AppRadioGroup.vue';
 import { useI18n } from 'vue-i18n';
 import type { DropdownOption } from '@/shared/ui/menus/types';
@@ -125,15 +125,24 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
     </p>
     <p class="billing__muted">
       {{ $t('billing.enableMfaHint') }}
-      <RouterLink :to="{ name: 'security' }">{{ $t('security.goToSecurity') }}</RouterLink>
     </p>
-    <p
+    <AppDisclosure
       v-if="lastInvoice || lastPayment"
-      class="billing__muted"
+      :label="$t('menus.details')"
     >
-      {{ $t('billing.lastInvoice') }}: {{ lastInvoice?.id ?? '—' }} ·
-      {{ $t('billing.lastPayment') }}: {{ lastPayment?.id ?? '—' }}
-    </p>
+      <p
+        v-if="lastInvoice"
+        class="billing__muted"
+      >
+        {{ $t('billing.lastInvoice') }} {{ lastInvoice.id }}
+      </p>
+      <p
+        v-if="lastPayment"
+        class="billing__muted"
+      >
+        {{ $t('billing.lastPayment') }} {{ lastPayment.id }}
+      </p>
+    </AppDisclosure>
   </AppPageSection>
 </template>
 

@@ -23,7 +23,7 @@ const routes = [
   { path: '/plans', expected: '/plans', selector: '.plans' },
   { path: '/plans/business', expected: '/plans/business', selector: '.plan-detail' },
   { path: '/settings', expected: '/settings', selector: '.appearance-view' },
-  { path: '/settings/components', expected: '/settings/components', selector: '.components-view' },
+  { path: '/__dev/components', expected: '/__dev/components', selector: '.components-view' },
   // Protected / challenge routes must redirect to /login when unauthenticated.
   { path: '/cabinet', expected: '/login', selector: 'form' },
   { path: '/mfa', expected: '/login', selector: 'form' },

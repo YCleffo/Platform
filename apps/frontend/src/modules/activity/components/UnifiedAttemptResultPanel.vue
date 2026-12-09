@@ -169,9 +169,13 @@ async function regrade(): Promise<void> {
           {{
             isPendingReview
               ? actT('manualReviewBadge')
-              : attempt.passed
-                ? actT('passedBadge')
-                : actT('failedBadge')
+              : isPendingPublication
+                ? actT('unpublishedBadge')
+                : attempt.passed === null
+                  ? actT('resultNotAvailable')
+                  : attempt.passed
+                    ? actT('passedBadge')
+                    : actT('failedBadge')
           }}
         </AppBadge>
         <AppBadge

@@ -1,7 +1,10 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
+import { extractRestoreConflict, workspaceApi } from '@/shared/api/workspaceApi';
+import { useToast } from '@/shared/composables/useToast';
 import { useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
 import type { TransferProgress } from '../fileTransfer';
 import { useEducationError } from '../resources';
@@ -11,6 +14,7 @@ import {
   storageApi,
   storageVersionConflict,
   type StorageSpace,
+  type StorageDirectory,
   type StorageFile,
   type FileVersion,
   type FileConflict,
@@ -28,12 +32,17 @@ export interface StudentDocumentsConfirmation {
 
 export function useStudentDocuments() {
   const { t, locale } = useEducationI18n();
+  const { t: sharedText } = useI18n();
   const issue = useEducationError();
   const viewer = useFileViewer();
+  const toast = useToast();
+  const undoToastIds = new Set<number>();
   const org = computed(() => studentSession.organizationId);
+  const person = computed(() => studentSession.personId);
   const data = shallowRef<{
     space: StorageSpace;
-    files: StorageFile[];
+    directory: StorageDirectory;
+    path: string;
     conflicts: Page<FileConflict>;
   } | null>(null);
   const loading = ref(false),
@@ -62,15 +71,22 @@ export function useStudentDocuments() {
   let controller: AbortController | null = null,
     transferController: AbortController | null = null,
     downloadController: AbortController | null = null;
+  let requestedQuery = '';
+  const listQuery = () => JSON.stringify([folder.value, offset.value, conflictOffset.value]);
 
   function context() {
     const id = org.value,
+      personId = person.value,
       epoch = coreAdminSession.epoch(),
       revision = generation;
     return {
       org: id,
       current: () =>
-        active && id === org.value && epoch === coreAdminSession.epoch() && revision === generation,
+        active &&
+        id === org.value &&
+        personId === person.value &&
+        epoch === coreAdminSession.epoch() &&
+        revision === generation,
     };
   }
 
@@ -79,28 +95,48 @@ export function useStudentDocuments() {
     const request = new AbortController();
     controller = request;
     const ctx = context();
-    data.value = null;
+    const path = folder.value;
+    const start = offset.value;
+    requestedQuery = listQuery();
     error.value = null;
     loading.value = !!ctx.org && !!coreAdminSession.accessToken();
     if (!ctx.org || !coreAdminSession.accessToken()) return;
     try {
-      const [space, files, conflicts] = await Promise.all([
+      const [space, directory, conflicts] = await Promise.all([
         storageApi.space(ctx.org, request.signal),
-        storageApi.allFiles(ctx.org, request.signal),
+        storageApi.directory(ctx.org, path, start, request.signal),
         storageApi.conflicts(ctx.org, conflictOffset.value, request.signal),
       ]);
-      if (ctx.current() && !request.signal.aborted) data.value = { space, files, conflicts };
+      if (!ctx.current() || request.signal.aborted || requestedQuery !== listQuery()) return;
+      if (!directory.items.length && start > 0) {
+        offset.value = Math.max(0, start - directory.limit);
+        return;
+      }
+      data.value = { space, directory, path, conflicts };
     } catch (failure) {
-      if (ctx.current() && !request.signal.aborted) error.value = failure;
+      if (ctx.current() && !request.signal.aborted && requestedQuery === listQuery()) {
+        if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
+          data.value = null;
+          viewer.close();
+          versionGeneration++;
+          versionFile.value = null;
+          fileVersions.value = [];
+          renameTarget.value = null;
+          confirmation.value = null;
+          dismissUndoToasts();
+        }
+        error.value = failure;
+      }
     } finally {
       if (ctx.current() && !request.signal.aborted) loading.value = false;
     }
   }
 
   watch(
-    [org, coreAdminSessionEpoch],
+    [org, person, coreAdminSessionEpoch],
     () => {
       viewer.close();
+      dismissUndoToasts();
       generation++;
       versionGeneration++;
       controller?.abort();
@@ -131,11 +167,13 @@ export function useStudentDocuments() {
     { immediate: true, flush: 'sync' },
   );
   watch(
-    [org, () => studentSession.personId],
-    ([organization, person], _, onCleanup) => {
-      if (!organization || !person) return;
-      const unsubscribe = realtimeClient.subscribe('user:' + person, (event) => {
+    [org, person, coreAdminSessionEpoch],
+    ([organization, personId], _, onCleanup) => {
+      if (!organization || !personId) return;
+      const ctx = context();
+      const unsubscribe = realtimeClient.subscribe('user:' + personId, (event) => {
         if (
+          ctx.current() &&
           event.organizationId === organization &&
           event.eventType === 'storage.file.changed' &&
           !uploadBusy.value
@@ -146,50 +184,44 @@ export function useStudentDocuments() {
     },
     { immediate: true },
   );
-  watch(conflictOffset, () => {
-    void refresh();
-  });
-  watch(folder, () => {
-    offset.value = 0;
-    uploadFolder.value = folder.value;
+  watch(
+    folder,
+    () => {
+      offset.value = 0;
+      uploadFolder.value = folder.value;
+    },
+    { flush: 'sync' },
+  );
+  watch([folder, offset, conflictOffset], () => {
+    if (requestedQuery !== listQuery()) void refresh();
   });
   onScopeDispose(() => {
     active = false;
+    dismissUndoToasts();
     controller?.abort();
     transferController?.abort();
     downloadController?.abort();
   });
+
+  function dismissUndoToasts(): void {
+    for (const id of undoToastIds) toast.dismiss(id);
+    undoToastIds.clear();
+  }
 
   const quotaPercent = computed(() =>
     data.value?.space.maxBytes
       ? Math.min(100, Math.round((data.value.space.totalBytes / data.value.space.maxBytes) * 100))
       : 0,
   );
+  const directory = computed(() =>
+    data.value?.path === folder.value ? data.value.directory : null,
+  );
+  const childFolders = computed(() => directory.value?.folders ?? []);
   const folders = computed(() => {
-    const paths = new Set<string>();
-    for (const file of data.value?.files ?? []) {
-      const parts = file.path.split('/');
-      parts.pop();
-      while (parts.length) {
-        paths.add(parts.join('/'));
-        parts.pop();
-      }
-    }
-    return [...paths].sort();
+    const parts = folder.value ? folder.value.split('/') : [];
+    return [...parts.map((_, i) => parts.slice(0, i + 1).join('/')), ...childFolders.value];
   });
-  const childFolders = computed(() =>
-    folders.value.filter(
-      (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '') === folder.value,
-    ),
-  );
-  const matchingFiles = computed(() =>
-    (data.value?.files ?? []).filter(
-      (file) =>
-        (file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '') ===
-        folder.value,
-    ),
-  );
-  const visibleFiles = computed(() => matchingFiles.value.slice(offset.value, offset.value + 50));
+  const visibleFiles = computed(() => directory.value?.items ?? []);
   const conflicts = computed(() =>
     (data.value?.conflicts.items ?? []).filter((conflict) => !conflict.resolvedAt),
   );
@@ -262,10 +294,10 @@ export function useStudentDocuments() {
       if (ctx.current()) versionLoading.value = false;
     }
   }
-  async function action(
-    task: (id: string) => Promise<unknown>,
+  async function action<T>(
+    task: (id: string) => Promise<T>,
     success: string,
-    accept = () => undefined,
+    accept?: (result: T, ctx: ReturnType<typeof context>) => void,
   ): Promise<void> {
     if (uploadBusy.value) return;
     const ctx = context();
@@ -273,9 +305,9 @@ export function useStudentDocuments() {
     uploadError.value = '';
     actionMessage.value = '';
     try {
-      await task(ctx.org);
+      const result = await task(ctx.org);
       if (ctx.current()) {
-        accept();
+        accept?.(result, ctx);
         actionMessage.value = success;
         await refresh();
       }
@@ -291,7 +323,41 @@ export function useStudentDocuments() {
       description: t('education.confirmDelete'),
       confirmLabel: t('education.deleteFile'),
       danger: true,
-      run: () => action((id) => storageApi.deleteFile(id, file.path), t('education.fileDeleted')),
+      run: () =>
+        action(
+          (id) => storageApi.deleteFile(id, file.path, file.id),
+          '',
+          (result, ctx) => {
+            if (!result.trashItemId) return;
+            const trashId = result.trashItemId;
+            const visibleIds = new Set(toast.toasts.value.map(({ id }) => id));
+            for (const id of undoToastIds) if (!visibleIds.has(id)) undoToastIds.delete(id);
+            const id = toast.show(t('education.fileMovedToTrash'), 'success', 10_000, {
+              label: t('education.undoFileDelete'),
+              run: async () => {
+                undoToastIds.delete(id);
+                if (!ctx.current()) return;
+                try {
+                  const restored = await workspaceApi.restoreTrashItem(trashId, {
+                    organizationId: ctx.org,
+                  });
+                  if (ctx.current() && restored.restored) {
+                    toast.success(sharedText('workspace.trashRestored'));
+                    await refresh();
+                  }
+                } catch (failure) {
+                  if (ctx.current())
+                    toast.error(
+                      extractRestoreConflict(failure)
+                        ? t('education.undoFileDeleteConflict')
+                        : issue(failure),
+                    );
+                }
+              },
+            });
+            undoToastIds.add(id);
+          },
+        ),
     });
   }
   async function renameFile(): Promise<void> {
@@ -323,7 +389,25 @@ export function useStudentDocuments() {
     const path = [uploadFolder.value.trim().replace(/^\/+|\/+$/g, ''), file.name]
       .filter(Boolean)
       .join('/');
-    if (data.value?.files.some((item) => item.path === path)) {
+    const ctx = context();
+    let exists = visibleFiles.value.some((item) => item.path === path);
+    if (!exists) {
+      const request = new AbortController();
+      transferController = request;
+      uploadBusy.value = true;
+      uploadError.value = '';
+      try {
+        exists = (await storageApi.fileVersions(ctx.org, path, request.signal)).items.length > 0;
+      } catch (failure) {
+        if (ctx.current() && !request.signal.aborted) uploadError.value = issue(failure);
+        return;
+      } finally {
+        if (transferController === request) transferController = null;
+        if (ctx.current()) uploadBusy.value = false;
+      }
+      if (!ctx.current() || request.signal.aborted) return;
+    }
+    if (exists) {
       askConfirmation({
         title: t('education.uploadFile'),
         description: t('education.overwriteFileConfirm'),
@@ -404,7 +488,7 @@ export function useStudentDocuments() {
         await storageApi.downloadFile(orgId, item.path, signal);
       },
     });
-    viewer.open(describe(file), matchingFiles.value.map(describe));
+    viewer.open(describe(file), visibleFiles.value.map(describe));
   }
 
   async function download(file: StorageFile): Promise<void> {
@@ -476,7 +560,7 @@ export function useStudentDocuments() {
     quotaPercent,
     folders,
     childFolders,
-    matchingFiles,
+    directory,
     visibleFiles,
     conflicts,
     parentFolder,

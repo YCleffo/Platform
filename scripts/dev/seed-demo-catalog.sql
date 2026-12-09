@@ -1,4 +1,9 @@
 \set ON_ERROR_STOP on
+SELECT current_database() = 'platform_commercial_test' AS disposable \gset
+\if :disposable
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Demo catalog requires the disposable platform_commercial_test database'; END $$;
+\endif
 SET client_encoding = 'UTF8';
 
 BEGIN;

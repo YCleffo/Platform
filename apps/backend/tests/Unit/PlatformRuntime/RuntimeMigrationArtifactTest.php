@@ -4,83 +4,103 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\PlatformRuntime;
 
+use App\Console\RuntimeMigrationsValidateHistoryCommand;
 use App\PlatformRuntime\RuntimeMigrationArtifact;
 use App\Shared\Database\MigrationTimeline;
-use DomainException;
 use PDO;
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Yiisoft\Db\Command\CommandInterface;
-use Yiisoft\Db\Connection\ConnectionInterface;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 
 final class RuntimeMigrationArtifactTest extends TestCase
 {
-    public function testHistoryFailsClosedWhenAppliedMigrationIsAbsentFromTargetArtifact(): void
+    public function testValidationFindsUnknownMigrationsAndChecksumMismatchesWithoutWrites(): void
     {
-        $directory = $this->directory(['001_initial.sql' => 'SELECT 1']);
-        $writes = 0;
-        $db = $this->createMock(ConnectionInterface::class);
-        $db->method('createCommand')->willReturnCallback(function (?string $sql) use (&$writes): CommandInterface {
-            $command = $this->createMock(CommandInterface::class);
-            $command->method('execute')->willReturnCallback(static function () use (&$writes): int {
-                ++$writes;
-                return 1;
-            });
-            if (str_contains($sql ?? '', 'to_regclass')) {
-                $command->method('queryScalar')->willReturn('platform_migrations');
-            }
-            if (str_contains($sql ?? '', 'SELECT migration_name')) {
-                $command->method('queryColumn')->willReturn(['001_initial.sql', '002_removed.sql']);
-            }
-            return $command;
-        });
+        $archive = file_get_contents(dirname(__DIR__, 3) . '/migrations/storage/003_lifecycle_consistency.sql');
+        self::assertIsString($archive);
+        $directory = $this->planFixture([
+            'storage' => ['003_lifecycle_consistency.sql' => $archive, '004_not_the_exception.sql' => $archive],
+            'activity' => ['004_modified.sql' => 'SELECT 4'],
+        ]);
+        $previous = str_repeat('a', 64);
+        $originalStorage = '3eec9af4834b771d3eb132017d8f67aecacc9e2b6af4f57d680b668f6e206d8d';
+        $pdo = $this->readOnlyPdo([
+            'public.platform_migrations' => ['001_initial.sql' => null, '002_removed.sql' => null],
+            'activity.module_migrations' => ['004_modified.sql' => $previous],
+            'storage.module_migrations' => ['003_lifecycle_consistency.sql' => $originalStorage, '004_not_the_exception.sql' => $originalStorage],
+        ]);
         try {
-            try {
-                (new RuntimeMigrationArtifact($db))->validateHistory($directory);
-                self::fail('Invalid history was applied.');
-            } catch (DomainException) {
-                self::assertSame(0, $writes);
-            }
+            $report = (new MigrationTimeline($pdo, $directory))->validateHistory();
+            self::assertSame([
+                'public.platform_migrations [sql/002_removed.sql]: unknown_applied_migration',
+                'storage.module_migrations [storage/004_not_the_exception.sql]: checksum_mismatch (recorded ' . $originalStorage . ', artifact ' . hash('sha256', $archive) . ')',
+                'activity.module_migrations [activity/004_modified.sql]: checksum_mismatch (recorded ' . $previous . ', artifact ' . hash('sha256', 'SELECT 4') . ')',
+            ], $report['problems']);
         } finally {
-            $this->removeDirectory($directory);
+            $this->removePlanFixture($directory);
         }
     }
 
-    public function testValidAppliedHistoryAndNewTargetMigrationAreAllowed(): void
+    public function testPendingMigrationsFollowTheSamePlanWithEducationEnabled(): void
     {
-        $directory = $this->directory(['002_new.sql' => 'SELECT 2', '001_applied.sql' => 'SELECT 1']);
-        $db = $this->createMock(ConnectionInterface::class);
-        $db->method('createCommand')->willReturnCallback(function (?string $sql): CommandInterface {
-            $command = $this->createMock(CommandInterface::class);
-            if (str_contains($sql ?? '', 'to_regclass')) {
-                $command->method('queryScalar')->willReturn('platform_migrations');
-            }
-            if (str_contains($sql ?? '', 'SELECT migration_name')) {
-                $command->method('queryColumn')->willReturn(['001_applied.sql']);
-            }
-            return $command;
-        });
+        $directory = $this->planFixture([
+            'education' => ['027_final.sql' => 'SELECT 27', '024_backfill.sql' => 'SELECT 24'],
+            'activity' => ['004_final.sql' => 'SELECT 4'],
+        ]);
         try {
-            self::assertSame(
-                ['001_applied.sql', '002_new.sql'],
-                (new RuntimeMigrationArtifact($db))->validateHistory($directory),
-            );
+            $report = (new MigrationTimeline($this->readOnlyPdo(['public.platform_migrations' => ['001_initial.sql' => null]]), $directory))->validateHistory(true);
+            self::assertSame([], $report['problems']);
+            self::assertSame([
+                'education/001_initial.sql', 'device_management/001_initial.sql', 'storage/001_initial.sql',
+                'activity/001_initial.sql', 'activity/004_final.sql', 'realtime/001_initial.sql',
+                'notifications/001_initial.sql', 'chat/001_initial.sql', 'workspace/001_initial.sql',
+                'education/024_backfill.sql', 'education/027_final.sql',
+            ], $report['pending']);
         } finally {
-            $this->removeDirectory($directory);
+            $this->removePlanFixture($directory);
         }
     }
 
-    public function testEmptyArtifactFailsClosed(): void
+    public function testEmptyModuleArtifactFailsClosedAndDisabledModulesAreSkipped(): void
     {
-        $directory = $this->directory([]);
-        $db = $this->createMock(ConnectionInterface::class);
+        $directory = $this->planFixture();
+        unlink($directory . '/storage/001_initial.sql');
+        $pdo = $this->readOnlyPdo(['education.module_migrations' => ['002_absent.sql' => null]]);
         try {
-            $this->expectException(DomainException::class);
-            (new RuntimeMigrationArtifact($db))->validateHistory($directory);
+            $report = (new MigrationTimeline($pdo, $directory))->validateHistory();
+            self::assertSame(['storage.module_migrations [storage]: artifact_empty'], $report['problems']);
+            self::assertNotContains('education/001_initial.sql', $report['pending']);
         } finally {
-            $this->removeDirectory($directory);
+            $this->removePlanFixture($directory);
         }
+    }
+
+    public function testCommandExplainsTheNamesOnlyLimitAndFailsWithSafeDiagnostics(): void
+    {
+        $pdo = $this->readOnlyPdo(['public.platform_migrations' => ['999_absent.sql' => null]]);
+        $tester = new CommandTester(new RuntimeMigrationsValidateHistoryCommand($this->artifact($pdo)));
+        self::assertSame(Command::FAILURE, $tester->execute([], ['capture_stderr_separately' => true]));
+        self::assertStringContainsString('names only (the ledger stores no checksums)', $tester->getDisplay());
+        self::assertStringContainsString('Pending migrations:', $tester->getDisplay());
+        self::assertStringContainsString('public.platform_migrations [sql/999_absent.sql]: unknown_applied_migration', $tester->getErrorOutput());
+    }
+
+    public function testCommandDoesNotPrintDriverException(): void
+    {
+        $pdo = $this->createMock(PDO::class);
+        $pdo->method('beginTransaction')->willReturn(true);
+        $pdo->method('exec')->willReturn(0);
+        $pdo->method('query')->willThrowException(new RuntimeException('sensitive synthetic diagnostic'));
+        $pdo->method('inTransaction')->willReturn(true);
+        $pdo->expects(self::once())->method('rollBack')->willReturn(true);
+        $pdo->expects(self::never())->method('commit');
+        $tester = new CommandTester(new RuntimeMigrationsValidateHistoryCommand($this->artifact($pdo)));
+        self::assertSame(Command::FAILURE, $tester->execute([], ['capture_stderr_separately' => true]));
+        self::assertStringContainsString('read_failed', $tester->getErrorOutput());
+        self::assertStringNotContainsString('sensitive', $tester->getErrorOutput());
     }
 
     public function testApplyIsSortedMonotonicAndIdempotent(): void
@@ -160,6 +180,56 @@ final class RuntimeMigrationArtifactTest extends TestCase
             $this->removeDirectory($directory . '/sql');
             $this->removeDirectory($directory);
         }
+    }
+
+    /** @param array<string, array<string, string|null>> $ledgers */
+    private function readOnlyPdo(array $ledgers): PDO
+    {
+        $pdo = $this->createMock(PDO::class);
+        $pdo->expects(self::once())->method('beginTransaction')->willReturn(true);
+        $pdo->expects(self::once())->method('commit')->willReturn(true);
+        $pdo->expects(self::once())->method('exec')->with('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')->willReturn(0);
+        $pdo->expects(self::never())->method('prepare');
+        $pdo->method('query')->willReturnCallback(function (string $sql) use ($ledgers): PDOStatement {
+            $statement = $this->createMock(PDOStatement::class);
+            if (preg_match("/SELECT to_regclass\\('([a-z_.]+)'\\)/", $sql, $matches)) {
+                $ledger = $matches[1];
+                $statement->method('fetchColumn')->willReturn(isset($ledgers[$ledger]) ? $ledger : null);
+            } else {
+                $ledger = substr($sql, (int) strrpos($sql, ' ') + 1);
+                $statement->method('fetchAll')->willReturn($ledgers[$ledger]);
+            }
+            return $statement;
+        });
+        return $pdo;
+    }
+
+    private function artifact(PDO $pdo): RuntimeMigrationArtifact
+    {
+        $db = $this->createMock(PdoConnectionInterface::class);
+        $db->method('getActivePdo')->willReturn($pdo);
+        return new RuntimeMigrationArtifact($db);
+    }
+
+    /** @param array<string, array<string, string>> $additionalFiles */
+    private function planFixture(array $additionalFiles = []): string
+    {
+        $directory = $this->directory([]);
+        foreach (['sql', 'education', 'device_management', 'activity', 'chat', 'notifications', 'realtime', 'storage', 'workspace'] as $schema) {
+            mkdir($directory . '/' . $schema);
+            foreach (['001_initial.sql' => 'SELECT 1'] + ($additionalFiles[$schema] ?? []) as $name => $sql) {
+                file_put_contents($directory . '/' . $schema . '/' . $name, $sql);
+            }
+        }
+        return $directory;
+    }
+
+    private function removePlanFixture(string $directory): void
+    {
+        foreach (glob($directory . '/*', GLOB_ONLYDIR) ?: [] as $schema) {
+            $this->removeDirectory($schema);
+        }
+        $this->removeDirectory($directory);
     }
 
     /** @param array<string,string> $files */

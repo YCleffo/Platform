@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
+import { browserEvidence } from '../../../scripts/ci/frontend09-provenance.mjs';
 
 const enabled = process.env.FRONTEND09_AUTH_EVIDENCE === '1';
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -47,6 +48,7 @@ export async function captureAuthenticated(page, { suite, screen, mask = [] }) {
   assert.match(screen, /^[a-z0-9-]+$/);
   await page.locator('main').first().waitFor();
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-theme-changing'));
+  const evidence = await browserEvidence(page);
   const layout = await page.evaluate(async () => {
     await document.fonts.ready;
     const root = document.documentElement;
@@ -80,6 +82,7 @@ export async function captureAuthenticated(page, { suite, screen, mask = [] }) {
     mask: mask.map((selector) => page.locator(selector)),
   });
   writeFileSync(`${directory}/${file.replace(/\.png$/, '.json')}`, `${JSON.stringify({
+    evidence,
     suite,
     screen,
     route,

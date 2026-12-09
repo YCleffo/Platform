@@ -95,6 +95,16 @@
             }
           },
           {
+            "name": "folder",
+            "in": "query",
+            "description": "Omit for the flat listing. Use an empty value for the root or a literal relative folder path without a trailing slash.",
+            "allowEmptyValue": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          },
+          {
             "name": "offset",
             "in": "query",
             "schema": {
@@ -272,6 +282,11 @@
                 "properties": {
                   "path": {
                     "type": "string"
+                  },
+                  "fileId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "ID from the file listing. Prevents a retry from deleting a replacement with the same path."
                   }
                 }
               }
@@ -2600,6 +2615,14 @@
           "nextOffset": {
             "type": "integer",
             "nullable": true
+          },
+          "folders": {
+            "description": "Present when folder is provided. Sorted distinct full paths of all immediate virtual subfolders, independent of the file page offset.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -3066,6 +3089,11 @@
           },
           "deleted": {
             "type": "boolean"
+          },
+          "trashItemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Returned when fileId was supplied. Use the Workspace Trash restore operation to undo."
           }
         },
         "required": [

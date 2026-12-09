@@ -97,18 +97,17 @@ async function verifySettingsNavigation() {
     const heading = page.getByRole('main').getByRole('heading', { level: 1 });
     const link = (path) => navigation.getByRole('link').and(page.locator(`a[href="${path}"]`));
     await navigation.waitFor();
-    const originalNavigation = await navigation.elementHandle();
-    const originalHeading = await heading.elementHandle();
-    await link('/settings/components').click();
-    await page.waitForURL((url) => url.pathname === '/settings/components');
-    await link('/settings/components').and(page.locator('[aria-current="page"]')).waitFor();
+    await link('/settings').and(page.locator('[aria-current="page"]')).waitFor();
+    assert.equal(await navigation.getByRole('link').count(), 1, 'guests cannot open protected settings');
+    assert.equal(await page.locator('a[href="/__dev/components"]').count(), 0);
     assert.equal(await page.getByRole('tablist', { name: 'Settings', exact: true }).count(), 0);
-    assert.ok(await heading.evaluate((element, original) => element === original, originalHeading));
-    assert.ok(await navigation.evaluate((element, original) => element === original, originalNavigation));
+    assert.equal(await heading.count(), 1);
+    await page.goto(base + '/__dev/components');
+    await page.locator('.components-view').waitFor();
+    assert.equal(await navigation.count(), 0, 'component examples are not a Settings tab');
     await page.goBack();
     await link('/settings').and(page.locator('[aria-current="page"]')).waitFor();
-    assert.ok(await heading.evaluate((element, original) => element === original, originalHeading));
-    assert.ok(await navigation.evaluate((element, original) => element === original, originalNavigation));
+    assert.equal(await heading.count(), 1);
   } finally {
     await context.close();
   }
@@ -199,7 +198,7 @@ async function verifyFormControls() {
         return borderTopColor !== outlineColor && Boolean(document.getElementById(input.getAttribute('aria-describedby')));
       }), 'The error border and focus ring stay distinct, and the field references its error text');
 
-      await page.goto(base + '/settings/components');
+      await page.goto(base + '/__dev/components');
       await page.locator('#demo-dialog-open').click();
       const dialog = page.getByRole('dialog');
       const dropdown = dialog.locator('#demo-dialog');
@@ -241,7 +240,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     await context.addInitScript(theme => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', theme); }, theme);
     const page = await context.newPage();
-    for (const path of ['/login', '/admin/login', '/register', '/verify-email', '/resend-verification', '/forgot-password', '/reset-password', '/reset-password?token=synthetic', '/invitation', '/does-not-exist', '/settings', '/settings/components']) {
+    for (const path of ['/login', '/admin/login', '/register', '/verify-email', '/resend-verification', '/forgot-password', '/reset-password', '/reset-password?token=synthetic', '/invitation', '/does-not-exist', '/settings', '/__dev/components']) {
       await page.goto(base + path, { waitUntil: 'networkidle' });
       await scan(page, `${theme} ${path}`);
     }

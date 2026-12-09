@@ -252,7 +252,7 @@ final readonly class ActivityAttemptService
                     CAST(:org AS uuid), CAST(:aid AS uuid), CAST(:vid AS uuid), CAST(:asgn AS uuid),
                     CAST(:person AS uuid), CAST(:account AS uuid),
                     'IN_PROGRESS', 1, :seed, :ik, CAST(:cfg AS jsonb), CAST(:ex AS jsonb),
-                    now(), CAST(:exp AS timestamptz)
+                    clock_timestamp(), CAST(:exp AS timestamptz)
                  ) RETURNING id::text",
                 [
                     ':org' => $orgId,
@@ -286,7 +286,7 @@ final readonly class ActivityAttemptService
         });
 
         if ($txResult['isNew']) {
-            $this->realtime->relayPending(50);
+            $this->realtime->relayCommittedPending(50);
         }
 
         return $this->getAttempt($identity, $orgId, $txResult['id']);
@@ -335,7 +335,7 @@ final readonly class ActivityAttemptService
                 throw new HttpError(409, 'attempt_not_editable');
             }
             $this->access->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
-            if ($this->rows->expireLockedAttemptIfOverdue($attId, $personId, $row)) {
+            if ($this->rows->expireLockedAttemptIfOverdue($orgId, $attId, $personId, $row)) {
                 return ['expired' => true, 'revision' => 0, 'remainingSeconds' => 0];
             }
             $currentRev = (int) $row['revision'];
