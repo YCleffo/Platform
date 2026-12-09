@@ -426,14 +426,15 @@ async function verifyParent(teacher, first) {
   const parentHome = new URL(page.url());
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   assert.equal((await api('/parent/context')).locale, 'ru-RU');
-  const english = page.getByRole('button', { name: 'EN — English', exact: true });
-  await english.click();
+  const language = page.getByRole('banner').getByTestId('shell-locale-toggle');
+  assert.equal((await language.textContent())?.trim(), 'RU');
+  await language.click();
   await page.getByRole('heading', { name: 'Parent cabinet', exact: true }).waitFor();
-  assert.equal(await english.getAttribute('aria-pressed'), 'true');
+  assert.equal((await language.textContent())?.trim(), 'EN');
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.equal(page.url(), parentHome.href);
   await page.getByText(second.title, { exact: true }).waitFor();
-  const languageAxe = await new AxeBuilder({ page }).include('.edu-parent-topbar')
+  const languageAxe = await new AxeBuilder({ page }).include('header.app-header')
     .withRules(['label-content-name-mismatch']).analyze();
   assert.deepEqual(languageAxe.violations.map(({ id }) => id), []);
   await captureAuthenticated(page, { suite: 'education-parent', screen: 'home' });
@@ -448,8 +449,10 @@ async function verifyParent(teacher, first) {
   await page.getByText(second.title, { exact: true }).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.equal(await page.evaluate(() => performance.timeOrigin), timeOrigin);
-  await page.getByRole('button', { name: 'RU — Русский', exact: true }).click();
+  assert.equal((await language.textContent())?.trim(), 'EN');
+  await language.click();
   await page.getByRole('heading', { name: 'Кабинет родителя', exact: true }).waitFor();
+  assert.equal((await language.textContent())?.trim(), 'RU');
   assert.equal(await page.locator('html').getAttribute('lang'), 'ru');
   assert.equal(page.url(), parentHome.href);
   console.log('Parent RU/EN, selected child and language persistence after context refresh verified.');
