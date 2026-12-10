@@ -31,6 +31,8 @@ const check = (condition, message) => {
 };
 const accessibility = [];
 async function scanAccessibility(page, label) {
+  // Measure the actual dialog colors, not the opening blend with the page behind it.
+  await page.locator('.dialog-enter-active, .dialog-leave-active').waitFor({ state: 'detached' });
   await page.locator('.toast-enter-active, .toast-leave-active').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
   const dangling = await page.locator('[aria-controls], [aria-labelledby], [aria-describedby], [aria-owns]').evaluateAll(elements => elements.flatMap(element =>
     ['aria-controls', 'aria-labelledby', 'aria-describedby', 'aria-owns'].flatMap(attribute => (element.getAttribute(attribute)?.split(/\s+/) ?? []).filter(id => id && !document.getElementById(id)).map(id => `${attribute}: ${id}`))));

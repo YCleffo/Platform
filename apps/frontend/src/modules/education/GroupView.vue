@@ -176,7 +176,7 @@ async function focusRoster(neighbors: readonly string[]): Promise<void> {
       (item) => item.dataset.studentId === id,
     );
     const target =
-      link?.closest('[data-row-key]')?.querySelector<HTMLElement>('button[aria-haspopup="menu"]') ??
+      link?.closest('[data-row-key]')?.querySelector<HTMLElement>('button[data-context-trigger]') ??
       link;
     if (target) {
       target.focus();

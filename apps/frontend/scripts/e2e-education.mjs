@@ -210,8 +210,8 @@ async function openTeacherProfile(page) {
   await page.waitForURL((url) => url.pathname === '/education/profile');
 }
 async function openPeriodPicker(page) {
-  await page.getByRole('button', { name: /^Выбрать период\./ }).click();
-  const picker = page.getByRole('dialog', { name: 'Выбрать период', exact: true });
+  await page.getByRole('button', { name: /^(Выбрать период|Choose a period)\./ }).click();
+  const picker = page.getByRole('dialog', { name: /^(Выбрать период|Choose a period)$/ });
   await picker.waitFor();
   return picker;
 }
@@ -219,7 +219,7 @@ async function applyCalendarPeriod(page, from, to = null) {
   const picker = await openPeriodPicker(page);
   await picker.locator(`[data-day="${from}"]`).click();
   if (to) await picker.locator(`[data-day="${to}"]`).click();
-  await picker.getByRole('button', { name: 'Применить', exact: true }).click();
+  await picker.getByRole('button', { name: /^(Применить|Apply)$/ }).click();
   await picker.waitFor({ state: 'hidden' });
   await page.waitForURL((url) => url.searchParams.get('date') === from &&
     url.searchParams.get('end') === to);

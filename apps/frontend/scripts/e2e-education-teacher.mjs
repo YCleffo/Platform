@@ -224,7 +224,8 @@ export async function verifyGroupLifecycle(teacher, first, { personId, openTeach
     await page.locator(`[data-menu-id="${action}"]`).click();
   }
   async function rosterAction(studentId, action) {
-    await page.locator(`[data-row-key="${studentId}"] button[aria-haspopup="menu"]`).click();
+    await page.locator(`[data-row-key="${studentId}"]`)
+      .getByRole('button', { name: /^Действия с учеником / }).click();
     await page.locator(`[data-menu-id="${action}"]`).click();
   }
   await navigateClientSide(page, sourcePath);

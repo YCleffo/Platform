@@ -78,7 +78,7 @@ async function loginOperator(recoveryCode) {
   await page.locator('#admin-password').fill(actor.password);
   await page.locator('form button[type=submit]').click();
   await page.locator('#admin-totp').waitFor();
-  await button('Recovery code').click();
+  await page.locator('#admin-mfa-toggle-recovery').click();
   await page.locator('#admin-recovery').fill(recoveryCode);
   const verified = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/mfa/verify');
   await page.locator('form button[type=submit]').click();
