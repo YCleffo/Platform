@@ -440,7 +440,13 @@
 
 @media (max-width: 767px) {
   .uchat {
-    height: max(290px, calc(100dvh - 155px - var(--uchat-keyboard-offset, 0px)));
+    height: max(
+      290px,
+      calc(
+        min(100dvh - 155px, var(--app-layout-content-block-size, 100dvh)) -
+          var(--uchat-keyboard-offset, 0px)
+      )
+    );
   }
   .uchat__sidebar {
     width: 100%;

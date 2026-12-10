@@ -628,6 +628,11 @@ watch(desktop, (value) => {
   --app-layout-scroll-edge: var(--pad-page-mobile-vertical);
   --app-layout-scroll-inline: var(--pad-page-mobile-horizontal);
   --app-layout-scroll-end: var(--app-layout-scroll-edge);
+  --app-layout-bottom-inset: 0px;
+  --app-layout-content-block-size: calc(
+    100dvh - var(--app-layout-header-height) - 2 * var(--app-layout-scroll-edge) -
+      var(--app-layout-bottom-inset)
+  );
   flex: 1;
   width: 100%;
   min-block-size: 0;
@@ -638,10 +643,12 @@ watch(desktop, (value) => {
     var(--app-layout-scroll-end);
 }
 
+.app-layout__main[data-scroll-bottom-nav] {
+  --app-layout-bottom-inset: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
+}
+
 .app-layout__main[data-scroll-overflow][data-scroll-bottom-nav] {
-  --app-layout-scroll-end: calc(
-    var(--bottom-nav-h) + var(--space-24) + env(safe-area-inset-bottom)
-  );
+  --app-layout-scroll-end: calc(var(--app-layout-bottom-inset) + var(--space-24));
 }
 
 .app-layout__main:focus {
