@@ -10,7 +10,7 @@ import { registerOverlay } from '@/shared/ui/overlays/overlayStack';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Calendar, Clock, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
 import {
@@ -24,11 +24,14 @@ import {
   type TemporalMode,
 } from '@/shared/formatting/temporal';
 import { addCalendarMonths, firstWeekday as localeWeekStart } from '@/shared/formatting/calendar';
-import AppDropdown from './AppDropdown.vue';
 import AppCalendarGrid from './AppCalendarGrid.vue';
 import AppTimeWheel from './AppTimeWheel.vue';
 import AppButton from '../actions/AppButton.vue';
 import AppIconButton from '../actions/AppIconButton.vue';
+
+// The advanced month/year jump loads on demand. Common date fields and menu
+// search share AppInput, so the picker must not pull the menu back in eagerly.
+const AppDropdown = defineAsyncComponent(() => import('./AppDropdown.vue'));
 const props = defineProps<{
   mode: TemporalMode;
   input: HTMLInputElement | null;

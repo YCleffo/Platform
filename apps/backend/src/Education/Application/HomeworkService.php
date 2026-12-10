@@ -251,9 +251,10 @@ final readonly class HomeworkService
         }
         if ($operation === 'publish') {
             if ($assignment['groupId'] !== null) {
-                $this->assertActiveGroup($scope, $assignment['groupId']);
+                $groupId = Input::uuid($assignment['groupId']);
+                $this->assertActiveGroup($scope, $groupId);
                 $members = array_values(array_filter(
-                    $this->store->groupRecipients($scope, $assignment['groupId']),
+                    $this->store->groupRecipients($scope, $groupId),
                     fn(array $student): bool => $this->access->member($student['personId'], $scope->organizationId)
                         && $this->access->resourceAllowed($scope->personId, 'student', $student['id']),
                 ));

@@ -179,6 +179,7 @@ try {
     assert.equal(new URL(page.url()).search, '', 'Provider code/state remains in the URL');
     await page.goto(`${APP}/admin/security/passkeys`);
     await page.waitForURL(url => url.pathname === '/admin/login' && url.searchParams.get('redirect') === '/admin/security/passkeys');
+    await page.getByRole('button', { name: 'Other sign-in methods', exact: true }).click();
     await page.getByRole('button', { name: provider === 'google' ? /Google/ : /Telegram/ }).click();
     await page.waitForURL(url => url.pathname === '/admin/security/passkeys');
     assert.equal(Number(fixture('state', account.email).sessions), 1);

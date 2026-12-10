@@ -140,6 +140,7 @@ final readonly class EducationService
                 }
             }
         }
+        $linkGroup = $operation === 'link_group';
         return $this->mutations->run($scope, $operation, fn(): array => ActivityPayload::assoc(match ($operation) {
             'create_group' => $this->roster()->createGroup($scope, $input),
             'update_group' => $this->roster()->updateGroup($scope, Input::uuid($id), $input),
@@ -149,7 +150,7 @@ final readonly class EducationService
                 Input::uuid($id),
                 Input::uuid($studentId),
                 $input,
-                $operation === 'link_group',
+                $linkGroup,
             ),
             'enroll_student' => $this->roster()->enrollStudent($scope, $input),
             'remove_group_student' => $this->roster()->removeGroupStudent($scope, Input::uuid($id), Input::uuid($studentId)),

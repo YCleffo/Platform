@@ -194,7 +194,7 @@ async function eventually(action, message) {
   throw new Error(message);
 }
 const teacherSidebar = '.education-shell .edu-sidebar__nav';
-const teacherBottomNav = '.education-shell .app-bottom-nav';
+const teacherBottomNav = '.app-bottom-nav';
 function workspaceLink(page, path) {
   return page.locator(
     `${teacherSidebar}:visible a[href="${path}"], ${teacherBottomNav}:visible a[href="${path}"]`,

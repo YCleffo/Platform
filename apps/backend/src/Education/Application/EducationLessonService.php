@@ -49,7 +49,8 @@ final readonly class EducationLessonService
             $offset,
             'lesson',
         );
-        $rows = $this->store->attendanceParticipants($scope, array_column($page['items'], 'id'));
+        $lessonIds = array_map(static fn(array $lesson): string => (string) $lesson['id'], $page['items']);
+        $rows = $this->store->attendanceParticipants($scope, $lessonIds);
         $roster = [];
         $byLesson = [];
         foreach ($rows as $row) {

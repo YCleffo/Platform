@@ -143,7 +143,6 @@
   <file src="src/Education/Application/HomeworkService.php">
     <MixedArgument>
       <code><![CDATA[$assignment['dueAt']]]></code>
-      <code><![CDATA[$assignment['groupId']]]></code>
       <code><![CDATA[$assignment['id']]]></code>
       <code><![CDATA[$input['idempotencyKey']]]></code>
       <code><![CDATA[$input['idempotencyKey']]]></code>
@@ -336,9 +335,7 @@
   </file>
   <file src="src/Education/Infrastructure/PostgresEducationStore.php">
     <ArgumentTypeCoercion>
-      <code><![CDATA[$params]]></code>
       <code><![CDATA[$previousStudents]]></code>
-      <code><![CDATA[[...self::owner($scope), ...self::inParams(':lesson', $lessonIds)]]]></code>
     </ArgumentTypeCoercion>
     <LessSpecificReturnStatement>
       <code><![CDATA[$this->all(

@@ -78,28 +78,33 @@ final readonly class PostgresEducationStore implements EducationStore
         if ($filters['activeOnly'] ?? false) {
             $where .= ' AND g.archived_at IS NULL';
         }
-        if (($filters['q'] ?? null) !== null) {
+        $search = $filters['q'] ?? null;
+        if ($search !== null) {
             $where .= ' AND strpos(lower(g.name),lower(:search))>0';
-            $params[':search'] = $filters['q'];
+            $params[':search'] = $search;
         }
-        if (($filters['id'] ?? null) !== null) {
+        $selected = $filters['id'] ?? null;
+        if ($selected !== null) {
             $where .= ' AND g.id=CAST(:selected AS uuid)';
-            $params[':selected'] = $filters['id'];
+            $params[':selected'] = $selected;
         }
-        if (($filters['excludeId'] ?? null) !== null) {
+        $excluded = $filters['excludeId'] ?? null;
+        if ($excluded !== null) {
             $where .= ' AND g.id<>CAST(:excluded AS uuid)';
-            $params[':excluded'] = $filters['excludeId'];
+            $params[':excluded'] = $excluded;
         }
-        if (($filters['sameOwnerAs'] ?? null) !== null) {
+        $source = $filters['sameOwnerAs'] ?? null;
+        if ($source !== null) {
             $where .= ' AND EXISTS (SELECT 1 FROM education.groups source WHERE source.id=CAST(:source AS uuid)
                 AND source.organization_id=g.organization_id AND source.owner_account_id=g.owner_account_id)';
-            $params[':source'] = $filters['sameOwnerAs'];
+            $params[':source'] = $source;
         }
-        if (($filters['studentId'] ?? null) !== null) {
+        $student = $filters['studentId'] ?? null;
+        if ($student !== null) {
             $where .= ' AND EXISTS (SELECT 1 FROM education.students s WHERE s.id=CAST(:student AS uuid)
                 AND s.organization_id=g.organization_id AND s.owner_account_id=g.owner_account_id)
                 AND NOT EXISTS (SELECT 1 FROM education.group_students gs WHERE gs.group_id=g.id AND gs.student_id=CAST(:student AS uuid))';
-            $params[':student'] = $filters['studentId'];
+            $params[':student'] = $student;
         }
         return $this->all('SELECT g.id::text,g.name,g.archived_at::text AS "archivedAt",(SELECT count(*) FROM education.group_students gs
             WHERE gs.group_id=g.id) AS "studentCount" FROM education.groups g WHERE ' . $where . '
@@ -1654,7 +1659,7 @@ final readonly class PostgresEducationStore implements EducationStore
 
     /**
      * @param list<string> $ids
-     * @return array<string,string>
+     * @return array<non-empty-string,string>
      */
     private static function inParams(string $prefix, array $ids): array
     {

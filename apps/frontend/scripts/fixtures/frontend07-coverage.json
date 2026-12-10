@@ -1342,6 +1342,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 105,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -1436,6 +1441,11 @@
           "file": "apps/frontend/src/core/account/accountStore.ts",
           "line": 67,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "account-billing",
             "account-invitations",
             "account-members",
@@ -1543,6 +1553,11 @@
           "file": "apps/frontend/src/core/account/accountStore.ts",
           "line": 99,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "account-billing",
             "account-invitations",
             "account-members",
@@ -3332,6 +3347,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 54,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -3432,7 +3452,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/AdminLayout.vue",
-          "line": 34,
+          "line": 39,
           "routes": [
             "/admin"
           ]
@@ -3564,21 +3584,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 193,
+          "line": 186,
           "action": "load"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 193,
+          "line": 186,
           "routes": [
             "operator-console"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/AdminLayout.vue",
-          "line": 34,
+          "line": 39,
           "routes": [
             "/admin"
           ]
@@ -3793,14 +3813,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 191,
+          "line": 184,
           "action": "Load incidents tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 191,
+          "line": 184,
           "routes": [
             "operator-console"
           ]
@@ -3880,14 +3900,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 191,
+          "line": 184,
           "action": "Load requests tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 191,
+          "line": 184,
           "routes": [
             "operator-console"
           ]
@@ -4627,14 +4647,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 153,
+          "line": 207,
           "routes": [
             "education-group-attendance"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 180,
+          "line": 209,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -4714,6 +4734,11 @@
           "file": "apps/frontend/src/core/account/accountStore.ts",
           "line": 153,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "account-billing",
             "account-invitations",
             "account-members",
@@ -6119,6 +6144,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 117,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -6137,7 +6167,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/auth/LoginView.vue",
-          "line": 36,
+          "line": 33,
           "routes": [
             "login"
           ]
@@ -6223,6 +6253,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 204,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -6319,6 +6354,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 101,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -6412,6 +6452,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 148,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -6510,6 +6555,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 97,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -6772,6 +6822,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 93,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -6864,6 +6919,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 89,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -6954,6 +7014,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 85,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -7185,6 +7250,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 73,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -7285,6 +7355,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 109,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -7375,6 +7450,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 77,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -7467,6 +7547,11 @@
           "file": "apps/frontend/src/core/auth/authStore.ts",
           "line": 81,
           "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
             "catalog",
             "invitation",
             "login",
@@ -8048,14 +8133,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 153,
+          "line": 207,
           "routes": [
             "education-group-attendance"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 180,
+          "line": 209,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -9549,7 +9634,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 165,
+          "line": 164,
           "routes": [
             "admin-settings"
           ]
@@ -9617,7 +9702,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 280,
+          "line": 289,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -10254,6 +10339,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -10282,16 +10368,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -11160,6 +11244,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -11188,16 +11273,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -11274,6 +11357,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -11302,16 +11386,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -12371,8 +12453,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/admin/AdminLoginView.vue",
-          "line": 51,
+          "file": "apps/frontend/src/modules/admin/CoreSignInView.vue",
+          "line": 87,
           "routes": [
             "admin-login"
           ]
@@ -12659,7 +12741,7 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 239,
+          "line": 248,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12763,7 +12845,7 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/UniversalChatPage.vue",
-          "line": 74,
+          "line": 75,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -14261,7 +14343,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/rbac/RbacMatrixView.vue",
-          "line": 50,
+          "line": 85,
           "routes": [
             "admin-rbac"
           ]
@@ -15732,7 +15814,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/rbac/RbacMatrixView.vue",
-          "line": 49,
+          "line": 84,
           "routes": [
             "admin-rbac"
           ]
@@ -16589,7 +16671,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 32,
+          "line": 33,
           "routes": [
             "universal-notifications"
           ]
@@ -17058,7 +17140,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 96,
+          "line": 81,
           "routes": [
             "education-today"
           ]
@@ -19021,8 +19103,8 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/admin/AdminLoginView.vue",
-          "line": 41,
+          "file": "apps/frontend/src/modules/admin/CoreSignInView.vue",
+          "line": 76,
           "routes": [
             "admin-login"
           ]
@@ -19079,6 +19161,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -19107,16 +19190,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -19191,6 +19272,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -19219,16 +19301,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -20041,6 +20121,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -20069,16 +20150,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -20154,6 +20233,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -20182,16 +20262,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -20261,6 +20339,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -20289,16 +20368,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -20604,6 +20681,7 @@
           "routes": [
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
             "accounts/:accountId",
@@ -20632,16 +20710,14 @@
             "education-current-lesson",
             "education-enroll-student",
             "education-group",
-            "education-group-activities",
             "education-group-attendance",
-            "education-group-journal",
             "education-homework",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-parent-activate",
             "education-participants",
+            "education-people",
             "education-student",
             "education-student-homework",
             "education-upload-material",
@@ -21217,7 +21293,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 363,
+          "line": 372,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -21292,7 +21368,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 269,
+          "line": 278,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -24618,7 +24694,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/rbac/RbacMatrixView.vue",
-          "line": 92,
+          "line": 129,
           "routes": [
             "admin-rbac"
           ]
@@ -25185,7 +25261,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 47,
+          "line": 48,
           "routes": [
             "universal-notifications"
           ]
@@ -26770,7 +26846,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 295,
+          "line": 304,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -26920,7 +26996,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 376,
+          "line": 385,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -28816,7 +28892,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 180,
+          "line": 182,
           "routes": [
             "education-devices"
           ]
@@ -29496,7 +29572,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
-          "line": 211,
+          "line": 213,
           "routes": [
             "education-devices"
           ]
@@ -29734,7 +29810,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 286,
+          "line": 325,
           "routes": [
             "education-group"
           ]
@@ -29902,7 +29978,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 83,
+          "line": 81,
           "routes": [
             "education-group-activities"
           ]
@@ -29979,7 +30055,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 82,
+          "line": 80,
           "routes": [
             "education-group-activities"
           ]
@@ -30070,7 +30146,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 95,
+          "line": 80,
           "routes": [
             "education-today"
           ]
@@ -30152,14 +30228,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLoginView.vue",
-          "line": 71,
+          "line": 22,
           "routes": [
             "education-login"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentLayout.vue",
-          "line": 73,
+          "line": 105,
           "routes": [
             "/student"
           ]
@@ -30199,7 +30275,6 @@
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-materials",
             "education-messages",
             "education-more",
@@ -30584,7 +30659,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 63,
+          "line": 67,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -30862,14 +30937,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 95,
+          "line": 114,
           "routes": [
             "/education"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/PeopleView.vue",
-          "line": 31,
+          "line": 44,
           "routes": [
             "education-people"
           ]
@@ -30947,13 +31022,6 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 83,
-          "routes": [
-            "education-group-attendance"
-          ]
-        },
-        {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
           "line": 139,
           "routes": [
@@ -30965,24 +31033,10 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 80,
-          "routes": [
-            "education-group-activities"
-          ]
-        },
-        {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 45,
+          "line": 57,
           "routes": [
             "education-group"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 53,
-          "routes": [
-            "education-group-journal"
           ]
         }
       ],
@@ -31067,7 +31121,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 114,
+          "line": 111,
           "routes": [
             "education-group-activities"
           ]
@@ -31150,7 +31204,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 101,
+          "line": 98,
           "routes": [
             "education-group-activities"
           ]
@@ -31227,7 +31281,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 84,
+          "line": 99,
           "routes": [
             "education-group-attendance"
           ]
@@ -31306,7 +31360,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 55,
+          "line": 53,
           "routes": [
             "education-group-journal"
           ]
@@ -31492,7 +31546,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 56,
+          "line": 60,
           "routes": [
             "education-group-journal"
           ]
@@ -31663,7 +31717,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 80,
+          "line": 99,
           "routes": [
             "education-group"
           ]
@@ -31742,21 +31796,21 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 68,
+          "line": 67,
           "routes": [
             "education-group-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 46,
+          "line": 64,
           "routes": [
             "education-group"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 54,
+          "line": 59,
           "routes": [
             "education-group-journal"
           ]
@@ -31939,7 +31993,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 69,
+          "line": 72,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -32625,7 +32679,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 50,
+          "line": 54,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32729,7 +32783,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 63,
+          "line": 67,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32822,7 +32876,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 55,
+          "line": 59,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32833,7 +32887,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/attendance.ts",
-          "line": 87,
+          "line": 93,
           "routes": [
             "education-current-lesson",
             "education-group-attendance",
@@ -32915,7 +32969,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 59,
+          "line": 63,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -33001,7 +33055,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 49,
+          "line": 53,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -33082,7 +33136,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 94,
+          "line": 79,
           "routes": [
             "education-today"
           ]
@@ -33904,7 +33958,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 96,
+          "line": 115,
           "routes": [
             "/education"
           ]
@@ -33918,7 +33972,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/ProgramsView.vue",
-          "line": 22,
+          "line": 33,
           "routes": [
             "education-programs"
           ]
@@ -34005,7 +34059,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 24,
+          "line": 32,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -34088,23 +34142,16 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CalendarView.vue",
-          "line": 93,
+          "line": 86,
           "routes": [
             "education-calendar"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 93,
+          "line": 112,
           "routes": [
             "/education"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 92,
-          "routes": [
-            "education-today"
           ]
         },
         {
@@ -34815,7 +34862,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 68,
+          "line": 71,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -35399,14 +35446,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 95,
+          "line": 114,
           "routes": [
             "/education"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/PeopleView.vue",
-          "line": 30,
+          "line": 42,
           "routes": [
             "education-people"
           ]
@@ -35442,7 +35489,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 76,
+          "line": 119,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -35531,14 +35578,14 @@
         },
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 331,
+          "line": 380,
           "routes": [
             "education-group"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 49,
+          "line": 54,
           "routes": [
             "education-student"
           ]
@@ -35622,7 +35669,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 52,
+          "line": 57,
           "routes": [
             "education-student"
           ]
@@ -35782,7 +35829,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 62,
+          "line": 67,
           "routes": [
             "education-student"
           ]
@@ -35864,7 +35911,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 50,
+          "line": 55,
           "routes": [
             "education-student"
           ]
@@ -36088,7 +36135,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 93,
+          "line": 78,
           "routes": [
             "education-today"
           ]
@@ -36201,7 +36248,6 @@
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
             "education-materials",
             "education-messages",
             "education-more",
@@ -36324,7 +36370,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 187,
+          "line": 189,
           "routes": [
             "education-group-activities"
           ]
@@ -36406,7 +36452,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 107,
+          "line": 137,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -36987,7 +37033,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 227,
+          "line": 266,
           "routes": [
             "education-group"
           ]
@@ -37153,7 +37199,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 304,
+          "line": 343,
           "routes": [
             "education-group"
           ]
@@ -37848,7 +37894,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkReviewView.vue",
-          "line": 70,
+          "line": 74,
           "routes": [
             "education-homework-review"
           ]
@@ -38021,7 +38067,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 164,
+          "line": 193,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -38102,7 +38148,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 163,
+          "line": 192,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -38337,7 +38383,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramsView.vue",
-          "line": 30,
+          "line": 50,
           "routes": [
             "education-programs"
           ]
@@ -38419,7 +38465,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 83,
+          "line": 113,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -39176,7 +39222,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 104,
+          "line": 110,
           "routes": [
             "education-student"
           ]
@@ -39258,7 +39304,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 112,
+          "line": 118,
           "routes": [
             "education-student"
           ]
@@ -39797,7 +39843,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 166,
+          "line": 168,
           "routes": [
             "education-group-activities"
           ]
@@ -39874,7 +39920,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 123,
+          "line": 153,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -39952,7 +39998,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 100,
+          "line": 130,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -40030,7 +40076,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 216,
+          "line": 255,
           "routes": [
             "education-group"
           ]
@@ -40450,7 +40496,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/attendance.ts",
-          "line": 102,
+          "line": 108,
           "routes": [
             "education-current-lesson",
             "education-group-attendance",
@@ -40539,7 +40585,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 229,
+          "line": 258,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -40625,7 +40671,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 249,
+          "line": 278,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -40795,7 +40841,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 59,
+          "line": 89,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -43016,20 +43062,43 @@
       ],
       "ui": [
         {
+          "file": "apps/frontend/src/app/layouts/AppWorkspaceShell.vue",
+          "line": 162,
+          "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/shared/ui/fields/AppSortableList.vue",
+          "line": 95,
+          "routes": [
+            "dev-components"
+          ]
+        },
+        {
           "file": "apps/frontend/src/shared/ui/fields/AppTimeWheel.vue",
-          "line": 41,
+          "line": 53,
           "routes": [
             "",
             "/admin",
             "/education",
+            "/operator",
             "/parent",
             "/student",
+            "account-analytics",
             "account-audit",
             "account-billing",
             "account-invitations",
             "account-members",
+            "accounts/:accountId",
             "admin-accounts",
             "admin-audit",
+            "admin-dashboard",
+            "admin-finance",
             "admin-login",
             "admin-modules",
             "admin-organizations",
@@ -43037,12 +43106,20 @@
             "admin-privacy",
             "admin-privacy-registry",
             "admin-privacy-request",
+            "admin-profile",
+            "admin-profile-consents",
+            "admin-profile-privacy",
+            "admin-profile-privacy-request",
             "admin-rbac",
             "admin-security",
+            "admin-security-identities",
             "admin-security-mfa",
             "admin-security-passkeys",
+            "admin-security-sessions",
             "admin-settings",
+            "admin-superadmin",
             "cabinet",
+            "catalog",
             "dev-components",
             "drive",
             "education-assessment-attempt-result",
@@ -43072,7 +43149,7 @@
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
-            "education-login",
+            "education-materials",
             "education-messages",
             "education-more",
             "education-notifications",
@@ -43083,35 +43160,62 @@
             "education-program",
             "education-programs",
             "education-student",
+            "education-student-achievements",
             "education-student-activate",
+            "education-student-activities",
+            "education-student-diary",
             "education-student-documents",
             "education-student-homework",
             "education-student-homework-detail",
+            "education-student-lesson",
+            "education-student-logic",
             "education-student-messages",
             "education-student-notifications",
+            "education-student-progress",
+            "education-student-schedule",
             "education-student-thread",
+            "education-student-typing",
             "education-thread",
             "education-today",
             "education-upload-material",
+            "invitation",
             "login",
             "mfa",
             "operator-catalog",
             "operator-console",
             "password-reset-confirm",
             "password-reset-request",
+            "plan-detail",
+            "plans",
+            "profile",
             "register",
             "resend-verification",
             "search",
             "security",
             "settings",
+            "settings-appearance",
             "settings-developer",
+            "trash",
+            "universal-activities",
             "universal-activity-attempt",
             "universal-activity-run",
             "universal-activity-studio",
             "universal-activity-studio-edit",
             "universal-chat",
             "universal-chat-room",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/shared/ui/navigation/AppBottomNav.vue",
+          "line": 172,
+          "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student"
           ]
         }
       ],
@@ -43204,9 +43308,23 @@
         },
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 171,
+          "line": 173,
           "routes": [
             "education-group-activities"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/GroupView.vue",
+          "line": 257,
+          "routes": [
+            "education-group"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/devices/DevicesView.vue",
+          "line": 280,
+          "routes": [
+            "education-devices"
           ]
         },
         {

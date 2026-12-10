@@ -13,7 +13,7 @@ final class EducationPage
 {
     /**
      * @param list<array<string,mixed>> $items
-     * @return array<string,mixed>
+     * @return array{items:list<array<string,mixed>>,limit:50,offset:int,nextOffset:?int}
      */
     public static function page(array $items, int $offset): array
     {
@@ -27,7 +27,7 @@ final class EducationPage
 
     /**
      * @param list<array<string,mixed>> $items
-     * @return array<string,mixed>
+     * @return array{items:list<array<string,mixed>>,limit:50,offset:int,nextOffset:?int}
      */
     public static function resourcePage(EducationAccess $access, Scope $scope, array $items, int $offset, string $type): array
     {
