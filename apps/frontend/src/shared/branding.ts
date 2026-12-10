@@ -1,4 +1,5 @@
 import { reactive, readonly } from 'vue';
+import faviconSource from '../../public/favicon.svg?raw';
 import { i18n } from './i18n';
 import { ApiResponseError } from './api/errors';
 
@@ -32,14 +33,60 @@ export function applyPlatformBranding(value: unknown): PlatformBranding {
   state.favicon = value.favicon;
   i18n.global.mergeLocaleMessage('en', { app: { name: value.name } });
   i18n.global.mergeLocaleMessage('ru', { app: { name: value.name } });
-  document.title = value.name;
+  updateBrandIcon(document.documentElement);
+  return value;
+}
+
+let iconPalette = '';
+
+/** Recolor the bundled mark using the same tokens as the header brand. */
+export function updateBrandIcon(root: HTMLElement): void {
+  const palette = [
+    root.dataset.theme,
+    root.style.getPropertyValue('--accent'),
+    root.style.getPropertyValue('--on-accent'),
+    root.style.getPropertyValue('--surface'),
+  ].join('|');
+  const current = state.favicon;
   const link =
     document.querySelector<HTMLLinkElement>('link[rel="icon"]') ?? document.createElement('link');
+  if (link.isConnected && iconPalette === palette && link.dataset.customIcon === current?.url)
+    return;
+  iconPalette = palette;
   link.rel = 'icon';
-  link.href = value.favicon?.url ?? '/favicon.svg';
-  link.type = value.favicon?.mime ?? 'image/svg+xml';
+  if (!link.hasAttribute('href') || current || link.dataset.customIcon) {
+    link.href = current?.url ?? '/platform-icon-192.png';
+    link.type = current?.mime ?? 'image/png';
+  }
   if (!link.isConnected) document.head.appendChild(link);
-  return value;
+  if (current) {
+    link.dataset.customIcon = current.url;
+    link.removeAttribute('sizes');
+    return;
+  }
+  delete link.dataset.customIcon;
+
+  const style = getComputedStyle(root);
+  const accent = style.getPropertyValue('--accent').trim();
+  const onAccent = style.getPropertyValue('--on-accent').trim();
+  const surface = style.getPropertyValue('--surface').trim();
+  if (![accent, onAccent, surface].every((color) => color && CSS.supports('color', color))) return;
+
+  const icon = new DOMParser().parseFromString(faviconSource, 'image/svg+xml').documentElement;
+  const tile = icon.querySelector('rect');
+  if (!tile) return;
+  tile.setAttribute('fill', accent);
+  tile.setAttribute('stroke', surface);
+  tile.setAttribute('stroke-width', '2');
+  tile.setAttribute('x', '1');
+  tile.setAttribute('y', '1');
+  tile.setAttribute('width', '30');
+  tile.setAttribute('height', '30');
+  icon.querySelectorAll('path[stroke]').forEach((path) => path.setAttribute('stroke', onAccent));
+  link.type = 'image/svg+xml';
+  link.removeAttribute('sizes');
+  link.href =
+    'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(icon));
 }
 
 export async function loadPlatformBranding(signal?: AbortSignal): Promise<PlatformBranding> {

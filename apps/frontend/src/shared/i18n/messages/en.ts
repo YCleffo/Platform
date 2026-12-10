@@ -480,6 +480,7 @@ export default {
       'This provider is already connected here or belongs to another account. Refresh the list or use a different provider account.',
   },
   menus: {
+    navigationActions: 'Page navigation',
     actions: 'Actions',
     actionsFor: 'Actions for {name}',
     details: 'Details',
@@ -539,6 +540,11 @@ export default {
     dialogTitle: 'Choose without closing the dialog',
     footer: 'Search also finds options inside nested sections.',
   },
+  seo: {
+    description:
+      'Explore {brand} plans, pricing, and features for businesses and educational organizations.',
+    plan: 'Explore {plan} pricing, limits, and features in {brand}.',
+  },
   app: {
     name: 'Platform',
   },
@@ -567,7 +573,7 @@ export default {
     trash: 'Trash',
     notifications: 'Notifications',
     operations: 'Operations',
-    commandPalette: 'Command palette',
+    spotlight: 'Spotlight',
     back: 'Back',
     menuTitle: 'Menu',
     main: 'Main',
@@ -585,7 +591,8 @@ export default {
     resetColors: 'Reset colors',
     resetAll: 'Reset all settings',
     resetAllConfirmTitle: 'Reset appearance settings?',
-    resetAllConfirmHint: 'Colors, font, sizing, and motion will return to their defaults. Theme and language will follow your device again.',
+    resetAllConfirmHint:
+      'Colors, font, sizing, and motion will return to their defaults. Theme and language will follow your device again.',
     resetAllConfirm: 'Reset settings',
     resetControl: 'Reset to default: {label}',
     decrease: 'Decrease {label}',
@@ -684,6 +691,7 @@ export default {
     replace: 'Replace',
   },
   common: {
+    urlPlaceholder: 'https://example.com',
     help: 'Help',
     helpFor: 'Help: {context}',
     timeStep: 'Choose a time that matches the allowed interval.',
@@ -693,7 +701,8 @@ export default {
     loading: 'Loading…',
     retry: 'Try again',
     unsavedChangesTitle: 'Unsaved changes',
-    unsavedChangesDescription: 'If you leave this page, the changes you have not saved will be lost.',
+    unsavedChangesDescription:
+      'If you leave this page, the changes you have not saved will be lost.',
     keepEditing: 'Keep editing',
     closeSensitiveTitle: 'Close the window with sensitive information?',
     closeSensitiveDescription: 'Make sure you saved this information. It may not be shown again.',
@@ -733,6 +742,7 @@ export default {
     offlineMessage: 'Check your connection and try again.',
   },
   auth: {
+    emailPlaceholder: "name{'@'}example.com",
     email: 'Email',
     password: 'Password',
     signIn: 'Sign in',
@@ -1103,11 +1113,14 @@ export default {
   navigationPreferences: {
     title: 'Navigation and hints',
     mobileNavLabel: 'Label the active section',
-    mobileNavLabelHelp: 'Show the active section’s name next to its icon in the mobile navigation bar.',
+    mobileNavLabelHelp:
+      'Show the active section’s name next to its icon in the mobile navigation bar.',
     menuShortcutHints: 'Show shortcuts in menus',
-    menuShortcutHintsHelp: 'Pause over a menu item or focus it with the keyboard to see its shortcut.',
+    menuShortcutHintsHelp:
+      'Pause over a menu item or focus it with the keyboard to see its shortcut.',
     shortcutRecordingHint: 'Show a shortcut recording notice',
-    shortcutRecordingHintHelp: 'Show recording and cancellation instructions at the bottom of the screen while editing a shortcut.',
+    shortcutRecordingHintHelp:
+      'Show recording and cancellation instructions at the bottom of the screen while editing a shortcut.',
     noteRules: 'Ruled lines in notes',
     noteRulesHelp: 'Show faint lines that move with the text in note fields.',
   },
@@ -1129,7 +1142,8 @@ export default {
     edit: 'Change {action}, currently {shortcut}',
     recording: 'Press the new shortcut',
     recordingCancel: 'To cancel, press Esc or click elsewhere.',
-    recordingLayout: 'You can switch the keyboard layout. The shortcut uses the physical keys you press.',
+    recordingLayout:
+      'You can switch the keyboard layout. The shortcut uses the physical keys you press.',
     invalid: 'Use a modifier with a key, or a function key.',
     conflict: 'This shortcut is already assigned to {action}.',
     saved: '{action} is now assigned to {shortcut}.',
@@ -1155,7 +1169,8 @@ export default {
   },
   controls: {
     adaptiveTable: 'Responsive table',
-    adaptiveTableHint: 'Search by language or code. Right-click a row or open its three-dot menu. On a phone, tap a row to see its details.',
+    adaptiveTableHint:
+      'Search by language or code. Right-click a row or open its three-dot menu. On a phone, tap a row to see its details.',
     adaptiveTableAllLanguages: 'All languages',
     adaptiveTableEditTitle: 'Edit language',
     adaptiveTableDeleteRow: 'Delete “{name}”',
@@ -1212,8 +1227,10 @@ export default {
       'The server has restored this operation. Check its status before retrying. A payment is confirmed only after the server receives the provider result.',
     resumeBilling: 'Continue the existing operation',
     recheckStatus: 'Check server status',
-    operationUncertain: 'The response was lost. Check the current billing status before trying again.',
-    reauthenticationFailed: 'The action still requires recent verification. Try the action again to confirm your identity.',
+    operationUncertain:
+      'The response was lost. Check the current billing status before trying again.',
+    reauthenticationFailed:
+      'The action still requires recent verification. Try the action again to confirm your identity.',
     returnToBilling: 'Return to billing',
     refundConfirmAmount: 'Confirm a refund of {amount} to the original payment method.',
     historyTitle: 'Invoices and payment history',
@@ -1359,6 +1376,7 @@ export default {
     items: '{count} items',
   },
   admin: {
+    viewRecord: 'View record',
     title: 'Admin console',
     subtitle: 'Platform Core operations',
     brandSubtitle: 'Core',
@@ -1952,7 +1970,6 @@ export default {
     openTrash: 'Open trash',
     openNotifications: 'Open notifications',
     notificationsNoScope: 'Notifications are available to members with access to an organization.',
-    openCommandPalette: 'Command palette',
     uploadCancelled: 'Upload cancelled.',
     switchContext: 'Switch workspace',
     searchTitle: 'Global Search',
@@ -1983,13 +2000,12 @@ export default {
     cat_messages: 'Messages',
     cat_devices: 'Devices',
     cat_sections: 'Sections',
-    paletteTitle: 'Command Palette',
+    paletteTitle: 'Spotlight',
     palettePlaceholder: 'Type a command or search workspace…',
     paletteEmpty: 'No matching commands or items.',
     paletteLoading: 'Searching workspace…',
     paletteStaticGroup: 'Commands & Navigation',
     paletteEntityGroup: 'Workspace Results',
-    paletteKeyboardHint: 'Use ↑↓ to navigate, Enter to run, Esc to close',
     cmdWorkspace: 'Go to Workspace Dashboard',
     cmdSearch: 'Go to Global Search',
     cmdTrash: 'Go to Universal Trash',

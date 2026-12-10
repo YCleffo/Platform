@@ -2,6 +2,7 @@ import { createApp, watch } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
 import { router } from './app/router';
+import { initPageMetadata } from './app/pageMetadata';
 import { i18n, initLocale } from './shared/i18n';
 import { initTheme } from './app/theme';
 import { initAppearance } from './app/appearance';
@@ -29,6 +30,7 @@ app.use(i18n);
 initAppearance();
 initTheme();
 initLocale();
+void router.isReady().then(() => initPageMetadata(router.currentRoute));
 if (import.meta.env.VITE_CORE_BRANDING_ENABLED !== '0') {
   void loadPlatformBranding().catch(() => undefined);
 }

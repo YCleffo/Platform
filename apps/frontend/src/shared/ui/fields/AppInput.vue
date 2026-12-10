@@ -325,7 +325,17 @@ onBeforeUnmount(() => {
         class="app-input__native"
         :type="temporal ? 'text' : type"
         :maxlength="textLimit"
-        :placeholder="placeholder ?? picker?.placeholder"
+        :placeholder="
+          placeholder ??
+          picker?.placeholder ??
+          (type === 'email'
+            ? $t('auth.emailPlaceholder')
+            : type === 'url'
+              ? $t('common.urlPlaceholder')
+              : type === 'search'
+                ? label
+                : undefined)
+        "
         :autocomplete="autocomplete"
         :inputmode="inputmode ?? (temporal ? 'numeric' : undefined)"
         :required="required"

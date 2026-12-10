@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Bell, Clock, Command, Layers, RotateCw, Search, Trash2 } from '@/shared/ui/icons';
+import { Bell, Clock, Layers, RotateCw, Search, Trash2 } from '@/shared/ui/icons';
 import {
   isConfirmationRequiredError,
   workspaceApi,
@@ -160,11 +160,11 @@ onMounted(() => {
             data-testid="workspace-open-palette-btn"
             @click="operations.commandPaletteOpen = true"
           >
-            <Command
+            <Search
               :size="16"
               aria-hidden="true"
             />
-            {{ $t('workspace.openCommandPalette') }}
+            {{ $t('nav.spotlight') }}
           </AppButton>
           <AppButton
             size="s"

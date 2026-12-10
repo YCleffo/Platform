@@ -1,34 +1,29 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, ref } from 'vue';
+import { computed, getCurrentInstance } from 'vue';
 import type { Router } from 'vue-router';
-import { Bell, ChevronLeft, Clock, Layers, Search, Trash2 } from '@/shared/ui/icons';
+import { Bell, ChevronLeft, Clock, Layers, Trash2 } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
 import { shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import { useNotifications } from '@/modules/notifications/useNotifications';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const props = withDefaults(
   defineProps<{
-    showSearchInput?: boolean;
-    showSearchLink?: boolean;
     showNotifications?: boolean;
     notificationsVariant?: 'ghost' | 'secondary';
     showWorkspaceLinks?: boolean;
-    showCommandPalette?: boolean;
+    showSpotlight?: boolean;
     showOperations?: boolean;
     showBack?: boolean;
     compact?: boolean;
   }>(),
   {
-    showSearchInput: false,
-    showSearchLink: true,
     showNotifications: false,
     notificationsVariant: 'ghost',
     showWorkspaceLinks: false,
-    showCommandPalette: true,
+    showSpotlight: true,
     showOperations: true,
     showBack: false,
     compact: false,
@@ -38,7 +33,6 @@ const props = withDefaults(
 const vm = getCurrentInstance();
 const operations = useOperationsCenter();
 const notifications = useNotifications();
-const quickQuery = ref('');
 
 function t(key: string): string {
   return String(i18n.global.t(key));
@@ -60,24 +54,12 @@ function goBack(): void {
     window.history.back();
   }
 }
-
-function submitQuickSearch(): void {
-  const q = quickQuery.value.trim();
-  const router = getRouter();
-  if (router) {
-    void router.push(q ? { name: 'search', query: { q } } : { name: 'search' });
-  }
-  quickQuery.value = '';
-}
 </script>
 
 <template>
   <div
     class="ws-shell-controls"
-    :class="{
-      'ws-shell-controls--compact': compact,
-      'ws-shell-controls--has-search-input': showSearchInput,
-    }"
+    :class="{ 'ws-shell-controls--compact': compact }"
     data-testid="workspace-shell-controls"
   >
     <AppIconButton
@@ -94,43 +76,13 @@ function submitQuickSearch(): void {
       />
     </AppIconButton>
 
-    <form
-      v-if="showSearchInput"
-      class="ws-shell-controls__search"
-      role="search"
-      @submit.prevent="submitQuickSearch"
-    >
-      <AppSearchField
-        id="shell-search"
-        v-model="quickQuery"
-        :label="t('nav.search')"
-        :placeholder="t('workspace.searchPlaceholder')"
-        size="s"
-        data-testid="shell-search-input"
-      />
-    </form>
-
-    <AppIconButton
-      v-if="showSearchLink"
-      :to="{ name: 'search' }"
-      class="ws-shell-controls__icon-link ws-shell-controls__search-link"
-      :label="t('nav.search')"
-      size="s"
-      data-testid="shell-search-link"
-    >
-      <Search
-        :size="18"
-        aria-hidden="true"
-      />
-    </AppIconButton>
-
     <AppButton
-      v-if="showCommandPalette"
-      icon="command"
-      variant="soft"
+      v-if="showSpotlight"
+      icon="search"
+      variant="ghost"
       size="s"
-      class="ws-shell-controls__palette-btn"
-      :label="`${t('nav.commandPalette')} (${shortcutLabel('spotlight')})`"
+      aria-haspopup="dialog"
+      :label="`${t('nav.spotlight')} (${shortcutLabel('spotlight')})`"
       :aria-keyshortcuts="shortcutAria('spotlight')"
       data-testid="command-palette-trigger"
       @click="operations.commandPaletteOpen = true"
@@ -221,26 +173,8 @@ function submitQuickSearch(): void {
   flex: 0 0 auto;
 }
 
-.ws-shell-controls__search {
-  display: none;
-  width: 210px;
-  min-width: 0;
-}
-
-@media (min-width: 1024px) {
-  .ws-shell-controls__search {
-    display: block;
-  }
-}
-
 .ws-shell-controls__icon-btn {
   position: relative;
-}
-
-@media (min-width: 1024px) {
-  .ws-shell-controls--has-search-input .ws-shell-controls__search-link {
-    display: none;
-  }
 }
 
 .ws-shell-controls__badge {
@@ -272,7 +206,6 @@ function submitQuickSearch(): void {
 }
 
 @media (max-width: 1279px) {
-  .ws-shell-controls--compact .ws-shell-controls__palette-btn,
   .ws-shell-controls--compact .ws-shell-controls__operations-btn {
     display: none;
   }

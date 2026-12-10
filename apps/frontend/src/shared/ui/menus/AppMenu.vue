@@ -19,6 +19,7 @@ import { useAppearance } from '@/app/appearance';
 const props = withDefaults(
   defineProps<{
     items: readonly MenuItem[];
+    quickActions?: readonly MenuItem[];
     label: string;
     anchor?: HTMLElement | null;
     anchorBox?: HTMLElement | null;
@@ -35,6 +36,7 @@ const props = withDefaults(
     contextMenu?: boolean;
   }>(),
   {
+    quickActions: () => [],
     anchor: null,
     anchorBox: null,
     point: null,
@@ -489,6 +491,22 @@ function onKeydown(event: KeyboardEvent): void {
   keyboardNavigation = true;
   focusedItemId = target.dataset.menuId ?? focusedItemId;
   if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey) {
+    const quickButtons = Array.from(
+      layer.value.querySelectorAll<HTMLElement>('.app-menu__quick-actions button:not(:disabled)'),
+    );
+    const quickIndex = quickButtons.indexOf(target);
+    if (quickIndex !== -1) {
+      if (!event.shiftKey && quickIndex === quickButtons.length - 1) {
+        event.preventDefault();
+        focusItem(0);
+        return;
+      }
+      if (!event.shiftKey || quickIndex > 0) return;
+    } else if (event.shiftKey && quickButtons.length && target === menuItems(panels()[0])[0]) {
+      event.preventDefault();
+      quickButtons.at(-1)?.focus({ preventScroll: true });
+      return;
+    }
     // Let the browser advance from the trigger in its original form/dialog order.
     close();
     return;
@@ -643,7 +661,11 @@ watch(
       escape,
       replace,
     });
-    if (unregisterOverlay.reusesHistoryEntry || window.innerWidth < 768) {
+    // A temporary entry would discard the browser's Forward entries.
+    if (
+      unregisterOverlay.reusesHistoryEntry ||
+      (window.innerWidth < 768 && !props.quickActions.length)
+    ) {
       claimHistory(unregisterOverlay.reusesHistoryEntry);
     }
     rendered.value = true;
@@ -778,144 +800,170 @@ onBeforeUnmount(() => {
           top: `${positions[index]?.top ?? 12}px`,
         }"
       >
-        <header
-          v-if="(level.depth && drill) || (searchable && (!level.depth || drill))"
-          class="app-menu__header"
-          :class="{ 'app-menu__header--nested': level.depth }"
+        <div
+          v-if="!level.depth && quickActions.length"
+          class="app-menu__quick-actions"
+          role="group"
+          :aria-label="$t('menus.navigationActions')"
         >
-          <button
-            v-if="level.depth && drill"
-            type="button"
-            class="app-menu__back"
-            @click="back(level.depth)"
+          <AppIconButton
+            v-for="action in quickActions"
+            :key="action.id"
+            :label="action.label"
+            :disabled="action.disabled"
+            :data-menu-action="action.id"
+            variant="secondary"
+            @click="activate(action, level.depth, $event)"
           >
-            <ChevronLeft
+            <component
+              :is="action.icon"
               :size="18"
               aria-hidden="true"
             />
-            <span>
-              {{ $t('menus.back') }}
-              <small>{{ level.label }}</small>
-            </span>
-          </button>
-          <AppInput
-            v-if="searchable && (!level.depth || drill)"
-            class="app-menu__search"
-            :id="`${menuId}-search-${level.depth}`"
-            v-model="query"
-            type="search"
-            :label="$t('menus.search')"
-            :placeholder="$t('menus.search')"
-            autocomplete="off"
-            size="s"
-            hide-label
+          </AppIconButton>
+        </div>
+        <div class="app-menu__surface">
+          <header
+            v-if="(level.depth && drill) || (searchable && (!level.depth || drill))"
+            class="app-menu__header"
+            :class="{ 'app-menu__header--nested': level.depth }"
           >
-            <template #trailing>
-              <AppIconButton
-                :class="{ 'layout-hidden': !query }"
-                :disabled="!query"
-                :aria-hidden="!query || undefined"
-                :label="$t('menus.clearSearch')"
-                size="xs"
-                @click="clearSearch"
-              >
-                <X :size="16" />
-              </AppIconButton>
-            </template>
-          </AppInput>
-        </header>
-        <ul
-          :id="index === 0 ? menuId : `${menuId}-${level.depth}`"
-          role="menu"
-          :aria-label="level.label"
-          class="app-menu__list"
-          @pointerleave="leavePreview"
-          @scroll.passive="scrollPreview"
-        >
-          <li
-            v-for="item in level.items"
-            :key="item.id"
-            :role="item.kind === 'separator' ? 'separator' : 'none'"
-            :class="{
-              'app-menu__separator': item.kind === 'separator',
-              'app-menu__group-row': item.kind === 'group',
-            }"
+            <button
+              v-if="level.depth && drill"
+              type="button"
+              class="app-menu__back"
+              @click="back(level.depth)"
+            >
+              <ChevronLeft
+                :size="18"
+                aria-hidden="true"
+              />
+              <span>
+                {{ $t('menus.back') }}
+                <small>{{ level.label }}</small>
+              </span>
+            </button>
+            <AppInput
+              v-if="searchable && (!level.depth || drill)"
+              class="app-menu__search"
+              :id="`${menuId}-search-${level.depth}`"
+              v-model="query"
+              type="search"
+              :label="$t('menus.search')"
+              :placeholder="$t('menus.search')"
+              autocomplete="off"
+              size="s"
+              hide-label
+            >
+              <template #trailing>
+                <AppIconButton
+                  :class="{ 'layout-hidden': !query }"
+                  :disabled="!query"
+                  :aria-hidden="!query || undefined"
+                  :label="$t('menus.clearSearch')"
+                  size="xs"
+                  @click="clearSearch"
+                >
+                  <X :size="16" />
+                </AppIconButton>
+              </template>
+            </AppInput>
+          </header>
+          <ul
+            :id="index === 0 ? menuId : `${menuId}-${level.depth}`"
+            role="menu"
+            :aria-label="level.label"
+            class="app-menu__list"
+            @pointerleave="leavePreview"
+            @scroll.passive="scrollPreview"
           >
-            <span
-              v-if="item.kind === 'group'"
-              class="app-menu__group"
+            <li
+              v-for="item in level.items"
+              :key="item.id"
+              :role="item.kind === 'separator' ? 'separator' : 'none'"
+              :class="{
+                'app-menu__separator': item.kind === 'separator',
+                'app-menu__group-row': item.kind === 'group',
+              }"
             >
-              {{ item.label }}
-            </span>
-            <component
-              v-else-if="item.kind !== 'separator'"
-              :is="isLink(item) ? 'a' : 'button'"
-              v-tooltip.right.delayed="
-                open && appearance.menuShortcutHints ? item.shortcut : undefined
-              "
-              :type="isLink(item) ? undefined : 'button'"
-              :href="linkHref(item)"
-              :data-menu-id="item.id"
-              tabindex="-1"
-              :role="item.checkType ? `menuitem${item.checkType}` : 'menuitem'"
-              :aria-checked="item.checkType ? !!item.checked : undefined"
-              :aria-disabled="item.disabled || undefined"
-              :aria-haspopup="item.children?.length ? 'menu' : undefined"
-              :aria-expanded="item.children?.length ? path[level.depth]?.id === item.id : undefined"
-              :aria-controls="
-                item.children?.length && path[level.depth]?.id === item.id
-                  ? `${menuId}-${level.depth + 1}`
-                  : undefined
-              "
-              :aria-owns="
-                item.children?.length && path[level.depth]?.id === item.id && !drill
-                  ? `${menuId}-${level.depth + 1}`
-                  : undefined
-              "
-              class="app-menu__item"
-              :class="{ 'app-menu__item--danger': item.danger }"
-              @click="activate(item, level.depth, $event)"
-              @keydown.space="isLink(item) && activate(item, level.depth, $event)"
-              @pointermove="hover(item, level.depth, $event)"
-              @focus="focusedItemId = item.id"
-            >
-              <slot
-                name="item-leading"
-                :item="item"
+              <span
+                v-if="item.kind === 'group'"
+                class="app-menu__group"
               >
-                <component
-                  :is="item.icon"
-                  v-if="item.icon"
+                {{ item.label }}
+              </span>
+              <component
+                v-else-if="item.kind !== 'separator'"
+                :is="isLink(item) ? 'a' : 'button'"
+                v-tooltip.right.delayed="
+                  open && appearance.menuShortcutHints ? item.shortcut : undefined
+                "
+                :type="isLink(item) ? undefined : 'button'"
+                :href="linkHref(item)"
+                :data-menu-id="item.id"
+                tabindex="-1"
+                :role="item.checkType ? `menuitem${item.checkType}` : 'menuitem'"
+                :aria-checked="item.checkType ? !!item.checked : undefined"
+                :aria-disabled="item.disabled || undefined"
+                :aria-haspopup="item.children?.length ? 'menu' : undefined"
+                :aria-expanded="
+                  item.children?.length ? path[level.depth]?.id === item.id : undefined
+                "
+                :aria-controls="
+                  item.children?.length && path[level.depth]?.id === item.id
+                    ? `${menuId}-${level.depth + 1}`
+                    : undefined
+                "
+                :aria-owns="
+                  item.children?.length && path[level.depth]?.id === item.id && !drill
+                    ? `${menuId}-${level.depth + 1}`
+                    : undefined
+                "
+                class="app-menu__item"
+                :class="{ 'app-menu__item--danger': item.danger }"
+                @click="activate(item, level.depth, $event)"
+                @keydown.space="isLink(item) && activate(item, level.depth, $event)"
+                @pointermove="hover(item, level.depth, $event)"
+                @focus="focusedItemId = item.id"
+              >
+                <slot
+                  name="item-leading"
+                  :item="item"
+                >
+                  <component
+                    :is="item.icon"
+                    v-if="item.icon"
+                    :size="18"
+                    aria-hidden="true"
+                  />
+                </slot>
+                <span class="app-menu__text">
+                  <span class="app-menu__label">{{ item.label }}</span>
+                  <small v-if="item.description">{{ item.description }}</small>
+                </span>
+                <Check
+                  v-if="item.checked"
+                  class="app-menu__check"
                   :size="18"
                   aria-hidden="true"
                 />
-              </slot>
-              <span class="app-menu__text">
-                <span class="app-menu__label">{{ item.label }}</span>
-                <small v-if="item.description">{{ item.description }}</small>
-              </span>
-              <Check
-                v-if="item.checked"
-                class="app-menu__check"
-                :size="18"
-                aria-hidden="true"
-              />
-              <ChevronRight
-                v-if="item.children?.length"
-                :size="18"
-                aria-hidden="true"
-              />
-            </component>
-          </li>
-        </ul>
-        <p
-          v-if="!level.items.length"
-          class="app-menu__empty"
-          role="status"
-        >
-          {{ $t('menus.noResults') }}
-        </p>
-        <slot name="footer" />
+                <ChevronRight
+                  v-if="item.children?.length"
+                  :size="18"
+                  aria-hidden="true"
+                />
+              </component>
+            </li>
+          </ul>
+          <p
+            v-if="!level.items.length"
+            class="app-menu__empty"
+            role="status"
+          >
+            {{ $t('menus.noResults') }}
+          </p>
+          <slot name="footer" />
+        </div>
       </section>
     </div>
   </Teleport>
@@ -935,6 +983,17 @@ onBeforeUnmount(() => {
   flex-direction: column;
   max-height: calc(100dvh - 24px);
   pointer-events: auto;
+  gap: var(--space-6);
+}
+.app-menu__quick-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-6);
+}
+.app-menu__surface {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   padding: var(--space-6);
   color: var(--text-1);
   background: var(--overlay-surface);

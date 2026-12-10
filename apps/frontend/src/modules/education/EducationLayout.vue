@@ -315,7 +315,6 @@ onBeforeUnmount(() => {
       </span>
       <WorkspaceShellControls
         show-notifications
-        :show-search-link="true"
         :show-back="true"
         compact
       />

@@ -177,7 +177,8 @@ try {
   await refresh.and(page.locator('[aria-busy="true"]')).waitFor({ state: 'hidden' });
   await page.screenshot({ path: join(artifacts, 'audit-rbac-desktop.png'), animations: 'disabled' });
 
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.locator('.admin-resource').getByRole('button', { name: /^Actions for / }).first().click();
+  await page.getByRole('menuitem', { name: 'View record', exact: true }).click();
   await page.getByRole('dialog').waitFor();
   await page.waitForFunction(() => {
     const rect = document.querySelector('[role="dialog"]')?.getBoundingClientRect();

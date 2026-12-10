@@ -95,6 +95,27 @@ async function prepareItems({ target }: { target: HTMLElement }): Promise<void> 
   canCut.value = isEditable && selectedText.value.length > 0;
 }
 
+const navigationActions = computed<MenuItem[]>(() => [
+  {
+    id: 'nav-back',
+    label: t('menus.back'),
+    icon: ChevronLeft,
+    shortcut: browserShortcutLabel('back'),
+  },
+  {
+    id: 'nav-forward',
+    label: t('menus.forward'),
+    icon: ChevronRight,
+    shortcut: browserShortcutLabel('forward'),
+  },
+  {
+    id: 'reload',
+    label: t('menus.reload'),
+    icon: RotateCw,
+    shortcut: browserShortcutLabel('reload'),
+  },
+]);
+
 const items = computed<MenuItem[]>(() => {
   const hasSelection = selectedText.value.length > 0;
   const isTargetUrl = Boolean(
@@ -143,25 +164,6 @@ const items = computed<MenuItem[]>(() => {
       icon: Link,
     },
     { id: 'sep-share', kind: 'separator', label: '' },
-    {
-      id: 'nav-back',
-      label: t('menus.back'),
-      icon: ChevronLeft,
-      shortcut: browserShortcutLabel('back'),
-    },
-    {
-      id: 'nav-forward',
-      label: t('menus.forward'),
-      icon: ChevronRight,
-      shortcut: browserShortcutLabel('forward'),
-    },
-    {
-      id: 'reload',
-      label: t('menus.reload'),
-      icon: RotateCw,
-      shortcut: browserShortcutLabel('reload'),
-    },
-    { id: 'sep-nav', kind: 'separator', label: '' },
     { id: 'settings', label: t('nav.settings'), icon: Settings },
     { id: 'catalog', label: t('nav.catalog'), icon: LayoutGrid },
     { id: 'sep-site', kind: 'separator', label: '' },
@@ -301,6 +303,7 @@ async function shareViaNavigator(): Promise<void> {
 <template>
   <AppContextMenu
     :items="items"
+    :quick-actions="navigationActions"
     :label="$t('menus.siteContext')"
     :before-open="prepareItems"
     @select="select"

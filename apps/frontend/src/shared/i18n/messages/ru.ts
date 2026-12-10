@@ -478,6 +478,7 @@ export default {
       'Этот провайдер уже подключён здесь или к другой учётной записи. Обновите список либо выберите другой внешний аккаунт.',
   },
   menus: {
+    navigationActions: 'Навигация по страницам',
     actions: 'Действия',
     actionsFor: 'Действия для {name}',
     details: 'Подробности',
@@ -537,6 +538,10 @@ export default {
     dialogTitle: 'Выбор без закрытия диалога',
     footer: 'Поиск находит варианты и во вложенных разделах.',
   },
+  seo: {
+    description: 'Тарифы {brand}, цены и возможности для компаний и учебных организаций.',
+    plan: 'Тариф «{plan}» в {brand}. Посмотрите цены, лимиты и возможности.',
+  },
   app: {
     name: 'Platform',
   },
@@ -565,7 +570,7 @@ export default {
     trash: 'Корзина',
     notifications: 'Уведомления',
     operations: 'Операции',
-    commandPalette: 'Палитра команд',
+    spotlight: 'Поиск Spotlight',
     back: 'Назад',
     menuTitle: 'Меню',
     main: 'Основное',
@@ -583,7 +588,8 @@ export default {
     resetColors: 'Сбросить цвета',
     resetAll: 'Сбросить все настройки',
     resetAllConfirmTitle: 'Сбросить настройки внешнего вида?',
-    resetAllConfirmHint: 'Цвета, шрифт, размеры и анимации вернутся к исходным. Тема и язык снова будут определяться устройством.',
+    resetAllConfirmHint:
+      'Цвета, шрифт, размеры и анимации вернутся к исходным. Тема и язык снова будут определяться устройством.',
     resetAllConfirm: 'Сбросить настройки',
     resetControl: 'Вернуть по умолчанию: {label}',
     decrease: 'Уменьшить: {label}',
@@ -681,6 +687,7 @@ export default {
     replace: 'Заменить',
   },
   common: {
+    urlPlaceholder: 'Например, https://example.com',
     help: 'Подсказка',
     helpFor: 'Подсказка: {context}',
     timeStep: 'Выберите время с допустимым интервалом.',
@@ -693,7 +700,8 @@ export default {
     unsavedChangesDescription: 'Если уйти с этой страницы, несохранённые изменения пропадут.',
     keepEditing: 'Продолжить редактирование',
     closeSensitiveTitle: 'Закрыть окно с секретными данными?',
-    closeSensitiveDescription: 'Перед закрытием убедитесь, что сохранили данные. Они могут больше не отобразиться.',
+    closeSensitiveDescription:
+      'Перед закрытием убедитесь, что сохранили данные. Они могут больше не отобразиться.',
     discardChanges: 'Отбросить изменения',
     refresh: 'Обновить',
     cancel: 'Отмена',
@@ -730,6 +738,7 @@ export default {
     offlineMessage: 'Проверьте подключение и повторите попытку.',
   },
   auth: {
+    emailPlaceholder: "user{'@'}example.com",
     email: 'Электронная почта',
     password: 'Пароль',
     signIn: 'Войти',
@@ -1108,11 +1117,14 @@ export default {
   navigationPreferences: {
     title: 'Навигация и подсказки',
     mobileNavLabel: 'Подпись активного раздела',
-    mobileNavLabelHelp: 'Показывает название активного раздела рядом с иконкой на нижней панели телефона.',
+    mobileNavLabelHelp:
+      'Показывает название активного раздела рядом с иконкой на нижней панели телефона.',
     menuShortcutHints: 'Сочетания клавиш в меню',
-    menuShortcutHintsHelp: 'Задержите указатель на пункте меню или перейдите на него с клавиатуры, чтобы увидеть сочетание.',
+    menuShortcutHintsHelp:
+      'Задержите указатель на пункте меню или перейдите на него с клавиатуры, чтобы увидеть сочетание.',
     shortcutRecordingHint: 'Плашка записи сочетания',
-    shortcutRecordingHintHelp: 'При смене сочетания внизу экрана появится подсказка, как записать его или отменить запись.',
+    shortcutRecordingHintHelp:
+      'При смене сочетания внизу экрана появится подсказка, как записать его или отменить запись.',
     noteRules: 'Разлиновка заметок',
     noteRulesHelp: 'В полях заметок бледные линии прокручиваются вместе с текстом.',
   },
@@ -1160,7 +1172,8 @@ export default {
   },
   controls: {
     adaptiveTable: 'Адаптивная таблица',
-    adaptiveTableHint: 'Ищите по языку или коду. Действия доступны по правой кнопке мыши и через три точки. На телефоне нажмите на строку, чтобы увидеть детали.',
+    adaptiveTableHint:
+      'Ищите по языку или коду. Действия доступны по правой кнопке мыши и через три точки. На телефоне нажмите на строку, чтобы увидеть детали.',
     adaptiveTableAllLanguages: 'Все языки',
     adaptiveTableEditTitle: 'Редактирование языка',
     adaptiveTableDeleteRow: 'Удалить «{name}»',
@@ -1218,7 +1231,8 @@ export default {
     resumeBilling: 'Продолжить текущую операцию',
     recheckStatus: 'Проверить состояние на сервере',
     operationUncertain: 'Ответ не получен. Проверьте текущее состояние оплаты перед повтором.',
-    reauthenticationFailed: 'Для действия всё ещё нужна недавняя проверка. Выберите действие заново, чтобы подтвердить личность.',
+    reauthenticationFailed:
+      'Для действия всё ещё нужна недавняя проверка. Выберите действие заново, чтобы подтвердить личность.',
     returnToBilling: 'Вернуться к оплате',
     refundConfirmAmount: 'Подтвердите возврат {amount} на исходный способ оплаты.',
     historyTitle: 'Счета и история оплат',
@@ -1365,6 +1379,7 @@ export default {
     items: 'Элементов: {count}',
   },
   admin: {
+    viewRecord: 'Данные строки',
     title: 'Панель управления',
     subtitle: 'Операции Platform Core',
     brandSubtitle: 'Core',
@@ -1961,7 +1976,6 @@ export default {
     openTrash: 'Открыть корзину',
     openNotifications: 'Открыть уведомления',
     notificationsNoScope: 'Уведомления доступны участникам с доступом к организации.',
-    openCommandPalette: 'Палитра команд',
     uploadCancelled: 'Загрузка отменена.',
     switchContext: 'Сменить пространство',
     searchTitle: 'Глобальный поиск',
@@ -1992,13 +2006,12 @@ export default {
     cat_messages: 'Сообщения',
     cat_devices: 'Устройства',
     cat_sections: 'Разделы',
-    paletteTitle: 'Палитра команд',
-    palettePlaceholder: 'Введите команду или поисковый запрос…',
+    paletteTitle: 'Поиск Spotlight',
+    palettePlaceholder: 'Поиск по страницам, записям и командам…',
     paletteEmpty: 'Подходящие команды или объекты не найдены.',
     paletteLoading: 'Поиск по пространству…',
     paletteStaticGroup: 'Команды и навигация',
     paletteEntityGroup: 'Результаты в пространстве',
-    paletteKeyboardHint: '↑↓ — выбор, Enter — выполнить, Esc — закрыть',
     cmdWorkspace: 'Перейти в рабочее пространство',
     cmdSearch: 'Перейти в глобальный поиск',
     cmdTrash: 'Перейти в корзину',

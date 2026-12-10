@@ -54,14 +54,14 @@ const emit = defineEmits<{
 
       <AppButton
         v-if="showWorkspaceActions"
-        leading-icon="command"
+        leading-icon="search"
         variant="secondary"
         size="s"
         align="start"
         block
         @click="emit('command-palette')"
       >
-        {{ $t('nav.commandPalette') }}
+        {{ $t('nav.spotlight') }}
       </AppButton>
 
       <AppButton

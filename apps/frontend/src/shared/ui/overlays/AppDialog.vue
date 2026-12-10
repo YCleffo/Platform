@@ -8,6 +8,8 @@ import AppIconButton from '../actions/AppIconButton.vue';
 import { readOverlayViewport } from './overlayViewport';
 import { registerOverlay, type ReleaseOverlay } from './overlayStack';
 
+defineOptions({ inheritAttrs: false });
+
 const AppUnsavedChangesDialog = defineAsyncComponent(() => import('./AppUnsavedChangesDialog.vue'));
 
 interface Props {
@@ -231,6 +233,7 @@ function markEntering(element: Element): void {
       >
         <div
           ref="dialogEl"
+          v-bind="$attrs"
           class="app-dialog__panel"
           :class="`app-dialog__panel--${size}`"
           role="dialog"
@@ -252,10 +255,11 @@ function markEntering(element: Element): void {
           <header class="app-dialog__header">
             <h2
               :id="titleId"
-              class="app-dialog__title"
+              :class="$slots['header-content'] ? 'visually-hidden' : 'app-dialog__title'"
             >
               {{ title }}
             </h2>
+            <slot name="header-content" />
             <div
               v-if="$slots['header-actions'] || !persistent"
               class="app-dialog__header-actions"

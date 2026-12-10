@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyPlatformBranding, isPlatformBranding, platformBranding } from './branding';
+import {
+  applyPlatformBranding,
+  isPlatformBranding,
+  platformBranding,
+  updateBrandIcon,
+} from './branding';
 import { i18n } from './i18n';
 
 const icon = '/api/branding/favicon/01900000-0000-7000-8000-000000000001';
@@ -9,7 +14,7 @@ describe('installation branding', () => {
     applyPlatformBranding({ name: 'Platform', favicon: null });
   });
 
-  it('updates both languages, the browser title and the validated favicon', () => {
+  it('updates both languages and the validated favicon', () => {
     applyPlatformBranding({
       name: 'School Example',
       favicon: { url: icon, mime: 'image/png', sha256: 'a'.repeat(64) },
@@ -17,7 +22,6 @@ describe('installation branding', () => {
     expect(platformBranding.name).toBe('School Example');
     expect(i18n.global.t('app.name', {}, { locale: 'ru' })).toBe('School Example');
     expect(i18n.global.t('app.name', {}, { locale: 'en' })).toBe('School Example');
-    expect(document.title).toBe('School Example');
     expect(document.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe(icon);
   });
 
@@ -37,13 +41,36 @@ describe('installation branding', () => {
     expect(platformBranding.name).toBe('Platform');
   });
 
+  it('paints the bundled icon from the active accent and surface tokens', () => {
+    const root = document.documentElement;
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+    try {
+      root.style.setProperty('--accent', '#6253cb');
+      root.style.setProperty('--on-accent', '#ffffff');
+      root.style.setProperty('--surface', '#ddd6fe');
+      updateBrandIcon(root);
+      expect(link.type).toBe('image/svg+xml');
+      expect(decodeURIComponent(link.href)).toContain('fill="#6253cb"');
+      expect(decodeURIComponent(link.href)).toContain('stroke="#ddd6fe"');
+
+      root.style.setProperty('--surface', '#201b37');
+      updateBrandIcon(root);
+      expect(decodeURIComponent(link.href)).toContain('stroke="#201b37"');
+    } finally {
+      for (const token of ['--accent', '--on-accent', '--surface'])
+        root.style.removeProperty(token);
+    }
+  });
+
   it('restores the bundled icon when a customized icon is removed', () => {
     applyPlatformBranding({
       name: 'Example',
       favicon: { url: icon, mime: 'image/png', sha256: 'b'.repeat(64) },
     });
     applyPlatformBranding({ name: 'Example', favicon: null });
-    expect(document.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe('/favicon.svg');
-    expect(document.querySelector('link[rel="icon"]')?.getAttribute('type')).toBe('image/svg+xml');
+    expect(document.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe(
+      '/platform-icon-192.png',
+    );
+    expect(document.querySelector('link[rel="icon"]')?.getAttribute('type')).toBe('image/png');
   });
 });

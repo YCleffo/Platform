@@ -14,6 +14,7 @@ const MOVE_SLOP = 10;
 const props = withDefaults(
   defineProps<{
     items?: readonly MenuItem[];
+    quickActions?: readonly MenuItem[];
     itemsFor?: (target: HTMLElement) => readonly MenuItem[] | undefined;
     label: string;
     as?: 'div' | 'li' | 'article' | 'section';
@@ -26,6 +27,7 @@ const props = withDefaults(
   }>(),
   {
     items: () => [],
+    quickActions: () => [],
     itemsFor: undefined,
     searchable: false,
     as: undefined,
@@ -304,6 +306,7 @@ onBeforeUnmount(() => {
       v-model="open"
       :id="menuId"
       :items="menuItems"
+      :quick-actions="quickActions"
       :label="label"
       :anchor="anchor"
       :point="point"

@@ -53,9 +53,16 @@
 
 	# Vue SPA static assets
 	handle {
-		root * /var/www/platform/frontend/dist
-		try_files {path} /index.html
-		file_server
+		route {
+			root * /var/www/platform/frontend/dist
+			@private_spa {
+				not path / /plans /plans/*
+				not file {path}
+			}
+			header @private_spa X-Robots-Tag "noindex, nofollow"
+			try_files {path} /index.html
+			file_server
+		}
 
 		header {
 			Content-Security-Policy "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$S3_PUBLIC_ORIGIN}; media-src 'self' blob: {$S3_PUBLIC_ORIGIN}; font-src 'self' data:; connect-src 'self' wss://{$APP_HOSTNAME} {$S3_PUBLIC_ORIGIN}; worker-src 'self' blob:; frame-src 'self' blob:; manifest-src 'self'"

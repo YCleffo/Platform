@@ -177,7 +177,6 @@ onMounted(() => {
     <template #header-context><AppBreadcrumbs :items="headerCrumbs" /></template>
     <template #header-actions="{ desktop }">
       <WorkspaceShellControls
-        show-search-link
         show-notifications
         show-back
         compact

@@ -1,15 +1,23 @@
 Platform Frontend - Third-Party Notices
 
-This package includes third-party software subject to the following licenses:
+Inter. Copyright 2020 The Inter Project Authors.
+SIL Open Font License 1.1, licenses/Inter-OFL.txt.
 
-1. Inter Font Family
-   Copyright (c) 2016-2024 The Inter Project Authors
-   Licensed under the SIL Open Font License, Version 1.1 (licenses/Inter-OFL.txt).
+Roboto. Copyright 2011 The Roboto Project Authors.
+SIL Open Font License 1.1, licenses/Roboto-OFL.txt.
 
-2. Space Mono Font Family
-   Copyright (c) 2016 Google Inc.
-   Licensed under the SIL Open Font License, Version 1.1 (licenses/SpaceMono-OFL.txt).
+Space Mono. Copyright 2016 The Space Mono Project Authors.
+SIL Open Font License 1.1, licenses/SpaceMono-OFL.txt.
 
-3. Solar Icons
-   Icons from the Solar icon set.
-   Used in accordance with applicable terms.
+Solar Linear by 480 Design (Damir Tuarshe).
+Source: https://github.com/480-Design/Solar-Icon-Set
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+The icons are compiled into a sprite and recolored by Platform.
+
+QR Code Generator by Project Nayuki, MIT.
+https://www.nayuki.io/page/qr-code-generator-library
+The source copy retains the copyright and license notice.
+
+Some theme names and seed colors are based on Monkeytype's public catalog.
+https://github.com/monkeytypegame/monkeytype/tree/master/frontend/static/themes
+The Monkeytype project uses the GNU General Public License 3.0.

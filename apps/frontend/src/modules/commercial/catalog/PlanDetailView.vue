@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
+import { setPlanMetadata } from '@/app/pageMetadata';
 import { useRoute } from 'vue-router';
 import { latestPlans } from './comparison';
 import { usePlanCatalog } from './usePlanCatalog';
@@ -15,6 +16,20 @@ const { plans, loading, errorMessage, load } = usePlanCatalog();
 const target = usePlanTarget();
 const code = computed(() => String(route.params.code ?? ''));
 const plan = computed(() => latestPlans(plans.value).find((item) => item.code === code.value));
+watch(
+  [code, plan, loading, errorMessage],
+  ([planCode, value, pending, error]) => {
+    setPlanMetadata(
+      value
+        ? { code: planCode, name: value.name }
+        : !pending && !error
+          ? { code: planCode }
+          : undefined,
+    );
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => setPlanMetadata());
 </script>
 
 <template>

@@ -53,12 +53,14 @@ describe('SiteContextMenu', () => {
       const copyBtn = document.querySelector<HTMLButtonElement>('[data-menu-id="copy"]');
       const pasteBtn = document.querySelector<HTMLButtonElement>('[data-menu-id="paste"]');
       const shareBtn = document.querySelector<HTMLButtonElement>('[data-menu-id="share"]');
-      const reloadBtn = document.querySelector<HTMLButtonElement>('[data-menu-id="reload"]');
+      const reloadBtn = document.querySelector<HTMLButtonElement>('[data-menu-action="reload"]');
 
       expect(copyBtn).not.toBeNull();
       expect(pasteBtn).not.toBeNull();
       expect(shareBtn).not.toBeNull();
-      expect(reloadBtn).not.toBeNull();
+      expect(reloadBtn?.closest('[role="group"]')?.querySelectorAll('button')).toHaveLength(3);
+      expect(reloadBtn?.closest('[role="menu"]')).toBeNull();
+      expect(reloadBtn?.getAttribute('aria-label')).toBe(i18n.global.t('menus.reload'));
 
       // Paste should be disabled when clipboard is empty
       expect(pasteBtn?.getAttribute('aria-disabled')).toBe('true');

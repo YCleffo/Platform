@@ -12,11 +12,25 @@ try {
   const spotlight = page.getByTestId('command-palette-dialog');
   const spotlightKey = page.locator('#shortcut-spotlight');
   await spotlightKey.waitFor();
-  await page.keyboard.press('Control+k');
+  const trigger = page.getByTestId('command-palette-trigger');
+  assert.equal(await trigger.count(), 1);
+  assert.match(await trigger.locator('svg use').getAttribute('href'), /#search$/);
+  await trigger.click();
   await spotlight.waitFor();
   const prompt = spotlight.getByTestId('command-palette-input');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'command-palette-input');
+  assert.equal(await spotlight.locator('input').count(), 1);
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('[data-testid="command-palette-dialog"]')?.getBoundingClientRect();
+    return rect && rect.x === 0 && rect.y === 0 && rect.width === innerWidth && rect.height === innerHeight;
+  });
   await prompt.fill('plans');
   assert.equal(await spotlight.getByRole('option', { name: 'Plans', exact: false }).count(), 1);
+  await page.keyboard.press('Escape');
+  await spotlight.waitFor({ state: 'hidden' });
+  assert.equal(await trigger.evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('Control+k');
+  await spotlight.waitFor();
   await page.keyboard.press('Escape');
   await spotlight.waitFor({ state: 'hidden' });
 

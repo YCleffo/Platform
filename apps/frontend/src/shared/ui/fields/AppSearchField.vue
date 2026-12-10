@@ -50,7 +50,7 @@ function clear(): void {
     :id="id"
     :model-value="modelValue"
     :label="label"
-    :placeholder="placeholder ?? (showLabel ? undefined : label)"
+    :placeholder="placeholder ?? label"
     type="search"
     :size="size"
     :disabled="disabled"

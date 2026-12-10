@@ -177,8 +177,7 @@ const dateLine = computed(() =>
             <WorkspaceShellControls
               show-notifications
               notifications-variant="secondary"
-              :show-search-link="false"
-              :show-command-palette="false"
+              :show-spotlight="false"
               :show-operations="false"
               compact
             />

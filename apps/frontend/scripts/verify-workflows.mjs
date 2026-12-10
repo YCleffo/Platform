@@ -473,7 +473,7 @@ try {
       const selectedIndex = op.key === 'account.approve' ? 2 : op.key === 'account.enable' ? 3 : 0;
       if (selectedIndex === 0 && op.blocked?.(row)) continue;
       const first = page.locator('.admin-resource tbody tr').nth(selectedIndex);
-      await first.locator('.app-dropdown__trigger').click();
+      await first.getByRole('button', { name: /^Actions for / }).click();
       await page.getByRole('menu').last().getByText(label(op.label), { exact: true }).click();
       await fill(op);
     }

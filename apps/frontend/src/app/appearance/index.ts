@@ -1,3 +1,4 @@
+import { updateBrandIcon } from '@/shared/branding';
 import { normalizeHex } from '@/shared/formatting/color';
 import { computed, reactive, readonly, ref } from 'vue';
 import {
@@ -174,10 +175,13 @@ export function normalizeAppearance(value: unknown): Appearance {
     animations: typeof v.animations === 'boolean' ? v.animations : d.animations,
     animationSpeed: stepped(v.animationSpeed, d.animationSpeed, NUMERIC_STEPS.animationSpeed),
     themeDuration: stepped(v.themeDuration, d.themeDuration, NUMERIC_STEPS.themeDuration),
-    menuShortcutHints: typeof v.menuShortcutHints === 'boolean' ? v.menuShortcutHints : d.menuShortcutHints,
+    menuShortcutHints:
+      typeof v.menuShortcutHints === 'boolean' ? v.menuShortcutHints : d.menuShortcutHints,
     mobileNavLabel: typeof v.mobileNavLabel === 'boolean' ? v.mobileNavLabel : d.mobileNavLabel,
     shortcutRecordingHint:
-      typeof v.shortcutRecordingHint === 'boolean' ? v.shortcutRecordingHint : d.shortcutRecordingHint,
+      typeof v.shortcutRecordingHint === 'boolean'
+        ? v.shortcutRecordingHint
+        : d.shortcutRecordingHint,
     noteRules: typeof v.noteRules === 'boolean' ? v.noteRules : d.noteRules,
     fontFamily: isFontFamily(v.fontFamily) ? v.fontFamily : d.fontFamily,
     palettePresetId: preset?.id ?? null,
@@ -254,6 +258,7 @@ function renderPalette(root: HTMLElement): void {
     resolvedTheme: root.dataset.theme === 'dark' ? 'dark' : 'light',
     surfaceContrast: state.surfaceContrast,
   });
+  updateBrandIcon(root);
 }
 
 function previewPalettePreset(id?: string): void {

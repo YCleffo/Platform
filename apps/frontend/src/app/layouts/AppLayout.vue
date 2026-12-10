@@ -58,11 +58,8 @@ async function logout(): Promise<void> {
   >
     <template #header-actions="{ desktop }">
       <WorkspaceShellControls
-        :show-search-input="adminAuth.isAuthenticated"
-        :show-search-link="adminAuth.isAuthenticated"
         :show-notifications="adminAuth.isAuthenticated"
         :show-workspace-links="adminAuth.isAuthenticated"
-        :show-command-palette="desktop"
         :show-operations="adminAuth.isAuthenticated"
         compact
       />

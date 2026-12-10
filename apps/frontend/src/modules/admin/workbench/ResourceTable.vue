@@ -7,7 +7,8 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import { Info } from '@/shared/ui/icons';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
@@ -107,18 +108,9 @@ function cell(value: unknown): string {
         ? t('workbench.open')
         : String(value);
 }
-const mobileDetailColumns = new Set([
-  'id',
-  'personId',
-  'subjectPersonId',
-  'givenName',
-  'familyName',
-  'description',
-  'errorCode',
-]);
 const tableColumns = computed<AppDataTableColumn<Record<string, unknown>>[]>(() =>
   props.config.columns.map((column, index) => ({
-    mobile: index === 0 ? 'primary' : mobileDetailColumns.has(column) ? 'hidden' : 'secondary',
+    mobile: index === 0 ? 'primary' : 'secondary',
     key: column,
     label: label(column),
     value: (row) => cell(row[column]),
@@ -173,8 +165,25 @@ function start(op: Operation, row: Record<string, unknown> = {}): void {
   target.value = row;
   open.value = true;
 }
-function choose(row: Record<string, unknown>, key: string | string[]): void {
-  const op = actions(row).find((o) => o.key === key);
+const detailsCommand = 'resource-details';
+function rowMenu(row: Record<string, unknown>): MenuItem[] {
+  return [
+    { id: detailsCommand, label: t('admin.viewRecord'), icon: Info },
+    ...actions(row).map((op) => ({
+      id: op.key,
+      label: t(op.label),
+      danger: op.danger,
+      disabled: Boolean(error.value) || refreshing.value,
+    })),
+  ];
+}
+function choose(item: MenuItem, row: Record<string, unknown>): void {
+  if (item.id === detailsCommand) {
+    detail.value = row;
+    detailOpen.value = true;
+    return;
+  }
+  const op = actions(row).find((o) => o.key === item.id);
   if (op) start(op, row);
 }
 function page(delta: number): void {
@@ -313,38 +322,16 @@ onBeforeUnmount(() => {
     </template>
 
     <AppDataTable
-      mobile-layout="list"
+      mobile-layout="accordion"
       compact
       framed
       :columns="tableColumns"
       :rows="shown"
       :row-key="rowKey"
       :label="config.title"
-      :actions-label="t('admin.actions')"
-    >
-      <template #actions="{ row }">
-        <AppButton
-          size="s"
-          variant="secondary"
-          @click="
-            detail = row;
-            detailOpen = true;
-          "
-        >
-          {{ t('admin.details') }}
-        </AppButton>
-        <AppDropdown
-          v-if="actions(row).length"
-          :model-value="''"
-          :label="t('admin.actions')"
-          :placeholder="t('admin.actions')"
-          size="s"
-          :options="actions(row).map((o) => ({ value: o.key, label: t(o.label) }))"
-          :disabled="!!error || refreshing"
-          @update:model-value="choose(row, $event)"
-        />
-      </template>
-    </AppDataTable>
+      :row-menu="rowMenu"
+      @row-command="choose"
+    />
 
     <template #overlays>
       <OperationDialog

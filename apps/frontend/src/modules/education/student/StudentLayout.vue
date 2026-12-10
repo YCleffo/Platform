@@ -178,8 +178,6 @@ watch(
     </template>
     <template #header-actions="{ desktop }">
       <WorkspaceShellControls
-        :show-search-link="true"
-        :show-command-palette="false"
         :show-operations="false"
         compact
       />
