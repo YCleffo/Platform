@@ -351,10 +351,15 @@ final class WorkspaceTest extends TestCase
         self::assertSame($range['to'], $actual['to']);
         self::assertSame([$lesson['id']], array_column($actual['lessons'], 'id'));
         $this->assertError(422, fn() => $this->service->read(
-            'schedule', $this->scope, ['from' => $range['from'], 'to' => '2026-10-12'],
+            'schedule',
+            $this->scope,
+            ['from' => $range['from'], 'to' => '2026-10-12'],
         ), 'invalid_range');
         $this->assertError(422, fn() => $this->service->read(
-            'group_attendance', $this->scope, $range, $group['id'],
+            'group_attendance',
+            $this->scope,
+            $range,
+            $group['id'],
         ), 'invalid_range');
     }
 
