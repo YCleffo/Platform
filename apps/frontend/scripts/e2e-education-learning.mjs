@@ -326,7 +326,20 @@ async function verifyActivities(teacher, student, first) {
   const statePath = `/api/activity/attempts/${logicId}/draft`;
   const logicRound = (index) => page.locator('.uact-logic__card').nth(index);
   const radio = (index) => logicRound(index).getByRole('radio').first();
-  const firstAnswer = await afterMutation(page, 'PUT', statePath, () => radio(0).check());
+  const chooseFirstOption = async (index) => {
+    const option = radio(index);
+    await option.locator('xpath=ancestor::label[1]').click();
+    assert.equal(await option.isChecked(), true);
+  };
+  const firstRound = startedLogic.exercise.rounds[0];
+  const firstAnswer = await afterMutation(
+    page,
+    'PUT',
+    statePath,
+    () => chooseFirstOption(0),
+    200,
+    (request) => request.postDataJSON()?.answers?.[firstRound.id] === firstRound.options[0],
+  );
   assert.ok(firstAnswer.saved);
   assert.ok(firstAnswer.revision > startedLogic.revision);
   await student.reopen();
@@ -334,7 +347,7 @@ async function verifyActivities(teacher, student, first) {
   assert.equal(await radio(0).isChecked(), true, 'Logic answer did not survive reload.');
   const count = startedLogic.exercise.rounds.length;
   assert.ok(count > 1);
-  for (let round = 1; round < count; round++) await radio(round).check();
+  for (let round = 1; round < count; round++) await chooseFirstOption(round);
   const logicResult = await afterMutation(
     page,
     'POST',
