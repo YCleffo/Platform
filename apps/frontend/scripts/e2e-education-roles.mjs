@@ -333,8 +333,10 @@ async function verifyStudent(teacher, first) {
   await checkPath('/student/home');
   const contextualHeader = page.locator('header').filter({ has: page.getByRole('heading') });
   const contextualLink = (path) => contextualHeader.getByRole('link').and(page.locator(`a[href="${path}"]`));
-  await contextualLink('/student/notifications').click();
+  const notifications = page.locator('.app-header a[href="/student/notifications"]');
+  await notifications.click();
   await checkPath('/student/notifications');
+  await notifications.and(page.locator('[aria-current="page"]')).waitFor();
   await contextualLink('/student/home').click();
   await checkPath('/student/home');
   await page.locator('.edu-student-shortcuts a[href="/student/schedule"]').click();
@@ -503,7 +505,9 @@ async function verifyParent(teacher, first) {
   }
   await api(`/parent/children/${second.id}/notifications`, { status: 404 });
   await page.setViewportSize({ width: 320, height: 740 });
-  assert.ok(await page.locator('.app-bottom-nav').evaluate((nav) => {
+  const parentBottomNav = page.locator('.app-bottom-nav');
+  await parentBottomNav.waitFor();
+  assert.ok(await parentBottomNav.evaluate((nav) => {
     const viewport = nav.getBoundingClientRect();
     return nav.scrollWidth <= nav.clientWidth + 1 && [...nav.querySelectorAll('a')].every((link) => {
       const target = link.getBoundingClientRect();
@@ -521,10 +525,7 @@ async function verifyParent(teacher, first) {
   const secondHome = `**/api/education/parent/children/${second.id}/home`;
   const disconnect = (route) => route.abort('failed');
   await page.route(secondHome, disconnect);
-  await page
-    .getByRole('navigation', { name: 'Кабинет родителя' })
-    .getByRole('link', { name: 'Главная', exact: true })
-    .click();
+  await parentBottomNav.locator('a[href^="/parent/home"]').click();
   const retry = page.getByRole('alert').getByRole('button', { name: 'Повторить' });
   await retry.waitFor();
   await page.unroute(secondHome, disconnect);

@@ -659,6 +659,7 @@ async function inspect(label) {
 }
 
 async function matrix(label) {
+  const header = page.locator('.app-header');
   for (const width of [320, 393, 768, 1440]) {
     // Desktop exposes the same theme/locale actions directly in all application shells.
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -669,11 +670,7 @@ async function matrix(label) {
         ? 'ru'
         : 'en';
     if ((await page.locator('html').getAttribute('lang')) !== language) {
-      await page
-        .locator('button')
-        .filter({ hasText: language === 'ru' ? /^EN$/ : /^RU$/ })
-        .first()
-        .click();
+      await header.getByTestId('shell-locale-toggle').click();
       await page.waitForFunction(
         (language) => document.documentElement.lang === language,
         language,
@@ -694,7 +691,7 @@ async function matrix(label) {
           : theme === 'light'
             ? 'Light theme'
             : 'Dark theme';
-      await page.getByRole('button', { name, exact: true }).click();
+      await header.getByRole('button', { name, exact: true }).click();
       await page.waitForFunction(
         (theme) =>
           document.documentElement.dataset.theme === theme &&
