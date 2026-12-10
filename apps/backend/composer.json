@@ -42,7 +42,7 @@
         "httpsoft/http-message": "^1.1.6",
         "matomo/device-detector": "^6.5",
         "minishlink/web-push": "^10",
-        "predis/predis": "^3.2",
+        "predis/predis": "^3.7.1",
         "psr/container": "^2.0.2",
         "psr/http-factory": "^1.1",
         "psr/http-message": "^2.0",
@@ -140,6 +140,11 @@
     "config": {
         "sort-packages": true,
         "bump-after-update": true,
+        "audit": {
+            "ignore": {
+                "PKSA-rsrk-k4fb-2km5": "Packagist omits the upper bound. Upstream GHSA-9gpg-4h23-3w4q confirms the fix in 3.7.0; this manifest requires 3.7.1 or later in the 3.x series."
+            }
+        },
         "allow-plugins": {
             "codeception/c3": true,
             "composer/package-versions-deprecated": true,
