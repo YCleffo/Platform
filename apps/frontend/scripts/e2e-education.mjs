@@ -209,9 +209,24 @@ async function openTeacherProfile(page) {
   await page.getByRole('menuitem', { name: /^(Моя учётная запись|My account)$/ }).click();
   await page.waitForURL((url) => url.pathname === '/education/profile');
 }
+async function openPeriodPicker(page) {
+  await page.getByRole('button', { name: /^Выбрать период\./ }).click();
+  const picker = page.getByRole('dialog', { name: 'Выбрать период', exact: true });
+  await picker.waitFor();
+  return picker;
+}
+async function applyCalendarPeriod(page, from, to = null) {
+  const picker = await openPeriodPicker(page);
+  await picker.locator(`[data-day="${from}"]`).click();
+  if (to) await picker.locator(`[data-day="${to}"]`).click();
+  await picker.getByRole('button', { name: 'Применить', exact: true }).click();
+  await picker.waitFor({ state: 'hidden' });
+  await page.waitForURL((url) => url.searchParams.get('date') === from &&
+    url.searchParams.get('end') === to);
+}
 async function openCalendarLesson(page, date, id) {
   await workspaceLink(page, '/calendar').click();
-  await page.locator('#education-calendar-date').fill(date);
+  await applyCalendarPeriod(page, date);
   await page.locator(`a[href="/lessons/${id}"]`).click();
   await page.waitForURL((url) => url.pathname === `/lessons/${id}`);
 }
@@ -651,21 +666,17 @@ try {
     0,
   );
   await page.getByRole('tab', { name: /^Все/ }).click();
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('#education-email').fill(seeded.accounts.teacher.email);
-  await page.locator('#education-password').fill(seeded.accounts.teacher.password);
-  await page.locator('form button[type=submit]').click();
-  await page.waitForURL((url) => url.pathname === '/calendar');
+  const rangeEnd = new Date(Date.parse(header.date) + 86400000).toISOString().slice(0, 10);
+  await applyCalendarPeriod(page, header.date, rangeEnd);
   await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
-  const calendarDate = page.locator('#education-calendar-date');
-  const calendarValue = await calendarDate.inputValue();
-  await page.locator('.app-input:has(#education-calendar-date) .temporal-trigger').click();
-  await page.locator('.app-temporal').waitFor();
-  await page.locator('.app-temporal .app-calendar-grid__day--selected').click();
-  await page.locator('.app-temporal').waitFor({ state: 'hidden' });
-  assert.equal(await calendarDate.inputValue(), calendarValue);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/calendar' &&
+    url.searchParams.get('date') === header.date && url.searchParams.get('end') === rangeEnd);
+  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await applyCalendarPeriod(page, header.date);
+  await applyCalendarPeriod(page, header.date);
   report(
-    'calendar month, agenda, real category filters and repeated picker selection survived reload',
+    'calendar month, agenda, real category filters, date range and repeated day selection survived reload',
   );
   await today(page);
   await page.locator('.edu-attention__item').first().waitFor();

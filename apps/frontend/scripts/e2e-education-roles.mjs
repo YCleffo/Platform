@@ -83,6 +83,15 @@ async function login(actor, redirect) {
   }
   let accessToken;
   let headers;
+  let refreshedAccess = Promise.resolve();
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname !== '/api/auth/refresh' || !response.ok()) return;
+    refreshedAccess = response.json().then(({ data }) => {
+      if (typeof data?.accessToken === 'string') accessToken = data.accessToken;
+    }).catch(() => {
+      accessToken = undefined;
+    });
+  });
   async function authenticate(target) {
     const email = page.locator('#education-email');
     try {
@@ -117,20 +126,22 @@ async function login(actor, redirect) {
   async function reopen() {
     const { pathname, search } = new URL(page.url());
     const target = pathname + search;
-    const response = await page.reload({ waitUntil: 'domcontentloaded' });
+    const [refresh, response] = await Promise.all([
+      page.waitForResponse((result) =>
+        new URL(result.url()).pathname === '/api/auth/refresh' && result.request().method() === 'POST'),
+      page.reload({ waitUntil: 'domcontentloaded' }),
+    ]);
     assert.ok(response?.ok() || response?.status() === 304, `Reload of ${pathname} returned ${response?.status() ?? 'no response'}`);
-    await page.waitForFunction(
-      () => window.location.pathname === '/education/login' || document.querySelector('main, nav, form, [role="main"]') !== null,
-    );
-    if (new URL(page.url()).pathname === '/education/login') {
-      await signIn(target);
-    } else {
-      await page.waitForURL((url) => url.pathname + url.search === target);
-    }
+    assert.ok(refresh.ok(), `Core session refresh on reload returned ${refresh.status()}`);
+    await refreshedAccess;
+    assert.ok(accessToken, 'Refresh did not supply the current Core access token');
+    await page.waitForURL((url) => url.pathname + url.search === target);
   }
   async function api(path, {
     method = 'GET', body, status = 200, resource = 'education', organizationId = organization, studentId,
   } = {}) {
+    await refreshedAccess;
+    assert.ok(accessToken, 'No current Core access token observed');
     const result = await context.request.fetch(`${origin}/api/${resource}${path}`, {
       method,
       headers: {

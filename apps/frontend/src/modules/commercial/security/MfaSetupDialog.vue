@@ -223,7 +223,7 @@ function done(): void {
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
-  color: var(--text-3);
+  color: var(--text-2);
   transition: var(--theme-transition);
 }
 

@@ -46,6 +46,11 @@ async function loginBrowser(account, password = account.password) {
   await page.locator('#admin-password').fill(password);
   await submit();
 }
+async function signOutBrowser() {
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/admin/login');
+  await page.locator('#admin-identifier').waitFor();
+}
 async function fillNewPassword(password) {
   await page.locator('#core-link-password').fill(password);
   await page.locator('#core-link-confirmation').fill(password);
@@ -104,7 +109,10 @@ try {
   await page.getByRole('alert').filter({ hasText: 'invalid, expired or already used' }).waitFor();
   await loginBrowser(accounts.activation, activatedPassword);
   await page.waitForURL(url => url.pathname === '/admin'); states.push('activation: replay denied and fresh login');
-  // A new context/page load drops in-memory tokens before the next identity is tested.
+  await page.reload();
+  await page.waitForURL(url => url.pathname === '/admin');
+  await signOutBrowser();
+  states.push('Core browser session survives reload and ends on explicit sign-out');
   await page.goto(`${APP}/admin/forgot-password`);
   const oldReset = await loginApi(accounts.reset);
   await page.locator('#core-recovery-email').fill(accounts.reset.email); await submit();
@@ -123,6 +131,7 @@ try {
   await api('/auth/login', { identifierType: 'email', identifier: accounts.reset.email, password: accounts.reset.password }, 401);
   await loginBrowser(accounts.reset, resetPassword); await page.waitForURL(url => url.pathname === '/admin');
   states.push('password reset: email, mismatch, replay, old password and session revoked, fresh login');
+  await signOutBrowser();
   await api('/auth/password-reset/request', { email: accounts.reset.email }, 202);
   const expired = await token(accounts.reset, 'password-reset', reset); fixture('expire', accounts.reset.email);
   await page.goto(`${APP}/password-reset?token=${encodeURIComponent(expired)}`); await fillNewPassword(`${resetPassword}-next`);
@@ -147,6 +156,7 @@ try {
   await page.locator('#core-link-password').fill(accounts.mfa.password); await submit(); await page.getByRole('alert').waitFor();
   await loginBrowser(accounts.mfa); await page.waitForURL(url => url.pathname === '/admin');
   states.push('MFA recovery: email, wrong password, replay, factors/codes/sessions revoked, fresh login');
+  await signOutBrowser();
 
   // Only provider transport is a nonce/PKCE-bound disposable fixture. Core HTTP,
   // identity linkage, recovery proof, Redis state, sessions and SMTP are real.
@@ -183,6 +193,7 @@ try {
     await page.getByRole('button', { name: provider === 'google' ? /Google/ : /Telegram/ }).click();
     await page.waitForURL(url => url.pathname === '/admin/security/passkeys');
     assert.equal(Number(fixture('state', account.email).sessions), 1);
+    await signOutBrowser();
     await context.unroute(pattern, handler);
     states.push(`${provider}: passwordless MFA recovery through SMTP + PKCE fixture, replay denied, fresh SSO login`);
   }
@@ -194,7 +205,7 @@ try {
   await page.waitForURL(url => url.pathname === '/admin');
   await page.locator('a[href="/admin/persons"]').first().click();
   await page.locator('table tbody tr').first().waitFor();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await signOutBrowser();
   await page.locator('#admin-identifier').fill(accounts.reader.email);
   await page.locator('#admin-password').fill(accounts.reader.password); await submit();
   await page.waitForURL(url => url.pathname === '/admin');
@@ -207,8 +218,7 @@ try {
   assert.equal(await deniedPage.getByRole('button', { name: /create|retry|refresh|details/i }).count(), 0);
   const denied = await context.request.get(`${API}/api/core/persons`, { headers: { Authorization: `Bearer ${(await loginApi(accounts.reader)).accessToken}` } });
   assert.equal(denied.status(), 403);
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await page.waitForURL(url => url.pathname === '/admin/login');
+  await signOutBrowser();
   states.push('limited identity: persons API 403, no former operator rows');
 
   for (const kind of ['forced', 'forcedMfa']) {
@@ -227,6 +237,7 @@ try {
       await page.locator('#admin-recovery').fill(account.recoveryCode); await submit();
     }
     await page.waitForURL(url => url.pathname === '/admin'); states.push(`${kind}: wrong current password, required change${kind === 'forcedMfa' ? ', MFA' : ''}, final session`);
+    await signOutBrowser();
   }
   for (const width of [320, 393, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });

@@ -302,17 +302,24 @@ try {
   check(await page.locator('[data-menu-depth="0"]').isVisible(), 'Leaving collapses branches but keeps the root menu open');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelectorAll('.app-menu').length === 0);
+  const brandLink = page.locator('.app-brand-link');
+  const pageActions = page.getByRole('menu', { name: 'Page actions', exact: true });
+  await brandLink.click({ button: 'right' });
+  await pageActions.waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelectorAll('.app-menu').length === 0);
   const native = await page
     .locator('.app-brand-link')
     .evaluate(
-      (el) => !el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+      (el) => !el.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, shiftKey: true,
+      })),
     );
   check(
     !native && (await page.locator('.app-menu').count()) === 0,
-    'Native link menu was intercepted',
+    'Shift+right click must leave the native link menu available',
   );
   await page.locator('.components-view .app-page-section__title').first().click({ button: 'right' });
-  const pageActions = page.getByRole('menu', { name: 'Page actions', exact: true });
   await pageActions.waitFor();
   const actionIcons = await pageActions
     .locator('use')

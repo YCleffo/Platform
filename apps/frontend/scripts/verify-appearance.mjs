@@ -149,11 +149,21 @@ try {
   await page.getByRole('radio', { name: 'Spacious', exact: true }).check();
   await selectDropdown(page, 'appearance-shadows', 'none');
   const reset = page.locator('#appearance-reset-all');
+  const rail = page.locator('.app-scroll-rail');
+  const panel = page.locator('[data-app-scroll-panel]');
+  await reset.scrollIntoViewIfNeeded();
+  await rail.waitFor();
+  const beforeLock = await panel.boundingBox();
   await reset.click();
   const resetConfirm = page.getByRole('dialog').getByRole('button', { name: 'Reset settings', exact: true });
   const confirmPadding = await resetConfirm.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft));
   check(await page.locator('.appearance-view').isVisible(), 'A dialog locks scrolling without hiding the settings behind it');
-  check(!(await page.locator('.app-scroll-rail').isVisible()), 'Only the scroll rail is hidden during the lock');
+  check(await rail.isVisible(), 'The scroll rail remains visible during the scroll lock');
+  check((await panel.boundingBox()).width === beforeLock.width, 'Scroll lock must not shift the settings layout');
+  const lockedScroll = await panel.evaluate(el => el.scrollTop);
+  await page.mouse.move(8, 160);
+  await page.mouse.wheel(0, -550);
+  check(await panel.evaluate(el => el.scrollTop) === lockedScroll, 'Wheel input must not scroll the locked settings');
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   const measured = await page.evaluate(() => ({
