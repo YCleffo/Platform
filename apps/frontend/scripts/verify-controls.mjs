@@ -606,7 +606,11 @@ try {
   const mobileActions = enRow.getByRole('button', { name: 'Действия для «English»' });
   check(await mobileActions.count() === 1 && !await enRow.locator('.app-data-table__row-actions').count(),
     'The mobile row has a single menu trigger and no redundant action bar');
-  await mobileActions.scrollIntoViewIfNeeded();
+  await mobileActions.evaluate(async (trigger) => {
+    await document.fonts.ready;
+    trigger.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   const scrollport = touch.locator('[data-app-scroll]');
   const scrollLayout = () => scrollport.evaluate(el => [
     el.clientWidth, el.scrollTop, el.scrollHeight, el.clientHeight, getComputedStyle(el).overflowY,
@@ -640,9 +644,11 @@ try {
   }), 'The original row stays behind the blur and its inert copy sits above the menu');
   await touch.mouse.move(5, 120);
   await touch.mouse.wheel(0, 360);
+  await touch.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const duringMenu = await scrollLayout();
   check(beforeMenu[2] > beforeMenu[3] && beforeMenu[4] === 'auto'
-    && JSON.stringify(await scrollLayout()) === JSON.stringify(beforeMenu),
-    'Opening the modal keeps the scrollbar, content width and scroll position unchanged');
+    && JSON.stringify(duringMenu) === JSON.stringify(beforeMenu),
+    `Opening the modal keeps the scrollbar, content width and scroll position unchanged (${JSON.stringify(beforeMenu)} → ${JSON.stringify(duringMenu)})`);
   for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
     await touch.keyboard.press(key);
     check(await actionDialog.evaluate(dialog => dialog.contains(document.activeElement)),
