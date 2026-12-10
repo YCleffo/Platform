@@ -308,7 +308,12 @@ try {
   await mini.getByRole('combobox', { name: 'Speed' }).selectOption('2');
   await mini.getByRole('slider', { name: 'Volume' }).fill('0.4');
   await mini.getByRole('slider', { name: 'Seek' }).fill('5.8');
-  await page.waitForFunction(() => navigator.mediaSession.metadata?.title === 'second voice');
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('audio[hidden]');
+    return navigator.mediaSession.metadata?.title === 'second voice'
+      && audio?.currentSrc.includes('/api/media/stream/second?')
+      && audio.readyState >= HTMLMediaElement.HAVE_METADATA;
+  });
   assert.equal(tickets.get('second'), 1);
   assert.equal(await page.evaluate(() => document.querySelector('audio[hidden]').volume), 0.4);
   assert.equal(await page.evaluate(() => document.querySelector('audio[hidden]').playbackRate), 2);

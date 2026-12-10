@@ -319,27 +319,36 @@ export async function verifyGroupLifecycle(teacher, first, { personId, openTeach
   // Lose only the browser response. The actual isolated API applies the write.
   const participantPath = `${firstLessonPath}/participants/${first.student.id}`;
   const exactWrite = `**/api/education${participantPath}`;
-  const readback = page.waitForResponse((response) =>
-    response.ok() &&
-    response.request().method() === 'GET' &&
-    new URL(response.url()).pathname === `/api/education${firstLessonPath}/participants`,
-  );
   let sent = 0;
+  let interceptedWrite;
   const dropAppliedResponse = async (route) => {
-    const response = await route.fetch();
-    assert.equal(response.status(), 200);
-    sent++;
+    // Keep the upstream request observable if the validation fails before reconciliation.
+    interceptedWrite = route.fetch({ timeout: 10000 }).then(
+      (response) => response.status(),
+      (error) => error,
+    );
+    const outcome = await interceptedWrite;
+    if (outcome === 200) sent++;
     await route.abort('failed');
   };
   await page.route(exactWrite, dropAppliedResponse);
   try {
-    await selectDropdown(page, firstCell, 'absent');
-    await readback;
+    await Promise.all([
+      page.waitForResponse((response) =>
+        interceptedWrite &&
+        response.ok() &&
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname === `/api/education${firstLessonPath}/participants`,
+      ),
+      selectDropdown(page, firstCell, 'absent'),
+    ]);
+    assert.equal(await interceptedWrite, 200, 'The isolated API must apply the interrupted write.');
     await attendanceTrigger.getByText('Отсутствует', { exact: true }).waitFor();
     assert.equal(sent, 1);
     assert.equal(await attendance(first.lesson.id, first.student.id), 'absent');
   } finally {
     await page.unroute(exactWrite, dropAppliedResponse);
+    await interceptedWrite;
   }
   await write('PUT', participantPath, () => selectDropdown(page, firstCell, 'present'));
 

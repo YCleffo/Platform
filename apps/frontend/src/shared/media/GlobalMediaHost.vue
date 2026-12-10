@@ -51,7 +51,6 @@ onMounted(() => {
       element.src = url;
       // load() also restarts a failed request for an unchanged URL.
       element.load();
-      element.playbackRate = mediaController.state.playbackRate;
     },
     play: async () => {
       if (active) await active.play();
@@ -66,7 +65,11 @@ onMounted(() => {
       audioElement.muted = videoElement.muted = muted;
     },
     setPlaybackRate: (rate) => {
-      audioElement.playbackRate = videoElement.playbackRate = rate;
+      // The media load algorithm resets playbackRate to defaultPlaybackRate.
+      for (const element of [audioElement, videoElement]) {
+        element.defaultPlaybackRate = rate;
+        element.playbackRate = rate;
+      }
     },
   });
 });
