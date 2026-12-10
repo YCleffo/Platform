@@ -682,8 +682,14 @@ try {
   report('completed lesson is visible through the group journal');
   await page.getByRole('button', { name: 'Действия с группой', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Архивировать группу', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Архивировать группу', exact: true }).click();
-  await page.getByText('Группа в архиве. История занятий сохранена.', { exact: true }).waitFor();
+  const [archiveResponse] = await Promise.all([
+    page.waitForResponse((response) =>
+      new URL(response.url()).pathname === `/api/education/groups/${group.id}/archive` &&
+      response.request().method() === 'POST'),
+    page.getByRole('dialog').getByRole('button', { name: 'Архивировать группу', exact: true }).click(),
+  ]);
+  assert.ok(archiveResponse.ok(), 'The group archive request failed.');
+  await page.getByRole('main').locator('.edu-status').filter({ hasText: /^Архив$/ }).waitFor();
   const archivedGroup = (await api('/groups')).items.find((item) => item.id === group.id);
   assert.ok(archivedGroup.archivedAt);
   assert.equal((await api(`/groups/${group.id}/students`)).items.length, 12);
