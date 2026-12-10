@@ -11,6 +11,12 @@ async function flush(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+function pressEscape(): void {
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+  );
+}
+
 describe('AppDialog', () => {
   it('locks scroll, traps focus, closes on Escape and restores focus', async () => {
     const trigger = document.createElement('button');
@@ -31,7 +37,11 @@ describe('AppDialog', () => {
       expect(dialog?.contains(document.activeElement)).toBe(true);
       expect(document.body.style.overflow).toBe('hidden');
 
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      const focused = document.activeElement!;
+      focused.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+      pressEscape();
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      pressEscape();
       await flush();
       expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([false]);
 
@@ -73,7 +83,7 @@ describe('AppDialog', () => {
     });
     try {
       await flush();
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      pressEscape();
       await flush();
       expect(wrapper.emitted('update:modelValue')).toBeUndefined();
       expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
@@ -98,7 +108,7 @@ describe('AppDialog', () => {
       });
       try {
         await flush();
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+        pressEscape();
         await flush();
         expect(inner.emitted('update:modelValue')).toEqual([[false]]);
         expect(outer.emitted('update:modelValue')).toBeUndefined();
@@ -166,7 +176,7 @@ describe('AppDialog', () => {
       expect(liveDialogs()).toHaveLength(1);
       expect(draft.value).toBe('Keep this draft');
 
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      pressEscape();
       await vi.dynamicImportSettled();
       await flushPromises();
       await flush();

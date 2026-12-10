@@ -23,7 +23,9 @@ describe('AppJsonResponseDialog', () => {
       i18n.global.locale.value = 'ru';
       await nextTick();
       expect(dialog.querySelector('h2')!.textContent).toBe('Ответ');
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
       expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([false]);
     } finally {
       wrapper.unmount();

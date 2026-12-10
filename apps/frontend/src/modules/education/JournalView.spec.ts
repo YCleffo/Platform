@@ -107,7 +107,9 @@ describe('responsive journal', () => {
     expect(dialog?.querySelector('a')?.getAttribute('href')).toBe(
       '/lessons/lesson/results#result-student-student-a',
     );
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
     await flushPromises();
     expect(document.activeElement).toBe(detail.element);
     expect(router.currentRoute.value.query).toEqual(query);

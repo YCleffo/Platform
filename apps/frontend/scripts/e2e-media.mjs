@@ -576,8 +576,12 @@ try {
   assert.equal(await dialog.locator('iframe, .document-code img').count(), 0);
   assert.ok((await dialog.locator('.document-code .literal').count()) > 0);
   assert.equal(await dialog.locator('.document-code__line').count(), 4);
+  const wrappedCode = dialog.locator('.document-code--wrap');
+  await wrappedCode.waitFor();
   await useAction('Wrap lines', 'menuitemcheckbox');
-  assert.ok(await dialog.locator('.document-code--wrap').count());
+  await wrappedCode.waitFor({ state: 'detached' });
+  await useAction('Wrap lines', 'menuitemcheckbox');
+  await wrappedCode.waitFor();
   assert.equal(await dialog.locator('.document-code').evaluate((el) => el.scrollWidth > el.clientWidth + 1), false);
   await choose('unsupported');
   await dialog

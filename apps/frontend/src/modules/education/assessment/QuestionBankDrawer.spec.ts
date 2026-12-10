@@ -59,7 +59,9 @@ describe('QuestionBankDrawer', () => {
       expect(document.body.style.overflow).toBe('hidden');
       expect(document.body.textContent).toContain('Pick one');
 
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
       await nextTick();
       expect(wrapper.emitted('close')).toHaveLength(1);
 
