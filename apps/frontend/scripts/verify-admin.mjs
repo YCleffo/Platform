@@ -28,9 +28,10 @@ const role = {
   description: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
   permissions: ['core.organizations.read'],
 };
-const person = {
-  id: 'person-a', displayName: 'Fixture Person A', givenName: 'Fixture', familyName: 'Person',
-};
+const persons = [
+  { id: 'person-a', displayName: 'Fixture Person A', givenName: 'Fixture', familyName: 'Person' },
+  { id: 'person-b', displayName: 'Fixture Person B', givenName: 'Second', familyName: 'Person' },
+];
 await context.route('**/health/**', async (route) => {
   const path = new URL(route.request().url()).pathname;
   healthRequests.push({ path, headers: await route.request().allHeaders() });
@@ -74,7 +75,7 @@ await context.route('**/api/**', async route => {
   } else if (path === '/api/core/roles/role-a') {
     data = role;
   } else if (path === '/api/core/persons') {
-    data = { items: [person], pagination: { total: 1, limit: 25, offset: 0 } };
+    data = { items: persons, pagination: { total: persons.length, limit: 25, offset: 0 } };
   }
   await route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'success', data }),
@@ -130,6 +131,23 @@ try {
   await permission.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
   await page.setViewportSize({ width: 393, height: 900 });
+  await navigate('/admin/persons');
+  const mobileRecords = page.locator('.admin-resource').getByRole('list', { name: 'Persons' });
+  const firstRecord = mobileRecords.getByRole('button', { name: 'Fixture Person A', exact: true });
+  const secondRecord = mobileRecords.getByRole('button', { name: 'Fixture Person B', exact: true });
+  assert.equal(await firstRecord.getAttribute('aria-expanded'), 'false');
+  await firstRecord.click();
+  await mobileRecords.getByRole('region', { name: 'Fixture Person A' })
+    .getByText('Given name', { exact: true }).waitFor();
+  await secondRecord.click();
+  assert.equal(await firstRecord.getAttribute('aria-expanded'), 'false');
+  assert.equal(await secondRecord.getAttribute('aria-expanded'), 'true');
+  await mobileRecords.getByRole('button', { name: 'Actions for Fixture Person B' }).click();
+  await page.getByRole('menuitem', { name: 'View record' }).click();
+  await page.getByRole('dialog', { name: 'Details' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Details' }).waitFor({ state: 'hidden' });
+
   await navigate('/admin/superadmin');
   const superadmin = page.locator('.superadmin');
   await superadmin.getByText('Healthy', { exact: true }).waitFor();
@@ -217,7 +235,7 @@ try {
   }
   if (result.createDialogViolations.length) failures.push('Create dialog has accessibility violations');
   if (failures.length) throw new Error(failures.join('; '));
-  console.log(`ADMIN INTERFACE PASSED: ${states.length} fixture states, canonical Superadmin links, health and errors, EN/RU actions, stable refresh buttons, fullscreen result, accessible create dialog.`);
+  console.log(`ADMIN INTERFACE PASSED: ${states.length} fixture states, canonical Superadmin links, health and errors, EN/RU actions, stable refresh buttons, mobile row accordion and menu, fullscreen result, accessible create dialog.`);
 } finally {
   releaseRefresh?.();
   await browser.close();
