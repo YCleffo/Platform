@@ -79,7 +79,9 @@ export function registerOverlay(layer: OverlayLayer): ReleaseOverlay {
 
   if (!stack.length) {
     document.addEventListener('click', onClick, true);
-    document.addEventListener('keydown', onKeydown, true);
+    // Let focused controls handle Escape first, for example a search pane inside
+    // a preview. Unhandled Escape still belongs exclusively to the top overlay.
+    document.documentElement.addEventListener('keydown', onKeydown);
   }
   const order =
     layer.kind === 'modal' ? 1 + stack.reduce((max, entry) => Math.max(max, entry.order), 0) : 0;
@@ -96,7 +98,7 @@ export function registerOverlay(layer: OverlayLayer): ReleaseOverlay {
     stack.splice(index, 1);
     if (!stack.length) {
       document.removeEventListener('click', onClick, true);
-      document.removeEventListener('keydown', onKeydown, true);
+      document.documentElement.removeEventListener('keydown', onKeydown);
     }
   };
   return Object.assign(release, { order, reusesHistoryEntry });

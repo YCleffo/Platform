@@ -826,7 +826,7 @@ export default {
     compareFor: 'Compare “{name}”',
     firstPlan: 'First plan',
     secondPlan: 'Second plan',
-    choosePlanFor: 'Choose the {name} plan',
+    choosePlanFor: 'Select the {name} plan',
     compareSubtitle: 'Published plan features and prices in one table.',
     backToCatalog: 'Back to plans',
     feature: 'Feature',

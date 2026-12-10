@@ -251,7 +251,10 @@ async function inspect(page, label, expectedSection = '/today') {
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   assert.deepEqual(
-    axe.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })),
+    axe.violations.map((v) => ({
+      id: v.id,
+      targets: v.nodes.map((n) => ({ target: n.target, reason: n.failureSummary })),
+    })),
     [],
     label + ': axe',
   );

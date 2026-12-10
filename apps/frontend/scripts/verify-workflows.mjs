@@ -298,7 +298,7 @@ async function select(field, index = 0) {
   await choices.nth(index).click();
 }
 async function fill(op) {
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: label(op.label), exact: true });
   await dialog.waitFor();
   await page.waitForFunction(() => !document.querySelector('[role=dialog] [role=status]'));
   for (const field of op.fields) {
@@ -433,6 +433,9 @@ try {
     if (resource.key === 'erasureCases') await page.locator('.app-tabs__tab').nth(1).click();
     if (resource.key === 'privacyIncidents') await page.locator('.app-tabs__tab').nth(2).click();
     if (resource.key === 'distributionConsents') await page.locator('.app-tabs__tab').nth(3).click();
+    if (resource.title.startsWith('admin.')) {
+      await page.locator('.admin-resource').getByRole('heading', { name: label(resource.title), exact: true }).waitFor();
+    }
     await page.locator('.admin-resource tbody tr').first().waitFor();
     if (resource.create) {
       const op = coreOperations.find((o) => o.key === resource.create);
@@ -537,7 +540,8 @@ try {
     beforeUnknown + 1,
   );
   await page.keyboard.press('Escape');
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard changes' }).click();
+  await unknownDialog.waitFor({ state: 'hidden' });
   await page
     .locator('.admin-resource .app-page-header__actions')
     .getByRole('button', { name: 'Create', exact: true })
@@ -594,7 +598,7 @@ try {
     await transition.dispose();
   }
   states.push('success notification stays readable throughout its dismissal');
-  await navigate('/operator', '.operator-console');
+  await navigate('/operator', '#operator-email');
   await page.locator('#operator-email').fill('operator@example.test');
   await page.locator('#operator-password').fill('Fixture-password');
   await page.locator('.app-sign-in button[type=submit]').click();
@@ -646,7 +650,8 @@ try {
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
   assert.deepEqual(accessibility.violations, []);
-  await page.getByRole('button', { name: opEn.signOut, exact: true }).click();
+  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Menu', exact: true }).getByRole('button', { name: opEn.signOut, exact: true }).click();
   await page.locator('.app-sign-in').waitFor();
   await navigateClientSide(page, '/accounts/' + id(1) + '/members');
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).waitFor();

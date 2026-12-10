@@ -137,7 +137,9 @@ async function submit(): Promise<void> {
       mode.value = null;
       success.value = t('security.mfaDisabledToast');
     }
-    await load();
+    // Refresh the status independently so the recovery-code dialog becomes interactive
+    // as soon as the write succeeds, even if the following status read is slow.
+    void load();
   } catch (caught) {
     if (actions.current(request)) fail(caught);
   } finally {

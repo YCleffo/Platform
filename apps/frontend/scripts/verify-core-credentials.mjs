@@ -92,6 +92,8 @@ async function verifyNarrowBreadcrumbs(pathLabel, menuLabel) {
 
 async function inspect(label) {
   const header = page.getByRole('banner');
+  await page.waitForFunction(() =>
+    document.querySelector('header .app-breadcrumbs [aria-current="page"]')?.getBoundingClientRect().width > 16);
   const trail = await header.locator('.app-breadcrumbs').boundingBox();
   const current = await header.locator('.app-breadcrumbs [aria-current="page"]').boundingBox();
   const actions = await header.locator('.app-header__actions').boundingBox();

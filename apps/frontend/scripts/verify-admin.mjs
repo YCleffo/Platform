@@ -120,6 +120,7 @@ try {
   await page.waitForURL((url) => url.pathname === '/admin/rbac');
   await page.getByRole('tab', { name: 'Permission matrix', exact: true }).click();
   const permission = page.getByRole('checkbox', { name: 'Administrator: Read organizations' });
+  await permission.waitFor();
   assert.equal(await permission.isVisible(), true);
   assert.equal(await permission.isDisabled(), true);
   const matrix = page.getByRole('heading', { name: 'Role & Permission Matrix', exact: true });
@@ -152,6 +153,8 @@ try {
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await navigate('/admin/rbac');
+  await page.getByRole('tab', { name: 'RBAC', exact: true }).click();
+  await page.getByRole('row').getByText('Administrator', { exact: true }).waitFor();
   const actionButtons = page.locator('.admin-resource .app-page-header__actions button');
   const actionLabels = () => actionButtons.evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute('aria-label') || button.textContent.trim()));
@@ -162,14 +165,16 @@ try {
 
   const before = await buttonGeometry();
   holdRefresh = true;
-  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await page.waitForFunction(() =>
-    document.querySelector('.admin-resource .app-page-header__actions button[aria-busy="true"]') !== null);
+  const refresh = page.locator('.admin-resource .app-page-header__actions').getByRole('button', { name: 'Refresh', exact: true });
+  await Promise.all([
+    page.waitForRequest(request => new URL(request.url()).pathname === '/api/core/roles'),
+    refresh.click(),
+  ]);
+  await refresh.and(page.locator('[aria-busy="true"]')).waitFor();
   const pending = await buttonGeometry();
   holdRefresh = false;
   releaseRefresh?.();
-  await page.waitForFunction(() =>
-    document.querySelector('.admin-resource .app-page-header__actions button[aria-busy="true"]') === null);
+  await refresh.and(page.locator('[aria-busy="true"]')).waitFor({ state: 'hidden' });
   await page.screenshot({ path: join(artifacts, 'audit-rbac-desktop.png'), animations: 'disabled' });
 
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();

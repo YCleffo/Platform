@@ -169,7 +169,10 @@ try {
   await page.getByText('Refund created.', { exact: true }).waitFor(); assert.equal(refundPayload.items[0].quantity, 1);
   await page.getByRole('button', { name: 'Refund payment', exact: true }).click();
   await refundDialog.waitFor(); assert.equal(await refundDialog.locator('input[type=number]').getAttribute('max'), '2');
-  await page.keyboard.press('Escape'); states.push('settlement requires server refresh; partial refund and pending quantity reservation');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Unsaved changes' }).getByRole('button', { name: 'Discard changes' }).click();
+  await refundDialog.waitFor({ state: 'hidden' });
+  states.push('settlement requires server refresh; partial refund and pending quantity reservation');
   refunds[0].receipt = { id: id(13), status: 'pending', external_receipt_id: null, created_at: now, completed_at: null };
   await page.getByRole('button', { name: 'Refunds', exact: true }).click();
   await page.getByRole('button', { name: `View refund ${id(11)}`, exact: true }).click();

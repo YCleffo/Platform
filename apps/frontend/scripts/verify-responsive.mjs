@@ -319,7 +319,7 @@ async function verifyNavigation() {
     await page.waitForURL(chosenPlan);
     if (await comparison.getByRole('link', { name: /^View details/ }).count())
       throw new Error('The comparison still has an extra details link');
-    const chooseBusiness = comparison.locator('tfoot').getByRole('link', { name: 'Choose the Business plan', exact: true });
+    const chooseBusiness = comparison.locator('tfoot').getByRole('link', { name: 'Select the Business plan', exact: true });
     await chooseBusiness.click();
     await page.waitForURL((url) => url.pathname === '/login' &&
       url.searchParams.get('redirect') === '/plans/business?planPrice=018f0000-0000-7000-8000-000000000024');

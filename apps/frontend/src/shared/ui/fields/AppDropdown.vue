@@ -492,6 +492,6 @@ watch(
   cursor: not-allowed;
   background: var(--disabled-surface);
   border-color: var(--disabled-border);
-  color: var(--disabled-text);
+  color: var(--text-2);
 }
 </style>

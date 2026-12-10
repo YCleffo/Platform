@@ -44,6 +44,11 @@ async function verifySettingsRanges() {
       }, variant);
       const page = await context.newPage();
       await page.goto(base + '/settings/appearance');
+      for (const id of ['appearance-sizing-controls', 'appearance-advanced', 'appearance-motion-controls']) {
+        const disclosure = page.locator(`#${id} > button[aria-expanded]`);
+        assert.equal(await disclosure.getAttribute('aria-expanded'), 'false');
+        await disclosure.click();
+      }
       const [fontSize] = rangeNames[locale];
       const fontRange = page.getByRole('group', { name: fontSize[0], exact: true });
       await fontRange.waitFor();
@@ -97,16 +102,20 @@ async function verifySettingsNavigation() {
     const heading = page.getByRole('main').getByRole('heading', { level: 1 });
     const link = (path) => navigation.getByRole('link').and(page.locator(`a[href="${path}"]`));
     await navigation.waitFor();
-    await link('/settings').and(page.locator('[aria-current="page"]')).waitFor();
-    assert.equal(await navigation.getByRole('link').count(), 1, 'guests cannot open protected settings');
+    const sections = ['/settings/appearance', '/settings/shortcuts', '/settings/navigation'];
+    assert.deepEqual(await navigation.getByRole('link').evaluateAll(links =>
+      links.map(link => new URL(link.href).pathname)), sections, 'guests only see public settings');
     assert.equal(await page.locator('a[href="/__dev/components"]').count(), 0);
     assert.equal(await page.getByRole('tablist', { name: 'Settings', exact: true }).count(), 0);
     assert.equal(await heading.count(), 1);
+    await link('/settings/shortcuts').click();
+    await page.getByRole('main').locator('a[data-page-back][href="/settings"]').click();
+    await link('/settings/shortcuts').waitFor();
     await page.goto(base + '/__dev/components');
     await page.locator('.components-view').waitFor();
     assert.equal(await navigation.count(), 0, 'component examples are not a Settings tab');
     await page.goBack();
-    await link('/settings').and(page.locator('[aria-current="page"]')).waitFor();
+    await link('/settings/appearance').waitFor();
     assert.equal(await heading.count(), 1);
   } finally {
     await context.close();
@@ -185,8 +194,11 @@ async function verifyFormControls() {
       assert.match((await submit.innerText()).trim(), /sign in/i);
       assert.ok((await submit.boundingBox()).height >= 44, 'Primary action fits a touch target');
       assert.equal(await overflow(), false, `No horizontal overflow on /login at ${width}px`);
-      const moving = await submit.evaluate((el) => getComputedStyle(el).transitionDuration.split(',').some((part) => parseFloat(part) > 0));
-      assert.equal(moving, appearance.animations && reducedMotion !== 'reduce', 'Both sources of reduced motion are honored');
+      const hasTransition = (control) => control.evaluate((el) =>
+        getComputedStyle(el).transitionDuration.split(',').some((part) => parseFloat(part) > 0));
+      assert.equal(await hasTransition(submit), false, 'Button feedback is immediate');
+      assert.equal(await hasTransition(passwordBox), appearance.animations && reducedMotion !== 'reduce',
+        'Both sources of reduced motion are honored by the field');
       await page.keyboard.press('Tab');
       assert.ok(await submit.evaluate((element) => element === document.activeElement), 'Tab reaches the submit button');
       await page.keyboard.press('Enter');

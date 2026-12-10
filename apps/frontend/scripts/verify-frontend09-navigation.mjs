@@ -122,25 +122,20 @@ try {
     return { action: 'Right click and menu selection', history: true, reload: true, active: 'settings' };
   });
 
-  await scenario({ id: 'compact-breadcrumb-plans', source: 'src/shared/ui/navigation/AppBreadcrumbs.vue:34', scenario: 'Compact breadcrumb returns to plan comparison', start: '/plans/business', destination: '/plans', width: 320 }, async (page) => {
-    const crumb = page.locator('.app-breadcrumbs:visible');
-    await crumb.locator('button[aria-haspopup="menu"]').click();
-    await page.getByRole('menu').getByRole('menuitem', { name: /compare plans/i }).click();
-    await expectPath(page, '/plans');
-    await verifyHistory(page, '/plans/business', '/plans', navActive(page, '.app-bottom-nav', '/'));
-    return { action: 'Breadcrumb overflow menu selection', history: true, reload: true, active: 'catalog', params: { code: 'business' } };
-  });
-
-  await scenario({ id: 'expanded-breadcrumb-catalog', source: 'src/shared/ui/navigation/AppBreadcrumbs.vue:49', scenario: 'Expanded breadcrumb root returns to Catalog', start: '/plans/business', destination: '/', width: 700 }, async (page) => {
-    await page.locator('.app-breadcrumbs:visible .app-breadcrumbs__root a[href="/"]').click({ timeout: 8000 });
-    await expectPath(page, '/');
-    await verifyHistory(page, '/plans/business', '/', navActive(page, '.app-bottom-nav', '/'));
-    return { action: 'Expanded breadcrumb root link', history: true, reload: true, active: 'catalog', params: { code: 'business' } };
-  });
+  for (const width of [320, 700]) {
+    await scenario({ id: `plan-detail-back-${width}`, source: 'src/modules/commercial/catalog/PlanDetailView.vue', scenario: `Plan detail returns to Catalog at ${width}px`, start: '/plans/business', destination: '/', width }, async (page) => {
+      const back = page.getByRole('main').getByRole('link', { name: 'Back to plans', exact: true }).and(page.locator('[data-page-back]'));
+      assert.equal(await back.getAttribute('href'), '/');
+      await back.click();
+      await expectPath(page, '/');
+      await verifyHistory(page, '/plans/business', '/', navActive(page, '.app-bottom-nav', '/'));
+      return { action: 'Plan detail back link', history: true, reload: true, active: 'catalog', params: { code: 'business' } };
+    });
+  }
 
   await scenario({ id: 'mobile-menu-catalog', source: 'src/shared/ui/navigation/AppMobileMenu.vue:272', scenario: 'Main mobile menu navigates to Catalog', start: '/settings', destination: '/' }, async (page) => {
     const menu = await mobileMenu(page);
-    await menu.getByRole('navigation', { name: 'Main', exact: true }).locator('a[href="/"]').click();
+    await menu.getByRole('navigation', { name: 'Primary navigation', exact: true }).locator('a[href="/"]').click();
     await expectPath(page, '/');
     await menu.waitFor({ state: 'hidden' });
     await verifyHistory(page, '/settings', '/', navActive(page, '.app-bottom-nav', '/'));
@@ -150,7 +145,7 @@ try {
   await scenario({ id: 'guest-menu-settings', source: 'src/app/layouts/appNavigationLinks.ts', scenario: 'Guest mobile navigation excludes the component demo and protected settings', start: '/plans', destination: '/settings' }, async (page) => {
     const menu = await mobileMenu(page);
     assert.equal(await menu.locator('a[href="/__dev/components"], a[href="/settings/security"], a[href="/settings/privacy"], a[href="/settings/developer"]').count(), 0);
-    await menu.locator('a[href="/settings"]').click();
+    await menu.getByRole('navigation', { name: 'Primary navigation', exact: true }).locator('a[href="/settings"]').click();
     await expectPath(page, '/settings');
     await menu.waitFor({ state: 'hidden' });
     await verifyHistory(page, '/plans', '/settings', navActive(page, '.app-bottom-nav', '/settings'));

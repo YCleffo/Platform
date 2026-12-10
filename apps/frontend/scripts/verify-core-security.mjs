@@ -16,6 +16,7 @@ const session = (id, current) => ({ id, current, clientType: 'web', deviceName: 
   browser: { name: 'Chrome', version: null }, os: { name: 'Windows', version: null }, ipAddress: '192.0.2.20',
   approximateLocation: { countryCode: 'RU', region: null, city: null, approximate: true }, createdAt: now, lastSeenAt: now, expiresAt: '2099-01-01T00:00:00Z' });
 let sessions = [session('current', true), session('other', false), session('untouched', false)]; let enabled = false; let recent = false; let invalidCode = false; let remaining = 0;
+let statusRefreshGate;
 await context.route('**/api/**', async route => {
   const request = route.request(); const path = new URL(request.url()).pathname; if (!path.startsWith('/api/')) return route.continue();
   let data = { items: [], pagination: { total: 0, limit: 25, offset: 0 } };
@@ -23,7 +24,10 @@ await context.route('**/api/**', async route => {
   if (path === '/api/auth/login') data = { status: 'authenticated', accessToken: 'fixture-access', refreshToken: 'fixture-refresh', sessionId: 'current', accessExpiresAt: '2099-01-01T00:00:00Z', sessionExpiresAt: '2099-01-01T00:00:00Z' };
   else if (path === '/api/auth/me') data = { account: { id: 'core-fixture', personId: null }, roles: ['core.superadmin'], permissions: [], locale: 'en', timezone: 'UTC', sessionId: 'current' };
   else if (path === '/api/auth/providers') data = { items: [] };
-  else if (path === '/api/auth/mfa') data = { totpEnabled: enabled, verifiedAt: enabled ? now : null, recoveryCodesRemaining: remaining };
+  else if (path === '/api/auth/mfa') {
+    if (enabled && statusRefreshGate) await statusRefreshGate.promise;
+    data = { totpEnabled: enabled, verifiedAt: enabled ? now : null, recoveryCodesRemaining: remaining };
+  }
   else if (path === '/api/auth/sessions') data = sessions;
   else if (path.startsWith('/api/auth/sessions/') && request.method() !== 'GET') {
     mutations.push({ path, method: request.method() });
@@ -76,18 +80,21 @@ try {
   await page.locator('.core-mfa__secret').waitFor(); await inspect('setup: local QR, manual key and expiry');
   await page.setViewportSize({ width: 320, height: 1000 }); await inspect('setup dialog width 320'); await page.setViewportSize({ width: 1440, height: 1000 });
   invalidCode = true; await page.locator('#core-mfa-code').fill('123456'); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByRole('dialog').getByRole('alert').waitFor(); assert.equal(await page.locator('.core-mfa__secret').count(), 1);
+  statusRefreshGate = Promise.withResolvers();
   invalidCode = false; await page.locator('#core-mfa-code').fill('654321'); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByText('FIXTURE-ONLY-CODE-ONE', { exact: true }).waitFor();
   await page.keyboard.press('Escape');
   const closeCodes = page.getByRole('dialog', { name: 'Close the window with sensitive information?' });
   await closeCodes.getByRole('button', { name: 'Cancel', exact: true }).click();
   await closeCodes.waitFor({ state: 'hidden' });
-  await inspect('recovery codes require acknowledgement');
+  await inspect('recovery codes require acknowledgement while the MFA status refresh is pending');
   await page.getByRole('button', { name: 'Copy codes', exact: true }).click(); await page.getByRole('button', { name: 'Copied', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.__fixtureClipboard), 'FIXTURE-ONLY-CODE-ONE\nFIXTURE-ONLY-CODE-TWO');
   await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click(); await page.getByText('FIXTURE-ONLY-CODE-ONE', { exact: true }).waitFor({ state: 'hidden' }); assert.equal(await page.locator('.core-mfa__secret').count(), 0);
+  statusRefreshGate.resolve();
+  statusRefreshGate = undefined;
   for (const width of [320, 393, 768, 1440]) { await page.setViewportSize({ width, height: 1000 }); await inspect('MFA enabled width ' + width); }
   await page.setViewportSize({ width: 393, height: 1000 }); await stableScreenshot(page, 'screenshots/core-security-mfa-mobile.png');
-  await page.setViewportSize({ width: 1440, height: 1000 }); await page.getByRole('button', { name: 'Light theme', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 }); await page.getByRole('banner').getByRole('button', { name: 'Light theme', exact: true }).click();
   await page.getByTestId('shell-locale-toggle').click(); await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const width of [320, 393, 1440]) { await page.setViewportSize({ width, height: 1000 }); await inspect('MFA RU light reduced motion width ' + width); }
   await page.setViewportSize({ width: 320, height: 1000 }); await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
@@ -96,7 +103,7 @@ try {
   await navigateClientSide(page, '/admin/security/mfa'); await page.getByRole('button', { name: 'Новые коды восстановления', exact: true }).waitFor();
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1')); await page.setViewportSize({ width: 1440, height: 1000 });
   await stableScreenshot(page, 'screenshots/core-security-mfa-desktop-ru.png');
-  await page.getByTestId('shell-locale-toggle').click(); await page.getByRole('button', { name: 'Dark theme', exact: true }).click();
+  await page.getByTestId('shell-locale-toggle').click(); await page.getByRole('banner').getByRole('button', { name: 'Dark theme', exact: true }).click();
   await page.getByRole('button', { name: 'New recovery codes', exact: true }).click(); await page.locator('#core-mfa-code').fill('123456'); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByText('FIXTURE-ONLY-CODE-ONE', { exact: true }).waitFor(); await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
   await page.getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.locator('#core-mfa-code').fill('123456'); await page.getByRole('dialog').getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.getByText('Two-factor authentication disabled.', { exact: true }).waitFor();
   assert.deepEqual(mutations.find(item => item.method === 'DELETE' && item.path === '/api/auth/mfa/totp')?.body, { password: null, code: '123456' });
@@ -107,4 +114,4 @@ try {
   await page.waitForURL(url => url.pathname === '/admin/login' && url.searchParams.get('redirect') === '/admin/security/mfa'); assert.equal(mutations.length, mutationCount);
   assert.deepEqual(errors, []); writeFileSync('screenshots/core-security-results.json', JSON.stringify({ fixtureOnly: true, passed: true, states }, null, 2)); console.log(JSON.stringify({ fixtureOnly: true, passed: true, states }));
 } catch (error) { await stableScreenshot(page, 'screenshots/core-security-failure.png'); throw error; }
-finally { await context.close(); await browser.close(); }
+finally { statusRefreshGate?.resolve(); await context.close(); await browser.close(); }
