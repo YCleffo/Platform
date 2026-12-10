@@ -616,12 +616,22 @@ try {
     el.clientWidth, el.scrollTop, el.scrollHeight, el.clientHeight, getComputedStyle(el).overflowY,
     el.querySelector('#demo-adaptive-list').getBoundingClientRect().width,
   ]);
+  const tapPoint = await mobileActions.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    if (!el.contains(document.elementFromPoint(point.x, point.y)))
+      throw new Error('The mobile row actions button is not hit-testable');
+    return point;
+  });
   const beforeMenu = await scrollLayout();
-  await mobileActions.tap();
+  // Locator.tap can scroll the page on its own. Use a touch at the visible
+  // control so that any movement under test comes from the app or the browser.
+  await touch.touchscreen.tap(tapPoint.x, tapPoint.y);
   const actionDialog = touch.getByRole('dialog', { name: 'Действия', exact: true });
   const mobileMenu = actionDialog.getByRole('menu', { name: 'Действия', exact: true });
   await actionDialog.waitFor();
   await touch.locator('.app-dialog--centered.dialog-enter-active').waitFor({ state: 'detached' });
+  const afterOpen = await scrollLayout();
   check(await mobileActions.getAttribute('aria-haspopup') === 'dialog'
     && await mobileActions.getAttribute('aria-controls') === await actionDialog.getAttribute('id')
     && await actionDialog.getAttribute('aria-describedby') === null
@@ -648,7 +658,7 @@ try {
   const duringMenu = await scrollLayout();
   check(beforeMenu[2] > beforeMenu[3] && beforeMenu[4] === 'auto'
     && JSON.stringify(duringMenu) === JSON.stringify(beforeMenu),
-    `Opening the modal keeps the scrollbar, content width and scroll position unchanged (${JSON.stringify(beforeMenu)} → ${JSON.stringify(duringMenu)})`);
+    `Opening the modal keeps the scrollbar, content width and scroll position unchanged (${JSON.stringify(beforeMenu)} → ${JSON.stringify(afterOpen)} → ${JSON.stringify(duringMenu)})`);
   for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
     await touch.keyboard.press(key);
     check(await actionDialog.evaluate(dialog => dialog.contains(document.activeElement)),
