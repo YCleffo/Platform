@@ -130,13 +130,16 @@ async function auditWorkspace() {
   const banner = page.getByRole('banner');
   const themeName = /^(?:Light theme|Dark theme|Светлая тема|Тёмная тема)$/;
   async function changePreference(preference) {
-    if (page.viewportSize().width >= 961) {
-      await (preference === 'locale'
-        ? banner.getByTestId('shell-locale-toggle')
-        : banner.getByRole('button', { name: themeName })).click();
+    const direct = preference === 'locale'
+      ? banner.getByTestId('shell-locale-toggle')
+      : banner.getByRole('button', { name: themeName });
+    const mobileMenu = banner.getByRole('button', { name: /^(?:Open menu|Открыть меню)$/ });
+    await direct.or(mobileMenu).waitFor();
+    if (await direct.isVisible()) {
+      await direct.click();
       return;
     }
-    await banner.getByRole('button', { name: /^(?:Open menu|Открыть меню)$/ }).click();
+    await mobileMenu.click();
     const menu = page.getByRole('dialog', { name: /^(?:Menu|Меню)$/ });
     const name = preference === 'locale' ? /^(?:Language|Язык) (?:RU|EN)\./ : themeName;
     await menu.getByRole('button', { name }).click();

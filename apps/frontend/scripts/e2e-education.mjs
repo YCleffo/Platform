@@ -227,7 +227,8 @@ async function applyCalendarPeriod(page, from, to = null) {
 async function openCalendarLesson(page, date, id) {
   await workspaceLink(page, '/calendar').click();
   await applyCalendarPeriod(page, date);
-  await page.locator(`a[href="/lessons/${id}"]`).click();
+  // A lesson spanning midnight has a continuation link but only one start anchor.
+  await page.locator(`a[id="event-${id}"][href="/lessons/${id}"]`).click();
   await page.waitForURL((url) => url.pathname === `/lessons/${id}`);
 }
 async function inspect(page, label, expectedSection = '/today') {
