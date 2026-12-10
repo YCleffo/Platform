@@ -212,6 +212,7 @@ html[data-motion='reduced'] *::after {
 }
 
 [data-app-scroll-locked] {
+  overflow-anchor: none;
   pointer-events: none;
 }
 

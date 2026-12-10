@@ -46,7 +46,7 @@ const descriptionId = `${uid}-description`;
 const dialogEl = ref<HTMLElement | null>(null);
 const previewEl = ref<HTMLElement | null>(null);
 const { reducedMotion } = useAppearance();
-const { activate, deactivate } = useFocusTrap(dialogEl);
+const { activate, deactivate } = useFocusTrap(dialogEl, { preventScroll: true });
 const canSwipe = computed(
   () => !props.centered && !props.persistent && props.closeOnBackdrop && props.size !== 'full',
 );

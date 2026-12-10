@@ -18,6 +18,11 @@ const stack: Entry[] = [];
 function topLayer(): OverlayLayer | undefined {
   return stack.at(-1)?.layer;
 }
+
+export function isInsideActiveOverlay(target: Node): boolean {
+  const layer = topLayer();
+  return Boolean(layer?.content()?.contains(target) || layer?.inside?.(target));
+}
 export type ReleaseOverlay = (() => void) & {
   order: number;
   reusesHistoryEntry: boolean;
@@ -64,10 +69,7 @@ export function registerOverlay(layer: OverlayLayer): ReleaseOverlay {
   if (layer.kind === 'menu') {
     const anchor = layer.anchor?.();
     for (const entry of [...stack].reverse()) {
-      if (
-        entry.layer.kind === 'menu' &&
-        (!anchor || !entry.layer.content()?.contains(anchor))
-      )
+      if (entry.layer.kind === 'menu' && (!anchor || !entry.layer.content()?.contains(anchor)))
         if (entry.layer.replace?.()) reusesHistoryEntry = true;
     }
   }
