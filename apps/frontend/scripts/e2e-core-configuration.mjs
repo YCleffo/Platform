@@ -123,10 +123,22 @@ async function auditWorkspace() {
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 1 });
   const sections = ['/admin', '/admin/organizations', '/admin/persons', '/admin/accounts', '/admin/rbac', '/admin/modules', '/admin/settings', '/admin/profile', '/admin/security', '/admin/privacy', '/admin/audit'];
-  const language = page.getByTestId('shell-locale-toggle');
-  const theme = page.getByRole('banner').getByRole('button', {
-    name: /^(?:Light theme|Dark theme|Светлая тема|Тёмная тема)$/,
-  });
+  const banner = page.getByRole('banner');
+  const themeName = /^(?:Light theme|Dark theme|Светлая тема|Тёмная тема)$/;
+  async function changePreference(preference) {
+    if (page.viewportSize().width >= 961) {
+      await (preference === 'locale'
+        ? banner.getByTestId('shell-locale-toggle')
+        : banner.getByRole('button', { name: themeName })).click();
+      return;
+    }
+    await banner.getByRole('button', { name: /^(?:Open menu|Открыть меню)$/ }).click();
+    const menu = page.getByRole('dialog', { name: /^(?:Menu|Меню)$/ });
+    const name = preference === 'locale' ? /^(?:Language|Язык) (?:RU|EN)\./ : themeName;
+    await menu.getByRole('button', { name }).click();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+  }
   async function check(path, link) {
     await page.waitForURL((url) => url.pathname === path);
     await main.waitFor();
@@ -136,11 +148,11 @@ async function auditWorkspace() {
     assert.ok((await heading.innerText()).trim(), `Missing heading for ${path}`);
   }
   async function setLanguage(value) {
-    if ((await page.locator('html').getAttribute('lang')) !== value) await language.click();
+    if ((await page.locator('html').getAttribute('lang')) !== value) await changePreference('locale');
     await page.waitForFunction((expected) => document.documentElement.lang === expected, value);
   }
   async function setTheme(value) {
-    if ((await page.locator('html').getAttribute('data-theme')) !== value) await theme.click();
+    if ((await page.locator('html').getAttribute('data-theme')) !== value) await changePreference('theme');
     await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected && !document.documentElement.hasAttribute('data-theme-changing'), value);
   }
   for (const path of sections) {

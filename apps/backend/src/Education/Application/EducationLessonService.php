@@ -13,6 +13,8 @@ use DateTimeImmutable;
  */
 final readonly class EducationLessonService
 {
+    private const int MAX_SCHEDULE_DAYS = 42;
+
     public function __construct(
         private EducationStore $store,
         private EducationAccess $access,
@@ -83,7 +85,8 @@ final readonly class EducationLessonService
     {
         $from = Input::date($query['from'] ?? null);
         $to = Input::date($query['to'] ?? null);
-        [$start, $end] = Input::range($from, $to, $scope->timezone);
+        // Six visible calendar weeks include both endpoints.
+        [$start, $end] = Input::range($from, $to, $scope->timezone, self::MAX_SCHEDULE_DAYS - 1);
         $lessons = $this->store->lessons($scope, $start, $end);
         $events = $this->store->events($scope, $start, $end);
         if (count($lessons) > 500 || count($events) > 500) {

@@ -338,6 +338,26 @@ final class WorkspaceTest extends TestCase
         self::assertSame($b['id'], $this->store->studentLesson($studentScope, $futureB['id'])['groupId']);
     }
 
+    public function testScheduleSupportsSixCalendarWeeksWithoutChangingAttendanceLimits(): void
+    {
+        $range = ['from' => '2026-08-31', 'to' => '2026-10-11'];
+        $group = $this->service->write('create_group', $this->scope, ['name' => 'Calendar range']);
+        $lesson = $this->service->write('create_lesson', $this->scope, [
+            'groupId' => $group['id'], 'title' => 'Outside the central month',
+            'startsAt' => '2026-10-11T14:00:00Z', 'endsAt' => '2026-10-11T14:30:00Z',
+        ]);
+        $actual = $this->service->read('schedule', $this->scope, $range);
+        self::assertSame($range['from'], $actual['from']);
+        self::assertSame($range['to'], $actual['to']);
+        self::assertSame([$lesson['id']], array_column($actual['lessons'], 'id'));
+        $this->assertError(422, fn() => $this->service->read(
+            'schedule', $this->scope, ['from' => $range['from'], 'to' => '2026-10-12'],
+        ), 'invalid_range');
+        $this->assertError(422, fn() => $this->service->read(
+            'group_attendance', $this->scope, $range, $group['id'],
+        ), 'invalid_range');
+    }
+
     public function testWeekAttendanceFiltersByGroupBeforeLimitsAndKeepsAllPages(): void
     {
         $group = $this->service->write('create_group', $this->scope, ['name' => 'Week']);
