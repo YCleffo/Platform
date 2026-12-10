@@ -41,4 +41,5 @@ watch(
 
 <template>
   <!-- Observes the existing viewport without wrapping or resizing its content. -->
+  <slot />
 </template>
