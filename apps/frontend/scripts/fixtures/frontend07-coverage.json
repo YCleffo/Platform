@@ -12593,7 +12593,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/branding.ts",
-          "line": 46,
+          "line": 93,
           "action": "loadPlatformBranding"
         }
       ],
