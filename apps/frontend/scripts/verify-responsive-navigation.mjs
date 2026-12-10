@@ -161,11 +161,15 @@ async function verifyBarScrub() {
     assert.equal(new URL(page.url()).pathname, '/', 'A cancelled swipe restores the same route');
     await label.evaluate((element) => {
       const nav = element.closest('nav');
-      window.navLabelWidths = [];
+      window.navLabelFrames = [];
       nav.addEventListener('pointerup', () => {
         const startTime = performance.now();
         const sample = () => {
-          window.navLabelWidths.push(element.getBoundingClientRect().width);
+          const text = element.querySelector('.app-bottom-nav__label-text');
+          window.navLabelFrames.push({
+            width: element.getBoundingClientRect().width,
+            opacity: Number(getComputedStyle(text).opacity),
+          });
           if (performance.now() - startTime < 650) requestAnimationFrame(sample);
         };
         requestAnimationFrame(sample);
@@ -192,8 +196,12 @@ async function verifyBarScrub() {
         && Math.abs(label.getBoundingClientRect().width - text.getBoundingClientRect().width) < 1;
     });
     const maximum = (await label.boundingBox()).width;
-    assert.ok((await page.evaluate(() => window.navLabelWidths)).some(width => width > 1 && width < maximum - 1),
+    const frames = await page.evaluate(() => window.navLabelFrames);
+    const intermediate = frames.filter(({ width }) => width > 1 && width < maximum - 1);
+    assert.ok(intermediate.length,
       'The label animates through intermediate widths instead of popping in');
+    assert.ok(intermediate.every(({ opacity }) => opacity === 1),
+      'The sliding label stays fully readable throughout the animation');
     const gaps = await settings.evaluate(link => {
       const nav = link.closest('.app-bottom-nav');
       const pill = nav.querySelector('.app-bottom-nav__pill').getBoundingClientRect();

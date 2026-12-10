@@ -620,12 +620,17 @@ try {
     timeline.items.map((item) => item.startsAt).sort(),
   );
   assert.equal((await api('/attention')).items.length, 2);
+  const calendarViewport = page.viewportSize();
   await page.getByRole('tab', { name: 'Месяц', exact: true }).click();
+  // The month mode is presented as an agenda on narrow screens and a grid on desktop.
+  await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('.edu-month').waitFor();
   assert.ok(
     (await page.locator('.edu-month__count').count()) > 0,
     'month view lost scheduled days',
   );
+  await page.setViewportSize(calendarViewport);
   await page.getByRole('tab', { name: 'Список', exact: true }).click();
   await page.locator('.edu-agenda__title', { hasText: 'Созвон с родителями' }).waitFor();
   await page.getByRole('tab', { name: /^События/ }).click();

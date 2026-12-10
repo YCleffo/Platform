@@ -477,11 +477,9 @@ onBeforeUnmount(() => {
   flex: none;
   padding-inline-start: var(--space-6);
   translate: -100% 0;
-  opacity: 0;
   transition:
     var(--theme-transition),
-    translate var(--motion-control-duration) var(--motion-ease),
-    opacity var(--motion-control-duration) var(--motion-ease);
+    translate var(--motion-control-duration) var(--motion-ease);
   white-space: nowrap;
   font-size: var(--type-body-small-emphasis-size);
   font-weight: var(--type-body-small-emphasis-weight);
@@ -497,7 +495,6 @@ onBeforeUnmount(() => {
 
 .app-bottom-nav__label--visible .app-bottom-nav__label-text {
   translate: 0 0;
-  opacity: 1;
 }
 
 .app-bottom-nav--hidden {
