@@ -17,18 +17,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Platform" />
     <meta property="og:description" content="Explore Platform plans, pricing, and features for businesses and educational organizations." />
-    <script>
-      (function () {
-        var theme = 'system';
-        try {
-          var stored = localStorage.getItem('platform.theme');
-          if (stored === 'dark' || stored === 'light') theme = stored;
-        } catch (e) { /* Use the system preference when storage is unavailable. */ }
-        var dark = theme === 'dark' ||
-          (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="app"></div>

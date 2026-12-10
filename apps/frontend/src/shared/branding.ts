@@ -1,5 +1,5 @@
 import { reactive, readonly } from 'vue';
-import faviconSource from '../../public/favicon.svg?raw';
+import faviconSource from './favicon.svg?raw';
 import { i18n } from './i18n';
 import { ApiResponseError } from './api/errors';
 
