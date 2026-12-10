@@ -19,6 +19,7 @@ const { toasts, dismiss, takeAction } = useToast();
         <div
           v-for="toast in toasts"
           :key="toast.id"
+          :id="`app-toast-${toast.id}`"
           class="app-toast"
           :class="`app-toast--${toast.kind}`"
           role="status"
@@ -28,7 +29,7 @@ const { toasts, dismiss, takeAction } = useToast();
             aria-hidden="true"
           >
             <CircleAlert
-              v-if="toast.kind === 'error'"
+              v-if="toast.kind === 'error' || toast.kind === 'accent'"
               :size="18"
             />
             <TriangleAlert
@@ -54,6 +55,7 @@ const { toasts, dismiss, takeAction } = useToast();
             {{ toast.actionLabel }}
           </AppButton>
           <AppIconButton
+            v-if="toast.kind !== 'accent'"
             size="s"
             :label="$t('common.dismiss')"
             @click="dismiss(toast.id)"
@@ -126,6 +128,21 @@ const { toasts, dismiss, takeAction } = useToast();
   font-weight: var(--type-body-medium-weight);
   color: var(--text-1);
   transition: var(--theme-transition);
+}
+
+.app-toast--accent {
+  align-items: flex-start;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.app-toast--accent .app-toast__message,
+.app-toast--accent .app-toast__icon {
+  color: var(--on-accent);
+}
+
+.app-toast--accent .app-toast__message {
+  white-space: pre-line;
 }
 
 .toast-enter-active,

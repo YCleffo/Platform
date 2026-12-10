@@ -72,4 +72,28 @@ describe('AppSettingsPage', () => {
     });
     expect(saved.get('[role="status"]').text()).toContain('Saved.');
   });
+
+  it('omits a lone active tab that repeats the heading and keeps the save announcement', async () => {
+    const wrapper = mount(AppSettingsPage, {
+      props: {
+        title: 'Appearance',
+        label: 'Settings',
+        active: 'appearance',
+        items: [{ value: 'appearance', label: 'Appearance' }],
+        saveState: 'saved',
+      },
+      slots: { default: '<p>Presentation preferences</p>' },
+      global: { plugins: [i18n] },
+    });
+    expect(wrapper.get('h1').text()).toBe('Appearance');
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+    expect(wrapper.get('[role="status"]').text()).toBe('Saved.');
+    expect(wrapper.text()).toContain('Presentation preferences');
+
+    await wrapper.setProps({ title: 'Settings' });
+    expect(wrapper.get('[role="tab"]').text()).toBe('Appearance');
+    await wrapper.setProps({ title: 'Appearance', active: 'other' });
+    await wrapper.get('[role="tab"]').trigger('click');
+    expect(wrapper.emitted('update:active')).toEqual([['appearance']]);
+  });
 });

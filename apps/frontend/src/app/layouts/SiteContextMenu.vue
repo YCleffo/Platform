@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router';
 import { useTheme, type Theme } from '@/app/theme';
 import { useAppearance, type Density } from '@/app/appearance';
 import { useToast } from '@/shared/composables/useToast';
+import { browserShortcutLabel } from '@/shared/navigation/shortcuts';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import type { MenuItem } from '@/shared/ui/menus/types';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
@@ -107,27 +108,27 @@ const items = computed<MenuItem[]>(() => {
       id: 'copy',
       label: hasSelection ? t('menus.copy') : isTargetUrl ? t('menus.copyLink') : t('menus.copy'),
       icon: Copy,
-      shortcut: 'Ctrl+C',
+      shortcut: browserShortcutLabel('copy'),
       disabled: !hasSelection && !isTargetUrl,
     },
     {
       id: 'cut',
       label: t('menus.cut'),
       icon: Scissors,
-      shortcut: 'Ctrl+X',
+      shortcut: browserShortcutLabel('cut'),
       disabled: !canCut.value,
     },
     {
       id: 'paste',
       label: t('menus.paste'),
       icon: Paste,
-      shortcut: 'Ctrl+V',
+      shortcut: browserShortcutLabel('paste'),
       disabled: !hasClipboard.value,
     },
     {
       id: 'select-all',
       label: t('menus.selectAll'),
-      shortcut: 'Ctrl+A',
+      shortcut: browserShortcutLabel('selectAll'),
     },
     { id: 'sep-edit', kind: 'separator', label: '' },
     {
@@ -146,19 +147,19 @@ const items = computed<MenuItem[]>(() => {
       id: 'nav-back',
       label: t('menus.back'),
       icon: ChevronLeft,
-      shortcut: 'Alt+←',
+      shortcut: browserShortcutLabel('back'),
     },
     {
       id: 'nav-forward',
       label: t('menus.forward'),
       icon: ChevronRight,
-      shortcut: 'Alt+→',
+      shortcut: browserShortcutLabel('forward'),
     },
     {
       id: 'reload',
       label: t('menus.reload'),
       icon: RotateCw,
-      shortcut: 'Ctrl+R',
+      shortcut: browserShortcutLabel('reload'),
     },
     { id: 'sep-nav', kind: 'separator', label: '' },
     { id: 'settings', label: t('nav.settings'), icon: Settings },
@@ -326,7 +327,7 @@ async function shareViaNavigator(): Promise<void> {
       </div>
 
       <div class="share-dialog__url-box">
-        <span class="share-dialog__url-label">{{ $t('menus.shareUrlLabel') }}</span>
+        <span class="visually-hidden">{{ $t('menus.shareUrlLabel') }}</span>
         <code class="share-dialog__url-text">{{ shareUrl }}</code>
       </div>
     </div>
@@ -334,34 +335,29 @@ async function shareViaNavigator(): Promise<void> {
     <template #footer>
       <div class="share-dialog__actions">
         <AppButton
+          icon="copy"
+          :label="$t('menus.copyUrl')"
           variant="secondary"
+          size="s"
           @click="copyShareUrl"
-        >
-          <Copy :size="16" />
-          {{ $t('menus.copyUrl') }}
-        </AppButton>
+        />
 
         <AppButton
           icon="download"
           :label="$t('menus.downloadQr')"
           variant="secondary"
+          size="s"
           @click="downloadQr"
         />
 
         <AppButton
           v-if="canWebShare"
           variant="primary"
+          size="s"
+          leading-icon="share"
           @click="shareViaNavigator"
         >
           {{ $t('menus.shareVia') }}
-        </AppButton>
-
-        <AppButton
-          v-else
-          variant="primary"
-          @click="shareDialogOpen = false"
-        >
-          {{ $t('common.close') }}
         </AppButton>
       </div>
     </template>
@@ -398,15 +394,6 @@ async function shareViaNavigator(): Promise<void> {
   transition: var(--theme-transition);
 }
 
-.share-dialog__url-label {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-3);
-  transition: var(--theme-transition);
-}
-
 .share-dialog__url-text {
   font-family: var(--font-mono);
   font-size: var(--type-body-small-size);
@@ -422,7 +409,7 @@ async function shareViaNavigator(): Promise<void> {
 
 .share-dialog__actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-8);
   justify-content: flex-end;
   width: 100%;

@@ -91,8 +91,9 @@ try {
         await page.evaluate(async value => { const { useTheme } = await import('/src/app/theme/index.ts'); useTheme().setTheme(value); }, theme);
         await goto('/calendar?view=week'); await page.locator('.edu-time-grid').waitFor();
         await inspect(`calendar-${width}-${theme}`, { axe: true });
-        await goto(`/groups/${seed.groups[0].id}`); await page.locator('#education-group-name').waitFor();
-        await page.locator('.edu-progress').first().waitFor();
+        await goto(`/groups/${seed.groups[0].id}`);
+        await page.getByRole('heading', { level: 1, name: seed.groups[0].name, exact: true }).waitFor();
+        await page.locator('[data-student-id]').first().waitFor();
         await inspect(`group-${width}-${theme}`, { axe: width === 1280 });
       }
     }
@@ -128,7 +129,9 @@ try {
     await page.locator('#student-family-name').fill('Проверочная');
     await page.locator('form button[type=submit]').click(); await page.waitForURL(`**/groups/${group.id}`);
     const roster = (await api(`/groups/${group.id}/students`)).items; assert.equal(roster.length, 1);
-    await goto(`/groups/${group.id}`); await page.locator('#group-program').waitFor();
+    await goto(`/groups/${group.id}`);
+    await page.getByText('Программа и преподаватели', { exact: true }).click();
+    await page.locator('#group-program').waitFor();
     await selectDropdown(page, 'group-program', flowProgramId);
     await page.getByRole('button', { name: 'Назначить программу', exact: true }).click();
     await page.locator('.edu-progress').first().waitFor();

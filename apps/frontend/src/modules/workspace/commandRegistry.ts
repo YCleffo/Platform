@@ -139,6 +139,20 @@ export function buildStaticCommands(ctx: CommandRegistryContext): CommandEntry[]
       keywords: ['settings', 'appearance', 'theme', 'настройки', 'оформление'],
     },
     {
+      id: 'nav-shortcuts',
+      title: ctx.t('shortcuts.title'),
+      category: 'navigation',
+      route: { name: 'settings-shortcuts' },
+      keywords: ['keyboard', 'shortcuts', 'keys', 'клавиши', 'сочетания'],
+    },
+    {
+      id: 'nav-catalog',
+      title: ctx.t('nav.catalog'),
+      category: 'navigation',
+      route: { name: 'catalog' },
+      keywords: ['catalog', 'plans', 'тарифы', 'каталог'],
+    },
+    {
       id: 'pref-theme',
       title: ctx.t('workspace.cmdToggleTheme'),
       category: 'preferences',

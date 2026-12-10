@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { chatT } from '@/modules/chat/chatI18n';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -27,7 +28,6 @@ const { t } = useI18n();
     class="unotif__item"
     :class="{
       'unotif__item--unread': !item.readAt,
-      'unotif__item--unavailable': item.resourceAvailable === false,
     }"
     data-testid="notif-item"
   >
@@ -46,6 +46,13 @@ const { t } = useI18n();
           <strong>
             {{ title }}
           </strong>
+          <AppBadge
+            v-if="!item.readAt && !item.archivedAt"
+            variant="primary"
+            size="s"
+          >
+            {{ chatT('notifUnread') }}
+          </AppBadge>
           <AppBadge
             v-if="item.resourceAvailable === false"
             variant="warning"
@@ -91,9 +98,8 @@ const { t } = useI18n();
 
 <style scoped>
 .unotif__item {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  padding: var(--space-10) var(--space-12);
+  border-bottom: 1px solid var(--border);
+  padding: var(--space-10) var(--space-8);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -103,19 +109,14 @@ const { t } = useI18n();
 }
 
 .unotif__item--unread {
-  border-color: var(--accent);
   background: var(--surface);
-}
-
-.unotif__item--unavailable {
-  opacity: 0.8;
 }
 
 .unotif__item-lead {
   display: flex;
   align-items: flex-start;
   gap: var(--space-10);
-  flex: 1 1 240px;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 
@@ -126,6 +127,7 @@ const { t } = useI18n();
 
 .unotif__item-body {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .unotif__item-title-row {
@@ -150,5 +152,6 @@ const { t } = useI18n();
   display: flex;
   align-items: center;
   gap: var(--space-6);
+  margin-inline-start: auto;
 }
 </style>

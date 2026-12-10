@@ -21,7 +21,7 @@ vi.mock('./workspace', () => ({
   }),
 }));
 vi.mock('./i18n', () => ({
-  useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
+  useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en'), students: String }),
 }));
 vi.mock('./api', () => ({
   educationApi: { groups: vi.fn(), lesson: vi.fn(), groupPrograms: vi.fn(), updateLesson: vi.fn() },
@@ -93,8 +93,8 @@ beforeEach(() => {
   vi.mocked(educationApi.lesson).mockResolvedValue(lesson);
   vi.mocked(educationApi.groups).mockResolvedValue({
     items: [
-      { id: 'group-a', name: 'Group A' },
-      { id: 'group-b', name: 'Group B' },
+      { id: 'group-a', name: 'Group A', archivedAt: null },
+      { id: 'group-b', name: 'Group B', archivedAt: null },
     ],
     limit: 50,
     offset: 0,
@@ -109,7 +109,10 @@ afterEach(() => coreAdminSession.clear());
 
 async function open() {
   const wrapper = mount(LessonEditView, {
-    global: { plugins: [i18n], stubs: { AppDropdown: dropdown, AppInput: input, RouterLink: true } },
+    global: {
+      plugins: [i18n],
+      stubs: { AppDropdown: dropdown, AppInput: input, RouterLink: true },
+    },
   });
   await flushPromises();
   return wrapper;

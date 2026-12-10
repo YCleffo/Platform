@@ -204,7 +204,7 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
 .app-media-player__image-wrapper {
   max-width: min(320px, 100%);
   max-height: 240px;
-  border-radius: var(--radius-card-m, 12px);
+  border-radius: var(--radius-card-m);
   overflow: hidden;
   background: var(--card);
   border: 1px solid var(--border);

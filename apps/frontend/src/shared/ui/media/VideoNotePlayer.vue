@@ -232,7 +232,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   cursor: pointer;
   user-select: none;
   background-color: var(--card);
@@ -279,12 +279,12 @@ onMounted(() => {
 .app-video-note-player__media {
   width: calc(100% - 10px);
   height: calc(100% - 10px);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #000;
+  background: var(--media-stage);
 }
 
 .app-video-note-player__video,
@@ -300,12 +300,12 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   z-index: 3;
   background: transparent;
-  color: var(--color-white);
+  color: var(--media-control-text);
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   cursor: pointer;
 }
 
@@ -325,10 +325,10 @@ onMounted(() => {
   justify-content: center;
   width: 48px;
   height: 48px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: var(--radius-circle);
+  background: var(--media-control-scrim);
+  color: var(--media-control-text);
+  border: var(--control-stroke) solid var(--media-control-border);
 }
 
 .app-video-note-player__actions {
@@ -341,10 +341,10 @@ onMounted(() => {
 
 .app-video-note-player__speed {
   border: none;
-  border-radius: var(--radius-card-s, 4px);
+  border-radius: var(--radius-card-s);
   padding: var(--space-2) var(--space-6);
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  background: var(--media-control-scrim);
+  color: var(--media-control-text);
   font-size: var(--type-body-small-emphasis-size);
   line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
@@ -355,7 +355,7 @@ onMounted(() => {
 }
 
 .app-video-note-player__speed:hover {
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--media-control-scrim-strong);
   transform: scale(1.08);
 }
 </style>

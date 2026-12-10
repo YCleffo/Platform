@@ -1,47 +1,44 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { createMemoryHistory, createRouter } from 'vue-router';
-import { computed, shallowRef } from 'vue';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
+import { h, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
-import type { Student } from './api';
+import type { Group, Student } from './api';
 import GroupView from './GroupView.vue';
 
 const mocks = vi.hoisted(() => ({
   auth: { can: vi.fn((_: string): boolean => true) },
-  api: { removeGroupStudent: vi.fn(), transferStudent: vi.fn() },
+  api: {
+    group: vi.fn(),
+    groupStudents: vi.fn(),
+    updateGroup: vi.fn(),
+    removeGroupStudent: vi.fn(),
+    transferStudent: vi.fn(),
+  },
   workspace: { organizationId: 'school', revision: 1, refreshHeader: vi.fn() },
 }));
 const alice = { id: 'alice-uid', personId: 'a', name: 'Alice' };
 const maria = { id: 'maria-uid', personId: 'm', name: 'Maria' };
 const unnamed = { id: 'unnamed-uid', personId: 'x' };
-const roster = shallowRef<Student[]>([]);
-const archived = shallowRef(false);
-const targets = shallowRef<{ id: string; name: string }[]>([]);
-const refresh = vi.fn<() => Promise<void>>();
+const roster = ref<Student[]>([]);
+const group = ref<Group>({ id: 'group', name: 'Group A', studentCount: 3 });
 
 vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => mocks.auth }));
 vi.mock('./workspace', () => ({ useEducationWorkspace: () => mocks.workspace }));
 vi.mock('./api', () => ({ educationApi: mocks.api }));
-vi.mock('./resources', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./resources')>()),
-  useEducationResource: () => ({
-    data: computed(() => ({
-      group: { id: 'group', name: 'Group A', archivedAt: archived.value ? '2026-12-09' : null },
-      groups: { items: targets.value },
-      roster: { items: roster.value, nextOffset: null },
-    })),
-    loading: false,
-    error: shallowRef(null),
-    refresh,
-  }),
-}));
-
+const fixtureChild = { render: () => h('p', { 'data-group-child': '' }, 'Subpage') };
 const routes = [
-  { path: '/groups/:id', name: 'education-group', component: GroupView },
-  { path: '/groups/:id/attendance', name: 'education-group-attendance', component: GroupView },
-  { path: '/groups/:id/journal', name: 'education-group-journal', component: GroupView },
-  { path: '/groups/:id/activities', name: 'education-group-activities', component: GroupView },
+  {
+    path: '/groups/:id',
+    name: 'education-group',
+    component: GroupView,
+    children: [
+      { path: 'attendance', name: 'education-group-attendance', component: fixtureChild },
+      { path: 'journal', name: 'education-group-journal', component: fixtureChild },
+      { path: 'activities', name: 'education-group-activities', component: fixtureChild },
+    ],
+  },
   { path: '/homework', name: 'education-homework', component: GroupView },
   { path: '/students/:id', component: GroupView },
   { path: '/people', component: GroupView },
@@ -60,15 +57,16 @@ function buttonWithin(container: string, text: string): HTMLButtonElement {
   return button;
 }
 let wrapper: VueWrapper | undefined;
+let router: ReturnType<typeof createRouter>;
 async function open(): Promise<VueWrapper> {
-  const router = createRouter({ history: createMemoryHistory(), routes });
+  router = createRouter({ history: createMemoryHistory(), routes });
   await router.push('/groups/group');
   await router.isReady();
-  wrapper = mount(GroupView, {
+  wrapper = mount(RouterView, {
     attachTo: document.body,
     global: {
       plugins: [router, i18n],
-      stubs: { GroupCurriculumPanel: true, GroupTeachersPanel: true },
+      stubs: { GroupCurriculumPanel: true, GroupTeachersPanel: true, GroupLinksPanel: true },
     },
   });
   await flushPromises();
@@ -79,10 +77,16 @@ beforeEach(() => {
   i18n.global.locale.value = 'en';
   mocks.auth.can.mockReset().mockReturnValue(true);
   mocks.api.removeGroupStudent.mockReset();
+  mocks.api.group.mockReset().mockImplementation(async () => group.value);
+  mocks.api.groupStudents
+    .mockReset()
+    .mockImplementation(async () => ({ items: roster.value, nextOffset: null }));
+  mocks.api.updateGroup.mockReset().mockImplementation(async (_org, _id, name) => {
+    group.value = { ...group.value, name };
+    return group.value;
+  });
   roster.value = [alice, maria, unnamed];
-  targets.value = [{ id: 'other', name: 'Group B' }];
-  archived.value = false;
-  refresh.mockReset().mockResolvedValue();
+  group.value = { id: 'group', name: 'Group A', studentCount: 3 };
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -103,10 +107,51 @@ describe('group roster commands', () => {
     }
     expect(mounted.get('a[href="/students/new?group=group"]').text()).toBe('Add student');
     expect(mounted.find('button[aria-label="Actions for unnamed-uid"]').exists()).toBe(true);
-    archived.value = true;
+    group.value.archivedAt = '2026-12-09';
     await flushPromises();
     expect(mounted.find('button[aria-label="Actions for Maria"]').exists()).toBe(false);
     expect(mounted.find('a[href*="/students/new"]').exists()).toBe(false);
+  });
+
+  it('keeps the same shell and group request when navigating the group tabs', async () => {
+    const mounted = await open();
+    const heading = mounted.get('h1').element;
+    const navigation = mounted.get('nav').element;
+    await router.push('/groups/group/attendance');
+    await flushPromises();
+    expect(mounted.find('[data-group-child]').exists()).toBe(true);
+    expect(mounted.findAll('h1')).toHaveLength(1);
+    expect(mounted.get('h1').element).toBe(heading);
+    expect(mounted.get('nav').element).toBe(navigation);
+    expect(mounted.get('nav a[aria-current="page"]').attributes('href')).toBe(
+      '/groups/group/attendance',
+    );
+    expect(mounted.find('[data-student-id]').exists()).toBe(false);
+    expect(mocks.api.group).toHaveBeenCalledOnce();
+  });
+
+  it('only shows the rename field after the explicit command, then renders saved name in the same header', async () => {
+    const mounted = await open();
+    expect(document.getElementById('education-group-name')).toBeNull();
+    get('button[aria-label="Group actions"]').click();
+    await flushPromises();
+    get('[data-menu-id="rename"]').click();
+    await flushPromises();
+    const input = get<HTMLInputElement>('#education-group-name');
+    expect(input.value).toBe('Group A');
+    input.value = 'Renamed eastern class';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    get('#education-rename-group').dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }),
+    );
+    await flushPromises();
+    expect(mocks.api.updateGroup).toHaveBeenCalledExactlyOnceWith(
+      'school',
+      'group',
+      'Renamed eastern class',
+    );
+    expect(mounted.get('h1').text()).toBe('Renamed eastern class');
   });
 
   it('hides protected group links and commands without the matching permission', async () => {
@@ -119,11 +164,11 @@ describe('group roster commands', () => {
 
   it('acts on the keyed student after a different order and a reduced roster, once even after double click', async () => {
     await open();
-    roster.value = [maria, unnamed, alice]; // reordered server response
+    roster.value.splice(0, 3, maria, unnamed, alice); // current server page order changes
     await flushPromises();
     get('button[aria-label="Actions for Maria"]').click();
     await flushPromises();
-    roster.value = [maria, alice]; // another row dropped while the menu stayed open
+    roster.value.splice(1, 1); // another row dropped while the menu stayed open
     await flushPromises();
     get('[data-menu-id="remove"]').click();
     await flushPromises();
@@ -134,10 +179,7 @@ describe('group roster commands', () => {
         complete = resolve;
       }),
     );
-    refresh.mockImplementation(async () => {
-      roster.value = [alice];
-    });
-    const confirm = buttonWithin('[role="dialog"]', 'Remove');
+    const confirm = buttonWithin('[role="dialog"]', 'Remove from group');
     confirm.click();
     confirm.click();
     expect(mocks.api.removeGroupStudent).toHaveBeenCalledExactlyOnceWith(
@@ -145,6 +187,7 @@ describe('group roster commands', () => {
       'group',
       maria.id,
     );
+    roster.value = [alice];
     complete?.();
     await flushPromises();
     expect(document.activeElement).toBe(get('button[aria-label="Actions for Alice"]'));
@@ -156,18 +199,16 @@ describe('group roster commands', () => {
     mocks.api.removeGroupStudent
       .mockRejectedValueOnce(new ApiError(409, 'conflict', 'Try again'))
       .mockResolvedValueOnce(undefined);
-    refresh.mockImplementation(async () => {
-      roster.value = [];
-    });
     get('button[aria-label="Actions for Maria"]').click();
     await flushPromises();
     get('[data-menu-id="remove"]').click();
     await flushPromises();
-    buttonWithin('[role="dialog"]', 'Remove').click();
+    roster.value = [];
+    buttonWithin('[role="dialog"]', 'Remove from group').click();
     await flushPromises();
     expect(get('[role="dialog"] [role="alert"]').textContent).not.toBe('');
     expect(get('[role="dialog"]').textContent).toContain('Remove Maria from the group?');
-    buttonWithin('[role="dialog"]', 'Remove').click();
+    buttonWithin('[role="dialog"]', 'Remove from group').click();
     await flushPromises();
     expect(mocks.api.removeGroupStudent.mock.calls).toEqual([
       ['school', 'group', maria.id],

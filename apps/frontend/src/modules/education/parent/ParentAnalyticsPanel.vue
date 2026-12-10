@@ -4,7 +4,7 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
 import { useEducationI18n } from '../i18n';
-import { resultStatusToScore } from '../journal';
+import { resultStatusKey, resultStatusTone } from '../journal';
 import type { AttendanceTotals, ParentHomework, ParentLesson } from './api';
 
 const props = withDefaults(
@@ -28,8 +28,9 @@ const { t, locale } = useEducationI18n();
 
 // 1. Attendance analytics (no synthetic 100% when no completed lessons exist)
 const attendanceRate = computed(() => {
-  if (!props.attendance || !props.attendance.total) return null;
-  return Math.round((props.attendance.present / props.attendance.total) * 100);
+  if (!props.attendance) return null;
+  const recorded = props.attendance.present + props.attendance.absent;
+  return recorded ? Math.round((props.attendance.present * 100) / recorded) : null;
 });
 
 const presentPercent = computed(() => {
@@ -42,55 +43,18 @@ const absentPercent = computed(() => {
   return Math.round((props.attendance.absent / props.attendance.total) * 100);
 });
 
-// 2. Academic Progress & Grade Dynamics (canonical journal.ts mapping)
-const toScore = (status?: string | null): number | null => {
-  if (!status) return null;
-  return resultStatusToScore(status);
-};
-
-const numericResults = computed(() => {
-  return props.results
-    .filter((r) => toScore(r.resultStatus) !== null)
-    .slice()
-    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
-    .map((r) => ({
-      lesson: r,
-      score: toScore(r.resultStatus)!,
-      date: r.startsAt,
-      label: r.title,
-    }));
-});
-
-const averageScore = computed(() => {
-  if (!numericResults.value.length) return null;
-  const sum = numericResults.value.reduce((acc, r) => acc + r.score, 0);
-  return (sum / numericResults.value.length).toFixed(1);
-});
-
-// SVG Trend line points
-const trendPoints = computed(() => {
-  const list = numericResults.value;
-  if (!list.length) return [];
-  const width = 320;
-  const height = 80;
-  const padding = 16;
-  const step = list.length > 1 ? (width - padding * 2) / (list.length - 1) : 0;
-
-  return list.map((item, idx) => {
-    const x = list.length === 1 ? width / 2 : padding + idx * step;
-    // Map score 2..5 to height
-    const normalized = (item.score - 2) / 3;
-    const y = height - padding - normalized * (height - padding * 2);
-    return {
-      x,
-      y,
-      item,
-    };
-  });
-});
-
-const trendPolyline = computed(() => {
-  return trendPoints.value.map((p) => `${p.x},${p.y}`).join(' ');
+const resultCounts = computed(() => {
+  const counts = { mastered: 0, developing: 0, needs_support: 0 };
+  for (const { resultStatus } of props.results) {
+    if (
+      resultStatus === 'mastered' ||
+      resultStatus === 'developing' ||
+      resultStatus === 'needs_support'
+    ) {
+      counts[resultStatus]++;
+    }
+  }
+  return counts;
 });
 
 // 3. Debts & Overdue Homework
@@ -108,7 +72,9 @@ const homeworkDebts = computed(() => {
 
 // 4. Recent grades and comments
 const recentFeedback = computed(() => {
-  return props.results.filter((r) => r.resultComment || r.resultStatus).slice(0, 4);
+  return props.results
+    .filter((r) => r.resultComment || (r.resultStatus && r.resultStatus !== 'pending'))
+    .slice(0, 4);
 });
 
 function formatDate(val: string): string {
@@ -173,6 +139,9 @@ function formatDate(val: string): string {
             {{ t('education.absentStatus') }}: {{ attendance?.absent ?? 0 }}
           </span>
           <span class="edu-parent-analytics__legend-item">
+            {{ t('education.pending') }}: {{ attendance?.pending ?? 0 }}
+          </span>
+          <span class="edu-parent-analytics__legend-item">
             <span class="edu-parent-analytics__dot edu-parent-analytics__dot--total"></span>
             {{ t('education.totalLessons') }}: {{ attendance?.total ?? 0 }}
           </span>
@@ -188,71 +157,20 @@ function formatDate(val: string): string {
           <h3 class="edu-parent-analytics__title">
             {{ t('education.parentAcademicAnalytics') }}
           </h3>
-          <span
-            v-if="averageScore"
-            class="edu-parent-analytics__score-pill edu-parent-analytics__score-pill--good edu-parent-analytics__score-pill--academic"
-          >
-            <AppIcon
-              name="star"
-              :size="16"
-            />
-            {{ averageScore }} / 5.0
-          </span>
         </div>
-
-        <!-- SVG Mini-Trend Chart -->
-        <div
-          v-if="trendPoints.length > 0"
-          class="edu-parent-analytics__chart-wrap"
+        <ul
+          v-if="resultCounts.mastered + resultCounts.developing + resultCounts.needs_support"
+          class="edu-list edu-list--flush"
         >
-          <svg
-            viewBox="0 0 320 80"
-            class="edu-parent-analytics__svg"
-            role="img"
-            :aria-label="t('education.parentGradeDynamics')"
-          >
-            <!-- Baseline -->
-            <line
-              x1="16"
-              y1="64"
-              x2="304"
-              y2="64"
-              stroke="var(--border)"
-              stroke-width="1"
-            />
-            <!-- Trend line -->
-            <polyline
-              v-if="trendPoints.length > 1"
-              :points="trendPolyline"
-              fill="none"
-              stroke="var(--accent)"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <!-- Dots -->
-            <circle
-              v-for="(p, i) in trendPoints"
-              :key="i"
-              :cx="p.x"
-              :cy="p.y"
-              r="4"
-              fill="var(--accent)"
-              class="edu-parent-analytics__chart-dot"
-            >
-              <title>{{ p.item.label }}: {{ p.item.score }} ({{ formatDate(p.item.date) }})</title>
-            </circle>
-          </svg>
-        </div>
+          <li>{{ t('education.masteredCount', { count: resultCounts.mastered }) }}</li>
+          <li>{{ t('education.developingCount', { count: resultCounts.developing }) }}</li>
+          <li>{{ t('education.needsSupportCount', { count: resultCounts.needs_support }) }}</li>
+        </ul>
         <p
           v-else
-          class="edu-parent-analytics__empty-hint"
+          class="edu-subtle"
         >
           {{ t('education.noResultsYet') }}
-        </p>
-
-        <p class="edu-parent-analytics__subtle-note">
-          {{ t('education.parentGradesAssessed', { count: numericResults.length }) }}
         </p>
       </AppCard>
     </div>
@@ -327,9 +245,9 @@ function formatDate(val: string): string {
             <span class="edu-parent-analytics__feedback-subject">{{ item.title }}</span>
             <EducationStatusBadge
               v-if="item.resultStatus"
-              :status="item.resultStatus"
+              :status="resultStatusTone(item.resultStatus)"
             >
-              {{ t(`education.${item.resultStatus}`) }}
+              {{ t(`education.${resultStatusKey(item.resultStatus)}`) }}
             </EducationStatusBadge>
           </div>
           <p
@@ -447,7 +365,7 @@ function formatDate(val: string): string {
 .edu-parent-analytics__dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
 }
 
 .edu-parent-analytics__dot--present {
@@ -460,41 +378,6 @@ function formatDate(val: string): string {
 
 .edu-parent-analytics__dot--total {
   background: var(--text-3);
-}
-
-.edu-parent-analytics__chart-wrap {
-  width: 100%;
-  height: 80px;
-}
-
-.edu-parent-analytics__svg {
-  width: 100%;
-  height: 100%;
-}
-
-.edu-parent-analytics__chart-dot {
-  transition: transform var(--theme-transition);
-  cursor: pointer;
-}
-
-.edu-parent-analytics__chart-dot:hover {
-  transform: scale(1.3);
-}
-
-.edu-parent-analytics__empty-hint {
-  margin: 0;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
-  color: var(--text-2);
-}
-
-.edu-parent-analytics__subtle-note {
-  margin: 0;
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
-  color: var(--text-2);
 }
 
 /* Debt Banner */

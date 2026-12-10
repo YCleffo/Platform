@@ -428,6 +428,18 @@ Table education.files {
   Note: 'files_created_at_not_null: NOT NULL created_at\nfiles_id_not_null: NOT NULL id\nfiles_id_owner_account_id_key: UNIQUE (id, owner_account_id)\nfiles_lesson_id_organization_id_owner_account_id_fkey: FOREIGN KEY (lesson_id, organization_id, owner_account_id) REFERENCES education.lessons(id, organization_id, owner_account_id)\nfiles_mime_not_null: NOT NULL mime\nfiles_name_not_null: NOT NULL name\nfiles_organization_id_not_null: NOT NULL organization_id\nfiles_owner_account_id_not_null: NOT NULL owner_account_id\nfiles_owner_person_id_not_null: NOT NULL owner_person_id\nfiles_purpose_check: CHECK (purpose::text = ANY (ARRAY[\'avatar\'::character varying, \'material\'::character varying]::text[]))\nfiles_purpose_not_null: NOT NULL purpose\nfiles_sha256_not_null: NOT NULL sha256\nfiles_size_bytes_check: CHECK (size_bytes > 0 AND size_bytes <= 10485760)\nfiles_size_bytes_not_null: NOT NULL size_bytes\nfiles_storage_key_key: UNIQUE (storage_key)\nfiles_storage_key_not_null: NOT NULL storage_key\nCREATE UNIQUE INDEX files_id_owner_account_id_key ON education.files USING btree (id, owner_account_id)\nCREATE UNIQUE INDEX files_storage_key_key ON education.files USING btree (storage_key)'
 }
 
+Table education.group_links {
+  organization_id uuid [not null]
+  first_group_id uuid [not null]
+  second_group_id uuid [not null]
+  indexes {
+    (organization_id, first_group_id, second_group_id) [pk]
+    (organization_id, second_group_id, first_group_id) [name: 'group_links_second_group', type: btree]
+  }
+
+  Note: 'group_links_check: CHECK (first_group_id < second_group_id)\ngroup_links_first_group_id_not_null: NOT NULL first_group_id\ngroup_links_first_group_id_organization_id_fkey: FOREIGN KEY (first_group_id, organization_id) REFERENCES education.groups(id, organization_id) ON DELETE CASCADE\ngroup_links_organization_id_not_null: NOT NULL organization_id\ngroup_links_second_group_id_not_null: NOT NULL second_group_id\ngroup_links_second_group_id_organization_id_fkey: FOREIGN KEY (second_group_id, organization_id) REFERENCES education.groups(id, organization_id) ON DELETE CASCADE\nCREATE INDEX group_links_second_group ON education.group_links USING btree (organization_id, second_group_id, first_group_id)'
+}
+
 Table education.group_programs {
   id uuid [pk, not null, default: `uuidv7()`]
   organization_id uuid [not null]
@@ -1022,6 +1034,8 @@ Ref: education.file_transfers.account_id > core.accounts.id [delete: no action, 
 Ref: education.file_transfers.organization_id > core.organizations.id [delete: no action, update: no action]
 Ref: education.file_transfers.person_id > core.persons.id [delete: no action, update: no action]
 Ref: education.files.(lesson_id, organization_id, owner_account_id) > education.lessons.(id, organization_id, owner_account_id) [delete: no action, update: no action]
+Ref: education.group_links.(first_group_id, organization_id) > education.groups.(id, organization_id) [delete: cascade, update: no action]
+Ref: education.group_links.(second_group_id, organization_id) > education.groups.(id, organization_id) [delete: cascade, update: no action]
 Ref: education.group_programs.(group_id, organization_id) > education.groups.(id, organization_id) [delete: no action, update: no action]
 Ref: education.group_programs.(program_id, organization_id) > education.programs.(id, organization_id) [delete: no action, update: no action]
 Ref: education.group_students.(group_id, organization_id, owner_account_id) > education.groups.(id, organization_id, owner_account_id) [delete: no action, update: no action]

@@ -132,7 +132,6 @@ async function upload(): Promise<void> {
         width="48"
         height="48"
       />
-      <p>{{ t('branding.iconHint') }}</p>
       <AppFileDropzone
         v-model="file"
         accept=".png,.ico,image/png,image/x-icon,image/vnd.microsoft.icon"

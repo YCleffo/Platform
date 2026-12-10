@@ -27,6 +27,8 @@ const { locale } = useI18n();
 <template>
   <AppDialog
     v-model="open"
+    :persistent="busy"
+    :confirm-close="total > 0"
     :title="$t('billing.refundTitle')"
     :description="$t('billing.refundSelectionHint')"
   >

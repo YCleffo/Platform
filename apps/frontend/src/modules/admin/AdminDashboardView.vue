@@ -313,7 +313,7 @@ onMounted(load);
 .admin-dashboard__bar-track {
   height: 8px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-badge-pill);
   background: var(--surface-hover);
 }
 .admin-dashboard__bar {

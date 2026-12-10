@@ -94,7 +94,10 @@ onBeforeUnmount(() => {
         class="app-checkbox__box"
         aria-hidden="true"
       >
-        <Check :size="17" />
+        <Check
+          class="app-checkbox__mark"
+          :size="17"
+        />
         <span class="app-checkbox__dash" />
       </span>
     </span>
@@ -121,9 +124,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-checkbox {
-  --app-checkbox-height: var(--control-h-l);
+  --app-checkbox-height: var(--control-size-m);
   --checkbox-size: calc(18px * var(--ui-density-scale, 1));
-  --checkbox-radius: calc(6px * var(--ui-radius-scale, 1));
   display: flex;
   align-items: center;
   gap: var(--space-12);
@@ -133,7 +135,7 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .app-checkbox--s {
-  --app-checkbox-height: var(--control-h-s);
+  --app-checkbox-height: var(--control-size-s);
 }
 .app-checkbox--icon-only {
   min-width: var(--app-checkbox-height);
@@ -165,7 +167,7 @@ onBeforeUnmount(() => {
   width: var(--checkbox-size);
   height: var(--checkbox-size);
   border: 2px solid var(--text-2);
-  border-radius: var(--checkbox-radius);
+  border-radius: var(--radius-control-xs);
   background: var(--surface);
   color: var(--on-accent);
   box-shadow: var(--shadow-soft);
@@ -173,7 +175,7 @@ onBeforeUnmount(() => {
     var(--theme-transition),
     transform var(--motion-control-duration) var(--motion-spring-ease);
 }
-.app-checkbox__box :deep(svg) {
+.app-checkbox__mark {
   display: block;
   position: absolute;
   inset: 0;
@@ -182,9 +184,11 @@ onBeforeUnmount(() => {
   height: calc(12px * var(--ui-density-scale, 1));
   transform-origin: center;
   opacity: 0;
-  transform: scale(0.45) rotate(-20deg);
+  clip-path: inset(0 100% 0 0);
+  transform: scale(0.7) rotate(-12deg);
   transition:
     var(--theme-transition),
+    clip-path var(--motion-control-duration) var(--motion-ease),
     opacity var(--motion-fast-duration) var(--motion-ease),
     transform var(--motion-control-duration) var(--motion-spring-ease);
 }
@@ -194,7 +198,7 @@ onBeforeUnmount(() => {
   left: 50%;
   width: calc(8px * var(--ui-density-scale, 1));
   height: calc(2px * var(--ui-density-scale, 1));
-  border-radius: calc(1px * var(--ui-radius-scale, 1));
+  border-radius: var(--radius-detail-xs);
   background: currentColor;
   opacity: 0;
   transform: translate(-50%, -50%) scale(0.45);
@@ -208,11 +212,12 @@ onBeforeUnmount(() => {
   background: var(--accent);
   border-color: var(--accent);
 }
-.app-checkbox input:checked + .app-checkbox__box :deep(svg) {
+.app-checkbox input:checked + .app-checkbox__box .app-checkbox__mark {
   opacity: 1;
+  clip-path: inset(0);
   transform: scale(1) rotate(0);
 }
-.app-checkbox input:indeterminate + .app-checkbox__box :deep(svg) {
+.app-checkbox input:indeterminate + .app-checkbox__box .app-checkbox__mark {
   opacity: 0;
 }
 .app-checkbox input:indeterminate + .app-checkbox__box .app-checkbox__dash {
@@ -220,7 +225,7 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%) scale(1);
 }
 .app-checkbox input:focus-visible + .app-checkbox__box {
-  outline: 2px solid var(--focus-border);
+  outline: var(--focus-outline);
   outline-offset: 4px;
 }
 .app-checkbox:active:not(.app-checkbox--disabled) .app-checkbox__box {

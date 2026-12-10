@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import { computed, nextTick, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { SupersededOperationError } from '@/shared/api/errors';
+import { ApiError, SupersededOperationError } from '@/shared/api/errors';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import type { MenuItem } from '@/shared/ui/menus/types';
 import { Archive, Trash2 } from '@/shared/ui/icons';
-import { educationApi, type Student } from './api';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
+import { educationApi, type Group, type Student } from './api';
 import { useEducationWorkspace } from './workspace';
 import {
   educationPageErrorKind,
@@ -27,49 +27,81 @@ import EducationActionError from './EducationActionError.vue';
 import GroupCurriculumPanel from './GroupCurriculumPanel.vue';
 import GroupTeachersPanel from './GroupTeachersPanel.vue';
 import GroupNavigation from './GroupNavigation.vue';
+import GroupLinksPanel from './GroupLinksPanel.vue';
+import EducationGroupPicker from './EducationGroupPicker.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 const route = useRoute();
+const router = useRouter();
 const workspace = useEducationWorkspace();
 const auth = useAdminAuthStore();
 const { t, students } = useEducationI18n();
 const issue = useEducationError();
 const id = computed(() => String(route.params.id ?? ''));
+const active = computed(() => {
+  switch (route.name) {
+    case 'education-group-attendance':
+      return 'attendance';
+    case 'education-group-journal':
+      return 'journal';
+    case 'education-group-activities':
+      return 'activities';
+    default:
+      return 'roster';
+  }
+});
+const showRoster = computed(() => active.value === 'roster');
 const offset = ref(0);
-const { data, loading, error, refresh } = useEducationResource(
+const groupResource = useEducationResource(
+  (org, signal) => educationApi.group(org, id.value, signal),
+  [id],
+);
+const roster = useEducationResource(
   async (org, signal) => {
-    const [group, roster, groups] = await Promise.all([
-      educationApi.group(org, id.value, signal),
-      educationApi.groupStudents(org, id.value, offset.value, signal),
-      educationApi.groups(org, 0, signal),
-    ]);
-    return { group, roster, groups };
+    if (!showRoster.value) return null;
+    const groupId = id.value;
+    return { groupId, page: await educationApi.groupStudents(org, groupId, offset.value, signal) };
   },
-  [id, offset],
+  [id, offset, showRoster],
 );
+const group = computed(() =>
+  groupResource.data.value?.id === id.value ? groupResource.data.value : null,
+);
+const rosterPage = computed(() =>
+  roster.data.value?.groupId === id.value ? roster.data.value.page : null,
+);
+const rosterRows = computed(() => rosterPage.value?.items ?? []);
+const rosterColumns = computed<AppDataTableColumn<Student>[]>(() => [
+  { key: 'name', label: t('education.students'), mobile: 'primary' },
+]);
 const name = ref('');
-watch(
-  () => data.value?.group.name,
-  (value) => {
-    if (value) name.value = value;
-  },
-  { immediate: true },
-);
-const archived = computed(() => !!data.value?.group.archivedAt);
+const archived = computed(() => !!group.value?.archivedAt);
 const canManageRoster = computed(
-  () => data.value?.group.id === id.value && !archived.value && auth.can('education.people.manage'),
+  () => !!group.value && !archived.value && auth.can('education.people.manage'),
 );
-const transferTargets = computed(() =>
-  (data.value?.groups.items ?? []).filter((item) => item.id !== id.value && !item.archivedAt),
-);
-const mutation = useEducationMutation();
+const canManage = computed(() => auth.can('education.people.manage'));
+const mutation = useEducationMutation(id);
 const { busy, error: actionError, uncertain } = mutation;
+const renameOpen = ref(false);
 const archiveOpen = ref(false);
 const removeOpen = ref(false);
 const transferOpen = ref(false);
 const selected = ref<Student | null>(null);
 const targetGroupId = ref('');
+const targetGroup = ref<Group | null>(null);
+const openLessons = ref(false);
+const lessonsOffset = ref(0);
+const lessonsHeading = ref<InstanceType<typeof AppPageSection> | null>(null);
+const scheduled = useEducationResource(
+  (org, signal) =>
+    openLessons.value
+      ? educationApi.groupScheduledLessons(org, id.value, lessonsOffset.value, signal)
+      : Promise.resolve(null),
+  [id, openLessons, lessonsOffset],
+);
+const membershipNotice = ref<{ id: string; group: string; enrolled: boolean }[]>([]);
+let membershipChange: { studentId: string; target: Group | null } | null = null;
 const rosterSection = ref<InstanceType<typeof AppPageSection> | null>(null);
 const transientReason = computed(() =>
   uncertain.value
@@ -82,8 +114,14 @@ const groupActions = computed<MenuItem[]>(() =>
   canManageRoster.value
     ? [
         {
+          id: 'rename',
+          label: t('education.renameGroup'),
+          disabled: !!transientReason.value,
+          description: transientReason.value,
+        },
+        {
           id: 'archive',
-          label: t('education.archive'),
+          label: t('education.archiveGroup'),
           icon: Archive,
           danger: true,
           disabled: !!transientReason.value,
@@ -94,10 +132,9 @@ const groupActions = computed<MenuItem[]>(() =>
 );
 const studentActions = computed<MenuItem[]>(() => {
   if (!canManageRoster.value) return [];
-  const reason =
-    transientReason.value ??
-    (!transferTargets.value.length ? t('education.noTransferTargets') : undefined);
+  const reason = transientReason.value;
   return [
+    { id: 'add', label: t('education.addToAnotherGroup'), disabled: !!reason, description: reason },
     { id: 'transfer', label: t('education.transfer'), disabled: !!reason, description: reason },
     { id: 'separate-remove', kind: 'separator', label: '' },
     {
@@ -114,7 +151,7 @@ const studentActions = computed<MenuItem[]>(() => {
 function personLabel(student: Student): string {
   const name = student.name?.trim();
   if (!name) return student.id;
-  const duplicates = data.value?.roster.items.some(
+  const duplicates = rosterRows.value.some(
     (person) => person.id !== student.id && person.name?.trim() === name,
   );
   return duplicates ? `${name} (${student.id.slice(0, 8)})` : name;
@@ -135,12 +172,12 @@ async function focusRoster(neighbors: readonly string[]): Promise<void> {
   await nextTick();
   const section = rosterElement();
   for (const id of neighbors) {
-    const row = [...(section?.querySelectorAll<HTMLElement>('[data-student-id]') ?? [])].find(
+    const link = [...(section?.querySelectorAll<HTMLElement>('[data-student-id]') ?? [])].find(
       (item) => item.dataset.studentId === id,
     );
     const target =
-      row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]') ??
-      row?.querySelector<HTMLElement>('a[href]');
+      link?.closest('[data-row-key]')?.querySelector<HTMLElement>('button[aria-haspopup="menu"]') ??
+      link;
     if (target) {
       target.focus();
       return;
@@ -157,21 +194,31 @@ let groupRevision = 0;
 
 watch(
   [id, () => workspace.revision],
-  ([, workspaceRevision], [, previousWorkspaceRevision]) => {
+  () => {
     groupRevision++;
     offset.value = 0;
+    renameOpen.value = false;
     archiveOpen.value = false;
     removeOpen.value = false;
     transferOpen.value = false;
     selected.value = null;
     targetGroupId.value = '';
-    actionError.value = null;
-    uncertain.value = false;
-    if (workspaceRevision !== previousWorkspaceRevision) busy.value = false;
+    targetGroup.value = null;
+    openLessons.value = false;
+    lessonsOffset.value = 0;
+    membershipChange = null;
+    membershipNotice.value = [];
     lastNeighbors = [];
   },
   { flush: 'sync' },
 );
+watch(showRoster, (visible) => {
+  if (!visible) {
+    renameOpen.value = false;
+    archiveOpen.value = false;
+    closeDialogs();
+  }
+});
 
 async function runGroupAction<T>(
   action: (organizationId: string, groupId: string) => Promise<T>,
@@ -196,36 +243,66 @@ async function runGroupAction<T>(
 }
 
 async function saveName(): Promise<void> {
-  if (!canManageRoster.value) return;
-  const requestedName = name.value;
+  const requestedName = name.value.trim();
+  if (
+    !canManageRoster.value ||
+    !renameOpen.value ||
+    !requestedName ||
+    requestedName === group.value?.name
+  )
+    return;
   await runGroupAction(
     (orgId, groupId) => educationApi.updateGroup(orgId, groupId, requestedName),
     async () => {
-      await refresh();
-      await workspace.refreshHeader();
+      await groupResource.refresh();
+      renameOpen.value = false;
     },
   );
 }
 async function archive(): Promise<void> {
   if (!archiveOpen.value || !canManageRoster.value) return;
+  const revision = groupRevision;
   await runGroupAction(
     (orgId, groupId) => educationApi.archiveGroup(orgId, groupId),
     async () => {
       archiveOpen.value = false;
-      await refresh();
+      openLessons.value = false;
+      await groupResource.refresh();
     },
   );
+  const failure = actionError.value;
+  if (
+    revision === groupRevision &&
+    failure instanceof ApiError &&
+    failure.meta?.educationCode === 'group_has_scheduled_lessons'
+  ) {
+    archiveOpen.value = false;
+    openLessons.value = true;
+    await nextTick();
+    const heading = (lessonsHeading.value?.$el as HTMLElement | undefined)?.querySelector('h2');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }
 }
 function chooseStudentAction(studentId: string, item: MenuItem): void {
   const currentAction = studentActions.value.find((action) => action.id === item.id);
-  const student = data.value?.roster.items.find((item) => item.id === studentId);
+  const student = rosterRows.value.find((item) => item.id === studentId);
   if (!student || !currentAction || currentAction.disabled || busy.value || uncertain.value) return;
   selected.value = student;
   lastNeighbors = rosterNeighbors(student.id);
   actionError.value = null;
-  if (currentAction.id === 'remove') removeOpen.value = true;
+  membershipNotice.value = [];
+  if (currentAction.id === 'add') {
+    void router.push({
+      name: 'education-enroll-student',
+      query: { student: student.id, fromGroup: id.value },
+    });
+  } else if (currentAction.id === 'remove') removeOpen.value = true;
   else if (currentAction.id === 'transfer') {
-    targetGroupId.value = transferTargets.value[0]?.id ?? '';
+    targetGroupId.value = '';
+    targetGroup.value = null;
     transferOpen.value = true;
   }
 }
@@ -235,12 +312,15 @@ async function finishStudentChange(): Promise<void> {
   removeOpen.value = false;
   transferOpen.value = false;
   selected.value = null;
-  await refresh();
+  membershipChange = null;
+  await Promise.all([roster.refresh(), groupResource.refresh()]);
   if (revision === groupRevision) await focusRoster(neighbors);
 }
 async function remove(): Promise<void> {
   const student = selected.value;
   if (!student || !removeOpen.value || !canManageRoster.value) return;
+  if (busy.value || uncertain.value) return;
+  membershipChange = { studentId: student.id, target: null };
   await runGroupAction(
     (orgId, groupId) => educationApi.removeGroupStudent(orgId, groupId, student.id),
     finishStudentChange,
@@ -252,60 +332,93 @@ async function transfer(): Promise<void> {
     !student ||
     !transferOpen.value ||
     !canManageRoster.value ||
-    !transferTargets.value.some((group) => group.id === targetGroupId.value)
+    !targetGroup.value ||
+    busy.value ||
+    uncertain.value
   )
     return;
-  const target = targetGroupId.value;
+  const target = targetGroup.value.id;
+  membershipChange = { studentId: student.id, target: targetGroup.value };
   await runGroupAction(
     (orgId, groupId) => educationApi.transferStudent(orgId, groupId, student.id, target),
     finishStudentChange,
   );
 }
 function chooseGroupAction(item: MenuItem): void {
-  if (item.id !== 'archive' || !canManageRoster.value || busy.value || uncertain.value) return;
+  if (!canManageRoster.value || busy.value || uncertain.value) return;
   actionError.value = null;
-  archiveOpen.value = true;
+  if (item.id === 'archive') archiveOpen.value = true;
+  else if (item.id === 'rename' && group.value) {
+    name.value = group.value.name;
+    renameOpen.value = true;
+  }
 }
 function closeDialogs(): void {
   if (busy.value) return;
   removeOpen.value = false;
   transferOpen.value = false;
   selected.value = null;
-  actionError.value = null;
+  if (!uncertain.value) actionError.value = null;
 }
 async function reconcile(): Promise<void> {
+  if (busy.value) return;
   const revision = groupRevision;
-  const wasOpen = removeOpen.value || transferOpen.value;
-  const student = selected.value;
-  await refresh();
-  if (!error.value && revision === groupRevision) {
+  const request = membershipChange;
+  const org = workspace.organizationId;
+  const groupId = id.value;
+  busy.value = true;
+  try {
+    await Promise.all([roster.refresh(), groupResource.refresh()]);
+    if (
+      groupResource.error.value ||
+      roster.error.value ||
+      revision !== groupRevision ||
+      !group.value
+    )
+      return;
+    if (request) {
+      const card = await educationApi.student(org, request.studentId);
+      if (revision !== groupRevision) return;
+      const groups = card.groups;
+      const stillInSource = groups.some((group) => group.id === groupId);
+      const inTarget = !!request.target && groups.some((group) => group.id === request.target!.id);
+      membershipNotice.value = [{ id: groupId, group: group.value.name, enrolled: stillInSource }];
+      if (request.target)
+        membershipNotice.value.push({
+          id: request.target.id,
+          group: request.target.name,
+          enrolled: inTarget,
+        });
+      if (!stillInSource) await finishStudentChange();
+    }
+    if (revision !== groupRevision) return;
+    if (archived.value) archiveOpen.value = false;
+    if (renameOpen.value && group.value.name === name.value.trim()) renameOpen.value = false;
     uncertain.value = false;
     actionError.value = null;
-    if (wasOpen && student && !data.value?.roster.items.some((row) => row.id === student.id)) {
-      removeOpen.value = false;
-      transferOpen.value = false;
-      selected.value = null;
-      await focusRoster(lastNeighbors);
-    }
+  } catch (caught) {
+    if (revision === groupRevision) actionError.value = caught;
+  } finally {
+    if (revision === groupRevision) busy.value = false;
   }
 }
 </script>
 <template>
   <AppEntityPage
     width="wide"
-    class="edu-page-title"
-    :title="data?.group.name ?? t('education.group')"
-    :back-to="'/people?tab=groups'"
-    :loading="loading"
-    :error="error ? issue(error) : null"
-    :error-kind="educationPageErrorKind(error)"
-    @retry="refresh"
+    :title="group?.name ?? t('education.group')"
+    back-to="/people?tab=groups"
+    :back-label="t('education.groups')"
+    :loading="groupResource.loading.value && !group"
+    :error="groupResource.error.value ? issue(groupResource.error.value) : null"
+    :error-kind="educationPageErrorKind(groupResource.error.value)"
+    @retry="groupResource.refresh"
   >
     <template
-      v-if="data"
+      v-if="group && (archived || group.studentCount !== undefined)"
       #status
     >
-      <span>{{ students(data.group.studentCount ?? data.roster.items.length) }}</span>
+      <span v-if="group.studentCount !== undefined">{{ students(group.studentCount) }}</span>
       <EducationStatusBadge
         v-if="archived"
         status="cancelled"
@@ -314,16 +427,16 @@ async function reconcile(): Promise<void> {
       </EducationStatusBadge>
     </template>
     <template
-      v-if="data"
+      v-if="group"
       #tabs
     >
       <GroupNavigation
         :group-id="id"
-        active="roster"
+        :active="active"
       />
     </template>
     <template
-      v-if="canManageRoster"
+      v-if="showRoster && canManageRoster"
       #actions
     >
       <AppButton
@@ -341,7 +454,7 @@ async function reconcile(): Promise<void> {
       </AppButton>
     </template>
     <template
-      v-if="groupActions.length"
+      v-if="showRoster && groupActions.length"
       #menu
     >
       <AppContextMenu
@@ -353,47 +466,133 @@ async function reconcile(): Promise<void> {
       />
     </template>
 
-    <template v-if="data">
-      <p
-        v-if="archived"
-        class="edu-notice edu-notice--warning"
-      >
-        {{ t('education.groupArchived') }}
-      </p>
+    <RouterView
+      v-if="group && !showRoster"
+      v-slot="{ Component }"
+    >
+      <component
+        :is="Component"
+        v-bind="active === 'journal' ? { groupName: group.name } : {}"
+      />
+    </RouterView>
+    <template v-if="group && showRoster">
       <AppPageSection
-        v-if="canManageRoster"
-        :title="t('education.renameGroup')"
+        v-if="openLessons"
+        ref="lessonsHeading"
+        :title="t('education.openScheduledLessons')"
         padding="compact"
       >
-        <form
-          class="edu-form"
-          @submit.prevent="saveName"
+        <p class="edu-subtle">{{ t('education.archiveBlocked') }}</p>
+        <EducationState
+          :loading="scheduled.loading.value"
+          :error="scheduled.error.value"
+          :empty="!scheduled.data.value?.items.length ? t('education.noLessons') : undefined"
+          @retry="scheduled.refresh"
+        />
+        <ul
+          v-if="scheduled.data.value?.items.length"
+          class="edu-list edu-list--flush"
         >
-          <AppInput
-            id="education-group-name"
-            :hint="t('education.groupNameHint')"
-            v-model="name"
-            :label="t('education.groupName')"
-            size="s"
-            :maxlength="160"
-            required
-            :disabled="busy || uncertain"
-          />
-          <div class="edu-form-actions">
-            <AppButton
-              leading-icon="check"
-              type="submit"
-              :disabled="busy || uncertain"
-              variant="secondary"
-              size="s"
-              touch-target="compact"
+          <li
+            v-for="lesson in scheduled.data.value.items"
+            :key="lesson.id"
+            class="edu-list__item"
+          >
+            <RouterLink
+              :to="`/lessons/${lesson.id}`"
+              class="edu-list__main"
             >
-              {{ t('education.save') }}
-            </AppButton>
-          </div>
-        </form>
+              {{ lesson.title }}
+            </RouterLink>
+          </li>
+        </ul>
+        <AppPagination
+          v-if="scheduled.data.value"
+          mode="offset"
+          :label="t('education.openScheduledLessons')"
+          :offset="lessonsOffset"
+          :limit="scheduled.data.value.limit"
+          :has-more="scheduled.data.value.nextOffset !== null"
+          @prev="lessonsOffset = Math.max(0, lessonsOffset - scheduled.data.value.limit)"
+          @next="lessonsOffset = scheduled.data.value.nextOffset ?? lessonsOffset"
+        />
       </AppPageSection>
-      <div class="edu-detail-grid">
+      <AppPageSection
+        ref="rosterSection"
+        :title="t('education.groupStudents')"
+        padding="compact"
+      >
+        <EducationActionError
+          v-if="!renameOpen && !archiveOpen && !removeOpen && !transferOpen && !openLessons"
+          :error="actionError"
+          :uncertain="uncertain"
+          @retry="reconcile"
+        />
+        <p
+          v-for="item in membershipNotice"
+          :key="item.id"
+          class="edu-subtle"
+          role="status"
+        >
+          {{
+            t('education.rosterMembership', {
+              group: item.group,
+              status: t(item.enrolled ? 'education.inGroup' : 'education.notInGroup'),
+            })
+          }}
+        </p>
+        <AppDataTable
+          :columns="rosterColumns"
+          :rows="rosterRows"
+          row-key="id"
+          :label="t('education.groupStudents')"
+          :loading="roster.loading.value && !rosterPage"
+          :error="roster.error.value ? issue(roster.error.value) : null"
+          :empty="t('education.noGroupStudents')"
+          mobile-layout="list"
+          @retry="roster.refresh"
+        >
+          <template #cell-name="{ row }">
+            <RouterLink
+              :to="`/students/${row.id}`"
+              :data-student-id="row.id"
+              class="edu-link"
+            >
+              {{ personLabel(row) }}
+            </RouterLink>
+          </template>
+          <template
+            v-if="studentActions.length"
+            #actions="{ row }"
+          >
+            <AppContextMenu
+              :items="studentActions"
+              :label="t('education.studentRosterActions', { student: personLabel(row) })"
+              show-trigger
+              :contextual="false"
+              @select="chooseStudentAction(row.id, $event)"
+            />
+          </template>
+        </AppDataTable>
+        <AppPagination
+          v-if="rosterPage"
+          mode="offset"
+          :offset="offset"
+          :limit="50"
+          :has-more="rosterPage.nextOffset !== null"
+          :label="t('education.groupStudents')"
+          @update:offset="offset = $event"
+          @prev="offset = Math.max(0, offset - 50)"
+          @next="offset = rosterPage.nextOffset ?? offset"
+        />
+      </AppPageSection>
+      <GroupLinksPanel
+        :key="id"
+        :group-id="id"
+        :archived="archived"
+        :can-manage="canManage"
+      />
+      <AppDisclosure :label="t('education.groupAssignments')">
         <GroupCurriculumPanel
           :group-id="id"
           :archived="archived"
@@ -402,67 +601,57 @@ async function reconcile(): Promise<void> {
           :group-id="id"
           :archived="archived"
         />
-      </div>
-      <AppPageSection
-        ref="rosterSection"
-        :title="t('education.groupStudents')"
-        padding="compact"
+      </AppDisclosure>
+    </template>
+    <AppDialog
+      v-model="renameOpen"
+      :title="t('education.renameGroup')"
+      :confirm-close="name !== group?.name"
+      size="s"
+      :persistent="busy"
+    >
+      <form
+        id="education-rename-group"
+        class="edu-form"
+        @submit.prevent="saveName"
       >
-        <template #actions>
-          <AppBadge>
-            {{ t('education.resultsCount', { count: data.roster.items.length }) }}
-          </AppBadge>
-        </template>
+        <AppInput
+          id="education-group-name"
+          v-model="name"
+          :label="t('education.groupName')"
+          :maxlength="160"
+          required
+          :disabled="busy || uncertain"
+        />
         <EducationActionError
-          v-if="!removeOpen && !transferOpen"
           :error="actionError"
           :uncertain="uncertain"
           @retry="reconcile"
         />
-        <EducationState
-          v-if="!data.roster.items.length"
-          :empty="t('education.noGroupStudents')"
-        />
-        <ul
-          v-else
-          class="edu-list edu-list--flush"
+      </form>
+      <template #footer="{ requestClose }">
+        <AppButton
+          variant="secondary"
+          :disabled="busy"
+          @click="requestClose"
         >
-          <AppContextMenu
-            v-for="student in data.roster.items"
-            :key="student.id"
-            as="li"
-            class="edu-list__item"
-            :data-student-id="student.id"
-            :items="studentActions"
-            :label="t('education.studentRosterActions', { student: personLabel(student) })"
-            show-trigger
-            @select="chooseStudentAction(student.id, $event)"
-          >
-            <RouterLink
-              :to="`/students/${student.id}`"
-              class="edu-list__main"
-            >
-              <strong>{{ personLabel(student) }}</strong>
-            </RouterLink>
-          </AppContextMenu>
-        </ul>
-        <AppPagination
-          mode="offset"
-          :offset="offset"
-          :limit="50"
-          :has-more="data.roster.nextOffset !== null"
-          :label="t('education.groupStudents')"
-          @update:offset="offset = $event"
-          @prev="offset = Math.max(0, offset - 50)"
-          @next="offset = data.roster.nextOffset ?? offset"
-        />
-      </AppPageSection>
-    </template>
+          {{ t('education.cancel') }}
+        </AppButton>
+        <AppButton
+          type="submit"
+          form="education-rename-group"
+          :loading="busy"
+          :disabled="uncertain || !name.trim() || name.trim() === group?.name"
+        >
+          {{ t('education.save') }}
+        </AppButton>
+      </template>
+    </AppDialog>
     <AppConfirmDialog
       v-model="archiveOpen"
-      :title="t('education.archive')"
+      :title="t('education.archiveGroup')"
       :description="t('education.archiveGroupConfirm')"
-      :confirm-label="t('education.archive')"
+      :confirm-label="t('education.archiveGroup')"
       :cancel-label="t('education.cancel')"
       :busy="busy"
       :confirm-disabled="uncertain || !canManageRoster"
@@ -499,7 +688,7 @@ async function reconcile(): Promise<void> {
     <AppDialog
       v-model="transferOpen"
       :title="t('education.transferStudent')"
-      :description="selected?.name"
+      :description="t('education.transferExplanation')"
       size="s"
       :persistent="busy"
       @update:model-value="
@@ -508,23 +697,20 @@ async function reconcile(): Promise<void> {
         }
       "
     >
-      <EducationState
-        v-if="!transferTargets.length"
-        :empty="t('education.noTransferTargets')"
-      />
       <form
-        v-else
+        v-if="transferOpen"
         class="edu-form"
         @submit.prevent="transfer"
       >
-        <AppDropdown
+        <p v-if="selected">{{ personLabel(selected) }}</p>
+        <EducationGroupPicker
           id="education-transfer-target"
           v-model="targetGroupId"
           :label="t('education.transferTo')"
-          show-label
-          size="s"
-          :options="transferTargets.map((group) => ({ value: group.id, label: group.name }))"
+          :exclude-id="id"
+          :same-owner-as="id"
           :disabled="busy || uncertain"
+          @update:selection="targetGroup = $event"
         />
         <EducationActionError
           :error="actionError"
@@ -545,7 +731,7 @@ async function reconcile(): Promise<void> {
           <AppButton
             size="s"
             :loading="busy"
-            :disabled="!transferTargets.length || !targetGroupId || uncertain || !canManageRoster"
+            :disabled="!targetGroup || uncertain || !canManageRoster"
             @click="transfer"
           >
             {{ t('education.transfer') }}

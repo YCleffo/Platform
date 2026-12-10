@@ -31,7 +31,7 @@ interface SubmissionRow {
 }
 
 const submissionColumns = computed<AppDataTableColumn<SubmissionRow>[]>(() => [
-  { key: 'student', label: t('education.student') },
+  { key: 'student', label: t('education.student'), mobile: 'primary' },
   { key: 'state', label: t('education.homeworkState') },
   { key: 'submittedAt', label: t('education.homeworkSubmittedAt') },
   { key: 'resultStatus', label: t('education.results') },
@@ -298,9 +298,9 @@ async function reconcile(): Promise<void> {
             row-key="recipientId"
             :label="t('education.homeworkRecipients')"
             :empty="!data.submissions.items.length ? t('education.noHomework') : null"
-            sticky-header
             framed
-            min-width="720px"
+            compact
+            mobile-layout="list"
             @retry="refresh"
           >
             <template #cell-student="{ row }">

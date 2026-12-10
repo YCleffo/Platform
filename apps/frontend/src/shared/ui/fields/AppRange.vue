@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { AppIcon } from '@/shared/ui/icons';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import { AppIcon, RotateCw } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
 
 const props = withDefaults(
@@ -24,6 +24,7 @@ const formatted = computed(
   () => `${Number((model.value * props.multiplier).toFixed(2))}${props.suffix}`,
 );
 const pressed = ref(false);
+const input = ref<HTMLInputElement>();
 const progress = computed(() =>
   props.max > props.min
     ? Math.max(0, Math.min(100, ((model.value - props.min) / (props.max - props.min)) * 100))
@@ -55,6 +56,11 @@ watch(
     if (value) end();
   },
 );
+function reset(): void {
+  if (props.disabled) return;
+  model.value = props.defaultValue;
+  input.value?.focus({ preventScroll: true });
+}
 function change(delta: number): void {
   if (props.disabled) return;
   model.value = Math.max(
@@ -79,31 +85,31 @@ function change(delta: number): void {
       >
         {{ label }}
       </label>
-      <output :for="id">{{ formatted }}</output>
-      <button
-        type="button"
-        class="app-range__reset"
-        :aria-label="$t('appearance.resetControl', { label })"
+      <AppIconButton
+        size="xs"
+        :class="{ 'layout-hidden': model === defaultValue }"
+        :aria-hidden="model === defaultValue || undefined"
+        :label="$t('appearance.resetControl', { label })"
         :disabled="disabled || model === defaultValue"
-        @click="model = defaultValue"
+        @click="reset"
       >
-        {{ $t('appearance.defaultValue') }}
-      </button>
+        <RotateCw :size="16" />
+      </AppIconButton>
     </div>
     <div class="app-range__track">
-      <button
-        v-tooltip="true"
-        type="button"
+      <AppIconButton
         class="app-range__step"
-        :aria-label="$t('appearance.decrease', { label })"
+        variant="secondary"
+        size="xs"
+        :label="$t('appearance.decrease', { label })"
         :disabled="disabled || model <= min"
         @click="change(-1)"
       >
         <AppIcon
           name="minus"
-          :size="18"
+          :size="16"
         />
-      </button>
+      </AppIconButton>
       <div class="app-range__slider">
         <span
           class="app-range__rail"
@@ -111,6 +117,7 @@ function change(delta: number): void {
         />
         <input
           :id="id"
+          ref="input"
           type="range"
           :min="min"
           :max="max"
@@ -129,20 +136,31 @@ function change(delta: number): void {
           @blur="end"
           @pointercancel="end"
         />
+        <span
+          class="app-range__value-track"
+          aria-hidden="true"
+        >
+          <output
+            class="app-range__value"
+            :for="id"
+          >
+            {{ formatted }}
+          </output>
+        </span>
       </div>
-      <button
-        v-tooltip="true"
-        type="button"
+      <AppIconButton
         class="app-range__step"
-        :aria-label="$t('appearance.increase', { label })"
+        variant="secondary"
+        size="xs"
+        :label="$t('appearance.increase', { label })"
         :disabled="disabled || model >= max"
         @click="change(1)"
       >
         <AppIcon
           name="plus"
-          :size="18"
+          :size="16"
         />
-      </button>
+      </AppIconButton>
     </div>
     <p
       v-if="description"
@@ -157,97 +175,92 @@ function change(delta: number): void {
 <style scoped>
 .app-range {
   --range-progress: 0%;
+  --range-rail-size: 4px;
+  --range-thumb-size: 16px;
+  --range-thumb-inset: calc(var(--range-thumb-size) / 2);
+  --range-thumb-stroke: 2px;
+  --range-height: var(--control-h-s);
   display: grid;
-  gap: var(--space-8);
-  margin: var(--space-20) 0;
+  gap: var(--space-2);
+  margin: var(--space-8) 0;
   min-width: 0;
 }
 .app-range__heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-8);
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
 }
 .app-range label {
   flex: 1;
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
+  min-width: min(100%, 8ch);
+  overflow-wrap: anywhere;
+  font-size: var(--type-body-medium-size);
+  letter-spacing: var(--type-body-medium-tracking);
+  line-height: var(--type-body-medium-line);
   font-weight: var(--type-body-medium-emphasis-weight);
 }
-.app-range output {
-  font-family: var(--font-mono);
+.app-range__value-track {
+  position: absolute;
+  z-index: 1;
+  inset: 50% var(--range-thumb-inset) auto;
+  pointer-events: none;
+}
+.app-range__value {
+  position: absolute;
+  left: var(--range-progress);
+  bottom: calc(var(--range-thumb-inset) + var(--space-4));
+  translate: -50% 0;
+  visibility: hidden;
+  opacity: 0;
+  padding: var(--space-4) var(--space-6);
+  background: var(--surface-2);
+  border: var(--control-stroke) solid var(--border);
+  border-radius: var(--radius-control-s);
+  box-shadow: var(--shadow-soft);
   font-size: var(--type-body-small-emphasis-size);
   letter-spacing: var(--type-body-small-emphasis-tracking);
   line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
   font-variant-numeric: tabular-nums;
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  padding: var(--space-4) var(--space-8);
+  color: var(--text-1);
   white-space: nowrap;
   transition:
     var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-spring-ease);
+    opacity var(--motion-fast-duration) var(--motion-ease),
+    visibility var(--motion-fast-duration) var(--motion-ease);
 }
-.app-range--pressed output {
-  transform: scale(1.06);
+.app-range--pressed .app-range__value,
+.app-range__slider:has(input:enabled:is(:focus-visible, :active)) .app-range__value {
+  visibility: visible;
+  opacity: 1;
 }
-.app-range__reset {
-  color: var(--accent-text);
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  padding: var(--space-4);
-  transition: var(--theme-transition);
+@media (hover: hover) {
+  .app-range__slider:hover:has(input:enabled) .app-range__value {
+    visibility: visible;
+    opacity: 1;
+  }
 }
 .app-range__track {
   display: flex;
   align-items: center;
-  gap: var(--space-12);
+  gap: var(--space-8);
   min-width: 0;
-}
-.app-range__step {
-  display: grid;
-  place-items: center;
-  flex: 0 0 44px;
-  height: 44px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control-m);
-  font-size: var(--type-h3-size);
-  font-weight: var(--type-h3-weight);
-  letter-spacing: var(--type-h3-tracking);
-  line-height: var(--type-h3-line);
-  color: var(--text-1);
-  box-shadow: var(--shadow-soft);
-  transition:
-    var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-spring-ease);
-}
-.app-range__step:active:enabled {
-  transform: scale(0.9);
-  background: var(--accent-soft);
-  color: var(--accent-text);
 }
 .app-range__slider {
   flex: 1;
   position: relative;
   min-width: 0;
-  height: 44px;
+  height: var(--range-height);
 }
 .app-range__rail {
   position: absolute;
-  inset: 19px 12px;
-  border-radius: 999px;
-  background: var(--text-3);
+  inset: 50% var(--range-thumb-inset) auto;
+  height: var(--range-rail-size);
+  transform: translateY(-50%);
+  border-radius: var(--radius-circle);
+  background: var(--border-strong);
   pointer-events: none;
-  transition: var(--theme-transition);
 }
 .app-range__rail::before {
   content: '';
@@ -255,32 +268,29 @@ function change(delta: number): void {
   width: var(--range-progress);
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
-  transition: var(--theme-transition);
+  background: var(--focus-border);
 }
 .app-range input {
-  --range-thumb-scale: 1;
   position: relative;
   appearance: none;
-  -webkit-appearance: none;
   width: 100%;
   min-width: 0;
-  height: 44px;
+  height: var(--range-height);
   margin: 0;
   padding: 0;
   background: transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-circle);
   cursor: grab;
   outline: none;
   box-shadow: none;
   direction: ltr;
 }
 .app-range input::-webkit-slider-runnable-track {
-  height: 6px;
+  height: var(--range-rail-size);
   background: transparent;
 }
 .app-range input::-moz-range-track {
-  height: 6px;
+  height: var(--range-rail-size);
   background: transparent;
 }
 .app-range input::-moz-range-progress {
@@ -288,44 +298,27 @@ function change(delta: number): void {
 }
 .app-range input::-webkit-slider-thumb {
   appearance: none;
-  -webkit-appearance: none;
-  width: 24px;
-  height: 24px;
-  margin-top: -9px;
-  border: 3px solid var(--accent);
-  border-radius: 50%;
+  width: var(--range-thumb-size);
+  height: var(--range-thumb-size);
+  margin-top: calc((var(--range-rail-size) - var(--range-thumb-size)) / 2);
+  border: var(--range-thumb-stroke) solid var(--focus-border);
+  border-radius: var(--radius-circle);
   background: var(--surface);
-  box-shadow: var(--shadow-soft);
-  transform: scale(var(--range-thumb-scale));
-  transition:
-    var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-spring-ease);
 }
 .app-range input::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border: 3px solid var(--accent);
-  border-radius: 50%;
+  width: calc(var(--range-thumb-size) - 2 * var(--range-thumb-stroke));
+  height: calc(var(--range-thumb-size) - 2 * var(--range-thumb-stroke));
+  border: var(--range-thumb-stroke) solid var(--focus-border);
+  border-radius: var(--radius-circle);
   background: var(--surface);
-  box-shadow: var(--shadow-soft);
-  transform: scale(var(--range-thumb-scale));
-  transition:
-    var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-spring-ease);
 }
 .app-range input:focus-visible {
-  --range-thumb-scale: 1.12;
-  outline: 2px solid var(--focus-border);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 .app-range--pressed input:enabled,
 .app-range input:active:enabled {
-  --range-thumb-scale: 1.28;
   cursor: grabbing;
-}
-.app-range button:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 .app-range--disabled .app-range__slider {
   opacity: 0.45;
@@ -339,24 +332,10 @@ function change(delta: number): void {
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
   color: var(--text-2);
-  transition: var(--theme-transition);
 }
 @media (pointer: coarse) {
-  .app-range__reset {
-    min-height: 44px;
-  }
-}
-@media (hover: hover) {
-  .app-range__step:hover:enabled {
-    background: var(--accent-soft);
-    color: var(--accent-text);
-    border-color: var(--accent);
-  }
-  .app-range input:hover:enabled {
-    --range-thumb-scale: 1.12;
-  }
-  .app-range--pressed input:hover:enabled {
-    --range-thumb-scale: 1.28;
+  .app-range {
+    --range-height: var(--action-touch-min);
   }
 }
 @media (forced-colors: active) {
@@ -365,7 +344,6 @@ function change(delta: number): void {
   }
   .app-range input {
     appearance: auto;
-    -webkit-appearance: auto;
     accent-color: Highlight;
   }
 }

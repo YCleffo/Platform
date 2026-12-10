@@ -27,7 +27,7 @@ withDefaults(defineProps<Props>(), {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--shadow-card);
   transition: var(--theme-transition);
 }
 

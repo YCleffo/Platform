@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 
 interface Props {
+  as?: 'section' | 'article';
   title?: string;
+  help?: string;
   headingLevel?: 2 | 3 | 4;
   titleClass?: string;
   padding?: 'compact' | 'default' | 'large';
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  as: 'section',
   title: undefined,
+  help: undefined,
   headingLevel: 2,
   titleClass: undefined,
   padding: 'default',
@@ -18,12 +23,12 @@ const props = withDefaults(defineProps<Props>(), {
 
 <template>
   <AppCard
-    as="section"
+    :as="props.as"
     :padding="props.padding"
     class="app-page-section"
   >
     <header
-      v-if="props.title || $slots.actions"
+      v-if="props.title || props.help || $slots.actions"
       class="app-page-section__header"
     >
       <component
@@ -40,6 +45,11 @@ const props = withDefaults(defineProps<Props>(), {
       >
         <slot name="actions" />
       </div>
+      <AppHelpButton
+        v-if="props.help"
+        :text="props.help"
+        :context="props.title"
+      />
     </header>
     <div class="app-page-section__body">
       <slot />

@@ -1,20 +1,23 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { latestPlans } from './comparison';
 import { usePlanCatalog } from './usePlanCatalog';
 import { usePlanTarget } from './planTarget';
 import PlanCard from './PlanCard.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 
 const { plans, loading, errorMessage, load } = usePlanCatalog();
 const planTarget = usePlanTarget();
+const offers = computed(() => latestPlans(plans.value));
 </script>
 
 <template>
   <AppCollectionPage
     class="catalog"
     :title="$t('catalog.title')"
+    header-visually-hidden
     width="standard"
     :loading="loading"
     :error="errorMessage"
@@ -22,15 +25,6 @@ const planTarget = usePlanTarget();
     :show-pagination="false"
     @retry="load"
   >
-    <template #header-actions>
-      <AppButton
-        variant="secondary"
-        :to="{ name: 'plans' }"
-      >
-        {{ $t('plans.compareTitle') }}
-      </AppButton>
-    </template>
-
     <template #loading>
       <div class="catalog__grid">
         <AppCard
@@ -48,10 +42,11 @@ const planTarget = usePlanTarget();
 
     <div class="catalog__grid">
       <PlanCard
-        v-for="plan in plans"
+        v-for="plan in offers"
         :key="plan.id"
         :plan="plan"
         :target="planTarget(plan)"
+        :comparable="offers.length > 1"
       />
     </div>
   </AppCollectionPage>

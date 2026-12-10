@@ -45,6 +45,49 @@ describe('interface language preference', () => {
     expect(localStorage.getItem(storageKey)).toBeNull();
   });
 
+  it('resets to the device language and follows device changes rather than account defaults', async () => {
+    const language = vi.spyOn(navigator, 'language', 'get').mockReturnValue('ru-RU');
+    const { i18n, initLocale, setLocale, resetLocale, applyAccountLocale, useLocalePreference } =
+      await import('./index');
+    initLocale();
+    const { isDeviceLocale } = useLocalePreference();
+    expect(isDeviceLocale.value).toBe(true);
+    setLocale('en');
+    expect(isDeviceLocale.value).toBe(false);
+    applyAccountLocale('en-US');
+
+    resetLocale();
+    expect(i18n.global.locale.value).toBe('ru');
+    expect(document.documentElement.lang).toBe('ru');
+    expect(localStorage.getItem(storageKey)).toBe('system');
+    expect(isDeviceLocale.value).toBe(true);
+
+    language.mockReturnValue('en-GB');
+    window.dispatchEvent(new Event('languagechange'));
+    expect(i18n.global.locale.value).toBe('en');
+    expect(isDeviceLocale.value).toBe(true);
+  });
+
+  it('clears a fixed language override when the user returns to the device language', async () => {
+    const { i18n, setLocale, useLocalePreference } = await import('./index');
+    setLocale('ru');
+    expect(useLocalePreference().isDeviceLocale.value).toBe(false);
+    setLocale('en');
+    expect(useLocalePreference().isDeviceLocale.value).toBe(true);
+    expect(i18n.global.locale.value).toBe('en');
+    expect(localStorage.getItem(storageKey)).toBe('system');
+  });
+
+  it('applies the saved automatic language above account and workspace settings', async () => {
+    localStorage.setItem(storageKey, 'system');
+    const { i18n, applyAccountLocale, applyContextLocale, useLocalePreference } =
+      await import('./index');
+    applyAccountLocale('ru-RU');
+    applyContextLocale('ru-RU');
+    expect(i18n.global.locale.value).toBe('en');
+    expect(useLocalePreference().isDeviceLocale.value).toBe(true);
+  });
+
   it('keeps the last manual choice when storage is disabled', async () => {
     const denied = () => {
       throw new DOMException('Storage is unavailable', 'SecurityError');

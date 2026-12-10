@@ -8,19 +8,24 @@ import { useAdminOperation } from './useAdminOperation';
 import { setAccountInterfacePolicy } from '@/app/appearance';
 import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
 import { usePresenceHeartbeat } from '@/core/admin/usePresenceHeartbeat';
-import AppSkipLink from '@/shared/ui/navigation/AppSkipLink.vue';
 import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 import { cachedAdminGet } from './adminCache';
 import AdminSidebar from './AdminSidebar.vue';
-import AdminTopbar from './AdminTopbar.vue';
-import AdminNavigationDrawer from './AdminNavigationDrawer.vue';
+import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
+import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
+import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
+import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import { LayoutGrid, LogOut, ShieldCheck } from '@/shared/ui/icons';
+import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
+
 import {
   createAdminSections,
   filterAdminSections,
   normalizeAdminRouteName,
 } from './adminNavigation';
 import { useAdminSidebar } from './useAdminSidebar';
-import { useAdminDrawer } from './useAdminDrawer';
 
 const auth = useAdminAuthStore();
 usePresenceHeartbeat();
@@ -40,12 +45,43 @@ const router = useRouter();
 const { t } = useI18n();
 const { collapsed, resizing, sidebarWidth, sidebarStyle, toggleSidebar, startResize, resizeBy } =
   useAdminSidebar();
-const { menuOpen, openMenu, closeMenu, setDrawerElement } = useAdminDrawer();
 
 const sections = computed(() => createAdminSections((key) => t(key)));
 const visibleSections = computed(() =>
   filterAdminSections(sections.value, (permission) => auth.can(permission)),
 );
+const mobileDestinations = [
+  'admin-dashboard',
+  'admin-organizations',
+  'admin-accounts',
+  'admin-modules',
+  'admin-settings',
+];
+const menuLinks = (items: { name: string; icon: MenuLink['icon']; label: string }[]): MenuLink[] =>
+  items.map((item) => ({ routeName: item.name, icon: item.icon, label: item.label }));
+const navigation = computed(() =>
+  menuLinks(
+    mobileDestinations.flatMap((name) =>
+      visibleSections.value
+        .flatMap((section) => section.items)
+        .filter((item) => item.name === name),
+    ),
+  ),
+);
+const groups = computed<MenuGroup[]>(() => [
+  ...visibleSections.value
+    .map((section) => ({
+      key: section.key,
+      title: section.title,
+      links: menuLinks(section.items.filter((item) => !mobileDestinations.includes(item.name))),
+    }))
+    .filter((group) => group.links.length),
+  {
+    key: 'site',
+    title: t('nav.main'),
+    links: [{ routeName: 'catalog', label: t('admin.customerSite'), icon: LayoutGrid }],
+  },
+]);
 const activeRoute = computed(() => normalizeAdminRouteName(route.name));
 const currentLabel = computed(
   () =>
@@ -106,108 +142,105 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
+  <AppWorkspaceShell
     class="admin"
-    :class="{ 'admin--collapsed': collapsed, 'admin--resizing': resizing }"
-    :style="sidebarStyle"
+    main-id="admin-main"
+    :desktop-min="961"
+    :items="navigation"
+    :active-route="activeRoute"
+    :groups="groups"
+    :sidebar-width="sidebarStyle['--admin-sidebar-width']"
+    :sidebar-resizing="resizing"
+    wrap-actions
   >
-    <AppSkipLink target="admin-main" />
-    <AdminSidebar
-      :collapsed="collapsed"
-      :resizing="resizing"
-      :sidebar-width="sidebarWidth"
-      :active-route="activeRoute"
-      :sections="visibleSections"
-      @toggle="toggleSidebar"
-      @resize-start="startResize"
-      @resize-by="resizeBy"
-    />
-
-    <div class="admin__body">
-      <AdminTopbar
-        :menu-open="menuOpen"
-        :identity-title="identityTitle"
-        :identity-text="identityText"
-        :crumbs="headerCrumbs"
-        @menu-open="openMenu"
-        @logout="logout"
-      />
-
-      <main
-        id="admin-main"
-        class="admin__main"
-        tabindex="-1"
-        data-route-focus
-      >
-        <RouterView
-          v-if="auth.isAuthenticated"
-          :key="coreAdminSessionEpoch"
-        />
-      </main>
-    </div>
-
-    <Transition name="admin-drawer">
-      <AdminNavigationDrawer
-        v-if="menuOpen"
-        :open="menuOpen"
+    <template #sidebar>
+      <AdminSidebar
+        :collapsed="collapsed"
+        :resizing="resizing"
+        :sidebar-width="sidebarWidth"
         :active-route="activeRoute"
         :sections="visibleSections"
-        :register-root="setDrawerElement"
-        @close="closeMenu"
+        @toggle="toggleSidebar"
+        @resize-start="startResize"
+        @resize-by="resizeBy"
       />
-    </Transition>
-  </div>
+    </template>
+    <template #brand>
+      <span class="admin__mobile-brand">
+        <ShieldCheck
+          :size="20"
+          aria-hidden="true"
+        />
+        {{ $t('admin.title') }}
+      </span>
+    </template>
+    <template #header-context><AppBreadcrumbs :items="headerCrumbs" /></template>
+    <template #header-actions="{ desktop }">
+      <WorkspaceShellControls
+        show-search-link
+        show-notifications
+        show-back
+        compact
+      />
+      <template v-if="desktop">
+        <span
+          class="admin__identity"
+          :title="identityTitle"
+        >
+          {{ identityText }}
+        </span>
+        <AppShellPreferences />
+        <AppIconButton
+          :label="$t('nav.logout')"
+          data-testid="logout"
+          @click="logout"
+        >
+          <LogOut
+            :size="20"
+            aria-hidden="true"
+          />
+        </AppIconButton>
+      </template>
+    </template>
+    <template #menu-footer="{ close }">
+      <AppButton
+        block
+        variant="secondary"
+        leading-icon="logout"
+        @click="
+          close();
+          logout();
+        "
+      >
+        {{ $t('nav.logout') }}
+      </AppButton>
+    </template>
+    <RouterView
+      v-if="auth.isAuthenticated"
+      :key="coreAdminSessionEpoch"
+    />
+  </AppWorkspaceShell>
 </template>
 
 <style scoped>
 .admin {
-  --admin-sidebar-width: 260px;
   --admin-topbar-height: 68px;
   --admin-sidebar-gap: var(--space-20);
-  display: grid;
-  grid-template-columns: var(--admin-sidebar-width) minmax(0, 1fr);
-  min-height: 100dvh;
-  background: var(--bg);
+}
+.admin__mobile-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
   color: var(--text-1);
-  transition:
-    grid-template-columns var(--motion-control-duration) var(--motion-ease),
-    var(--theme-transition);
 }
-.admin--collapsed {
-  --admin-sidebar-width: var(--admin-topbar-height);
-  --admin-sidebar-gap: var(--space-4);
-}
-.admin--resizing {
-  transition: none;
-}
-.admin__body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.admin__main {
-  min-width: 0;
-  width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: var(--space-20);
-}
-
-.admin__main:focus {
-  outline: none;
-}
-
-@media (max-width: 960px) {
-  .admin {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .admin__main {
-    padding: var(--space-16);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .admin {
-    transition: none;
-  }
+.admin__identity {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-body-small-size);
+  font-weight: var(--type-body-small-weight);
+  line-height: var(--type-body-small-line);
+  color: var(--text-2);
 }
 </style>

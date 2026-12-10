@@ -66,10 +66,6 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
 </script>
 <template>
   <AppPage>
-    <HomeworkSummary
-      student
-      :dashboard="{ homework: data?.homeworkOverview ?? null }"
-    />
     <EducationState
       :loading="loading"
       :error="error"
@@ -94,13 +90,14 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
           {{ time(data.nextLesson.endsAt) }}
         </p>
         <p>{{ data.nextLesson.groupName }}</p>
-        <AppButton
-          :to="`/student/diary/${data.nextLesson.id}`"
-          variant="soft"
-        >
+        <AppButton :to="`/student/diary/${data.nextLesson.id}`">
           {{ t('education.openLesson') }}
         </AppButton>
       </AppPageSection>
+      <HomeworkSummary
+        student
+        :dashboard="{ homework: data.homeworkOverview ?? null }"
+      />
       <AppPageSection :title="t('education.parentschedule')">
         <template #actions>
           <RouterLink

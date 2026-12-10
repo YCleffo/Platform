@@ -318,6 +318,7 @@ onMounted(load);
     >
       <AppPageSection :title="$t('operator.catalogEditor.plans')">
         <AppDataTable
+          mobile-layout="list"
           :columns="planColumns"
           :rows="plans"
           :row-key="planRowKey"

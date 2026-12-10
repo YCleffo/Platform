@@ -9,9 +9,20 @@ import { usePersonalSettingsLinks } from '@/app/layouts/appNavigationLinks';
 const route = useRoute();
 const { t } = useI18n();
 const personalLinks = usePersonalSettingsLinks();
+const settingsIndex = { name: 'settings' };
 
 const items = computed<AppTabItem[]>(() => [
-  { value: 'settings', label: t('appearance.appearance'), to: { name: 'settings' } },
+  {
+    value: 'settings-appearance',
+    label: t('appearance.appearance'),
+    to: { name: 'settings-appearance' },
+  },
+  { value: 'settings-shortcuts', label: t('shortcuts.title'), to: { name: 'settings-shortcuts' } },
+  {
+    value: 'settings-navigation',
+    label: t('navigationPreferences.title'),
+    to: { name: 'settings-navigation' },
+  },
   ...personalLinks.value.map(({ routeName, label, to }) => ({ value: routeName, label, to })),
 ]);
 
@@ -25,9 +36,18 @@ const title = computed(
   <AppSettingsPage
     class="settings-layout"
     :title="title"
+    title-visually-hidden
     :active="active"
     :items="items"
     :label="$t('nav.settings')"
+    :index-to="settingsIndex"
+    :width="
+      ['settings', 'settings-appearance', 'settings-shortcuts', 'settings-navigation'].includes(
+        active,
+      )
+        ? 'narrow'
+        : 'standard'
+    "
     :title-class="active === 'privacy' ? 'privacy__title' : undefined"
   >
     <RouterView />

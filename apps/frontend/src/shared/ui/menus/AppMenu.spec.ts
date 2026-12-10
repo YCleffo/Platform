@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AppDropdown from '../fields/AppDropdown.vue';
+import AppDialog from '../overlays/AppDialog.vue';
 import AppContextMenu from './AppContextMenu.vue';
 import AppMenu from './AppMenu.vue';
 import { searchMenu, type MenuItem } from './types';
@@ -78,6 +79,44 @@ describe('shared menus', () => {
     } finally {
       wrapper.unmount();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('switches dropdowns in the same dialog but blocks a trigger behind it', async () => {
+    const dropdown = (id: string) => h(AppDropdown, { id, label: id, modelValue: 'one', options });
+    const wrapper = mount(
+      {
+        render: () =>
+          h('div', [
+            dropdown('page-field'),
+            h(
+              AppDialog,
+              { modelValue: true, title: 'Dialog' },
+              { default: () => [dropdown('dialog-first'), dropdown('dialog-second')] },
+            ),
+          ]),
+      },
+      { attachTo: document.body, global },
+    );
+    try {
+      await flush();
+      click('#dialog-first');
+      await flush();
+      expect(document.querySelector('#dialog-first-menu')).not.toBeNull();
+
+      click('#dialog-second span');
+      await flush();
+      expect(document.querySelector('#dialog-first-menu')).toBeNull();
+      expect(document.activeElement?.closest('[role="menu"]')?.id).toBe('dialog-second-menu');
+
+      click('#page-field');
+      await flush();
+      expect(document.querySelector('#dialog-second-menu')).toBeNull();
+      expect(document.querySelector('#page-field-menu')).toBeNull();
+      expect(document.activeElement?.id).toBe('dialog-second');
+      expect(wrapper.findComponent(AppDialog).emitted('update:modelValue')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
     }
   });
 
@@ -259,7 +298,7 @@ describe('shared menus', () => {
     }
   });
 
-  it('closes on outside pointerdown and disables an open dropdown', async () => {
+  it('closes on outside click and disables an open dropdown', async () => {
     const wrapper = mount(AppDropdown, {
       attachTo: document.body,
       props: { id: 'outside-unit', label: 'Choice', modelValue: 'one', options },
@@ -268,7 +307,7 @@ describe('shared menus', () => {
     try {
       click('#outside-unit');
       await flush();
-      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       await flush();
       expect(document.querySelector('.app-menu')).toBeNull();
       click('#outside-unit');

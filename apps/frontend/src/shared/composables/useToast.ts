@@ -1,6 +1,6 @@
 import { readonly, ref } from 'vue';
 
-export type ToastKind = 'info' | 'success' | 'warning' | 'error';
+export type ToastKind = 'info' | 'success' | 'warning' | 'error' | 'accent';
 
 export interface Toast {
   id: number;

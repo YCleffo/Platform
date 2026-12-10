@@ -14,13 +14,13 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="mobile-menu__card">
+  <div class="mobile-menu__links">
     <RouterLink
       v-for="link in links"
       :key="link.routeName"
       class="mobile-menu__link"
       :class="{ 'mobile-menu__link--active': activeRoute === link.routeName }"
-      :to="link.to"
+      :to="link.to ?? { name: link.routeName }"
       :aria-current="activeRoute === link.routeName ? 'page' : undefined"
       @click="emit('select')"
     >
@@ -44,12 +44,12 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.mobile-menu__card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
-  overflow: hidden;
-  box-shadow: var(--shadow-soft);
+.mobile-menu__links {
+  display: grid;
+  min-width: 0;
+  border: var(--control-stroke) solid var(--border);
+  border-radius: var(--radius-control-m);
+  overflow: clip;
   transition: var(--theme-transition);
 }
 
@@ -57,18 +57,22 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: var(--space-12);
-  min-height: 52px;
-  padding: var(--space-10) var(--space-12);
+  min-height: var(--action-touch-min);
+  padding: var(--space-8) var(--space-12);
   color: var(--text-1);
   text-decoration: none;
-  border-bottom: 1px solid var(--border);
+  border-block-end: var(--control-stroke) solid var(--border);
   transition:
     var(--theme-transition),
     background-color var(--motion-fast-duration) var(--motion-ease);
 }
 
 .mobile-menu__link:last-child {
-  border-bottom: none;
+  border-block-end: 0;
+}
+.mobile-menu__link:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
 }
 
 .mobile-menu__link:hover {
@@ -86,30 +90,26 @@ const emit = defineEmits<{
 }
 
 .mobile-menu__link-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-control-m);
-  background: var(--surface-2);
+  display: grid;
+  inline-size: var(--space-32);
+  block-size: var(--space-32);
+  place-items: center;
   color: var(--text-2);
+  background: var(--surface-2);
+  border-radius: var(--radius-control-m);
   flex: 0 0 auto;
   transition: var(--theme-transition);
 }
 
 .mobile-menu__link--active .mobile-menu__link-icon {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent);
+  color: currentColor;
+  background: var(--accent-soft-2);
 }
 
 .mobile-menu__link-label {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   line-height: var(--type-body-medium-line);

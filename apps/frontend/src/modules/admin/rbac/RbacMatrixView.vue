@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreRbacApi, type CorePermission, type CoreRole } from '@/shared/api/core/rbac';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -13,6 +14,14 @@ import AppTable from '@/shared/ui/data/AppTable.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -22,6 +31,25 @@ const error = ref('');
 const roles = ref<CoreRole[]>([]);
 const permissions = ref<CorePermission[]>([]);
 const saving = ref(false);
+const mobile = useMediaQuery('(max-width: 767px)');
+const uid = useId();
+const selectedRoleId = ref('');
+const permissionQuery = ref('');
+const pendingPermission = ref<{ role: string; permission: string; enabled: boolean }>();
+
+const roleOptions = computed(() =>
+  roles.value.map((role) => ({ value: role.id, label: role.name })),
+);
+const selectedRole = computed(() => roles.value.find((role) => role.id === selectedRoleId.value));
+watch(roles, (items) => {
+  if (!items.some((role) => role.id === selectedRoleId.value)) {
+    selectedRoleId.value = items[0]?.id ?? '';
+  }
+});
+
+function chooseRole(value: string | string[]): void {
+  if (typeof value === 'string') selectedRoleId.value = value;
+}
 
 const showCreateRoleModal = ref(false);
 const newRole = ref({
@@ -30,10 +58,17 @@ const newRole = ref({
   description: '',
 });
 
-// Group permissions by module
 const categories = computed(() => {
   const groups: Record<string, CorePermission[]> = {};
+  const query = mobile.value ? permissionQuery.value.trim().toLocaleLowerCase() : '';
   for (const perm of permissions.value) {
+    if (
+      query &&
+      ![perm.name, perm.code, perm.description ?? ''].some((part) =>
+        part.toLocaleLowerCase().includes(query),
+      )
+    )
+      continue;
     const mod = perm.module || 'core';
     if (!groups[mod]) groups[mod] = [];
     groups[mod].push(perm);
@@ -59,20 +94,21 @@ async function loadData(): Promise<void> {
 }
 
 function hasPermission(role: CoreRole, permCode: string): boolean {
-  return role.permissions.includes(permCode);
+  const pending = pendingPermission.value;
+  return pending?.role === role.id && pending.permission === permCode
+    ? pending.enabled
+    : role.permissions.includes(permCode);
 }
 
-async function togglePermission(role: CoreRole, permCode: string): Promise<void> {
-  if (role.isSystem) return; // System roles cannot be modified
+async function togglePermission(role: CoreRole, permCode: string, enabled: boolean): Promise<void> {
+  if (role.isSystem || saving.value) return;
 
   const current = new Set(role.permissions);
-  if (current.has(permCode)) {
-    current.delete(permCode);
-  } else {
-    current.add(permCode);
-  }
+  if (enabled) current.add(permCode);
+  else current.delete(permCode);
 
   const updatedPerms = Array.from(current);
+  pendingPermission.value = { role: role.id, permission: permCode, enabled };
   saving.value = true;
   try {
     await coreRbacApi.setRolePermissions(role.id, updatedPerms);
@@ -81,12 +117,13 @@ async function togglePermission(role: CoreRole, permCode: string): Promise<void>
   } catch (caught) {
     toast.error(resolveErrorMessage(caught));
   } finally {
+    pendingPermission.value = undefined;
     saving.value = false;
   }
 }
 
 async function handleCreateRole(): Promise<void> {
-  if (!newRole.value.code || !newRole.value.name) return;
+  if (saving.value || !newRole.value.code.trim() || !newRole.value.name.trim()) return;
   saving.value = true;
   try {
     const created = await coreRbacApi.createRole({
@@ -147,6 +184,66 @@ onMounted(() => {
         :columns="5"
       />
     </AppCard>
+
+    <template v-else-if="mobile">
+      <AppToolbar>
+        <template #filters>
+          <AppDropdown
+            id="rbac-mobile-role"
+            :model-value="selectedRoleId"
+            :label="$t('admin.selectRole')"
+            :options="roleOptions"
+            show-label
+            @update:model-value="chooseRole"
+          />
+          <AppSearchField
+            id="rbac-permission-search"
+            v-model="permissionQuery"
+            :label="$t('workbench.searchPage')"
+            size="m"
+          />
+        </template>
+        <template
+          v-if="selectedRole"
+          #summary
+        >
+          <AppBadge
+            :variant="selectedRole.isSystem ? 'neutral' : 'info'"
+            size="s"
+          >
+            {{ $t(selectedRole.isSystem ? 'admin.systemRole' : 'admin.customRole') }}
+          </AppBadge>
+        </template>
+      </AppToolbar>
+      <template v-if="selectedRole && Object.keys(categories).length">
+        <AppSettingsSection
+          v-for="(perms, moduleKey) in categories"
+          :key="moduleKey"
+          :title="$t(`moduleNames.${moduleKey}`)"
+        >
+          <AppSettingsRow
+            v-for="perm in perms"
+            :key="perm.id"
+            :label="perm.name"
+            :description="perm.description || perm.code"
+            :label-for="`${uid}-${selectedRole.id}-${perm.id}`"
+          >
+            <AppCheckbox
+              :id="`${uid}-${selectedRole.id}-${perm.id}`"
+              :label="`${selectedRole.name}: ${perm.name}`"
+              :model-value="hasPermission(selectedRole, perm.code)"
+              :disabled="selectedRole.isSystem || saving"
+              hide-label
+              @update:model-value="togglePermission(selectedRole, perm.code, $event)"
+            />
+          </AppSettingsRow>
+        </AppSettingsSection>
+      </template>
+      <AppEmptyState
+        v-else
+        :title="$t(permissionQuery ? 'workbench.noMatches' : 'workbench.noRecords')"
+      />
+    </template>
 
     <AppTable
       v-else
@@ -215,21 +312,14 @@ onMounted(() => {
               :key="role.id"
               class="rbac-matrix__cell"
             >
-              <label class="rbac-matrix__checkbox-label">
-                <input
-                  type="checkbox"
-                  :checked="hasPermission(role, perm.code)"
-                  :disabled="role.isSystem || saving"
-                  :aria-label="`${role.name}: ${perm.name}`"
-                  @change="togglePermission(role, perm.code)"
-                />
-                <span
-                  class="rbac-matrix__checkbox-status"
-                  :class="{
-                    'rbac-matrix__checkbox-status--active': hasPermission(role, perm.code),
-                  }"
-                />
-              </label>
+              <AppCheckbox
+                :id="`${uid}-${role.id}-${perm.id}`"
+                :label="`${role.name}: ${perm.name}`"
+                :model-value="hasPermission(role, perm.code)"
+                :disabled="role.isSystem || saving"
+                hide-label
+                @update:model-value="togglePermission(role, perm.code, $event)"
+              />
             </td>
           </tr>
         </template>
@@ -241,9 +331,13 @@ onMounted(() => {
       v-model="showCreateRoleModal"
       :title="$t('admin.createRole')"
     >
-      <form
-        class="rbac-matrix__form"
-        @submit.prevent="handleCreateRole"
+      <AppFormPage
+        width="full"
+        :submitting="saving"
+        :submit-disabled="!newRole.code.trim() || !newRole.name.trim()"
+        :submit-label="$t('admin.create')"
+        @submit="handleCreateRole"
+        @cancel="showCreateRoleModal = false"
       >
         <AppInput
           id="rbac-new-role-code"
@@ -265,24 +359,7 @@ onMounted(() => {
           :label="$t('admin.roleDescription')"
           :placeholder="$t('rbac.roleDescriptionExample')"
         />
-        <div class="rbac-matrix__form-actions">
-          <AppButton
-            variant="secondary"
-            @click="showCreateRoleModal = false"
-          >
-            {{ $t('common.cancel') }}
-          </AppButton>
-          <AppButton
-            leading-icon="plus"
-            variant="primary"
-            type="submit"
-            :loading="saving"
-            :disabled="!newRole.code || !newRole.name"
-          >
-            {{ $t('admin.create') }}
-          </AppButton>
-        </div>
-      </form>
+      </AppFormPage>
     </AppDialog>
   </div>
 </template>
@@ -393,36 +470,5 @@ onMounted(() => {
   padding: var(--space-12) var(--space-16);
   text-align: center;
   vertical-align: middle;
-}
-
-.rbac-matrix__checkbox-label {
-  display: inline-flex;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-}
-
-.rbac-matrix__checkbox-label input {
-  width: 18px;
-  height: 18px;
-  cursor: pointer;
-}
-
-.rbac-matrix__checkbox-label input:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.rbac-matrix__form {
-  display: grid;
-  gap: var(--space-16);
-  padding: var(--space-16) 0;
-}
-
-.rbac-matrix__form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-12);
-  margin-top: var(--space-8);
 }
 </style>

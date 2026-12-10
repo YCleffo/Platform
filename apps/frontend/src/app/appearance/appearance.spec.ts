@@ -1,3 +1,4 @@
+import { palettePresetById } from '@/app/theme/palette';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   APPEARANCE_KEY,
@@ -16,6 +17,29 @@ afterEach(() => {
 });
 
 describe('appearance preferences', () => {
+  it('previews palettes without persisting a choice or creating undo entries', () => {
+    localStorage.removeItem(APPEARANCE_KEY);
+    stop = initAppearance();
+    const prefs = useAppearance();
+    const root = document.documentElement;
+    const before = root.style.getPropertyValue('--bg');
+    prefs.previewPalettePreset('mt_lil_dragon');
+    const preview = root.style.getPropertyValue('--bg');
+    expect(preview).not.toBe(before);
+    expect(prefs.appearance.palettePresetId).toBe(DEFAULT_APPEARANCE.palettePresetId);
+    expect(localStorage.getItem(APPEARANCE_KEY)).toBeNull();
+    expect(prefs.canUndo.value).toBe(false);
+    prefs.previewPalettePreset();
+    expect(root.style.getPropertyValue('--bg')).toBe(before);
+    prefs.previewPalettePreset('violet_studio');
+    prefs.applyPalettePreset(palettePresetById('mt_lil_dragon')!);
+    expect(root.style.getPropertyValue('--bg')).toBe(preview);
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).palettePresetId).toBe('mt_lil_dragon');
+    prefs.undoAppearance();
+    expect(root.style.getPropertyValue('--bg')).toBe(before);
+    expect(prefs.canUndo.value).toBe(false);
+  });
+
   it('coalesces a continuous edit into one undo and does not record no-op updates', () => {
     localStorage.removeItem(APPEARANCE_KEY);
     stop = initAppearance();
@@ -69,6 +93,27 @@ describe('appearance preferences', () => {
     expect(prefs.canUndo.value).toBe(false);
     prefs.undoAppearance();
     expect(prefs.appearance.fontScale).toBe(0.95);
+  });
+
+  it('commits each palette mode without clearing a concurrent theme transition', () => {
+    localStorage.removeItem(APPEARANCE_KEY);
+    stop = initAppearance();
+    const root = document.documentElement;
+    const prefs = useAppearance();
+    try {
+      root.dataset.themeChanging = '';
+      prefs.updateAppearance({ colorMode: 'monochrome' });
+      expect(root.dataset.colorMode).toBe('monochrome');
+      expect(root.dataset.themeChanging).toBe('');
+
+      delete root.dataset.themeChanging;
+      prefs.updateAppearance({ colorMode: 'custom' });
+      expect(root.dataset.colorMode).toBe('custom');
+      expect(root.dataset.themeChanging).toBeUndefined();
+      expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).colorMode).toBe('custom');
+    } finally {
+      delete root.dataset.themeChanging;
+    }
   });
 
   it('reports blocked storage immediately and keeps corrupt JSON recoverable', () => {
@@ -183,6 +228,112 @@ describe('appearance preferences', () => {
     useAppearance().updateAppearance({ animations: false });
     expect(document.documentElement.dataset.motion).toBe('reduced');
     expect(document.documentElement.style.getPropertyValue('--ui-motion-scale')).toBe('0');
+  });
+
+  it('loads a saved accent-only color as a full palette without resetting preferences', () => {
+    localStorage.setItem(
+      APPEARANCE_KEY,
+      JSON.stringify({
+        colorMode: 'accent',
+        accentColor: '#d97706',
+        fontScale: 1.4,
+        animations: false,
+      }),
+    );
+    stop = initAppearance();
+    expect(useAppearance().appearance).toMatchObject({
+      colorMode: 'monochrome',
+      accentColor: '#D97706',
+      fontScale: 1.4,
+      animations: false,
+    });
+    expect(document.documentElement.style.getPropertyValue('--bg')).not.toBe('');
+    expect(document.documentElement.style.getPropertyValue('--overlay-surface')).not.toBe('');
+  });
+
+  it('drops independent background colors when switching palettes, including older saved values', () => {
+    expect(
+      normalizeAppearance({
+        colorMode: 'monochrome',
+        accentColor: '#6D28D9',
+        backgroundColor: '#8FB4FF',
+      }).backgroundColor,
+    ).toBe(DEFAULT_APPEARANCE.backgroundColor);
+
+    stop = initAppearance();
+    const prefs = useAppearance();
+    prefs.updateAppearance({
+      colorMode: 'custom',
+      backgroundColor: '#8FB4FF',
+      surfaceContrast: 70,
+    });
+    prefs.applyPalettePreset(palettePresetById('violet_studio')!);
+    expect(prefs.appearance).toMatchObject({
+      colorMode: 'monochrome',
+      accentColor: '#7C3AED',
+      backgroundColor: DEFAULT_APPEARANCE.backgroundColor,
+      surfaceContrast: 70,
+    });
+    prefs.updateAppearance({ colorMode: 'custom' });
+    expect(prefs.appearance.backgroundColor).toBe(DEFAULT_APPEARANCE.backgroundColor);
+  });
+
+  it('restores only both colors of the selected preset and persists the selection', () => {
+    stop = initAppearance();
+    const prefs = useAppearance();
+    prefs.applyPalettePreset(palettePresetById('mt_lil_dragon')!);
+    expect(prefs.hasPaletteColorOverrides.value).toBe(false);
+    prefs.updateAppearance({
+      accentColor: '#007C6B',
+      backgroundColor: '#8FB4FF',
+      surfaceContrast: 70,
+      fontScale: 1.2,
+      fontFamily: 'mono',
+    });
+    expect(prefs.hasPaletteColorOverrides.value).toBe(true);
+    expect(prefs.appearance.palettePresetId).toBe('mt_lil_dragon');
+    stop();
+    stop = initAppearance();
+    prefs.resetPalette();
+    expect(prefs.hasPaletteColorOverrides.value).toBe(false);
+    expect(prefs.isDefault.value).toBe(false);
+    expect(prefs.appearance).toMatchObject({
+      palettePresetId: 'mt_lil_dragon',
+      colorMode: 'custom',
+      accentColor: '#8A5BD6',
+      backgroundColor: '#EBE1EF',
+      surfaceContrast: 70,
+      fontScale: 1.2,
+      fontFamily: 'mono',
+    });
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!)).toMatchObject({
+      palettePresetId: 'mt_lil_dragon',
+      backgroundColor: '#EBE1EF',
+    });
+    prefs.updateAppearance({ colorMode: 'monochrome' });
+    prefs.updateAppearance({ colorMode: 'custom' });
+    expect(prefs.appearance.backgroundColor).toBe('#EBE1EF');
+  });
+
+  it('keeps an unidentified legacy accent when resetting its independent background', () => {
+    localStorage.setItem(
+      APPEARANCE_KEY,
+      JSON.stringify({
+        colorMode: 'custom',
+        accentColor: '#124578',
+        backgroundColor: '#8FB4FF',
+      }),
+    );
+    stop = initAppearance();
+    const prefs = useAppearance();
+    expect(prefs.appearance.palettePresetId).toBeNull();
+    prefs.resetPalette();
+    expect(prefs.appearance).toMatchObject({
+      palettePresetId: null,
+      accentColor: '#124578',
+      backgroundColor: DEFAULT_APPEARANCE.backgroundColor,
+      colorMode: 'custom',
+    });
   });
 
   it('applies monochrome and custom palettes with WCAG contrast and font families', () => {

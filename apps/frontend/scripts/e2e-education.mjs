@@ -304,7 +304,7 @@ try {
     ['/people?tab=groups', '/groups/new'],
   ]) {
     if (source.includes('?'))
-      await page.locator('.edu-toolbar a[href="/people?tab=groups"]').click();
+      await page.locator('main nav a[href="/people?tab=groups"]').click();
     await page.waitForURL((url) => url.pathname + url.search === source);
     await headerLink(destination).click();
     await page.waitForURL((url) => url.pathname === destination);
@@ -363,11 +363,13 @@ try {
   const roster = (await api('/students')).items;
   await workspaceLink(page, '/people').click();
   await page.getByRole('link', { name: 'Группы', exact: true }).click();
-  await page.getByRole('link', { name: 'Открыть группу', exact: true }).click();
+  await page.locator(`main a[href="/groups/${group.id}"]`).click();
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
   await page.locator('[data-student-id]').first().waitFor();
   assert.equal(await page.locator('[data-student-id]').count(), 12);
   assert.equal((await api(`/groups/${group.id}/students`)).items.length, 12);
+  await page.getByRole('button', { name: 'Действия с группой', exact: true }).click();
+  await page.locator('[data-menu-id="rename"]').click();
   await page.locator('#education-group-name').fill('Группа ВС 12:00');
   await page.locator('#education-group-name').press('Enter');
   await eventually(
@@ -380,6 +382,7 @@ try {
     'group roster view and rename persist real scoped records; 12 Core roster members remain unique',
   );
 
+  await page.getByText('Программа и преподаватели', { exact: true }).click();
   const teacherChoice = page.locator(`#teacher-${seeded.accounts.colleague.id}`);
   const teacherForm = page.locator('form').filter({ has: teacherChoice });
   const saveTeachers = () =>
@@ -429,6 +432,8 @@ try {
   await page.waitForURL((url) => url.pathname === '/programs');
   await page.goBack();
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
+  const assignments = page.getByText('Программа и преподаватели', { exact: true });
+  if (!(await page.locator('#group-program').isVisible())) await assignments.click();
   await selectDropdown(page, 'group-program', programId);
   await page.getByRole('button', { name: 'Назначить программу', exact: true }).click();
   await eventually(
@@ -657,20 +662,19 @@ try {
   for (const id of yesterdayLessons) await api(`/lessons/${id}/complete`, { method: 'POST' });
   await workspaceLink(page, '/people').click();
   await page.getByRole('link', { name: 'Группы', exact: true }).click();
-  await page.getByRole('link', { name: 'Открыть группу', exact: true }).click();
+  await page.locator(`main a[href="/groups/${group.id}"]`).click();
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
-  await page.getByRole('link', { name: 'Открыть журнал', exact: true }).click();
+  await page.getByRole('link', { name: 'Журнал', exact: true }).click();
   await page
-    .locator('.edu-journal__entry')
-    .filter({ hasText: 'Python + Ai помощник' })
+    .getByRole('heading', { name: 'Python + Ai помощник', exact: true })
     .first()
     .waitFor();
-  await headerLink(`/groups/${group.id}`).click();
+  await page.getByRole('link', { name: 'Состав', exact: true }).click();
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
   report('completed lesson is visible through the group journal');
   await page.getByRole('button', { name: 'Действия с группой', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Архивировать', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Архивировать', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Архивировать группу', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Архивировать группу', exact: true }).click();
   await page.getByText('Группа в архиве. История занятий сохранена.', { exact: true }).waitFor();
   const archivedGroup = (await api('/groups')).items.find((item) => item.id === group.id);
   assert.ok(archivedGroup.archivedAt);

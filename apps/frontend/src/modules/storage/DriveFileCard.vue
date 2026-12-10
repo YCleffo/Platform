@@ -7,7 +7,13 @@ import { formatFileSize } from '@/shared/formatting/fileSize';
 import { AppIcon } from '@/shared/ui/icons';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import { isReady, kindIconName, kindLabelKey } from './driveModel';
+import {
+  didPreviewFail,
+  isPreviewProcessing,
+  isReady,
+  kindIconName,
+  kindLabelKey,
+} from './driveModel';
 
 const props = defineProps<{
   asset: MediaAsset;
@@ -32,10 +38,6 @@ const canShowThumbnail = computed(() =>
       props.asset.kind === 'video_note'),
   ),
 );
-const processing = computed(
-  () => props.asset.mediaState === 'PENDING' || props.asset.mediaState === 'PROCESSING',
-);
-const processingFailed = computed(() => props.asset.mediaState === 'FAILED');
 
 function formatBytes(bytes: number): string {
   return formatFileSize(bytes, locale.value);
@@ -97,14 +99,14 @@ function formatBytes(bytes: number): string {
         {{ formatDateTime(asset.updatedAt ?? asset.createdAt) }}
       </span>
       <span
-        v-if="processing"
+        v-if="isPreviewProcessing(asset)"
         class="cloud-drive__file-path"
         role="status"
       >
         {{ t('drive.processing') }}
       </span>
       <span
-        v-else-if="processingFailed"
+        v-else-if="didPreviewFail(asset)"
         class="cloud-drive__file-path"
         role="status"
       >

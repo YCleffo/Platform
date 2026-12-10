@@ -306,7 +306,7 @@ async function main() {
     await tabs.getByRole('link', { name: 'Overview', exact: true }).click();
     await page.waitForURL((url) => url.pathname === `/accounts/${accountA}`);
 
-    // Dark theme from the full-screen mobile menu.
+    // Dark theme from the mobile navigation panel.
     const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme);
     const themeMenu = page.getByRole('dialog', { name: 'Menu' });
     await page.getByRole('button', { name: 'Open menu' }).click();

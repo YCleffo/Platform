@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -12,6 +14,7 @@ import { studentSession } from '../student/session';
 import { useEducationI18n } from '../i18n';
 import { educationApi } from '../api';
 import EducationState from '../EducationState.vue';
+import EducationGroupPicker from '../EducationGroupPicker.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useEducationError } from '../resources';
 import GroupNavigation from '../GroupNavigation.vue';
@@ -21,6 +24,7 @@ import {
   homeworkApi,
   studentAssignment,
   studentState,
+  type HomeworkAssignment,
 } from './api';
 import { useHomeworkResource } from './resources';
 const props = defineProps<{ student?: boolean }>();
@@ -38,8 +42,7 @@ const search = ref(queryString('search')),
   studentId = ref(queryString('studentId'));
 const overdue = ref(queryString('overdue') === 'true'),
   sort = ref(queryString('sort') || 'dueAt');
-const groupOffset = ref(0),
-  studentOffset = ref(0);
+const studentOffset = ref(0);
 const filters = computed(() => ({
   search: queryString('search'),
   [props.student ? 'state' : 'status']: queryString(props.student ? 'state' : 'status'),
@@ -69,17 +72,53 @@ const { data, loading, error, refresh } = useHomeworkResource(
       : homeworkApi.list(organization, filters.value, signal),
   [filters, () => props.student],
 );
+type HomeworkRow = HomeworkAssignment & { rowStatus: string; isOverdue: boolean };
+const homeworkRows = computed<HomeworkRow[]>(() =>
+  (data.value?.items ?? []).map((row) => ({
+    ...studentAssignment(row),
+    rowStatus: props.student ? studentState(row) : studentAssignment(row).status,
+    isOverdue: row.overdue === true,
+  })),
+);
+const columns = computed<AppDataTableColumn<HomeworkRow>[]>(() => [
+  { key: 'title', label: t('education.homework'), mobile: 'primary' },
+  { key: 'rowStatus', label: t('education.homeworkState') },
+  { key: 'dueAt', label: t('education.homeworkDue') },
+  ...(!props.student
+    ? [
+        {
+          key: 'assigned',
+          label: t('education.homeworkAssigned'),
+          value: (row: HomeworkRow) => row.assigned ?? 0,
+          mobile: 'hidden' as const,
+        },
+        {
+          key: 'submitted',
+          label: t('education.homeworkSubmitted'),
+          value: (row: HomeworkRow) => row.submitted ?? 0,
+          mobile: 'hidden' as const,
+        },
+        {
+          key: 'pendingReview',
+          label: t('education.homeworkPendingReview'),
+          value: (row: HomeworkRow) => row.pendingReview ?? 0,
+        },
+        {
+          key: 'returned',
+          label: t('education.homeworkReturned'),
+          value: (row: HomeworkRow) => row.returned ?? 0,
+          mobile: 'hidden' as const,
+        },
+      ]
+    : []),
+]);
 const choices = useHomeworkResource(
   org,
   async (organization, signal) => {
     if (props.student) return null;
-    const [groups, students] = await Promise.all([
-      educationApi.groups(organization, groupOffset.value, signal),
-      educationApi.students(organization, studentOffset.value, signal),
-    ]);
-    return { groups, students };
+    return educationApi.students(organization, studentOffset.value, signal);
   },
-  [groupOffset, studentOffset, () => props.student],
+  [studentOffset, () => props.student],
 );
 const hasFilters = computed(
   () =>
@@ -107,7 +146,6 @@ function reset(): void {
   studentId.value = '';
   overdue.value = false;
   sort.value = 'dueAt';
-  groupOffset.value = 0;
   studentOffset.value = 0;
   void router.replace({ query: {} });
 }
@@ -124,7 +162,6 @@ function date(value: string): string {
 </script>
 <template>
   <AppCollectionPage
-    class="edu-page-title"
     :title="t(student ? 'education.myHomework' : 'education.homework')"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
@@ -171,182 +208,130 @@ function date(value: string): string {
       </RouterLink>
     </template>
     <template #toolbar>
-      <AppCard
-        class="edu-homework-filters"
-        @submit.prevent="apply"
-        as="form"
-      >
-        <AppInput
-          id="homework-search"
-          v-model="search"
-          :label="t('education.homeworkSearch')"
-          type="search"
-          maxlength="240"
-        />
-        <AppDropdown
-          v-model="state"
-          :label="t('education.homeworkState')"
-          show-label
-          :options="[
-            { value: '', label: t('education.homeworkAll') },
-            ...(student ? submissionStates : assignmentStates).map((value) => ({
-              value,
-              label: t(`education.homework${value}`),
-            })),
-          ]"
-        />
-        <AppDropdown
-          v-model="sort"
-          :label="t('education.position')"
-          show-label
-          :options="[
-            { value: 'dueAt', label: t('education.homeworkSortDue') },
-            { value: 'newest', label: t('education.homeworkSortNewest') },
-          ]"
-        />
-        <template v-if="!student && choices.data.value">
-          <AppDropdown
-            v-model="group"
-            clearable
-            searchable
-            :label="t('education.group')"
-            show-label
-            :options="
-              choices.data.value.groups.items.map((item) => ({ value: item.id, label: item.name }))
-            "
+      <AppDisclosure :label="t('education.homeworkFilters')">
+        <form
+          class="edu-homework-filters"
+          @submit.prevent="apply"
+        >
+          <AppInput
+            id="homework-search"
+            v-model="search"
+            :label="t('education.homeworkSearch')"
+            type="search"
+            maxlength="240"
           />
           <AppDropdown
-            v-model="studentId"
-            clearable
-            searchable
-            :label="t('education.student')"
+            v-model="state"
+            :label="t('education.homeworkState')"
             show-label
-            :options="
-              choices.data.value.students.items.map((item) => ({
-                value: item.id,
-                label: item.name ?? item.id,
-              }))
-            "
+            :options="[
+              { value: '', label: t('education.homeworkAll') },
+              ...(student ? submissionStates : assignmentStates).map((value) => ({
+                value,
+                label: t(`education.homework${value}`),
+              })),
+            ]"
           />
-        </template>
-        <AppCheckbox
-          id="homework-overdue"
-          v-model="overdue"
-          :label="t('education.homeworkOverdue')"
-        />
-        <div class="edu-form-actions">
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :disabled="loading"
-          >
-            {{ t('education.apply') }}
-          </AppButton>
-          <AppButton
-            v-if="hasFilters"
-            type="button"
-            variant="soft"
-            icon="close"
-            :label="t('education.resetFilters')"
-            @click="reset"
+          <AppDropdown
+            v-model="sort"
+            :label="t('education.position')"
+            show-label
+            :options="[
+              { value: 'dueAt', label: t('education.homeworkSortDue') },
+              { value: 'newest', label: t('education.homeworkSortNewest') },
+            ]"
           />
-        </div>
-        <template v-if="!student && choices.data.value">
+          <template v-if="!student">
+            <EducationGroupPicker
+              id="education-homework-group-filter"
+              v-model="group"
+              clearable
+              :active-only="false"
+              :label="t('education.group')"
+            />
+            <AppDropdown
+              v-if="choices.data.value"
+              v-model="studentId"
+              clearable
+              searchable
+              :label="t('education.student')"
+              show-label
+              :options="
+                choices.data.value.items.map((item) => ({
+                  value: item.id,
+                  label: item.name ?? item.id,
+                }))
+              "
+            />
+          </template>
+          <AppCheckbox
+            id="homework-overdue"
+            v-model="overdue"
+            :label="t('education.homeworkOverdue')"
+          />
           <div class="edu-form-actions">
             <AppButton
-              v-if="groupOffset"
-              variant="secondary"
-              @click="groupOffset = Math.max(0, groupOffset - 50)"
+              leading-icon="check"
+              type="submit"
+              :disabled="loading"
             >
-              {{ t('education.back') }} · {{ t('education.groups') }}
+              {{ t('education.apply') }}
             </AppButton>
             <AppButton
-              v-if="choices.data.value.groups.nextOffset !== null"
-              variant="secondary"
-              @click="groupOffset = choices.data.value!.groups.nextOffset!"
+              v-if="hasFilters"
+              type="button"
+              variant="soft"
+              @click="reset"
             >
-              {{ t('education.loadMore') }} · {{ t('education.groups') }}
-            </AppButton>
-            <AppButton
-              v-if="studentOffset"
-              variant="secondary"
-              @click="studentOffset = Math.max(0, studentOffset - 50)"
-            >
-              {{ t('education.back') }} · {{ t('education.students') }}
-            </AppButton>
-            <AppButton
-              v-if="choices.data.value.students.nextOffset !== null"
-              variant="secondary"
-              @click="studentOffset = choices.data.value!.students.nextOffset!"
-            >
-              {{ t('education.loadMore') }} · {{ t('education.students') }}
+              {{ t('education.resetFilters') }}
             </AppButton>
           </div>
-        </template>
-      </AppCard>
+          <template v-if="!student && choices.data.value">
+            <AppPagination
+              mode="offset"
+              :label="t('education.students')"
+              :offset="studentOffset"
+              :limit="50"
+              :has-more="choices.data.value.nextOffset !== null"
+              @prev="studentOffset = Math.max(0, studentOffset - 50)"
+              @next="studentOffset = choices.data.value.nextOffset ?? studentOffset"
+            />
+          </template>
+        </form>
+      </AppDisclosure>
     </template>
     <EducationState
       v-if="choices.error.value"
       :error="choices.error.value"
       @retry="choices.refresh"
     />
-    <p
-      v-if="data"
-      class="edu-filter-summary"
-      role="status"
+    <AppDataTable
+      :columns="columns"
+      :rows="homeworkRows"
+      :label="t(student ? 'education.myHomework' : 'education.homework')"
+      row-key="id"
+      mobile-layout="list"
+      framed
     >
-      {{ t('education.resultsCount', { count: data.items.length }) }}
-    </p>
-    <ul class="edu-list">
-      <li
-        v-for="row in data?.items ?? []"
-        :key="studentAssignment(row).id"
-        class="edu-list__item edu-homework-row"
-      >
-        <div>
-          <RouterLink
-            :to="`${student ? '/student' : ''}/homework/${studentAssignment(row).id}`"
-            class="edu-link"
-          >
-            <strong>{{ studentAssignment(row).title }}</strong>
-          </RouterLink>
-          <p class="edu-subtle">{{ studentAssignment(row).description }}</p>
-        </div>
-        <dl
-          v-if="!student"
-          class="edu-homework-counts"
+      <template #cell-title="{ row }">
+        <RouterLink
+          :to="`${student ? '/student' : ''}/homework/${row.id}`"
+          class="edu-link"
         >
-          <div
-            v-for="key in ['assigned', 'submitted', 'pendingReview', 'returned'] as const"
-            :key="key"
-          >
-            <dt>{{ t(`education.homework${key[0]!.toUpperCase()}${key.slice(1)}`) }}</dt>
-            <dd>{{ studentAssignment(row)[key] ?? 0 }}</dd>
-          </div>
-        </dl>
-        <div class="edu-homework-row__meta">
-          <EducationStatusBadge
-            :status="student ? studentState(row) : studentAssignment(row).status"
-          >
-            {{
-              t(`education.homework${student ? studentState(row) : studentAssignment(row).status}`)
-            }}
-          </EducationStatusBadge>
-          <span>
-            {{
-              studentAssignment(row).dueAt
-                ? date(studentAssignment(row).dueAt!)
-                : t('education.homeworkNoDue')
-            }}
-          </span>
-          <strong
-            v-if="row.overdue"
-            class="edu-error"
-          >
-            {{ t('education.homeworkOverdue') }}
-          </strong>
-        </div>
-      </li>
-    </ul>
+          {{ row.title }}
+        </RouterLink>
+      </template>
+      <template #cell-rowStatus="{ row }">
+        <EducationStatusBadge :status="row.rowStatus">
+          {{ t(`education.homework${row.rowStatus}`) }}
+        </EducationStatusBadge>
+      </template>
+      <template #cell-dueAt="{ row }">
+        <span :class="{ 'edu-error': row.isOverdue }">
+          {{ row.dueAt ? date(row.dueAt) : t('education.homeworkNoDue') }}
+          <template v-if="row.isOverdue">· {{ t('education.homeworkOverdue') }}</template>
+        </span>
+      </template>
+    </AppDataTable>
   </AppCollectionPage>
 </template>

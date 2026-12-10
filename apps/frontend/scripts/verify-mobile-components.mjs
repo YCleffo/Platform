@@ -41,6 +41,97 @@ function fitsVisibleViewport({ bounds, visibleTop, visibleBottom }) {
 }
 
 try {
+  // The compact desktop fixture reproduces the combined picker inside a dialog,
+  // where neither side of the field alone has room for the full calendar.
+  {
+    const context = await browser.newContext({ viewport: { width: 960, height: 630 }, reducedMotion: 'reduce' });
+    await context.addInitScript(() => {
+      localStorage.setItem('platform.locale', 'en');
+      localStorage.setItem('platform.theme', 'dark');
+    });
+    const page = await context.newPage();
+    await page.goto(base + '/__dev/components');
+    await page.locator('#demo-dialog-open').click();
+    const dialog = page.locator('.app-dialog__panel');
+    const dropdown = dialog.locator('#demo-dialog');
+    await dropdown.click();
+    const menu = dialog.locator('.app-menu__panel');
+    const dropdownBox = await dropdown.boundingBox();
+    const menuBox = await menu.boundingBox();
+    assert.ok(Math.abs(menuBox.width - dropdownBox.width) < 1 && Math.abs(menuBox.x - dropdownBox.x) < 1);
+    await page.mouse.click(8, 8);
+    await menu.waitFor({ state: 'hidden' });
+    assert.ok(await dialog.isVisible(), 'Outside click dismisses a dropdown without dismissing its dialog');
+
+    const field = dialog.locator('#demo-dialog-date').locator('..');
+    await field.locator('.temporal-trigger').click();
+    const calendar = dialog.locator('.app-temporal');
+    await page.waitForFunction(() => document.querySelector('.app-temporal')?.getAttribute('aria-modal') === 'true');
+    const calendarBox = await calendar.boundingBox();
+    const fieldBox = await field.boundingBox();
+    assert.ok(Math.abs(calendarBox.x - fieldBox.x) < 1 && Math.abs(calendarBox.width - fieldBox.width) < 1);
+    const calendarHeader = calendar.locator('.app-temporal__navigation');
+    const footer = calendar.getByRole('button', { name: 'Apply', exact: true });
+    assert.ok((await calendarHeader.boundingBox()).y >= 12);
+    const footerBox = await footer.boundingBox();
+    assert.ok(footerBox.y + footerBox.height < 618, 'Apply remains in the viewport');
+    assert.ok(await calendar.locator('.app-temporal__content').evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'No clipped calendar when the full viewport has enough room');
+
+    await calendar.locator('.app-temporal__navigation button[aria-expanded]').click();
+    await calendar.getByRole('button', { name: /^Year/ }).click();
+    await menu.waitFor();
+    await page.mouse.click(8, 8);
+    await menu.waitFor({ state: 'hidden' });
+    assert.ok(await dialog.isVisible() && await calendar.isVisible(), 'Only the nested year menu closes');
+    await page.mouse.click(8, 8);
+    await calendar.waitFor({ state: 'hidden' });
+    assert.ok(await dialog.isVisible(), 'The second outside click closes only the date and time picker');
+    await page.mouse.click(8, 8);
+    await dialog.waitFor({ state: 'hidden' });
+
+    await page.setViewportSize({ width: 360, height: 520 });
+    await page.locator('#demo-dialog-open').click();
+    await field.locator('.temporal-trigger').click();
+    await calendar.getByRole('button', { name: 'Choose a time', exact: true }).waitFor();
+    assert.equal(await calendar.getByRole('listbox').count(), 0, 'Short viewports open the date step first');
+    await calendar.locator('[data-day="2026-11-06"]').click();
+    await calendar.getByRole('button', { name: 'Choose a time', exact: true }).click();
+    const hours = calendar.getByRole('listbox', { name: 'Hours' });
+    await hours.waitFor();
+    const dateAction = await calendar.getByRole('button', { name: 'Date', exact: true }).boundingBox();
+    const applyAction = await calendar.getByRole('button', { name: 'Apply', exact: true }).boundingBox();
+    assert.ok(Math.abs(dateAction.width - applyAction.width) < 1, 'The two time-step actions share the full footer width');
+    await hours.press('Home');
+    await hours.press('ArrowDown');
+    await calendar.getByRole('button', { name: 'Apply', exact: true }).click();
+    assert.equal(await dialog.locator('#demo-dialog-date').inputValue(), '11/06/2026 01:30');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+
+    await page.goto(base + '/settings/appearance');
+    await page.locator('#appearance-palette').waitFor();
+    const readThumb = () => page.locator('html').evaluate(el => {
+      const thumb = getComputedStyle(el, '::-webkit-scrollbar-thumb');
+      return {
+        color: thumb.backgroundColor,
+        inset: thumb.borderRightWidth,
+        clip: thumb.backgroundClip,
+        arrow: getComputedStyle(el, '::-webkit-scrollbar-button').display,
+        track: getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor,
+      };
+    });
+    const original = await readThumb();
+    await page.locator('#appearance-palette').click();
+    await page.locator('#appearance-palette-menu').getByRole('menuitemradio', { name: /amber/i }).click();
+    const amber = await readThumb();
+    assert.notEqual(amber.color, original.color, 'Changing the accent recolors the scrollbar immediately');
+    assert.equal(amber.inset, '4px');
+    assert.equal(amber.clip, 'padding-box');
+    assert.equal(amber.arrow, 'none');
+    assert.equal(amber.track, 'rgba(0, 0, 0, 0)');
+    await context.close();
+  }
+
   for (const width of [320, 393, 1440]) for (const locale of ['en', 'ru']) {
     const context = await browser.newContext({ viewport: { width, height: 920 }, hasTouch: width < 768, isMobile: width < 768, ignoreHTTPSErrors: true });
     await context.addInitScript(({ locale }) => { localStorage.setItem('platform.locale', locale); localStorage.setItem('platform.theme', 'dark'); }, { locale });
@@ -51,6 +142,15 @@ try {
     await page.locator('#demo-date').waitFor();
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     assert.equal(await overflow(), false);
+    if (width === 320 && locale === 'en') {
+      const help = page.getByRole('button', { name: 'Help: Responsive table', exact: true });
+      await help.tap();
+      const tip = page.getByRole('tooltip');
+      await tip.waitFor();
+      assert.ok(await tip.textContent(), 'The question mark opens its explanation on touch');
+      await help.tap();
+      await tip.waitFor({ state: 'hidden' });
+    }
     if (width < 768) {
       const sizes = await page.locator('.components-view__temporal').evaluate((card) => {
         const c = getComputedStyle(card); const button = card.querySelector('.app-disclosure__trigger');
@@ -63,11 +163,24 @@ try {
     const dateControl = page.locator('#demo-date').locator('..');
     await dateControl.locator('.temporal-trigger').click();
     const calendar = page.locator('.app-temporal:not([aria-hidden="true"])'); await calendar.waitFor();
+    await page.waitForFunction(() => {
+      const panel = document.querySelector('.app-temporal');
+      const field = document.getElementById('demo-date')?.closest('.app-input__control');
+      if (!panel || !field) return false;
+      const maxWidth = visualViewport.width - 24;
+      return Math.abs(panel.getBoundingClientRect().width - Math.min(Math.max(field.getBoundingClientRect().width, 220), maxWidth)) < 1;
+    });
     const selected = calendar.locator('[data-day="2026-11-05"]');
     await selected.focus(); await selected.press('ArrowRight'); await page.keyboard.press('Enter');
     assert.equal(await page.locator('#demo-date').inputValue(), locale === 'ru' ? '06.11.2026' : '11/06/2026');
     assert.equal(await dateControl.locator('.temporal-trigger').getAttribute('aria-expanded'), 'false');
     if (width === 320 && locale === 'en') {
+      // Keep the anchor visible in the keyboard's simulated viewport, independently
+      // of where the calendar card sits in the gallery.
+      await dateControl.evaluate(field => field.closest('[data-app-scroll]').scrollBy({
+        top: field.getBoundingClientRect().top - 216,
+        behavior: 'instant',
+      }));
       const slowEntry = await page.addStyleTag({ content: ':root { --motion-enter-duration: 2s; }' });
       await dateControl.locator('.temporal-trigger').press('Enter');
       await page.waitForFunction(() => document.querySelector('.temporal-enter-active')?.getAnimations().some(animation => animation.playState === 'running'));
@@ -75,7 +188,7 @@ try {
       await calendar.locator('.app-temporal__navigation button[aria-expanded]').press('Enter');
       const year = calendar.locator('.app-temporal__jump .app-dropdown__trigger').nth(1);
       await year.focus();
-      const pageScroll = await page.evaluate(() => window.scrollY);
+      const pageScroll = await page.locator('[data-app-scroll]').evaluate(scroll => scroll.scrollTop);
       await page.keyboard.press('ArrowUp');
       const menu = calendar.getByRole('menu', { name: 'Year', exact: true });
       await menu.waitFor();
@@ -83,7 +196,7 @@ try {
         const focused = document.activeElement;
         const row = focused.getBoundingClientRect();
         const bounds = list.getBoundingClientRect();
-        return { inList: list.contains(focused), visible: row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1, listScroll: list.scrollTop, pageScroll: window.scrollY };
+        return { inList: list.contains(focused), visible: row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1, listScroll: list.scrollTop, pageScroll: document.querySelector('[data-app-scroll]').scrollTop };
       });
       assert.ok(focusedOption.inList && focusedOption.visible && focusedOption.listScroll > 0, 'Opening at the last year reveals the focused option');
       assert.equal(focusedOption.pageScroll, pageScroll, 'Revealing the year scrolls only its menu');
@@ -107,6 +220,23 @@ try {
 
     await page.locator('#demo-time').locator('..').locator('.temporal-trigger').click();
     const wheels = calendar.getByRole('listbox');
+    if (width === 1440) {
+      const wheel = wheels.first();
+      await wheel.press('Home');
+      await wheel.hover();
+      const band = calendar.locator('.app-time-wheel__selection').first();
+      const before = await band.boundingBox();
+      const active = wheel.getByRole('option', { selected: true });
+      for (const [delta, expected] of [[120, '01'], [960, '02'], [-120, '01'], [-960, '00'], [-120, '00']]) {
+        await page.mouse.wheel(0, delta);
+        await active.filter({ hasText: new RegExp(`^${expected}$`) }).waitFor();
+        assert.equal(await active.innerText(), expected, `Wheel delta ${delta} moves exactly one row, stopping at the boundary`);
+      }
+      assert.deepEqual(await band.boundingBox(), before, 'The selection band does not move when rolling time');
+      assert.ok(await active.evaluate((row) =>
+        getComputedStyle(row).transitionDuration.split(',').every((duration) => parseFloat(duration) === 0),
+      ), 'Rolling time does not animate the active row');
+    }
     for (const [index, amount] of [[0, 7], [1, 5]]) {
       const wheel = wheels.nth(index);
       await wheel.press('Home');
@@ -163,25 +293,50 @@ try {
       assert.equal(await close.count(), 1, 'There is only one close control');
       assert.equal(await dialog.locator('.app-dialog__footer').count(), 0);
       const session = await context.newCDPSession(page);
-      const drag = async (distance) => {
+      const drag = async (fraction) => {
         await grip.waitFor();
         await grip.hover();
+        await page.locator('.app-dialog.dialog-enter-active').waitFor({ state: 'detached' });
         const box = await grip.boundingBox();
         const panel = await dialog.boundingBox();
+        const distance = Math.round(panel.height * fraction);
         const x = Math.round(box.x + box.width / 2);
         const y = Math.round(box.y + box.height / 2);
         await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + distance }] });
-        await page.waitForFunction((top) => document.querySelector('.app-dialog__panel').getBoundingClientRect().top > top + 12, panel.y);
+        const dragTo = async (pixels) => {
+          await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + pixels }] });
+          await page.waitForFunction((top) => Math.abs(document.querySelector('.app-dialog__panel').getBoundingClientRect().top - top) < 2, panel.y + pixels);
+          return await page.locator('.app-dialog').evaluate(el => parseFloat(getComputedStyle(el, '::before').backdropFilter.match(/[\d.]+/)[0]));
+        };
+        const firstBlur = await dragTo(Math.round(distance / 2));
+        const draggedBlur = await dragTo(distance);
+        assert.ok(firstBlur < 6 && draggedBlur < firstBlur && draggedBlur > 0, 'The backdrop progressively clears as the sheet follows the finger');
+        await page.evaluate(() => {
+          const sheet = document.querySelector('.app-dialog');
+          const panel = sheet.querySelector('.app-dialog__panel');
+          const frames = [];
+          window.__sheetRelease = frames;
+          const start = performance.now();
+          const sample = () => {
+            if (!sheet.isConnected) return;
+            if (!sheet.classList.contains('app-dialog--dragging')) {
+              frames.push(panel.getBoundingClientRect().top);
+            }
+            if (performance.now() - start < 850) requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        });
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        return panel.y;
+        return { rest: panel.y, dragged: panel.y + distance, bottom: panel.y + panel.height };
       };
       try {
-        const restingTop = await drag(30);
-        await page.waitForFunction((top) => Math.abs(document.querySelector('.app-dialog__panel').getBoundingClientRect().top - top) < 1, restingTop);
+        const short = await drag(.45);
+        await page.waitForFunction((top) => Math.abs(document.querySelector('.app-dialog__panel').getBoundingClientRect().top - top) < 1, short.rest);
+        assert.ok((await page.evaluate(() => window.__sheetRelease)).some(y => y > short.rest + 1 && y < short.dragged - 1), 'A partial swipe animates home from the released position');
         assert.equal(await dialog.isVisible(), true, 'A short swipe returns the dialog to its resting position');
-        await drag(134);
-        await dialog.waitFor({ state: 'hidden' });
+        const long = await drag(.6);
+        await page.locator('.app-dialog').waitFor({ state: 'detached' });
+        assert.ok((await page.evaluate(() => window.__sheetRelease)).some(y => y > long.dragged + 1 && y < long.bottom - 1), 'A committed swipe animates the remaining distance instead of disappearing');
         assert.ok(await opener.evaluate(el => el === document.activeElement), 'Swipe dismissal restores focus');
       } finally {
         await session.detach();

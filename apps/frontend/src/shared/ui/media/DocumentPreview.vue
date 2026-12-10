@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
+import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import {
   ArrowDown,
   ArrowUp,
@@ -40,7 +45,8 @@ const scrollArea = ref<HTMLElement>();
 const canvasWidth = ref(720);
 const runs = shallowRef<TextRun[]>([]);
 const text = ref('');
-const wrapCode = ref(false);
+const narrow = useMediaQuery('(max-width: 767px)');
+const wrapCode = ref(narrow.value);
 const sections = shallowRef<OfficeSection[]>([]);
 const section = ref(0);
 const truncated = ref(false);
@@ -112,7 +118,7 @@ watch(
     zoom.value = 100;
     section.value = 0;
     truncated.value = false;
-    wrapCode.value = false;
+    wrapCode.value = narrow.value;
     tool.value = null;
     matches.value = [];
 
@@ -326,6 +332,17 @@ function nextMatch(direction: number) {
   go(matches.value[match.value]!);
 }
 
+function documentSearchShortcut(event: KeyboardEvent): void {
+  const direction = matchesShortcut(event, 'documentNext')
+    ? 1
+    : matchesShortcut(event, 'documentPrevious')
+      ? -1
+      : 0;
+  if (!direction) return;
+  event.preventDefault();
+  nextMatch(direction);
+}
+
 async function copy() {
   const current = props.file;
   try {
@@ -358,7 +375,6 @@ watch(page, async () => {
 });
 
 const actions = computed<MenuItem[]>(() => {
-  if (state.value === 'error') return [{ id: 'doc:retry', label: t('media.retryPreview') }];
   if (state.value !== 'ready') return [];
   const items: MenuItem[] = [];
   if (pdf.value) {
@@ -471,9 +487,6 @@ function submitPage() {
 
 function action(id: string): void {
   switch (id) {
-    case 'doc:retry':
-      retry.value++;
-      break;
     case 'doc:previous':
       go(page.value - 1);
       break;
@@ -523,29 +536,26 @@ defineExpose({ actions, action });
 
 <template>
   <div class="app-document-preview">
-    <p
+    <div
       v-if="state === 'loading'"
       role="status"
+      :aria-label="t('media.loading')"
     >
-      {{ t('media.loading') }}
-    </p>
-    <div
-      v-else-if="state !== 'ready'"
-      class="document-state"
-      :role="state === 'error' ? 'alert' : 'status'"
-    >
-      <p>
-        {{
-          t(
-            state === 'unsupported'
-              ? 'media.unsupportedPreview'
-              : state === 'limited'
-                ? 'media.previewLimit'
-                : 'media.documentError',
-          )
-        }}
-      </p>
+      <AppSkeleton
+        variant="text"
+        :lines="5"
+      />
     </div>
+    <AppErrorState
+      v-else-if="state === 'error'"
+      :message="t('media.documentError')"
+      retry
+      @retry="retry++"
+    />
+    <AppEmptyState
+      v-else-if="state !== 'ready'"
+      :title="t(state === 'unsupported' ? 'media.unsupportedPreview' : 'media.previewLimit')"
+    />
     <template v-else>
       <div
         v-if="pdf"
@@ -583,7 +593,8 @@ defineExpose({ actions, action });
             type="search"
             enterkeyhint="search"
             maxlength="160"
-            @keydown.f3.prevent="nextMatch($event.shiftKey ? -1 : 1)"
+            :aria-keyshortcuts="`${shortcutAria('documentNext')} ${shortcutAria('documentPrevious')}`"
+            @keydown="documentSearchShortcut"
           />
           <output
             class="document-tool__status"
@@ -759,8 +770,7 @@ defineExpose({ actions, action });
   overflow-wrap: anywhere;
 }
 .document-content,
-.document-canvas,
-.document-state {
+.document-canvas {
   min-width: 0;
   max-height: 65dvh;
   overflow: auto;
@@ -769,9 +779,6 @@ defineExpose({ actions, action });
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-card-m);
-}
-.document-state {
-  text-align: center;
 }
 .document-canvas canvas {
   display: block;

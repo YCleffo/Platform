@@ -25,6 +25,14 @@ export function isReady(asset: MediaAsset): boolean {
   return asset.status === 'READY';
 }
 
+export function isPreviewProcessing(asset: MediaAsset): boolean {
+  return asset.mediaState === 'PENDING' || asset.mediaState === 'PROCESSING';
+}
+
+export function didPreviewFail(asset: MediaAsset): boolean {
+  return asset.mediaState === 'FAILED';
+}
+
 export function inferMediaKind(file: File): MediaKind {
   const mime = (file.type || '').toLowerCase();
   if (mime.startsWith('image/')) return 'image';

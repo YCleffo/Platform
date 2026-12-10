@@ -410,12 +410,11 @@ function isEdge(day: string): boolean {
   visibility: hidden;
 }
 .app-calendar-grid__day--disabled {
-  color: var(--text-3);
-  background: var(--disabled-surface);
+  color: var(--disabled-text);
   cursor: default;
 }
-.app-calendar-grid__day--today {
-  border-color: var(--accent);
+.app-calendar-grid__day--today:not(:disabled) {
+  border-color: var(--selected-accent);
 }
 .app-calendar-grid__day--range {
   background: var(--accent-soft);
@@ -436,7 +435,7 @@ function isEdge(day: string): boolean {
   bottom: var(--space-2);
   width: 4px;
   height: 4px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--accent);
 }
 .app-calendar-grid__day--selected::after {

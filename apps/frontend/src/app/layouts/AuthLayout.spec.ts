@@ -23,7 +23,7 @@ describe('AuthLayout', () => {
     });
 
     try {
-      const card = wrapper.find('.auth-layout__card').element;
+      const card = wrapper.get('.app-auth-frame__card').element;
       const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
       card.dispatchEvent(event);
 

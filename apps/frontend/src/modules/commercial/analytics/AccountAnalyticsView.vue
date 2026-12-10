@@ -184,13 +184,15 @@ watch(
         </AppCard>
       </div>
 
-      <AppPageSection :title="$t('analytics.activity')">
+      <AppPageSection
+        :title="$t('analytics.activity')"
+        :help="$t('analytics.activityHint', { days: data.days })"
+      >
         <template #actions>
           <AppBadge variant="neutral">
             {{ $t('analytics.events', { count: data.audit.events }) }}
           </AppBadge>
         </template>
-        <p class="analytics__muted">{{ $t('analytics.activityHint', { days: data.days }) }}</p>
         <div
           class="analytics__bars"
           role="img"
@@ -350,7 +352,7 @@ watch(
 .analytics__bar {
   flex: 1;
   min-width: 2px;
-  border-radius: 2px 2px 0 0;
+  border-radius: var(--radius-detail-s) var(--radius-detail-s) 0 0;
   background: var(--accent);
   transition: var(--theme-transition);
 }
@@ -396,7 +398,7 @@ watch(
   grid-column: 1 / -1;
   height: 8px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-badge-pill);
   background: var(--surface-hover);
 }
 .analytics__row-fill {

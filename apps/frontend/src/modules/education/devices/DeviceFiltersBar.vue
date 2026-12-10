@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import { AppIcon } from '@/shared/ui/icons';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import { useEducationI18n } from '../i18n';
 import { deviceStates, type DeviceClassroom } from './api';
 
@@ -34,13 +34,14 @@ const hasFilters = computed(
 </script>
 
 <template>
-  <div class="edu-filter-bar">
-    <div class="edu-filter-bar__fields">
+  <AppToolbar>
+    <template #filters>
       <AppDropdown
         id="classroom-filter"
         v-model="selectedClassroomId"
         :label="t('education.classroom')"
         show-label
+        size="s"
         :options="classroomOptions"
       />
       <AppDropdown
@@ -48,6 +49,7 @@ const hasFilters = computed(
         v-model="selectedStatus"
         :label="t('education.deviceStatus')"
         show-label
+        size="s"
         :options="statusOptions"
       />
       <AppInput
@@ -55,35 +57,29 @@ const hasFilters = computed(
         v-model="searchQuery"
         :label="t('education.searchComputers')"
         maxlength="80"
+        size="s"
       />
-    </div>
-    <div class="edu-filter-bar__actions">
-      <p
-        class="edu-filter-summary"
-        role="status"
-      >
-        {{ t('education.resultsCount', { count }) }}
-      </p>
+    </template>
+    <template #actions>
       <AppButton
         v-if="hasFilters"
         type="button"
-        variant="soft"
+        variant="ghost"
+        size="s"
         icon="close"
         :label="t('education.resetFilters')"
         @click="emit('reset')"
       />
       <AppButton
         :label="t('education.refresh')"
-        type="button"
-        @click="emit('refresh')"
+        icon="restart"
+        size="s"
         variant="ghost"
-        tooltip
-      >
-        <AppIcon
-          name="restart"
-          :size="18"
-        />
-      </AppButton>
-    </div>
-  </div>
+        @click="emit('refresh')"
+      />
+    </template>
+    <template #summary>
+      <span role="status">{{ t('education.resultsCount', { count }) }}</span>
+    </template>
+  </AppToolbar>
 </template>

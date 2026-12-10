@@ -71,6 +71,7 @@ async function onCreated(accountId: string): Promise<void> {
   <AppCollectionPage
     class="cabinet"
     :title="$t('cabinet.title')"
+    title-visually-hidden
     width="standard"
     :loading="store.loading"
     :error="store.errorMessage"

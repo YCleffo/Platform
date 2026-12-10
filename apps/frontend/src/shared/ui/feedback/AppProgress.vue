@@ -21,11 +21,14 @@ const props = withDefaults(
   },
 );
 
-const percent = computed(() => {
-  if (props.indeterminate || props.value === null) return null;
-  const max = props.max > 0 ? props.max : 100;
-  return Math.max(0, Math.min(100, (props.value / max) * 100));
+const maximum = computed(() => (Number.isFinite(props.max) && props.max > 0 ? props.max : 100));
+const current = computed(() => {
+  if (props.indeterminate || props.value === null || !Number.isFinite(props.value)) return null;
+  return Math.max(0, Math.min(maximum.value, props.value));
 });
+const percent = computed(() =>
+  current.value === null ? null : (100 * current.value) / maximum.value,
+);
 </script>
 
 <template>
@@ -36,8 +39,8 @@ const percent = computed(() => {
     :aria-label="labelledBy ? undefined : label"
     :aria-labelledby="labelledBy"
     aria-valuemin="0"
-    :aria-valuemax="max"
-    :aria-valuenow="percent === null ? undefined : Math.round(percent)"
+    :aria-valuemax="maximum"
+    :aria-valuenow="current ?? undefined"
   >
     <span
       class="app-progress__bar"
@@ -56,11 +59,11 @@ const percent = computed(() => {
 }
 
 .app-progress--s {
-  height: 4px;
+  height: var(--space-4);
 }
 
 .app-progress--m {
-  height: 6px;
+  height: var(--space-6);
 }
 
 .app-progress__bar {

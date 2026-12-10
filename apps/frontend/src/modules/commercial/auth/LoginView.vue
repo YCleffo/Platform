@@ -5,10 +5,7 @@ import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useForm } from '@/shared/composables/useForm';
 import { email as emailRule, required } from '@/shared/validation/rules';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
+import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -56,12 +53,19 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <AppFormShell
+  <AppSignInForm
+    v-model:email="form.values.email"
+    v-model:password="form.values.password"
     :title="$t('auth.signIn')"
     :error="message"
+    email-id="login-email"
+    password-id="login-password"
+    :email-error="form.errors.email ? $t(form.errors.email) : undefined"
+    :password-error="form.errors.password ? $t(form.errors.password) : undefined"
+    :submitting="submitting"
     @submit="onSubmit"
   >
-    <template #form>
+    <template #notice>
       <p
         v-if="route.query.reset === 'success'"
         class="auth-form__notice"
@@ -69,34 +73,8 @@ async function onSubmit(): Promise<void> {
       >
         {{ $t('auth.resetSuccess') }}
       </p>
-      <AppInput
-        id="login-email"
-        v-model="form.values.email"
-        :label="$t('auth.email')"
-        :error="form.errors.email ? $t(form.errors.email) : undefined"
-        type="email"
-        autocomplete="email"
-        inputmode="email"
-        required
-      />
-      <AppPasswordInput
-        id="login-password"
-        v-model="form.values.password"
-        :label="$t('auth.password')"
-        :error="form.errors.password ? $t(form.errors.password) : undefined"
-        autocomplete="current-password"
-        required
-      />
-      <AppButton
-        leading-icon="login"
-        type="submit"
-        :loading="submitting"
-        block
-      >
-        {{ $t('auth.signIn') }}
-      </AppButton>
     </template>
-    <template #form-footer>
+    <template #footer>
       <RouterLink :to="{ name: 'password-reset-request' }">
         {{ $t('auth.forgotPassword') }}
       </RouterLink>
@@ -109,7 +87,7 @@ async function onSubmit(): Promise<void> {
         </RouterLink>
       </p>
     </template>
-  </AppFormShell>
+  </AppSignInForm>
 </template>
 
 <style scoped>

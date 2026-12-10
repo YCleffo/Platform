@@ -165,12 +165,12 @@ export async function uiLogin(page, actor, operator = false) {
   await page.goto(APP + (operator ? '/operator' : '/login'));
   await page.locator(operator ? '#operator-email' : '#login-email').fill(actor.email);
   await page.locator(operator ? '#operator-password' : '#login-password').fill(env.E2E_PASSWORD);
-  await page.locator(operator ? '.operator-console__login button[type=submit]' : 'form button[type=submit]').click();
+  await page.locator('.app-sign-in button[type=submit]').click();
   if (operator) {
     await page.locator('#operator-code').waitFor();
     await page.locator('#operator-recovery').check();
     await page.locator('#operator-code').fill(actor.recovery.shift());
-    await page.locator('.operator-console__login button[type=submit]').click();
+    await page.locator('.app-sign-in button[type=submit]').click();
     await page.locator('.operator-console__tabs').waitFor();
   } else {
     const recoveryInput = page.locator('#mfa-recovery');

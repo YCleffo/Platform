@@ -30,8 +30,10 @@ function read(path) {
 const files = walk(source).map((path) => ({ path, name: normalized(path), text: read(path) }));
 const modules = files.filter((file) => file.name.startsWith('modules/'));
 
-const canonicalPage = /(?:pages\/App(?:Page|PageHeader|PageSection|CollectionPage|EntityPage|FormPage)|settings\/AppSettings(?:Page|Section|Row)|surfaces\/AppFormShell)\.vue$/;
-const headingOwner = /(?:pages\/App(?:PageHeader|PageSection|CollectionPage|EntityPage|FormPage)|settings\/AppSettings(?:Page|Section)|surfaces\/AppFormShell)\.vue$/;
+const canonicalPage = /(?:pages\/App(?:Page|PageHeader|PageSection|CollectionPage|EntityPage|FormPage)|settings\/AppSettings(?:Page|Section|Row)|surfaces\/App(?:FormShell|SignInForm))\.vue$/;
+const headingOwner = /(?:pages\/App(?:PageHeader|PageSection|CollectionPage|EntityPage|FormPage)|settings\/AppSettings(?:Page|Section)|surfaces\/App(?:FormShell|SignInForm))\.vue$/;
+const forbiddenScrollHelp = /tableScrollHint|scrollHelp|прокрутите\s+таблицу|смахните.{0,35}столбц|scroll (?:the )?table|swipe.{0,35}(?:columns|table)/iu;
+const sharedControlTokens = /(?:^|[;{\s])--(?:accent(?:-hover|-pressed)?|on-accent|surface(?:-hover)?|text-[123]|border|control-h-[sml]|focus-ring)\s*:/m;
 
 function imports(code) {
   const ast = ts.createSourceFile('component.ts', code, ts.ScriptTarget.Latest, true);
@@ -91,9 +93,11 @@ function routeRendersPage(path, visiting = new Set()) {
   if (renderedPage) return true;
   visiting.add(path);
   const roots = descriptor.template?.ast?.children.filter((node) => node.type === 1) ?? [];
-  return roots.some(({ tag }) => {
-    const reference = bindings.get(componentTag(tag));
+  return roots.some((root) => {
+    const reference = bindings.get(componentTag(root.tag));
     const target = reference ? sourcePath(path, reference) : null;
+    if (target === join(source, 'app/layouts/AppWorkspaceShell.vue'))
+      return templateElements(root).some(({ tag }) => componentTag(tag) === 'router-view');
     return target?.endsWith('.vue') && existsSync(target) && routeRendersPage(target, visiting);
   });
 }
@@ -119,6 +123,10 @@ function standardPageViolations(file, { route = false, specializedTable = false 
   })) violations.add('shared UI depends on a feature');
   if (file.name.startsWith('modules/')) {
     for (const node of elements) {
+      if (node.tag === 'input' && node.props.some((prop) =>
+        prop.type === 6 && prop.name === 'type' &&
+        ['search', 'checkbox', 'radio'].includes(prop.value?.content),
+      )) violations.add('native copy of a canonical control');
       if (node.tag === 'h1') violations.add('native page heading');
       if (node.tag === 'table' && !specializedTable) violations.add('local table');
       if (
@@ -144,8 +152,44 @@ function standardPageViolations(file, { route = false, specializedTable = false 
     if (descriptor.styles.some(({ content }) =>
       /:deep\(|\.(?:app-(?:page(?:-header|-section)?|collection-page|entity-page|form-page|settings-(?:row|section|page)|data-table|pagination))__[\w-]+[^{}]*\{/.test(content),
     )) violations.add('shared UI styles overridden');
+    if (descriptor.styles.some(({ content }) => sharedControlTokens.test(content)))
+      violations.add('module redefines a semantic control token');
   }
   return [...violations];
+}
+
+function invalidCanonicalSlots(file) {
+  const { elements, bindings } = inspectVue(file);
+  return elements.flatMap((element) => {
+    const component = bindings.get(componentTag(element.tag));
+    if (!canonicalPage.test(component ?? '')) return [];
+    const target = sourcePath(file.path, component);
+    if (!target || !existsSync(target)) return [];
+    const { descriptor } = parse(read(target));
+    const slots = templateElements(descriptor.template?.ast)
+      .filter(({ tag }) => tag === 'slot');
+    if (slots.some((slot) => slot.props.some((prop) => prop.type === 7 && prop.arg?.content === 'name')))
+      return [];
+    const slotNames = new Set(slots.map((slot) => slot.props.find(
+      (prop) => prop.type === 6 && prop.name === 'name',
+    )?.value?.content ?? 'default'));
+    return element.children.flatMap((child) =>
+      child.type === 1 && child.tag === 'template'
+        ? child.props.filter((prop) => prop.type === 7 && prop.name === 'slot' && prop.arg?.isStatic)
+          .map((prop) => prop.arg.content).filter((name) => !slotNames.has(name))
+          .map((name) => `${file.name}: ${element.tag} does not consume #${name}`)
+        : [],
+    );
+  });
+}
+
+function rendersAdaptiveList(file) {
+  const { elements, bindings } = inspectVue(file);
+  return elements.some((element) =>
+    /\/data\/AppDataTable\.vue$/.test(bindings.get(componentTag(element.tag)) ?? '') &&
+    element.props.some((prop) => prop.type === 6 && prop.name === 'mobile-layout' && prop.value?.content === 'list') &&
+    element.props.some((prop) => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'rows'),
+  );
 }
 
 test('page-level h1 headings belong to canonical page headers', () => {
@@ -218,13 +262,23 @@ test('route-focus landmarks own a canonical keyboard skip link', () => {
   const offenders = files.filter(({ name }) => name.endsWith('.vue')).flatMap((file) => {
     const { bindings, elements } = inspectVue(file);
     const value = (element, name) => element.props.find((prop) => prop.type === 6 && prop.name === name)?.value?.content;
+    const target = (element, name) => {
+      const literal = value(element, name);
+      if (literal) return ['literal', literal];
+      const binding = element.props.find((prop) =>
+        prop.type === 7 && prop.name === 'bind' && prop.arg?.isStatic && prop.arg.content === name,
+      )?.exp?.content?.trim();
+      return binding && /^[A-Za-z_$][\w$]*$/.test(binding) ? ['binding', binding] : [];
+    };
     return elements.filter((element) =>
       element.tag === 'main' && element.props.some((prop) => prop.type === 6 && prop.name === 'data-route-focus'),
     ).filter((landmark) => {
-      const id = value(landmark, 'id');
-      return !id || value(landmark, 'tabindex') !== '-1' || !elements.some((element) =>
-        /\/navigation\/AppSkipLink\.vue$/.test(bindings.get(componentTag(element.tag)) ?? '') && value(element, 'target') === id,
-      );
+      const [kind, id] = target(landmark, 'id');
+      return !id || value(landmark, 'tabindex') !== '-1' || !elements.some((element) => {
+        const [targetKind, link] = target(element, 'target');
+        return /\/navigation\/AppSkipLink\.vue$/.test(bindings.get(componentTag(element.tag)) ?? '') &&
+          targetKind === kind && link === id;
+      });
     }).map(() => file.name);
   });
   assert.deepEqual(offenders, [], 'route focus and skip links should target the same main landmark');
@@ -245,10 +299,7 @@ test('route components adopt a canonical page or section template', () => {
   }
 
   const allow = new Map([
-    ['app/layouts/AppLayout.vue', 'Application chrome and primary route outlet'],
     ['app/layouts/AuthLayout.vue', 'Shared public authentication frame'],
-    ['modules/admin/AdminLayout.vue', 'Admin chrome and session-scoped route outlet'],
-    ['modules/education/EducationLayout.vue', 'Organization-scoped Education route outlet'],
     ['modules/chat/UniversalChatPage.vue', 'Resizable master/detail conversation workspace'],
     ['modules/education/assessment/StudentAssessmentRunner.vue', 'Timed assessment workflow'],
     ['modules/education/assessment/AssessmentEditorView.vue', 'Interactive assessment constructor'],
@@ -275,6 +326,32 @@ test('rendered templates preserve shared UI boundaries and ownership', () => {
   assert.deepEqual(findings, []);
 });
 
+test('canonical page slot names match the declaring template', () => {
+  assert.deepEqual(modules.filter(({ name }) => name.endsWith('.vue')).flatMap(invalidCanonicalSlots), []);
+});
+
+test('modules do not teach users to scroll tables or redefine control tokens', () => {
+  assert.deepEqual(modules.filter(({ text }) => forbiddenScrollHelp.test(text)).map(({ name }) => name), []);
+  assert.deepEqual(modules.filter(({ name, text }) =>
+    name.endsWith('.css') && sharedControlTokens.test(text),
+  ).map(({ name }) => name), []);
+});
+
+test('routes that need student or lesson worklists render an adaptive list with real rows', () => {
+  for (const view of ['AttendanceView', 'JournalView', 'PeopleView', 'GroupView']) {
+    const file = modules.find(({ name }) => name === `modules/education/${view}.vue`);
+    assert.ok(file && rendersAdaptiveList(file), view);
+  }
+  const name = 'modules/example/Fixture.vue';
+  const sample = (template) => ({
+    name, path: join(source, name),
+    text: `<script setup>import Table from '@/shared/ui/data/AppDataTable.vue';</script><template>${template}</template>`,
+  });
+  assert.ok(rendersAdaptiveList(sample('<Table :rows="participants" mobile-layout="list" />')));
+  assert.equal(rendersAdaptiveList(sample('<Table :rows="participants" />')), false);
+  assert.equal(rendersAdaptiveList(sample('<div mobile-layout="list" />')), false);
+});
+
 test('architecture checks reject unused imports and structurally duplicated UI', () => {
   const header = "import Heading from '@/shared/ui/pages/AppPageHeader.vue';";
   const settings = "import Settings from '@/shared/ui/settings/AppSettingsSection.vue';";
@@ -290,6 +367,8 @@ test('architecture checks reject unused imports and structurally duplicated UI',
     [collection, '<Collection empty="No records"><AddRecordDialog /></Collection>', '', 'collection overlay inside the stateful content slot'],
     [errorState, '<ErrorState :action-label="retryText" @action="reload" />', '', 'outdated error retry contract'],
     [header, '<Heading title="Page" />', '.example .app-page-header__title { color: red }', 'shared UI styles overridden'],
+    [header, '<Heading title="Page" />', '.example { --control-h-m: 16px }', 'module redefines a semantic control token'],
+    [header, '<main><Heading title="Page" /><input type="search" /></main>', '', 'native copy of a canonical control'],
   ];
   for (const [script, template, style, expected] of fixtures) {
     const name = 'modules/example/Fixture.vue';
@@ -299,4 +378,15 @@ test('architecture checks reject unused imports and structurally duplicated UI',
   const name = 'shared/ui/Fixture.vue';
   const text = '<script setup>import Feature from "../../modules/example/Feature.vue";</script><template><Feature /></template>';
   assert.deepEqual(standardPageViolations({ name, path: join(source, name), text }), ['shared UI depends on a feature']);
+  const moduleName = 'modules/example/Fixture.vue';
+  const sample = (template) => ({
+    name: moduleName, path: join(source, moduleName),
+    text: `<script setup>${collection}</script><template>${template}</template>`,
+  });
+  assert.deepEqual(invalidCanonicalSlots(sample('<Collection><template #toolbar><input type="hidden" /></template></Collection>')), []);
+  assert.deepEqual(standardPageViolations(sample('<Collection><input type="file" hidden /></Collection>')), []);
+  assert.equal(invalidCanonicalSlots(sample('<Collection><template #header-action>Save</template></Collection>')).length, 1);
+  assert.equal(forbiddenScrollHelp.test("const value = t('education.tableScrollHint')"), true);
+  assert.equal(forbiddenScrollHelp.test('Прокрутите таблицу по горизонтали'), true);
+  assert.equal(forbiddenScrollHelp.test('Show attendance for the selected lesson'), false);
 });

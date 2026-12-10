@@ -56,8 +56,11 @@ final readonly class EducationService
         $now = $this->clock->now()->setTimezone(new DateTimeZone($scope->timezone));
         $result = match ($operation) {
             'header', 'profile' => $this->roster()->header($scope, $now),
-            'groups' => $this->lessons()->groups($scope, $offset),
+            'groups' => $this->roster()->groups($scope, $offset, $query),
             'group' => $this->lessons()->group($scope, Input::uuid($id)),
+            'group_links' => $this->roster()->groupLinks($scope, Input::uuid($id), $offset),
+            'group_scheduled_lessons' => $this->lessons()->groupScheduledLessons($scope, Input::uuid($id), $offset),
+            'group_attendance' => $this->lessons()->groupAttendance($scope, Input::uuid($id), $query, $offset),
             'group_students' => $this->lessons()->groupStudents($scope, Input::uuid($id), $offset),
             'students' => $this->roster()->studentsPage($scope, $offset),
             'candidates' => $this->roster()->candidatesPage($scope, $offset),
@@ -109,6 +112,9 @@ final readonly class EducationService
             Input::only($input, []);
             return $this->fileService()->deleteFile($scope, Input::uuid($id));
         }
+        if ($operation === 'enroll_student' && isset($input['studentId'])) {
+            $this->students()->assertStudent($scope, Input::uuid($input['studentId']));
+        }
         if ($this->curriculum !== null) {
             $originalScope = $scope;
             $scope = match ($operation) {
@@ -138,6 +144,13 @@ final readonly class EducationService
             'create_group' => $this->roster()->createGroup($scope, $input),
             'update_group' => $this->roster()->updateGroup($scope, Input::uuid($id), $input),
             'archive_group' => $this->roster()->archiveGroup($scope, Input::uuid($id)),
+            'link_group', 'unlink_group' => $this->roster()->setGroupLink(
+                $scope,
+                Input::uuid($id),
+                Input::uuid($studentId),
+                $input,
+                $operation === 'link_group',
+            ),
             'enroll_student' => $this->roster()->enrollStudent($scope, $input),
             'remove_group_student' => $this->roster()->removeGroupStudent($scope, Input::uuid($id), Input::uuid($studentId)),
             'transfer_student' => $this->roster()->transferStudent($scope, Input::uuid($id), Input::uuid($studentId), $input),

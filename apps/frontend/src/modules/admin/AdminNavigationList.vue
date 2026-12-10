@@ -7,11 +7,8 @@ defineProps<{
   sections: readonly AdminSection[];
   activeRoute: string;
   collapsed?: boolean;
-  touch?: boolean;
   resizing?: boolean;
 }>();
-
-defineEmits<{ select: [] }>();
 </script>
 
 <template>
@@ -39,9 +36,7 @@ defineEmits<{ select: [] }>();
         :icon="item.icon"
         :active="activeRoute === item.name"
         :collapsed="collapsed"
-        :touch="touch"
         :resizing="resizing"
-        @select="$emit('select')"
       />
     </div>
     <div class="admin-navigation-list__footer">
@@ -50,8 +45,6 @@ defineEmits<{ select: [] }>();
         :label="$t('admin.customerSite')"
         :icon="LayoutGrid"
         :collapsed="collapsed"
-        :touch="touch"
-        @select="$emit('select')"
       />
     </div>
   </nav>

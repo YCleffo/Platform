@@ -105,7 +105,7 @@ async function login(actor, redirect) {
     try {
       await page.waitForURL((url) => url.pathname + url.search === target);
     } catch (error) {
-      const loginFeedback = (await page.locator('.education-login [role="alert"]').allTextContents())
+      const loginFeedback = (await page.locator('.app-sign-in [role="alert"]').allTextContents())
         .map((message) => message.trim()).filter(Boolean).join(' ').slice(0, 200);
       throw new Error(
         `Expected ${target}, reached ${new URL(page.url()).pathname}; Education context HTTP statuses: ${contextStatuses.join(', ') || 'none'}; sign-in feedback: ${loginFeedback || 'none'}.`,
@@ -355,7 +355,7 @@ async function verifyStudent(teacher, first) {
   assert.equal(await page.locator('.app-bottom-nav').isVisible(), false);
   await page.setViewportSize({ width: 393, height: 852 });
   assert.equal((await api('/student/home')).nextLesson.id, first.lesson.id);
-  await page.locator('a[href="/student/documents"]:visible').click();
+  await page.locator('.edu-student-shortcuts a[href="/student/documents"]').click();
   const bytes = Buffer.from('Disposable student document\n');
   const name = 'student-document.txt';
   await page
@@ -365,9 +365,29 @@ async function verifyStudent(teacher, first) {
   await file.waitFor();
   await student.reopen();
   await file.waitFor();
-  await file.getByRole('button', { name: 'Просмотр' }).click();
   const preview = page.getByRole('dialog', { name });
-  await preview.getByText('Disposable student document').waitFor();
+  const storageFailures = [];
+  const failed = (request) => {
+    const host = new URL(request.url()).host;
+    if (host.endsWith(':18339')) storageFailures.push(request.failure()?.errorText ?? 'transport failure');
+  };
+  const response = (result) => {
+    const url = new URL(result.url());
+    if ((url.host.endsWith(':18339') || url.pathname.startsWith('/api/storage/')) && result.status() >= 400)
+      storageFailures.push(`${result.request().method()} ${result.status()}`);
+  };
+  page.on('requestfailed', failed);
+  page.on('response', response);
+  try {
+    await file.getByRole('button', { name: 'Просмотр' }).click();
+    await preview.getByText('Disposable student document').waitFor();
+  } catch (cause) {
+    const content = await preview.innerText({ timeout: 1000 }).catch(() => 'No preview dialog');
+    throw new Error(`Private document preview did not render. ${content.slice(0, 180)}. Storage: ${storageFailures.join(', ') || 'no failed transport reported'}.`, { cause });
+  } finally {
+    page.off('requestfailed', failed);
+    page.off('response', response);
+  }
   await page.keyboard.press('Escape');
   await preview.waitFor({ state: 'hidden' });
   const downloaded = page.waitForEvent('download');
@@ -483,14 +503,19 @@ async function verifyParent(teacher, first) {
   }
   await api(`/parent/children/${second.id}/notifications`, { status: 404 });
   await page.setViewportSize({ width: 320, height: 740 });
-  assert.ok(await page.locator('.edu-parent-nav').evaluate((nav) => {
+  assert.ok(await page.locator('.app-bottom-nav').evaluate((nav) => {
     const viewport = nav.getBoundingClientRect();
-    return nav.scrollWidth > nav.clientWidth && [...nav.querySelectorAll('a')].every((link) => {
+    return nav.scrollWidth <= nav.clientWidth + 1 && [...nav.querySelectorAll('a')].every((link) => {
       const target = link.getBoundingClientRect();
-      return target.height >= 44 && target.width >= 44 && target.top >= viewport.top &&
-        target.bottom <= viewport.bottom;
+      return target.height >= 44 && target.width >= 44 && target.left >= viewport.left &&
+        target.right <= viewport.right + 1;
     });
-  }), 'Parent tabs should stay in one independently scrollable row at 320px');
+  }), 'Parent bottom tabs should fit within the viewport and remain touch targets at 320px');
+  await page.getByRole('button', { name: 'Открыть меню', exact: true }).click();
+  const parentMenu = page.getByRole('dialog', { name: 'Меню', exact: true });
+  await parentMenu.locator('a[aria-current="page"][href^="/parent/notifications"]').waitFor();
+  await page.keyboard.press('Escape');
+  await parentMenu.waitFor({ state: 'hidden' });
   await page.setViewportSize({ width: 393, height: 852 });
   assert.equal(await page.locator('a[href^="/student/"], a[href^="/lessons/"]').count(), 0);
   const secondHome = `**/api/education/parent/children/${second.id}/home`;
@@ -597,7 +622,7 @@ async function verifyDevice(teacher, student, next) {
   await form.locator('#education-device-number').fill('F06-1');
   await form.locator('#education-device-name').fill('Учебный компьютер');
   await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
-  const card = page.locator('.edu-seat-card').filter({ hasText: 'Учебный компьютер' });
+  const card = page.getByTestId('device-row').filter({ hasText: 'Учебный компьютер' });
   await card.getByText('нет на связи', { exact: true }).waitFor();
 
   const resource = 'device-management';
@@ -694,8 +719,70 @@ async function verifyDevice(teacher, student, next) {
 try {
   const teacher = await login(fixture.accounts.teacher, '/today');
   if (role === 'teacher') {
-    const { verifyEnrollmentToJournal } = await import('./e2e-education-teacher.mjs');
-    await verifyEnrollmentToJournal(teacher, { otherOrganizationId: fixture.otherOrganizationId });
+    const { verifyEnrollmentToJournal, verifyGroupLifecycle } = await import('./e2e-education-teacher.mjs');
+    const first = await verifyEnrollmentToJournal(teacher, { otherOrganizationId: fixture.otherOrganizationId });
+    await verifyGroupLifecycle(teacher, first, {
+      personId: fixture.accounts.student.personId,
+      openTeacher: (path) => login(fixture.accounts.teacher, path),
+      async verifyRoles({ sourcePath, targetPath, first, weekDate }) {
+        const observer = fixture.accounts.observer;
+        const administrator = fixture.accounts.administrator;
+        await teacher.api(`${sourcePath}/teachers`, { method: 'PUT',
+          body: { accountIds: [observer.id, administrator.id] } });
+        const view = `${sourcePath}/attendance?date=${weekDate}`;
+        const reader = await login(observer, view);
+        try {
+          await reader.page.getByRole('table').getByText('Присутствует', { exact: true }).waitFor();
+          assert.equal(await reader.page.locator(`#attendance-${first.lesson.id}-${first.student.id}`).count(), 0);
+          await reader.api(`/lessons/${first.lesson.id}/participants/${first.student.id}`, {
+            method: 'PUT', body: { status: 'absent' }, status: 403,
+          });
+          assert.deepEqual((await reader.api(`${sourcePath}/links`)).items, []);
+          await reader.api(targetPath, { status: 404 });
+        } finally {
+          await reader.page.context().close();
+        }
+        const admin = await login(administrator, view);
+        try {
+          await admin.page.locator(`#attendance-${first.lesson.id}-${first.student.id}`).waitFor();
+          await admin.api(`/lessons/${first.lesson.id}/participants/${first.student.id}`, {
+            method: 'PUT', body: { status: 'present' },
+          });
+        } finally {
+          await admin.page.context().close();
+        }
+      },
+      async openPortals(record) {
+        const pupil = await activateStudent(teacher, record);
+        const invite = await inviteParent(teacher.page, record, fixture.accounts.parent);
+        const family = await login(fixture.accounts.parent, '/parent/activate');
+        await activateParent(family.page, invite.code, true);
+        return {
+          async verify({ historical, futureA, futureB, comment, student }) {
+            await navigateClientSide(pupil.page, `/student/diary/${historical.id}`);
+            await pupil.page.getByText(comment, { exact: true }).waitFor();
+            const lesson = await pupil.api(`/student/lessons/${historical.id}`);
+            assert.equal(lesson.attendance, 'present');
+            assert.equal(lesson.resultStatus, 'mastered');
+            assert.equal(lesson.groupId, historical.groupId);
+            assert.deepEqual(lesson.materials, []);
+            await pupil.api(`/student/lessons/${futureA.id}`, { status: 404 });
+            assert.equal((await pupil.api(`/student/lessons/${futureB.id}`)).attendance, 'pending');
+            await navigateClientSide(family.page, '/parent/diary');
+            await family.page.getByText(comment, { exact: false }).first().waitFor();
+            const diary = await family.api(`/parent/children/${student.id}/diary`, { studentId: student.id });
+            assert.equal(diary.items.find(({ id }) => id === historical.id)?.resultStatus, 'mastered');
+            assert.ok(!diary.items.some(({ id }) => id === futureA.id));
+            await pupil.api(`/lessons/${historical.id}/participants/${student.id}`, {
+              method: 'PUT', body: { status: 'absent' }, status: 403,
+            });
+            await family.api(`/lessons/${historical.id}/participants/${student.id}`, {
+              method: 'PUT', body: { status: 'absent' }, status: 403,
+            });
+          },
+        };
+      },
+    });
   } else {
     const first = await schedule(
       teacher,

@@ -6,6 +6,7 @@ type Content = string | boolean | undefined;
 
 const margin = 8;
 const gap = 8;
+const delayedOpenMs = 500;
 const triggers = new WeakMap<
   HTMLElement,
   { update: (content: Content) => void; destroy: () => void }
@@ -29,7 +30,10 @@ function positionTooltip(trigger: HTMLElement, bubble: HTMLElement, preferRight:
   )
     return false;
 
-  bubble.style.setProperty('--app-tooltip-max-width', `${width - 2 * margin}px`);
+  bubble.style.setProperty(
+    '--app-tooltip-max-width',
+    `${Math.min(width * 0.6, width - 2 * margin)}px`,
+  );
   bubble.style.setProperty('--app-tooltip-max-height', `${height - 2 * margin}px`);
   const box = bubble.getBoundingClientRect();
   const centerX = anchor.left + (anchor.width - box.width) / 2;
@@ -56,13 +60,20 @@ function positionTooltip(trigger: HTMLElement, bubble: HTMLElement, preferRight:
   return true;
 }
 
-function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boolean) {
+function connectTooltip(
+  trigger: HTMLElement,
+  content: Content,
+  preferRight: boolean,
+  press: boolean,
+  delayed: boolean,
+) {
   const lifetime = new AbortController();
   let active: AbortController | undefined;
   let bubble: HTMLElement | undefined;
   let described: HTMLElement | undefined;
   let frame = 0;
   let closeTimer = 0;
+  let openTimer = 0;
   let hoveringTrigger = false;
   let hoveringBubble = false;
   let keyboardFocus = false;
@@ -70,6 +81,7 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
   const getContent = () => (content === true ? trigger.getAttribute('aria-label') : content) || '';
 
   function hide() {
+    cancelShow();
     clearTimeout(closeTimer);
     cancelAnimationFrame(frame);
     frame = 0;
@@ -80,6 +92,22 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
     bubble = undefined;
     hoveringBubble = false;
     if (dismissActive === hide) dismissActive = undefined;
+  }
+
+  function cancelShow() {
+    clearTimeout(openTimer);
+    openTimer = 0;
+  }
+
+  function requestShow() {
+    if (!delayed || bubble) {
+      show();
+    } else if (!openTimer) {
+      openTimer = window.setTimeout(() => {
+        openTimer = 0;
+        if (hoveringTrigger || keyboardFocus) show();
+      }, delayedOpenMs);
+    }
   }
 
   function reposition() {
@@ -183,7 +211,13 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
       },
       { capture: true, signal },
     );
-    document.addEventListener('pointerdown', hide, { capture: true, signal });
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!(press && event.target instanceof Node && trigger.contains(event.target))) hide();
+      },
+      { capture: true, signal },
+    );
 
     const resize = new ResizeObserver(schedulePosition);
     resize.observe(trigger);
@@ -208,14 +242,25 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
     (event) => {
       if (event.pointerType === 'touch') return;
       hoveringTrigger = true;
-      show();
+      requestShow();
     },
     { signal },
   );
+  if (press) {
+    trigger.addEventListener(
+      'click',
+      () => {
+        if (bubble && !hoveringTrigger && !keyboardFocus) hide();
+        else show();
+      },
+      { signal },
+    );
+  }
   trigger.addEventListener(
     'pointerleave',
     () => {
       hoveringTrigger = false;
+      if (!keyboardFocus) cancelShow();
       scheduleHide();
     },
     { signal },
@@ -225,7 +270,7 @@ function connectTooltip(trigger: HTMLElement, content: Content, preferRight: boo
     (event) => {
       if (!(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
       keyboardFocus = true;
-      show();
+      requestShow();
     },
     { signal },
   );
@@ -269,7 +314,13 @@ function syncTooltip(trigger: HTMLElement, { value, modifiers }: DirectiveBindin
   }
   const existing = triggers.get(trigger);
   if (existing) existing.update(value);
-  else triggers.set(trigger, connectTooltip(trigger, value, Boolean(modifiers.right)));
+  else
+    triggers.set(
+      trigger,
+      connectTooltip(
+        trigger, value, Boolean(modifiers.right), Boolean(modifiers.press), Boolean(modifiers.delayed),
+      ),
+    );
 }
 
 export const vTooltip: ObjectDirective<HTMLElement, Content> = {

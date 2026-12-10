@@ -32,7 +32,7 @@ describe('primary navigation', () => {
     const router = createAppRouter(createMemoryHistory());
     await router.push('/');
     const wrapper = mount(AppLayout, {
-      global: { plugins: [pinia, router, i18n], stubs: { RouterView: true } },
+      global: { plugins: [pinia, router, i18n], stubs: { RouterView: true, Teleport: true } },
     });
     try {
       for (const path of [
@@ -64,6 +64,7 @@ describe('primary navigation', () => {
 
   it('switches sections only for an intentional swipe on the mobile page surface', async () => {
     vi.stubGlobal('innerWidth', 393);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     const pinia = createPinia();
     setActivePinia(pinia);
     beginSession({ access_token: 'access', refresh_token: 'refresh' });
@@ -101,6 +102,9 @@ describe('primary navigation', () => {
 
       touch(main, 'touchstart', 220, 100);
       touch(main, 'touchmove', 160, 108);
+      await flushPromises();
+      expect(router.currentRoute.value.path).toBe('/');
+      expect(wrapper.get('.app-layout__route').classes()).toContain('app-layout__route--scrubbing');
       touch(main, 'touchend', 120, 108);
       await flushPromises();
       expect(router.currentRoute.value.path).toBe('/cabinet');

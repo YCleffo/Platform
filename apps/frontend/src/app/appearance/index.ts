@@ -1,11 +1,16 @@
+import { normalizeHex } from '@/shared/formatting/color';
 import { computed, reactive, readonly, ref } from 'vue';
 import {
   applyFontFamilyToRoot,
   applyPaletteToRoot,
+  DEFAULT_PALETTE,
   FONT_STACKS,
-  normalizeHex,
+  PALETTE_PRESETS,
+  palettePresetById,
+  SURFACE_CONTRAST,
   type ColorMode,
   type FontFamilyKey,
+  type PalettePreset,
 } from '@/app/theme/palette';
 
 export type Density = 'compact' | 'comfortable' | 'spacious';
@@ -19,10 +24,16 @@ export interface Appearance {
   buttonPaddingX: number;
   buttonPaddingY: number;
   shadows: Shadows;
+  surfaceContrast: number;
   animations: boolean;
   animationSpeed: number;
   themeDuration: number;
+  menuShortcutHints: boolean;
+  mobileNavLabel: boolean;
+  shortcutRecordingHint: boolean;
+  noteRules: boolean;
   fontFamily: FontFamilyKey;
+  palettePresetId: string | null;
   colorMode: ColorMode;
   accentColor: string;
   backgroundColor: string;
@@ -40,10 +51,12 @@ export const DEFAULT_APPEARANCE: Readonly<Appearance> = Object.freeze({
   animations: true,
   animationSpeed: 1,
   themeDuration: 200,
+  menuShortcutHints: true,
+  mobileNavLabel: true,
+  shortcutRecordingHint: true,
+  noteRules: true,
   fontFamily: 'inter',
-  colorMode: 'default',
-  accentColor: '#2260FF',
-  backgroundColor: '#F6F8FC',
+  ...DEFAULT_PALETTE,
 });
 
 export const APPEARANCE_PRESETS = {
@@ -102,16 +115,50 @@ function stepped(
 }
 
 function isColorMode(value: unknown): value is ColorMode {
-  return value === 'default' || value === 'accent' || value === 'custom' || value === 'monochrome';
+  return value === 'default' || value === 'custom' || value === 'monochrome';
 }
 
 function isFontFamily(value: unknown): value is FontFamilyKey {
   return typeof value === 'string' && value in FONT_STACKS;
 }
 
+function paletteForStoredColors(
+  id: unknown,
+  mode: ColorMode,
+  accent: string,
+  background: string,
+): PalettePreset | undefined {
+  const stored = palettePresetById(id);
+  if (stored || id === null) return stored;
+  if (mode === 'default') return palettePresetById(DEFAULT_PALETTE.palettePresetId);
+  // Older preferences did not store preset identity. Infer it only when the
+  // original colors still identify one. Never reset an unknown accent to blue.
+  const matching = PALETTE_PRESETS.filter(
+    (preset) => preset.mode !== 'default' && preset.accent === accent,
+  );
+  const exact = matching.find(
+    (preset) =>
+      preset.mode === mode && (preset.background ?? DEFAULT_PALETTE.backgroundColor) === background,
+  );
+  return exact ?? matching.find((preset) => preset.mode === 'monochrome');
+}
+
 export function normalizeAppearance(value: unknown): Appearance {
   const v = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const d = DEFAULT_APPEARANCE;
+  // Older accent-only preferences now use the full tonal palette.
+  const colorMode =
+    v.colorMode === 'accent' ? 'monochrome' : isColorMode(v.colorMode) ? v.colorMode : d.colorMode;
+  const accentColor =
+    colorMode === 'default' ? d.accentColor : normalizeHex(v.accentColor, d.accentColor);
+  const enteredBackground = normalizeHex(v.backgroundColor, d.backgroundColor);
+  const preset = paletteForStoredColors(
+    v.palettePresetId,
+    colorMode,
+    accentColor,
+    enteredBackground,
+  );
+  const baselineBackground = preset?.background ?? d.backgroundColor;
   return {
     density: v.density === 'compact' || v.density === 'spacious' ? v.density : d.density,
     fontScale: stepped(v.fontScale, d.fontScale, NUMERIC_STEPS.fontScale),
@@ -119,6 +166,7 @@ export function normalizeAppearance(value: unknown): Appearance {
     radiusScale: stepped(v.radiusScale, d.radiusScale, NUMERIC_STEPS.radiusScale),
     buttonPaddingX: stepped(v.buttonPaddingX, d.buttonPaddingX, NUMERIC_STEPS.buttonPaddingX),
     buttonPaddingY: stepped(v.buttonPaddingY, d.buttonPaddingY, NUMERIC_STEPS.buttonPaddingY),
+    surfaceContrast: stepped(v.surfaceContrast, d.surfaceContrast, SURFACE_CONTRAST),
     shadows:
       v.shadows === 'none' || v.shadows === 'subtle' || v.shadows === 'strong'
         ? v.shadows
@@ -126,10 +174,21 @@ export function normalizeAppearance(value: unknown): Appearance {
     animations: typeof v.animations === 'boolean' ? v.animations : d.animations,
     animationSpeed: stepped(v.animationSpeed, d.animationSpeed, NUMERIC_STEPS.animationSpeed),
     themeDuration: stepped(v.themeDuration, d.themeDuration, NUMERIC_STEPS.themeDuration),
+    menuShortcutHints: typeof v.menuShortcutHints === 'boolean' ? v.menuShortcutHints : d.menuShortcutHints,
+    mobileNavLabel: typeof v.mobileNavLabel === 'boolean' ? v.mobileNavLabel : d.mobileNavLabel,
+    shortcutRecordingHint:
+      typeof v.shortcutRecordingHint === 'boolean' ? v.shortcutRecordingHint : d.shortcutRecordingHint,
+    noteRules: typeof v.noteRules === 'boolean' ? v.noteRules : d.noteRules,
     fontFamily: isFontFamily(v.fontFamily) ? v.fontFamily : d.fontFamily,
-    colorMode: isColorMode(v.colorMode) ? v.colorMode : d.colorMode,
-    accentColor: normalizeHex(v.accentColor, d.accentColor),
-    backgroundColor: normalizeHex(v.backgroundColor, d.backgroundColor),
+    palettePresetId: preset?.id ?? null,
+    colorMode,
+    accentColor,
+    // Only separate colors have a background override. Else keep the preset's
+    // baseline so switching back never resurrects an abandoned override.
+    backgroundColor:
+      colorMode === 'custom'
+        ? normalizeHex(v.backgroundColor, baselineBackground)
+        : baselineBackground,
   };
 }
 
@@ -154,7 +213,8 @@ const state = reactive<Appearance>(readStored());
 const systemReduced = ref(false);
 const accountInterfacePolicy = ref<{ animations: boolean; transparency: boolean } | null>(null);
 const reducedMotion = computed(
-  () => !state.animations || systemReduced.value || accountInterfacePolicy.value?.animations === false,
+  () =>
+    !state.animations || systemReduced.value || accountInterfacePolicy.value?.animations === false,
 );
 /** Session-only policy; never writes account data into browser appearance preferences. */
 export function setAccountInterfacePolicy(
@@ -167,7 +227,9 @@ let stop: (() => void) | undefined;
 const history = ref<Appearance[]>([]);
 let editSnapshot: Appearance | undefined;
 function equal(a: Appearance, b: Appearance): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return (Object.keys(DEFAULT_APPEARANCE) as Array<keyof Appearance>).every(
+    (key) => a[key] === b[key],
+  );
 }
 function remember(value: Appearance): void {
   history.value = [...history.value.slice(-19), { ...value }];
@@ -178,6 +240,39 @@ function beginEdit(): void {
 function endEdit(): void {
   if (editSnapshot && !equal(editSnapshot, state)) remember(editSnapshot);
   editSnapshot = undefined;
+}
+
+let previewedPreset: PalettePreset | undefined;
+
+function renderPalette(root: HTMLElement): void {
+  applyPaletteToRoot(root, {
+    colorMode: previewedPreset?.mode ?? state.colorMode,
+    accentColor: previewedPreset?.accent ?? state.accentColor,
+    backgroundColor: previewedPreset
+      ? (previewedPreset.background ?? DEFAULT_PALETTE.backgroundColor)
+      : state.backgroundColor,
+    resolvedTheme: root.dataset.theme === 'dark' ? 'dark' : 'light',
+    surfaceContrast: state.surfaceContrast,
+  });
+}
+
+function previewPalettePreset(id?: string): void {
+  const next = palettePresetById(id);
+  if (next === previewedPreset) return;
+  previewedPreset = next;
+  const root = document.documentElement;
+  applyAtomically(root, () => renderPalette(root));
+}
+
+function applyAtomically(root: HTMLElement, render: () => void): void {
+  const ownsColorLock = root.dataset.themeChanging === undefined;
+  if (ownsColorLock) root.dataset.themeChanging = '';
+  try {
+    render();
+    if (ownsColorLock) void root.offsetWidth;
+  } finally {
+    if (ownsColorLock) delete root.dataset.themeChanging;
+  }
 }
 
 function apply(): void {
@@ -195,20 +290,17 @@ function apply(): void {
     '--ui-radius-scale': String(state.radiusScale),
     '--ui-button-padding-x': `${state.buttonPaddingX}px`,
     '--ui-button-padding-y': `${state.buttonPaddingY}px`,
-    '--ui-shadow-strength': String({ none: 0, subtle: 0.6, normal: 1, strong: 1.4 }[state.shadows]),
+    '--ui-shadow-strength': String(
+      { none: 0, subtle: 0.38, normal: 1, strong: 1.85 }[state.shadows],
+    ),
+    '--ui-shadow-depth': String({ none: 0, subtle: 0.7, normal: 1, strong: 1.4 }[state.shadows]),
     '--ui-motion-scale': String(reduced ? 0 : 1 / state.animationSpeed),
     '--ui-theme-duration': `${state.themeDuration}ms`,
   };
   for (const [key, value] of Object.entries(values)) root.style.setProperty(key, value);
 
-  const resolvedTheme = root.dataset.theme === 'dark' ? 'dark' : 'light';
   applyFontFamilyToRoot(root, state.fontFamily);
-  applyPaletteToRoot(root, {
-    colorMode: state.colorMode,
-    accentColor: state.accentColor,
-    backgroundColor: state.backgroundColor,
-    resolvedTheme,
-  });
+  renderPalette(root);
 }
 
 /** Re-applies dynamic palette after a light/dark theme switch. */
@@ -216,8 +308,9 @@ export function refreshAppearancePalette(): void {
   apply();
 }
 
-function persist(): void {
-  apply();
+function persist(atomicPalette = false): void {
+  if (atomicPalette) applyAtomically(document.documentElement, apply);
+  else apply();
   try {
     localStorage.setItem(APPEARANCE_KEY, JSON.stringify(state));
     storageAvailable.value = true;
@@ -225,12 +318,20 @@ function persist(): void {
     storageAvailable.value = false;
   }
 }
-function updateAppearance(patch: Partial<Appearance>): void {
+function updateAppearance(patch: Partial<Appearance>): boolean {
   const next = normalizeAppearance({ ...state, ...patch });
-  if (equal(next, state)) return;
+  if (equal(next, state)) return false;
+  // A mode switch repaints the whole page. Commit its colors together so the
+  // selection indicator does not compete with hundreds of color transitions.
+  const atomicPalette =
+    (Object.keys(patch).length === 1 &&
+      patch.colorMode !== undefined &&
+      next.colorMode !== state.colorMode) ||
+    next.palettePresetId !== state.palettePresetId;
   if (!editSnapshot) remember({ ...state });
   Object.assign(state, next);
-  persist();
+  persist(atomicPalette);
+  return true;
 }
 function undoAppearance(): void {
   endEdit();
@@ -239,6 +340,44 @@ function undoAppearance(): void {
     Object.assign(state, previous);
     persist();
   }
+}
+const paletteColorDefaults = computed(() => {
+  const preset = palettePresetById(state.palettePresetId);
+  return {
+    accentColor: preset?.accent ?? state.accentColor,
+    backgroundColor: preset?.background ?? DEFAULT_PALETTE.backgroundColor,
+  };
+});
+const hasPaletteColorOverrides = computed(
+  () =>
+    state.accentColor !== paletteColorDefaults.value.accentColor ||
+    state.backgroundColor !== paletteColorDefaults.value.backgroundColor,
+);
+
+function resetPalette(): void {
+  endEdit();
+  updateAppearance(paletteColorDefaults.value);
+}
+function applyPalettePreset(preset: PalettePreset): void {
+  endEdit();
+  const known = palettePresetById(preset.id);
+  if (!known) return;
+  const hadPreview = !!previewedPreset;
+  previewedPreset = undefined;
+  const committed = updateAppearance({
+    palettePresetId: known.id,
+    colorMode: known.mode,
+    accentColor: known.accent,
+    backgroundColor: known.background ?? DEFAULT_PALETTE.backgroundColor,
+  });
+  if (!committed && hadPreview) {
+    const root = document.documentElement;
+    applyAtomically(root, () => renderPalette(root));
+  }
+}
+function resetAppearance(): void {
+  endEdit();
+  updateAppearance(DEFAULT_APPEARANCE);
 }
 const canUndo = computed(() => history.value.length > 0);
 const isDefault = computed(() => equal(state, { ...DEFAULT_APPEARANCE }));
@@ -255,6 +394,7 @@ export function initAppearance(): () => void {
   stop?.();
   history.value = [];
   editSnapshot = undefined;
+  previewedPreset = undefined;
   Object.assign(state, readStored());
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
   systemReduced.value = media.matches;
@@ -292,12 +432,16 @@ export function useAppearance() {
     undoAppearance,
     canUndo,
     isDefault,
+    hasPaletteColorOverrides,
+    applyPalettePreset,
+    previewPalettePreset,
+    resetPalette,
     activePreset,
     applyPreset: (preset: AppearancePreset) => {
       endEdit();
       updateAppearance(APPEARANCE_PRESETS[preset]);
     },
-    resetAppearance: () => updateAppearance({ ...DEFAULT_APPEARANCE }),
+    resetAppearance,
   };
 }
 

@@ -30,8 +30,8 @@ import { Layers } from '@/shared/ui/icons';
 .app-brand-link__mark {
   display: grid;
   place-items: center;
-  width: var(--control-h-m);
-  height: var(--control-h-m);
+  width: var(--control-size-m);
+  height: var(--control-size-m);
   border-radius: var(--radius-control-m);
   background: var(--accent);
   color: var(--on-accent);

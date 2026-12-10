@@ -6,7 +6,7 @@ describe('header breadcrumbs', () => {
     const trail = breadcrumbs('admin-profile-privacy-request', { id: 'private-record-id' }, t);
     expect(trail.map((item) => item.label)).toEqual([
       'navigation.core',
-      'admin.profile',
+      'navigation.profile',
       'navigation.privacy',
       'navigation.request',
     ]);

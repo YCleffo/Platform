@@ -52,12 +52,15 @@ describe('useForm', () => {
       fields: { email: { id: 'email', rules: [email] } },
     });
 
+    expect(form.isDirty.value).toBe(false);
     form.values.email = 'broken';
+    expect(form.isDirty.value).toBe(true);
     form.validate();
     expect(form.values.email).toBe('broken');
 
     form.reset();
     expect(form.values.email).toBe('');
+    expect(form.isDirty.value).toBe(false);
     expect(form.errors.email).toBeNull();
   });
 });

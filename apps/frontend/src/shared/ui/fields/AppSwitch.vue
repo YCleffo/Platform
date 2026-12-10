@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
   position: relative;
   width: var(--switch-width);
   height: var(--switch-height);
-  border-radius: 999px;
+  border-radius: var(--radius-badge-pill);
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--text-2);
   transition: var(--theme-transition);
@@ -159,7 +159,7 @@ onBeforeUnmount(() => {
   left: var(--switch-inset);
   width: var(--switch-thumb-size);
   height: var(--switch-thumb-size);
-  border-radius: 999px;
+  border-radius: var(--radius-badge-pill);
   background: var(--surface);
   box-shadow: var(--shadow-soft);
   border: 1px solid var(--border-strong);

@@ -21,6 +21,7 @@ const { t } = useI18n();
 <template>
   <AppDialog
     v-model="open"
+    confirm-close="sensitive"
     :title="t('developer.copySecret')"
   >
     <div class="dev-settings__dialog-body">

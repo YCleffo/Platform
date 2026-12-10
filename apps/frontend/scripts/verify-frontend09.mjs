@@ -100,14 +100,26 @@ try {
 
       await open(page, '/settings');
       await capture(page, variant, 'public-settings');
-      const appearance = page.locator('.app-tabs a[href="/settings"]');
-      assert.equal(await appearance.getAttribute('aria-current'), 'page');
+      await page.locator('[data-settings-section-link="settings-appearance"]').click();
+      await page.waitForURL('**/settings/appearance');
+      const appearance = page.getByRole('heading', {
+        level: 1,
+        name: variant.locale === 'ru' ? 'Внешний вид' : 'Appearance',
+        exact: true,
+      });
+      async function assertPublicAppearance() {
+        await appearance.waitFor();
+        await page.locator('.appearance-view').waitFor();
+        assert.equal(await appearance.count(), 1);
+        assert.equal(await page.locator('.settings-layout .app-tabs').count(), 0);
+      }
+      await assertPublicAppearance();
       assert.equal(await page.locator('a[href="/__dev/components"]').count(), 0);
       await open(page, '/__dev/components');
       await page.locator('.components-view').waitFor();
       await page.goBack();
-      await page.waitForURL('**/settings');
-      assert.equal(await appearance.getAttribute('aria-current'), 'page');
+      await page.waitForURL('**/settings/appearance');
+      await assertPublicAppearance();
       await page.goForward();
       await page.waitForURL('**/__dev/components');
       await page.reload({ waitUntil: 'domcontentloaded' });

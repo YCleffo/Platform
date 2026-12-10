@@ -6,16 +6,14 @@ import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useToast } from '@/shared/composables/useToast';
 import DeviceDetailDialog from './DeviceDetailDialog.vue';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
-import EducationState from '../EducationState.vue';
 import DeviceFiltersBar from './DeviceFiltersBar.vue';
-import DeviceSeatCard from './DeviceSeatCard.vue';
-import CreateDeviceForm from './CreateDeviceForm.vue';
-import EditDeviceDialog from './EditDeviceDialog.vue';
+import DeviceEditorDialog from './DeviceEditorDialog.vue';
 import DeviceAssignDialog from './DeviceAssignDialog.vue';
 import ClassroomManagerDialog from './ClassroomManagerDialog.vue';
-import { canDevice, deviceApi, type Device, type DeviceClassroom } from './api';
+import { canDevice, deviceApi, type Device, type DeviceClassroom, type DeviceStatus } from './api';
 import { useEducationWorkspace } from '../workspace';
-import { useEducationError } from '../resources';
+import { educationPageErrorKind, useEducationError } from '../resources';
+import type { EducationBadgeVariant } from '../status';
 import { useEducationI18n } from '../i18n';
 import { useDeviceList } from './useDeviceList';
 import { useDeviceDetail } from './useDeviceDetail';
@@ -23,9 +21,9 @@ import { useDeviceActions } from './useDeviceActions';
 import { useClassrooms } from './useClassrooms';
 import { useDeviceContext } from './deviceContext';
 import { useDeviceRealtime } from './useDeviceRealtime';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 
 const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
@@ -66,7 +64,11 @@ const {
 } = useDeviceList();
 
 const classrooms = useClassrooms({ selectedClassroomId, refreshDevices: refresh });
-const { data: allClassroomsData } = classrooms.all;
+const {
+  data: allClassroomsData,
+  error: allClassroomsError,
+  loading: allClassroomsLoading,
+} = classrooms.all;
 const {
   data: classroomPage,
   loading: classroomListLoading,
@@ -248,7 +250,37 @@ watch(
   { flush: 'sync' },
 );
 
-const ready = computed(() => !!deviceData.value && !!allClassroomsData.value);
+const pageError = computed(() => error.value || allClassroomsError.value);
+const pageLoading = computed(() => loading.value || allClassroomsLoading.value);
+const noDevices = computed(() => Boolean(deviceData.value) && !deviceItems.value.length);
+const columns = computed<AppDataTableColumn<Device>[]>(() => [
+  { key: 'name', label: t('education.deviceName'), mobile: 'primary' },
+  { key: 'status', label: t('education.deviceStatus') },
+  {
+    key: 'classroomName',
+    label: t('education.classroom'),
+    value: (row) => row.classroomName || t('education.noClassroom'),
+  },
+  { key: 'lastSeenAt', label: t('education.lastSeen'), format: 'datetime', mobile: 'hidden' },
+]);
+const statusVariants: Record<DeviceStatus, EducationBadgeVariant> = {
+  AVAILABLE: 'success',
+  ACTIVE: 'primary',
+  SYNCING_IN: 'info',
+  SYNCING_OUT: 'info',
+  CLEANUP: 'info',
+  PREPARING: 'warning',
+  RESERVED: 'warning',
+  RECOVERY_REQUIRED: 'danger',
+  ERROR: 'danger',
+  OFFLINE: 'neutral',
+};
+
+async function refreshPage(): Promise<void> {
+  await Promise.all([refresh(), classrooms.all.refresh()]);
+}
+
+const deviceRowAttrs = () => ({ 'data-testid': 'device-row' });
 const deviceItems = computed(() => deviceData.value?.items ?? []);
 const classroomOptions = computed(() => allClassroomsData.value?.items ?? []);
 const hasFilters = computed(
@@ -269,196 +301,213 @@ useDeviceRealtime({
 </script>
 
 <template>
-  <AppPage
-    class="edu-classroom-view"
+  <AppCollectionPage
+    :title="t('education.computers')"
+    title-visually-hidden
     width="wide"
+    :loading="pageLoading && !deviceData"
+    :error="pageError ? issue(pageError) : null"
+    :error-kind="educationPageErrorKind(pageError)"
+    :empty="noDevices ? t('education.noDevices') : null"
+    :search-active="noDevices && hasFilters"
+    :search-empty="t('education.noSearchResults')"
+    :offset="offset"
+    :limit="50"
+    :has-more="deviceData?.nextOffset != null"
+    :pagination-loading="loading"
+    @retry="refreshPage"
+    @clear-search="resetFilters"
+    @prev="previousPage"
+    @next="nextPage"
+    @update:offset="offset = $event"
   >
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="t('education.computers')"
+    <template #header-actions>
+      <AppButton
+        variant="secondary"
+        @click="showClassroomModal = true"
       >
-        <template #actions>
-          <AppButton
-            type="button"
-            variant="soft"
-            @click="showClassroomModal = true"
-          >
-            {{ t('education.manageClassrooms') }}
-          </AppButton>
-          <AppButton
-            type="button"
-            variant="primary"
-            @click="showCreate = !showCreate"
-          >
-            {{ t('education.addDevice') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+        {{ t('education.manageClassrooms') }}
+      </AppButton>
+      <AppButton
+        leading-icon="plus"
+        @click="showCreate = true"
+      >
+        {{ t('education.addDevice') }}
+      </AppButton>
     </template>
 
-    <DeviceFiltersBar
-      v-if="ready"
-      v-model:selected-classroom-id="selectedClassroomId"
-      v-model:selected-status="selectedStatus"
-      v-model:search-query="searchQuery"
-      :classrooms="classroomOptions"
-      :count="deviceItems.length"
-      @reset="resetFilters"
-      @refresh="refresh"
-    />
-
-    <EducationState
-      :loading="loading"
-      :error="error"
-      variant="list"
-      @retry="refresh"
-    />
-
-    <CreateDeviceForm
-      v-if="showCreate && ready"
-      v-model:number="createNumber"
-      v-model:name="createName"
-      v-model:classroom-id="createClassroomId"
-      :classrooms="classroomOptions"
-      :busy="createBusy"
-      :error="createError"
-      @submit="createDevice"
-      @cancel="showCreate = false"
-    />
-
-    <template v-if="deviceData">
-      <EducationState
-        v-if="!deviceItems.length"
-        :empty="t(hasFilters ? 'education.noSearchResults' : 'education.noDevices')"
+    <template #toolbar>
+      <DeviceFiltersBar
+        v-if="allClassroomsData"
+        v-model:selected-classroom-id="selectedClassroomId"
+        v-model:selected-status="selectedStatus"
+        v-model:search-query="searchQuery"
+        :classrooms="classroomOptions"
+        :count="deviceItems.length"
+        @reset="resetFilters"
+        @refresh="refreshPage"
       />
-      <div
-        v-else
-        class="edu-seats-grid"
-      >
-        <DeviceSeatCard
-          v-for="device in deviceItems"
-          :key="device.id"
-          :device="device"
-          :enrollment="enrollments.get(device.id)"
-          @details="openDetail"
-          @history="historyDevice = $event"
+    </template>
+
+    <AppDataTable
+      :columns="columns"
+      :rows="deviceItems"
+      :row-attrs="deviceRowAttrs"
+      row-key="id"
+      :label="t('education.computers')"
+      mobile-layout="list"
+      compact
+      framed
+    >
+      <template #cell-name="{ row }">
+        <strong class="device-list__name">
+          {{ row.name || t('education.computerNumber', { number: row.number }) }}
+        </strong>
+        <small
+          v-if="row.name"
+          class="device-list__number"
+        >
+          {{ row.number }}
+        </small>
+      </template>
+      <template #cell-status="{ row }">
+        <AppBadge
+          :variant="statusVariants[row.status]"
+          size="s"
+        >
+          {{ t(`education.device_${row.status.toLowerCase()}`) }}
+        </AppBadge>
+      </template>
+      <template #actions="{ row }">
+        <AppButton
+          icon="info"
+          :label="t('education.deviceDetails')"
+          variant="secondary"
+          size="s"
+          @click="openDetail(row)"
         />
-      </div>
+        <AppButton
+          icon="history"
+          :label="t('education.deviceHistory')"
+          variant="ghost"
+          size="s"
+          @click="historyDevice = row"
+        />
+      </template>
+    </AppDataTable>
 
-      <AppPagination
-        mode="offset"
-        :offset="offset"
-        :limit="50"
-        :has-more="deviceData.nextOffset !== null"
-        :label="t('education.computers')"
-        @prev="previousPage"
-        @next="nextPage"
-        @update:offset="offset = $event"
+    <template #overlays>
+      <DeviceEditorDialog
+        v-model:number="createNumber"
+        v-model:name="createName"
+        v-model:classroom-id="createClassroomId"
+        :open="showCreate"
+        :classrooms="classroomOptions"
+        :busy="createBusy"
+        :error="createError"
+        @submit="createDevice"
+        @close="showCreate = false"
+      />
+
+      <DeviceDetailDialog
+        :open="Boolean(detailId && !editingDevice && !assignDevice && !confirmation)"
+        :device="detail"
+        :loading="detailLoading"
+        :error="detailError"
+        :action-error="actionError"
+        :busy="actionBusy || detailLoading || !!detailError"
+        :enrollment="detail ? enrollments.get(detail.id) : undefined"
+        @close="setDetailOpen(false)"
+        @refresh="loadDetail"
+        @action="deviceAction"
+      />
+
+      <DeviceEditorDialog
+        v-model:number="editNumber"
+        v-model:name="editName"
+        v-model:classroom-id="editClassroomId"
+        :open="Boolean(editingDevice)"
+        editing
+        :classrooms="classroomOptions"
+        :busy="editBusy"
+        :submit-disabled="detailLoading || !canDevice(detail, 'edit')"
+        :error="editError"
+        @close="setEditOpen(false)"
+        @submit="saveEditDevice"
+      />
+
+      <DeviceAssignDialog
+        v-model:search="rosterSearch"
+        v-model:student-id="assignStudentId"
+        :open="Boolean(assignDevice)"
+        :device="assignDevice"
+        :students="filteredRoster"
+        :roster-loading="rosterLoading"
+        :roster-error="rosterError"
+        :busy="assignBusy"
+        :detail-loading="detailLoading"
+        :assign-allowed="assignAllowed"
+        :error="assignError"
+        @close="setAssignOpen(false)"
+        @assign="assign"
+        @retry="loadRoster"
+      />
+
+      <ClassroomManagerDialog
+        v-model:new-name="newClassroomName"
+        v-model:search="classroomSearch"
+        v-model:show-archived="showArchived"
+        v-model:editing-name="editingClassroomName"
+        :open="Boolean(showClassroomModal && allClassroomsData && !confirmation)"
+        :classrooms="classroomPage?.items ?? []"
+        :loading="classroomListLoading"
+        :list-error="classroomListError"
+        :error="classroomError"
+        :busy="classroomBusy"
+        :offset="classroomOffset"
+        :next-offset="classroomPage?.nextOffset ?? null"
+        :editing-id="editingClassroomId"
+        @close="setClassroomOpen(false)"
+        @create="createClassroom"
+        @rename="renameClassroom"
+        @edit="startClassroomEdit"
+        @cancel-edit="editingClassroomId = null"
+        @restore="restoreClassroom"
+        @archive="requestArchive"
+        @retry="refreshClassroomList"
+        @prev="previousClassroomPage"
+        @next="nextClassroomPage"
+      />
+
+      <DeviceHistoryDialog
+        v-if="historyDevice"
+        :key="historyDevice.id"
+        :device="historyDevice"
+        :organization-id="workspace.organizationId"
+        @close="historyDevice = null"
+      />
+      <AppConfirmDialog
+        v-if="confirmation"
+        :model-value="true"
+        :title="confirmation.title"
+        :description="confirmation.description"
+        :confirm-label="confirmation.title"
+        danger
+        @update:model-value="confirmation = null"
+        @confirm="confirmAction"
       />
     </template>
-
-    <DeviceDetailDialog
-      :open="Boolean(detailId)"
-      :device="detail"
-      :loading="detailLoading"
-      :error="detailError"
-      :action-error="actionError"
-      :busy="actionBusy || detailLoading || !!detailError"
-      :enrollment="detail ? enrollments.get(detail.id) : undefined"
-      @close="setDetailOpen(false)"
-      @refresh="loadDetail"
-      @action="deviceAction"
-    />
-
-    <EditDeviceDialog
-      v-model:number="editNumber"
-      v-model:name="editName"
-      v-model:classroom-id="editClassroomId"
-      :open="Boolean(editingDevice)"
-      :device-number="editingDevice?.number ?? null"
-      :classrooms="classroomOptions"
-      :busy="editBusy"
-      :loading="detailLoading"
-      :can-edit="canDevice(detail, 'edit')"
-      :error="editError"
-      @close="setEditOpen(false)"
-      @submit="saveEditDevice"
-    />
-
-    <DeviceAssignDialog
-      v-model:search="rosterSearch"
-      v-model:student-id="assignStudentId"
-      :open="Boolean(assignDevice)"
-      :device="assignDevice"
-      :students="filteredRoster"
-      :roster-loading="rosterLoading"
-      :roster-error="rosterError"
-      :busy="assignBusy"
-      :detail-loading="detailLoading"
-      :assign-allowed="assignAllowed"
-      :error="assignError"
-      @close="setAssignOpen(false)"
-      @assign="assign"
-      @retry="loadRoster"
-    />
-
-    <ClassroomManagerDialog
-      v-model:new-name="newClassroomName"
-      v-model:search="classroomSearch"
-      v-model:show-archived="showArchived"
-      v-model:editing-name="editingClassroomName"
-      :open="Boolean(showClassroomModal && allClassroomsData)"
-      :classrooms="classroomPage?.items ?? []"
-      :loading="classroomListLoading"
-      :list-error="classroomListError"
-      :error="classroomError"
-      :busy="classroomBusy"
-      :offset="classroomOffset"
-      :next-offset="classroomPage?.nextOffset ?? null"
-      :editing-id="editingClassroomId"
-      @close="setClassroomOpen(false)"
-      @create="createClassroom"
-      @rename="renameClassroom"
-      @edit="startClassroomEdit"
-      @cancel-edit="editingClassroomId = null"
-      @restore="restoreClassroom"
-      @archive="requestArchive"
-      @retry="refreshClassroomList"
-      @prev="previousClassroomPage"
-      @next="nextClassroomPage"
-    />
-
-    <DeviceHistoryDialog
-      v-if="historyDevice"
-      :key="historyDevice.id"
-      :device="historyDevice"
-      :organization-id="workspace.organizationId"
-      @close="historyDevice = null"
-    />
-    <AppConfirmDialog
-      v-if="confirmation"
-      :model-value="true"
-      :title="confirmation.title"
-      :description="confirmation.description"
-      :confirm-label="confirmation.title"
-      danger
-      @update:model-value="confirmation = null"
-      @confirm="confirmAction"
-    />
-  </AppPage>
+  </AppCollectionPage>
 </template>
 
 <style scoped>
-.edu-classroom-view {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-20);
+.device-list__name,
+.device-list__number {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
-.edu-seats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  gap: var(--space-16);
+.device-list__number {
+  color: var(--text-2);
 }
 </style>

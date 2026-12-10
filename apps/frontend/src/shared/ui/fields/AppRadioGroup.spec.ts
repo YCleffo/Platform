@@ -29,4 +29,20 @@ describe('AppRadioGroup', () => {
     await group.get('input[value="dark"]').setValue();
     expect(group.emitted('update:modelValue')).toEqual([['dark']]);
   });
+
+  it('keeps the choice label separate from the descriptive copy', () => {
+    const group = mount(AppRadioGroup, {
+      props: {
+        name: 'theme',
+        label: 'Theme',
+        modelValue: 'subtle',
+        variant: 'cards',
+        options: [{ id: 'preset-subtle', value: 'subtle', label: 'Subtle', description: 'A quiet palette' }],
+      },
+    });
+    const label = group.get('label#preset-subtle');
+    const input = label.get('input');
+    expect(label.get(`[id="${input.attributes('aria-labelledby')}"]`).text()).toBe('Subtle');
+    expect(label.get(`[id="${input.attributes('aria-describedby')}"]`).text()).toBe('A quiet palette');
+  });
 });

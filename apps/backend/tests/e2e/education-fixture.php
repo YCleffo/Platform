@@ -109,9 +109,13 @@ $result = $db->transaction(function () use ($db, $container, $command, $role, $s
     $kinds = $command === 'seed-roles'
         ? ['teacher', 'student', 'parent']
         : ['teacher', 'colleague', 'outsider', 'memberOnly'];
+    if ($role === 'teacher') {
+        $kinds = [...$kinds, 'observer', 'administrator'];
+    }
     foreach ($kinds as $kind) {
         $name = match ($kind) {
-            'teacher' => 'Юрий', 'colleague' => 'Анна', 'outsider' => 'Другой преподаватель', 'student' => 'Мира', 'parent' => 'Александра', default => 'Участник без назначения',
+            'teacher' => 'Юрий', 'colleague' => 'Анна', 'outsider' => 'Другой преподаватель', 'student' => 'Мира', 'parent' => 'Александра',
+            'observer' => 'Наблюдатель', 'administrator' => 'Администратор', default => 'Участник без назначения',
         };
         $person = (string) $db->createCommand("INSERT INTO core.persons(given_name,family_name,display_name) VALUES(:name,'Browser',:name) RETURNING id::text", [':name' => $name])->queryScalar();
         $account = (string) $db->createCommand("INSERT INTO core.accounts(person_id,account_type,status,label,locale,timezone)
@@ -127,8 +131,24 @@ $result = $db->transaction(function () use ($db, $container, $command, $role, $s
         if ($kind === 'student') {
             $db->createCommand("INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:account AS uuid),id FROM core.roles WHERE code='education.student'", [':account' => $account])->execute();
         }
-        if (!in_array($kind, ['student', 'parent'], true)) {
-            $db->createCommand("INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:account AS uuid),id FROM core.roles WHERE code='education.teacher'", [':account' => $account])->execute();
+        if ($kind === 'observer') {
+            $roleId = $db->createCommand(
+                "INSERT INTO core.roles(code,name) VALUES(:code,'Education attendance reader') RETURNING id::text",
+                [':code' => 'education.browser.reader.' . bin2hex(random_bytes(6))],
+            )->queryScalar();
+            $db->createCommand("INSERT INTO core.role_permissions(role_id,permission_id) SELECT CAST(:role AS uuid),id
+                FROM core.permissions WHERE code IN ('education.access','education.people.manage')", [':role' => $roleId])->execute();
+            $db->createCommand(
+                'INSERT INTO core.account_roles(account_id,role_id) VALUES(CAST(:account AS uuid),CAST(:role AS uuid))',
+                [':account' => $account, ':role' => $roleId],
+            )->execute();
+            $container->get(EducationStore::class)->grantTeacher($org, $account, $person);
+        } elseif (!in_array($kind, ['student', 'parent'], true)) {
+            $db->createCommand(
+                "INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:account AS uuid),id FROM core.roles
+                WHERE code='education.teacher' OR (code='core.admin' AND CAST(:administrator AS boolean))",
+                [':account' => $account, ':administrator' => $kind === 'administrator'],
+            )->execute();
             if ($kind !== 'memberOnly') {
                 $container->get(EducationStore::class)->grantTeacher($org, $account, $person);
             }
@@ -139,6 +159,16 @@ $result = $db->transaction(function () use ($db, $container, $command, $role, $s
         $accounts[$kind] = ['id' => $account, 'personId' => $person, 'email' => $email, 'password' => $password, 'organizationId' => $org];
     }
     $switchOrganization = null;
+    if ($role === 'teacher') {
+        $db->createCommand("INSERT INTO education.groups (organization_id,owner_account_id,owner_person_id,name)
+            SELECT CAST(:org AS uuid),CAST(:account AS uuid),CAST(:person AS uuid),
+                CASE WHEN sample=1 THEN 'Кружок · вторая группа' ELSE 'Группа ' || sample END
+            FROM generate_series(1,60) sample", [
+            ':org' => $organization,
+            ':account' => $accounts['teacher']['id'],
+            ':person' => $accounts['teacher']['personId'],
+        ])->execute();
+    }
     if ($role === 'storage') {
         $switchOrganization = (string) $db->createCommand(
             "INSERT INTO core.organizations(code,name) VALUES(:code,'Education switch test') RETURNING id::text",

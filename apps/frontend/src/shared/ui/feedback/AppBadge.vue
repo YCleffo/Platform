@@ -62,7 +62,7 @@ withDefaults(defineProps<Props>(), {
 
 .app-badge--primary {
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent-text);
   transition: var(--theme-transition);
 }
 

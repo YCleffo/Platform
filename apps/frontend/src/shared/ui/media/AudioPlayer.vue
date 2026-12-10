@@ -326,7 +326,7 @@ onMounted(() => {
   gap: var(--space-10);
   background-color: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card-m, 12px);
+  border-radius: var(--radius-card-m);
   padding: var(--space-8) var(--space-12);
   width: 100%;
   min-width: 0;
@@ -351,7 +351,7 @@ onMounted(() => {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   border: none;
   background-color: var(--accent);
   color: var(--on-accent);
@@ -410,7 +410,7 @@ onMounted(() => {
 .app-audio-player__speed-btn {
   background: var(--surface-2);
   border: none;
-  border-radius: var(--radius-card-s, 4px);
+  border-radius: var(--radius-card-s);
   padding: var(--space-2) var(--space-6);
   font-size: var(--type-button-s-size);
   line-height: var(--type-button-s-line);
@@ -434,7 +434,7 @@ onMounted(() => {
   color: var(--text-2);
   cursor: pointer;
   padding: var(--space-4);
-  border-radius: var(--radius-card-s, 4px);
+  border-radius: var(--radius-card-s);
   transition: color var(--theme-transition);
 }
 

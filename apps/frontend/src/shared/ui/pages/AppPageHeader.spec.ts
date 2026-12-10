@@ -41,4 +41,29 @@ describe('AppPageHeader', () => {
     expect(wrapper.find('h1').exists()).toBe(false);
     expect(wrapper.get('h2').classes()).toContain('page-title');
   });
+
+  it('visually hides a redundant heading without hiding actions or optional help', () => {
+    const wrapper = mountHeader(
+      { titleVisuallyHidden: true, help: 'How enrollment works' },
+      { actions: '<button>Create</button>' },
+    );
+    expect(wrapper.get('h1').text()).toBe('Students');
+    expect(wrapper.get('h1').classes()).toContain('visually-hidden');
+    expect(wrapper.classes()).not.toContain('visually-hidden');
+    expect(wrapper.get('.app-page-header__actions').text()).toContain('Create');
+    expect(wrapper.find('button[aria-label="Help: Students"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('How enrollment works');
+  });
+
+  it('keeps description, context and menu out of the route heading', () => {
+    const wrapper = mountHeader({}, {
+      description: '<p>Current enrollment</p>',
+      meta: '<span>Autumn group</span>',
+      menu: '<button>More</button>',
+    });
+    expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Students']);
+    expect(wrapper.get('.app-page-header__description').text()).toBe('Current enrollment');
+    expect(wrapper.get('.app-page-header__meta').text()).toBe('Autumn group');
+    expect(wrapper.get('.app-page-header__actions button').text()).toBe('More');
+  });
 });

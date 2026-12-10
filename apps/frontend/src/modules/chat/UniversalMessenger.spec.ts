@@ -4,6 +4,7 @@ import { nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import UniversalMessenger from './UniversalMessenger.vue';
 import { chatApi } from './chatApi';
+import { chatT } from './chatI18n';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 
 vi.mock('./chatApi', () => ({
@@ -222,6 +223,44 @@ describe('UniversalMessenger', () => {
       offset: 0,
     });
   });
+
+  it.each([
+    { name: 'desktop standalone', mobile: false, level: 1, title: chatT('title') },
+    { name: 'mobile room', mobile: true, level: 1, title: 'Math Group' },
+    { name: 'embedded in a page', mobile: true, level: 2, title: null },
+  ] as const)(
+    'uses the correct reachable route heading in $name',
+    async ({ mobile, level, title }) => {
+      vi.stubGlobal('matchMedia', (media: string) => ({
+        media,
+        matches: mobile,
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+      const wrapper = mount(UniversalMessenger, {
+        props: {
+          organizationId: 'org-1',
+          currentPersonId: 'person-1',
+          initialRoomId: 'room-1',
+          headingLevel: level,
+        },
+        global: { plugins: [i18n], stubs: { RouterLink: true } },
+      });
+
+      try {
+        await flushPromises();
+        expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(
+          title ? [title] : [],
+        );
+        expect(wrapper.find('main').exists()).toBe(false);
+        const room = wrapper.get('section.uchat__main');
+        const label = room.attributes('aria-labelledby');
+        expect(room.get(`[id="${label}"]`).text()).toBe('Math Group');
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
 
   it('loads rooms, opens a room, supports pagination and member management', async () => {
     const wrapper = mount(UniversalMessenger, {

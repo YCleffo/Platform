@@ -1,4 +1,5 @@
 import type { RouteRecordRaw } from 'vue-router';
+import AuthLayout from '@/app/layouts/AuthLayout.vue';
 
 const create = () => import('./CreateView.vue');
 export const educationRoutes: RouteRecordRaw[] = [
@@ -22,7 +23,7 @@ export const educationRoutes: RouteRecordRaw[] = [
   {
     path: '/parent',
     component: () => import('./parent/ParentLayout.vue'),
-    meta: { requiresEducationAuth: true },
+    meta: { requiresEducationAuth: true, workspaceShell: true },
     children: [
       { path: '', redirect: '/parent/home' },
       ...['home', 'schedule', 'diary', 'homework', 'progress', 'messages', 'notifications'].map(
@@ -38,14 +39,14 @@ export const educationRoutes: RouteRecordRaw[] = [
 
   {
     path: '/education/login',
-    name: 'education-login',
-    component: () => import('./EducationLoginView.vue'),
+    component: AuthLayout,
+    children: [{ path: '', name: 'education-login', component: () => import('./EducationLoginView.vue') }],
   },
   {
     path: '/education',
     redirect: '/today',
     component: () => import('./EducationLayout.vue'),
-    meta: { requiresEducationAuth: true },
+    meta: { requiresEducationAuth: true, workspaceShell: true },
     children: [
       {
         path: '/homework',
@@ -200,24 +201,23 @@ export const educationRoutes: RouteRecordRaw[] = [
         name: 'education-group',
         component: () => import('./GroupView.vue'),
         meta: { educationTab: 'people' },
-      },
-      {
-        path: '/groups/:id/attendance',
-        name: 'education-group-attendance',
-        component: () => import('./AttendanceView.vue'),
-        meta: { educationTab: 'people' },
-      },
-      {
-        path: '/groups/:id/journal',
-        name: 'education-group-journal',
-        component: () => import('./JournalView.vue'),
-        meta: { educationTab: 'people' },
-      },
-      {
-        path: '/groups/:id/activities',
-        name: 'education-group-activities',
-        component: () => import('./GroupActivitiesView.vue'),
-        meta: { educationTab: 'people' },
+        children: [
+          {
+            path: 'attendance',
+            name: 'education-group-attendance',
+            component: () => import('./AttendanceView.vue'),
+          },
+          {
+            path: 'journal',
+            name: 'education-group-journal',
+            component: () => import('./JournalView.vue'),
+          },
+          {
+            path: 'activities',
+            name: 'education-group-activities',
+            component: () => import('./GroupActivitiesView.vue'),
+          },
+        ],
       },
       {
         path: '/student',

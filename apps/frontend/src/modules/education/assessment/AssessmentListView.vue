@@ -9,12 +9,14 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import { computed, onMounted, onScopeDispose, ref } from 'vue';
+import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useEducationI18n } from '../i18n';
 import { useEducationWorkspace } from '../workspace';
-import { useEducationError } from '../resources';
-import { educationApi, type Group, type Student } from '../api';
+import { useEducationError, useEducationResource } from '../resources';
+import { educationApi, type Group } from '../api';
+import EducationGroupPicker from '../EducationGroupPicker.vue';
+import EducationState from '../EducationState.vue';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
 
@@ -78,14 +80,20 @@ const assignTargetId = ref('');
 const assignOpensAt = ref('');
 const assignDueAt = ref('');
 const assignAllowLate = ref(false);
-const assignGroups = ref<Group[]>([]);
-const assignStudents = ref<Student[]>([]);
+const assignGroup = ref<Group | null>(null);
+const assignStudents = useEducationResource(
+  (org, signal) =>
+    showAssignModal.value && assignTargetType.value === 'student'
+      ? educationApi.students(org, 0, signal)
+      : Promise.resolve(null),
+  [showAssignModal, assignTargetType],
+);
 const assignTargetTypeOptions = [
   { value: 'group', label: actT('assignGroup') },
   { value: 'student', label: actT('assignStudent') },
 ];
 const assignTargetOptions = computed(() =>
-  (assignTargetType.value === 'group' ? assignGroups.value : assignStudents.value).map((item) => ({
+  (assignStudents.data.value?.items ?? []).map((item) => ({
     value: item.id,
     label: item.name ?? item.id,
   })),
@@ -93,42 +101,42 @@ const assignTargetOptions = computed(() =>
 function setAssignTargetType(value: string | string[]): void {
   const next = Array.isArray(value) ? value[0] : value;
   assignTargetType.value = next === 'student' ? 'student' : 'group';
-  assignTargetId.value =
-    assignTargetType.value === 'group'
-      ? (assignGroups.value[0]?.id ?? '')
-      : (assignStudents.value[0]?.id ?? '');
+  assignTargetId.value = '';
+  assignGroup.value = null;
 }
 const assigning = ref(false);
 const assignMessage = ref('');
 
-async function openAssignModal(item: ActivityItem): Promise<void> {
+function openAssignModal(item: ActivityItem): void {
   assignAssessment.value = item;
   assignTargetType.value = 'group';
   assignTargetId.value = '';
+  assignGroup.value = null;
   assignOpensAt.value = '';
   assignDueAt.value = '';
   assignAllowLate.value = false;
   assignMessage.value = '';
   showAssignModal.value = true;
-  const org = workspace.organizationId;
-  if (org) {
-    try {
-      const [gRes, sRes] = await Promise.all([
-        educationApi.groups(org),
-        educationApi.students(org),
-      ]);
-      assignGroups.value = gRes.items;
-      assignStudents.value = sRes.items;
-      if (gRes.items[0]) assignTargetId.value = gRes.items[0].id;
-    } catch {
-      // The submit action surfaces authorization and network failures.
-    }
-  }
 }
+const assignReady = computed(
+  () =>
+    !!assignTargetId.value &&
+    (assignTargetType.value === 'student' || assignGroup.value?.id === assignTargetId.value),
+);
+watch(
+  () => workspace.revision,
+  () => {
+    showAssignModal.value = false;
+    assigning.value = false;
+    assignTargetId.value = '';
+    assignGroup.value = null;
+  },
+);
 
 async function submitAssign(): Promise<void> {
   const org = workspace.organizationId;
-  if (!org || !assignAssessment.value || !assignTargetId.value) return;
+  if (!org || !assignAssessment.value || !assignReady.value || assigning.value) return;
+  const revision = workspace.revision;
   assigning.value = true;
   assignMessage.value = '';
   try {
@@ -139,14 +147,15 @@ async function submitAssign(): Promise<void> {
       dueAt: assignDueAt.value ? new Date(assignDueAt.value).toISOString() : undefined,
       allowLate: assignAllowLate.value,
     });
+    if (revision !== workspace.revision) return;
     assignMessage.value = actT('assignSuccess');
     setTimeout(() => {
-      showAssignModal.value = false;
+      if (revision === workspace.revision) showAssignModal.value = false;
     }, 600);
   } catch (caught) {
-    assignMessage.value = issue(caught);
+    if (revision === workspace.revision) assignMessage.value = issue(caught);
   } finally {
-    assigning.value = false;
+    if (revision === workspace.revision) assigning.value = false;
   }
 }
 
@@ -372,7 +381,22 @@ onMounted(() => {
             show-label
             @update:model-value="setAssignTargetType"
           />
+          <EducationGroupPicker
+            v-if="assignTargetType === 'group'"
+            id="assessment-assign-target"
+            v-model="assignTargetId"
+            :label="actT('assignTarget')"
+            :disabled="assigning"
+            @update:selection="assignGroup = $event"
+          />
+          <EducationState
+            v-else-if="assignStudents.error.value || assignStudents.loading.value"
+            :error="assignStudents.error.value"
+            :loading="assignStudents.loading.value"
+            @retry="assignStudents.refresh"
+          />
           <AppDropdown
+            v-else
             id="assessment-assign-target"
             v-model="assignTargetId"
             :label="actT('assignTarget')"
@@ -402,7 +426,7 @@ onMounted(() => {
           <div class="edu-review-form__actions">
             <AppButton
               type="button"
-              :disabled="assigning || !assignTargetId"
+              :disabled="assigning || !assignReady"
               @click="submitAssign"
               variant="primary"
             >

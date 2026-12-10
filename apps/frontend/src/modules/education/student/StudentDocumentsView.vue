@@ -5,6 +5,7 @@ import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { computed } from 'vue';
@@ -168,10 +169,10 @@ function nextDirectoryPage(): void {
           </span>
           <strong>{{ quotaPercent }}%</strong>
         </div>
-        <progress
-          :value="data.space.totalBytes"
-          :max="Math.max(1, data.space.maxBytes)"
-          :aria-label="t('education.documents')"
+        <AppProgress
+          :value="quotaPercent"
+          :label="t('education.documents')"
+          :variant="quotaPercent >= 85 ? 'warning' : 'accent'"
         />
         <p class="edu-subtle">
           {{ t('education.fileCount', { used: data.space.fileCount, total: data.space.maxFiles }) }}
@@ -304,10 +305,6 @@ function nextDirectoryPage(): void {
   align-items: end;
   flex-wrap: wrap;
   gap: var(--space-12);
-}
-progress {
-  width: 100%;
-  accent-color: var(--accent);
 }
 .edu-success-banner {
   color: var(--text-1);

@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { AppIcon } from '@/shared/ui/icons';
-import { computed, ref } from 'vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
-import { addCalendarDays, formatCalendarDate, formatZonedTime } from '@/shared/formatting/calendar';
-import { educationApi } from './api';
+import {
+  addCalendarDays,
+  formatCalendarDate,
+  formatZonedTime,
+  zonedDay,
+} from '@/shared/formatting/calendar';
+import { educationApi, type StudentAttendanceEntry, type StudentResultEntry } from './api';
 import { useEducationWorkspace } from './workspace';
 import {
   educationPageErrorKind,
@@ -18,7 +24,7 @@ import {
 } from './resources';
 import { useEducationI18n } from './i18n';
 import { resultStatusKey, resultStatusTone } from './journal';
-import EducationState from './EducationState.vue';
+import EducationActionError from './EducationActionError.vue';
 import StudentCurriculumProgress from './StudentCurriculumProgress.vue';
 import HomeworkSummary from './homework/HomeworkSummary.vue';
 import StudentFamilyPanel from './parent/StudentFamilyPanel.vue';
@@ -26,6 +32,7 @@ import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 const route = useRoute();
+const auth = useAdminAuthStore();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
 const issue = useEducationError();
@@ -36,7 +43,12 @@ const from = ref(addCalendarDays(workspace.header!.date, -30));
 const to = ref(workspace.header!.date);
 const periodInvalid = computed(() => !!from.value && !!to.value && from.value > to.value);
 const period = computed(() => ({ from: from.value, to: to.value }));
-const { data, loading, error, refresh } = useEducationResource(
+const {
+  data: resource,
+  loading,
+  error,
+  refresh,
+} = useEducationResource(
   async (org, signal) => {
     const [card, results, attendance, progress] = await Promise.all([
       educationApi.student(org, id.value, signal),
@@ -59,28 +71,40 @@ const { data, loading, error, refresh } = useEducationResource(
   },
   [id, attendanceOffset, resultsOffset, period],
 );
+const data = computed(() => (resource.value?.card.id === id.value ? resource.value : null));
+const attendanceColumns = computed<AppDataTableColumn<StudentAttendanceEntry>[]>(() => [
+  { key: 'title', label: t('education.lesson'), mobile: 'primary' },
+  { key: 'attendance', label: t('education.attendance') },
+]);
+const resultsColumns = computed<AppDataTableColumn<StudentResultEntry>[]>(() => [
+  { key: 'lessonTitle', label: t('education.lesson'), mobile: 'primary' },
+  { key: 'status', label: t('education.results') },
+]);
 function time(value: string): string {
   return formatZonedTime(value, locale.value, workspace.header!.timezone);
 }
 function date(value: string): string {
-  return formatCalendarDate(
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: workspace.header!.timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(value)),
-    locale.value,
-    { dateStyle: 'medium' },
-  );
+  return formatCalendarDate(zonedDay(value, workspace.header!.timezone), locale.value, {
+    dateStyle: 'medium',
+  });
 }
 function statusLabel(status: string): string {
   return t(`education.${resultStatusKey(status)}`);
 }
 const inviteCode = ref('');
 const confirmRevoke = ref(false);
-const mutation = useEducationMutation();
+const mutation = useEducationMutation(id);
 const { busy, error: actionError, uncertain } = mutation;
+watch(
+  [id, () => workspace.revision],
+  () => {
+    inviteCode.value = '';
+    confirmRevoke.value = false;
+    attendanceOffset.value = 0;
+    resultsOffset.value = 0;
+  },
+  { flush: 'sync' },
+);
 async function invite(): Promise<void> {
   await mutation.run(
     () => educationApi.inviteStudent(workspace.organizationId, id.value),
@@ -111,26 +135,39 @@ async function reconcileAccount(): Promise<void> {
 <template>
   <AppEntityPage
     width="wide"
-    class="edu-page-title"
     :title="data?.card.name ?? t('education.studentCard')"
     :back-to="'/people'"
-    :loading="loading"
+    :loading="loading && !data"
     :error="error ? issue(error) : null"
     :error-kind="educationPageErrorKind(error)"
     @retry="refresh"
   >
-    <template #actions>
+    <template
+      v-if="data"
+      #actions
+    >
       <AppButton
         :to="{ name: 'education-create-message', query: { recipient: data?.card.personId } }"
-        variant="soft"
+        variant="secondary"
       >
         {{ t('education.writeMessage') }}
       </AppButton>
     </template>
 
     <template v-if="data">
-      <StudentFamilyPanel :student-id="id" />
       <AppPageSection :title="t('education.groups')">
+        <template
+          v-if="auth.can('education.people.manage')"
+          #actions
+        >
+          <AppButton
+            :to="{ name: 'education-enroll-student', query: { student: id } }"
+            variant="soft"
+            size="s"
+          >
+            {{ t('education.addToAnotherGroup') }}
+          </AppButton>
+        </template>
         <ul class="edu-list edu-list--flush">
           <li
             v-for="group in data.card.groups"
@@ -158,8 +195,7 @@ async function reconcileAccount(): Promise<void> {
           </li>
         </ul>
       </AppPageSection>
-      <HomeworkSummary :student-id="id" />
-      <StudentCurriculumProgress :student-id="id" />
+      <StudentFamilyPanel :student-id="id" />
       <AppPageSection :title="t('education.studentCabinet')">
         <p v-if="data.card.account && !data.card.account.revokedAt">
           {{ t('education.accountActive') }}
@@ -202,26 +238,12 @@ async function reconcileAccount(): Promise<void> {
           {{ t('education.generatedInvite') }}:
           <strong>{{ inviteCode }}</strong>
         </p>
-        <p
-          v-if="actionError && !confirmRevoke"
-          class="edu-error"
-          role="alert"
-        >
-          {{ uncertain ? t('education.uncertain') : issue(actionError) }}
-        </p>
-        <button
-          v-tooltip="true"
-          :aria-label="t('education.refresh')"
-          v-if="uncertain && !confirmRevoke"
-          type="button"
-          class="edu-link"
-          @click="reconcileAccount"
-        >
-          <AppIcon
-            name="restart"
-            :size="18"
-          />
-        </button>
+        <EducationActionError
+          v-if="!confirmRevoke"
+          :error="actionError"
+          :uncertain="uncertain"
+          @retry="reconcileAccount"
+        />
       </AppPageSection>
       <AppConfirmDialog
         v-model="confirmRevoke"
@@ -232,81 +254,91 @@ async function reconcileAccount(): Promise<void> {
         danger
         @confirm="uncertain ? reconcileAccount() : revoke()"
       >
-        <p
-          v-if="actionError"
-          class="edu-error"
-          role="alert"
-        >
-          {{ uncertain ? t('education.uncertain') : issue(actionError) }}
-        </p>
+        <EducationActionError
+          :error="actionError"
+          :uncertain="uncertain"
+          @retry="reconcileAccount"
+        />
       </AppConfirmDialog>
-      <AppPageSection>
-        <form
-          class="edu-form"
-          @submit.prevent="refresh"
-        >
-          <div class="edu-form-actions">
-            <AppDateRangeField
-              id="education-student"
-              v-model:from="from"
-              v-model:to="to"
-              :from-label="t('education.periodFrom')"
-              :to-label="t('education.periodTo')"
-              :invalid="periodInvalid"
-            />
-            <AppButton
-              leading-icon="restart"
-              type="submit"
-              :disabled="periodInvalid"
-              variant="soft"
-            >
-              {{ t('education.refresh') }}
-            </AppButton>
-          </div>
+      <AppPageSection
+        :title="t('education.progress')"
+        padding="compact"
+      >
+        <form @submit.prevent="refresh">
+          <AppToolbar :label="t('education.progress')">
+            <template #filters>
+              <AppDateRangeField
+                id="education-student"
+                v-model:from="from"
+                v-model:to="to"
+                :from-label="t('education.periodFrom')"
+                :to-label="t('education.periodTo')"
+                :invalid="periodInvalid"
+              />
+            </template>
+            <template #actions>
+              <AppButton
+                leading-icon="restart"
+                type="submit"
+                :disabled="periodInvalid"
+                variant="secondary"
+              >
+                {{ t('education.refresh') }}
+              </AppButton>
+            </template>
+          </AppToolbar>
         </form>
+        <template v-if="data.progress">
+          <p class="edu-subtle">
+            {{ date(`${data.progress.from}T00:00:00Z`) }} –
+            {{ date(`${data.progress.to}T00:00:00Z`) }}
+          </p>
+          <p>{{ t('education.masteredCount', { count: data.progress.results.mastered }) }}</p>
+          <p>{{ t('education.developingCount', { count: data.progress.results.developing }) }}</p>
+          <p>
+            {{ t('education.needsSupportCount', { count: data.progress.results.needs_support }) }}
+          </p>
+          <p>{{ t('education.presentCount', { count: data.progress.attendance.present }) }}</p>
+          <p>{{ t('education.absentCount', { count: data.progress.attendance.absent }) }}</p>
+        </template>
       </AppPageSection>
       <AppPageSection
-        v-if="data.progress"
-        :title="t('education.progress')"
+        :title="t('education.attendanceHistory')"
+        padding="compact"
       >
-        <p class="edu-subtle">
-          {{ date(`${data.progress.from}T00:00:00Z`) }} –
-          {{ date(`${data.progress.to}T00:00:00Z`) }}
-        </p>
-        <p>{{ t('education.masteredCount', { count: data.progress.results.mastered }) }}</p>
-        <p>{{ t('education.developingCount', { count: data.progress.results.developing }) }}</p>
-        <p>
-          {{ t('education.needsSupportCount', { count: data.progress.results.needs_support }) }}
-        </p>
-        <p>{{ t('education.presentCount', { count: data.progress.attendance.present }) }}</p>
-        <p>{{ t('education.absentCount', { count: data.progress.attendance.absent }) }}</p>
-      </AppPageSection>
-      <div class="edu-section-title">
-        <h2>{{ t('education.attendanceHistory') }}</h2>
-      </div>
-      <EducationState
-        v-if="!data.attendance"
-        :empty="t('education.noAttendance')"
-      />
-      <template v-else-if="data.attendance.items.length">
-        <ul class="edu-list">
-          <li
-            v-for="entry in data.attendance.items"
-            :key="entry.lessonId"
-            class="edu-list__item"
-          >
-            <div class="edu-list__main">
-              <strong>{{ entry.title }}</strong>
-              <p class="edu-subtle">{{ date(entry.startsAt) }} · {{ time(entry.startsAt) }}</p>
-            </div>
-            <span>
+        <AppDataTable
+          :columns="attendanceColumns"
+          :rows="data.attendance?.items ?? []"
+          :label="t('education.attendanceHistory')"
+          :empty="t('education.noAttendance')"
+          row-key="lessonId"
+          mobile-layout="list"
+        >
+          <template #cell-title="{ row: entry }">
+            <strong>{{ entry.title }}</strong>
+            <p class="edu-subtle">{{ date(entry.startsAt) }} · {{ time(entry.startsAt) }}</p>
+            <RouterLink
+              v-if="entry.groupId && entry.groupName"
+              :to="`/groups/${entry.groupId}`"
+              class="edu-link"
+            >
+              {{ entry.groupName }}
+            </RouterLink>
+          </template>
+          <template #cell-attendance="{ row: entry }">
+            <EducationStatusBadge
+              :status="entry.status === 'cancelled' ? entry.status : entry.attendance"
+            >
               {{
-                t(`education.${entry.attendance === 'absent' ? 'absentStatus' : entry.attendance}`)
+                t(
+                  `education.${entry.status === 'cancelled' ? 'cancelled' : entry.attendance === 'absent' ? 'absentStatus' : entry.attendance}`,
+                )
               }}
-            </span>
-          </li>
-        </ul>
+            </EducationStatusBadge>
+          </template>
+        </AppDataTable>
         <AppPagination
+          v-if="data.attendance"
           mode="offset"
           :offset="attendanceOffset"
           :limit="50"
@@ -316,70 +348,53 @@ async function reconcileAccount(): Promise<void> {
           @prev="attendanceOffset = Math.max(0, attendanceOffset - 50)"
           @next="attendanceOffset = data.attendance.nextOffset ?? attendanceOffset"
         />
-      </template>
-      <EducationState
-        v-else
-        :empty="t('education.noAttendance')"
-      />
-      <div class="edu-section-title">
-        <h2>{{ t('education.resultsHistory') }}</h2>
-      </div>
-      <EducationState
-        v-if="!data.results.items.length"
-        :empty="t('education.noStudentResults')"
-      />
-      <ul
-        v-else
-        class="edu-list"
+      </AppPageSection>
+      <AppPageSection
+        :title="t('education.resultsHistory')"
+        padding="compact"
       >
-        <li
-          v-for="entry in data.results.items"
-          :key="entry.id"
-          class="edu-list__item"
+        <AppDataTable
+          :columns="resultsColumns"
+          :rows="data.results.items"
+          :label="t('education.resultsHistory')"
+          :empty="t('education.noStudentResults')"
+          row-key="id"
+          mobile-layout="list"
         >
-          <div class="edu-list__main">
+          <template #cell-lessonTitle="{ row: entry }">
             <strong>{{ entry.lessonTitle }}</strong>
             <p class="edu-subtle">{{ date(entry.startsAt) }} · {{ time(entry.startsAt) }}</p>
+            <RouterLink
+              v-if="entry.groupId && entry.groupName"
+              :to="`/groups/${entry.groupId}`"
+              class="edu-link"
+            >
+              {{ entry.groupName }}
+            </RouterLink>
             <p v-if="entry.comment">{{ entry.comment }}</p>
-          </div>
-          <EducationStatusBadge :status="resultStatusTone(entry.status)">
-            {{ statusLabel(entry.status) }}
-          </EducationStatusBadge>
-        </li>
-      </ul>
-      <AppPagination
-        mode="offset"
-        :offset="resultsOffset"
-        :limit="50"
-        :has-more="data.results.nextOffset !== null"
-        :label="t('education.resultsHistory')"
-        @update:offset="resultsOffset = $event"
-        @prev="resultsOffset = Math.max(0, resultsOffset - 50)"
-        @next="resultsOffset = data.results.nextOffset ?? resultsOffset"
+          </template>
+          <template #cell-status="{ row: entry }">
+            <EducationStatusBadge :status="resultStatusTone(entry.status)">
+              {{ statusLabel(entry.status) }}
+            </EducationStatusBadge>
+          </template>
+        </AppDataTable>
+        <AppPagination
+          mode="offset"
+          :offset="resultsOffset"
+          :limit="50"
+          :has-more="data.results.nextOffset !== null"
+          :label="t('education.resultsHistory')"
+          @update:offset="resultsOffset = $event"
+          @prev="resultsOffset = Math.max(0, resultsOffset - 50)"
+          @next="resultsOffset = data.results.nextOffset ?? resultsOffset"
+        />
+      </AppPageSection>
+      <StudentCurriculumProgress :student-id="id" />
+      <HomeworkSummary
+        :student-id="id"
+        compact
       />
-      <div class="edu-section-title">
-        <h2>{{ t('education.teacherComments') }}</h2>
-      </div>
-      <EducationState
-        v-if="!data.results.items.some((entry) => entry.comment)"
-        :empty="t('education.noComments')"
-      />
-      <ul
-        v-else
-        class="edu-list"
-      >
-        <li
-          v-for="entry in data.results.items.filter((item) => item.comment)"
-          :key="entry.id"
-          class="edu-list__item"
-        >
-          <div class="edu-list__main">
-            <strong>{{ entry.lessonTitle }}</strong>
-            <p class="edu-subtle">{{ date(entry.startsAt) }}</p>
-            <p>{{ entry.comment }}</p>
-          </div>
-        </li>
-      </ul>
     </template>
   </AppEntityPage>
 </template>

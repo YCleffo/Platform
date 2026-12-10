@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
 import RbacMatrixView from './RbacMatrixView.vue';
@@ -64,8 +64,59 @@ describe('RbacMatrixView', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(coreRbacApi.listRoles).mockResolvedValue([...roles]);
-    vi.mocked(coreRbacApi.listPermissions).mockResolvedValue([...permissions]);
+    vi.mocked(coreRbacApi.listRoles).mockResolvedValue(structuredClone(roles));
+    vi.mocked(coreRbacApi.listPermissions).mockResolvedValue(structuredClone(permissions));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('uses one role at a time on phones, with permissions searchable and editable at the same API', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.mocked(coreRbacApi.setRolePermissions).mockResolvedValue(structuredClone(roles[1]!));
+    const wrapper = mount(RbacMatrixView, {
+      attachTo: document.body,
+      global: { plugins: [i18n] },
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.find('table').exists()).toBe(false);
+      expect(wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')).toHaveLength(2);
+      expect(
+        wrapper
+          .findAll<HTMLInputElement>('input[type="checkbox"]')
+          .every((checkbox) => checkbox.element.disabled),
+      ).toBe(true);
+
+      await wrapper.get('#rbac-mobile-role').trigger('click');
+      await flushPromises();
+      const developer = [
+        ...document.body.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
+      ].find((item) => item.textContent?.includes('Platform Developer'));
+      expect(developer).toBeDefined();
+      developer?.click();
+      await flushPromises();
+      await wrapper.get('#rbac-permission-search').setValue('Organizations');
+      await flushPromises();
+      const controls = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
+      expect(controls).toHaveLength(1);
+      expect(controls[0]?.element.disabled).toBe(false);
+      await controls[0]?.setValue(true);
+      await flushPromises();
+      expect(coreRbacApi.setRolePermissions).toHaveBeenCalledExactlyOnceWith('role-developer', [
+        'platform.files.manage',
+        'core.organizations.manage',
+      ]);
+      expect(coreRbacApi.listPermissions).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('renders matrix with roles and permission categories', async () => {
@@ -107,7 +158,7 @@ describe('RbacMatrixView', () => {
     });
     await flushPromises();
 
-    const checkboxes = wrapper.findAll('input[type="checkbox"]');
+    const checkboxes = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
     // First role is superadmin (system), so its checkboxes must be disabled
     expect(checkboxes.length).toBe(4);
     expect(checkboxes[0]?.attributes('disabled')).toBeDefined();
@@ -121,7 +172,7 @@ describe('RbacMatrixView', () => {
     });
     await flushPromises();
 
-    const checkboxes = wrapper.findAll('input[type="checkbox"]');
+    const checkboxes = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
     // Checkbox for custom developer role on perm-1 (currently false)
     const devPerm1Checkbox = checkboxes[1];
     expect(devPerm1Checkbox?.attributes('disabled')).toBeUndefined();

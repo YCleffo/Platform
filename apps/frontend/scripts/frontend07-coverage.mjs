@@ -18,7 +18,20 @@ function snapshot(options) {
 
 const scenariosForEndpoint = new Map([
   ['teacher-enrollment-journal', [
+    'GET /api/education/groups',
+    'POST /api/education/groups',
+    'PUT /api/education/groups/{}',
+    'POST /api/education/groups/{}/archive',
+    'GET /api/education/groups/{}/links',
+    'PUT /api/education/groups/{}/links/{}',
+    'DELETE /api/education/groups/{}/links/{}',
+    'GET /api/education/groups/{}/scheduled-lessons',
+    'GET /api/education/groups/{}/attendance',
+    'POST /api/education/students',
     'POST /api/education/students/new',
+    'POST /api/education/groups/{}/students/{}/transfer',
+    'DELETE /api/education/groups/{}/students/{}',
+    'PUT /api/education/lessons/{}/participants/{}',
     'PUT /api/education/lessons/{}/results/{}',
     'GET /api/education/groups/{}/journal',
     'GET /api/education/students/{}',

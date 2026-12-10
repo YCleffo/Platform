@@ -68,7 +68,6 @@ const hasItems = computed(() => props.groups.some((group) => group.items.length 
 .unotif__group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
 }
 
 .unotif__group-head {
@@ -85,6 +84,5 @@ const hasItems = computed(() => props.groups.some((group) => group.items.length 
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
 }
 </style>

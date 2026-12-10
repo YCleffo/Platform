@@ -333,7 +333,7 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
   top: -2px;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--danger);
 }
 .edu-time-event {

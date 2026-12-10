@@ -134,6 +134,31 @@ describe('CloudDriveView (Universal File Manager)', () => {
     expect(wrapper.text()).not.toContain('financial_summary.pdf');
   });
 
+  it('selects only files in a folder listing with named selection and preserves the same bulk operations', async () => {
+    const wrapper = mount(CloudDriveView, {
+      props: { organizationId: 'org-1' },
+      global: { plugins: [i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      const folder = wrapper.get('.cloud-drive__folder-btn');
+      expect(folder.element.closest('tr')?.querySelector('input[type="checkbox"]')).toBeNull();
+
+      const asset = wrapper.get('[data-testid="drive-file-row"]');
+      const checkbox = asset.get<HTMLInputElement>('input[type="checkbox"]');
+      const labelId = checkbox.attributes('aria-labelledby');
+      expect(asset.get(`[id="${labelId}"]`).text()).toContain('financial_summary.pdf');
+      await checkbox.setValue(true);
+      await flushPromises();
+      expect(wrapper.text()).toContain('1 selected');
+      expect(
+        wrapper.get('[data-testid="drive-bulk-bar"]').find('[aria-label="Move selected"]').exists(),
+      ).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('opens media preview using real playback URL', async () => {
     vi.mocked(mediaApi.getPlaybackUrl).mockResolvedValueOnce({
       url: '/api/media/stream/asset-doc-1?ticket=abc',

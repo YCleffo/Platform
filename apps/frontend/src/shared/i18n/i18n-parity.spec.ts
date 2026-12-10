@@ -1,9 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse } from '@vue/compiler-sfc';
+import { NodeTypes, type TemplateChildNode } from '@vue/compiler-dom';
 import en from './messages/en';
 import ru from './messages/ru';
 import { educationCopy } from '@/modules/education/i18n';
+import { i18n, SUPPORTED_LOCALES } from './index';
+import { shortcutActions } from '@/shared/navigation/shortcuts';
+import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 
 function collect(
   messages: Record<string, unknown>,
@@ -65,6 +70,107 @@ describe('i18n messages', () => {
       for (const [key, value] of Object.entries(messages)) {
         expect(value.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it.each(SUPPORTED_LOCALES)(
+    'resolves registered messages and shortcut actions at runtime in %s',
+    (locale) => {
+      const messages = collect(locale === 'en' ? en : ru);
+      const index = locale === 'ru' ? 0 : 1;
+      for (const [key, value] of Object.entries(educationCopy)) {
+        messages[`education.${key}`] = value[index];
+      }
+      for (const action of shortcutActions) {
+        expect(messages[`shortcuts.${action}`], action).toBeDefined();
+      }
+      for (const [key, source] of Object.entries(messages)) {
+        expect(i18n.global.te(key, locale), key).toBe(true);
+        const named = Object.fromEntries(
+          [...source.matchAll(/\{([\w-]+)\}/g)].map(([, arg]) => [arg, 2]),
+        );
+        const result = i18n.global.t(key, named, { locale });
+        expect(result.trim(), key).not.toBe('');
+        expect(result, key).not.toBe(key);
+      }
+    },
+  );
+
+  it('does not hardcode interface copy, accessible names or hints in Vue templates', () => {
+    const exceptions = new Set([
+      // Example identifiers and URLs, product names and language codes.
+      'AccountCreateDialog.vue:placeholder:acme',
+      'DriveMoveDialog.vue:placeholder:docs/archive',
+      'ActivityProgressPanel.vue:text:Platform Typing',
+      'ActivityProgressPanel.vue:text:Platform Logic',
+      'HomeworkDetailView.vue:text:Platform Typing ·',
+      'StudentFamilyPanel.vue:text:/parent/activate',
+      'StudentActivitiesView.vue:text:RU / EN ·',
+      'StudentLogicView.vue:title:Platform Logic',
+      'StudentTypingView.vue:title:Platform Typing',
+    ]);
+    const copyProps = new Set([
+      'aria-label',
+      'aria-description',
+      'label',
+      'placeholder',
+      'title',
+      'alt',
+      'description',
+      'help',
+      'empty-text',
+      'error-message',
+      'hint',
+      'tooltip',
+    ]);
+    const offenders: string[] = [];
+    for (const file of getSourceFiles(resolve(__dirname, '../..')).filter((f) =>
+      f.endsWith('.vue'),
+    )) {
+      const ast = parse(readFileSync(file, 'utf8'), { filename: file }).descriptor.template?.ast;
+      if (!ast) continue;
+      const check = (kind: string, content: string) => {
+        const value = content.trim().replace(/\s+/g, ' ');
+        if (!/\p{L}{2,}/u.test(value)) return;
+        const signature = `${file.split(/[\\/]/).at(-1)}:${kind}:${value}`;
+        if (!exceptions.has(signature)) offenders.push(signature);
+      };
+      function walk(node: TemplateChildNode) {
+        if (node.type === NodeTypes.TEXT) check('text', node.content);
+        if (node.type !== NodeTypes.ELEMENT) return;
+        for (const prop of node.props) {
+          if (prop.type === NodeTypes.ATTRIBUTE && prop.value && copyProps.has(prop.name)) {
+            check(prop.name, prop.value.content);
+          }
+          if (
+            prop.type === NodeTypes.DIRECTIVE &&
+            prop.name === 'bind' &&
+            prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION &&
+            prop.arg.isStatic &&
+            copyProps.has(prop.arg.content) &&
+            prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION
+          ) {
+            const literal = prop.exp.content.match(/^(['"])([^'"]*)\1$/);
+            if (literal?.[2] !== undefined) check(prop.arg.content, literal[2]);
+          }
+        }
+        node.children.forEach(walk);
+      }
+      ast.children.forEach(walk);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it.each(SUPPORTED_LOCALES)('resolves account and privacy breadcrumb labels in %s', (locale) => {
+    const t = (key: string) => {
+      expect(i18n.global.te(key, locale), key).toBe(true);
+      return i18n.global.t(key, {}, { locale });
+    };
+    for (const route of [
+      'admin-profile-consents', 'admin-profile-privacy', 'admin-profile-privacy-request',
+      'admin-privacy-registry', 'admin-security-mfa', 'account-billing', 'privacy',
+    ]) {
+      expect(breadcrumbs(route, { accountId: 'test-account' }, t).length, route).toBeGreaterThan(1);
     }
   });
 

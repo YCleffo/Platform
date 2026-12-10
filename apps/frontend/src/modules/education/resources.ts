@@ -31,6 +31,16 @@ export function useEducationError() {
     if (error instanceof ApiError) {
       const reason = error.meta?.storageCode ?? error.meta?.educationCode ?? error.code;
       switch (reason) {
+        case 'group_has_scheduled_lessons':
+          return t('education.archiveBlocked');
+        case 'group_archived':
+          return t('education.groupArchived');
+        case 'group_owner_mismatch':
+          return t('education.groupOwnerMismatch');
+        case 'lesson_not_started':
+          return t('education.lessonNotStarted');
+        case 'lesson_cancelled':
+          return t('education.cancelled');
         case 'assignment_unavailable':
           return t('education.learningAssignmentUnavailable');
         case 'attempt_limit_reached':
@@ -156,14 +166,24 @@ export function useEducationResource<T>(
   return { data, loading, error, refresh };
 }
 
-export function useEducationMutation() {
+export function useEducationMutation(context: WatchSource = () => null) {
   const workspace = useEducationWorkspace();
   const busy = ref(false);
   const error = shallowRef<unknown>(null);
   const uncertain = ref(false);
-  let active = true;
+  let generation = 0;
+  watch(
+    [context, () => workspace.revision, coreAdminSessionEpoch],
+    () => {
+      generation++;
+      busy.value = false;
+      error.value = null;
+      uncertain.value = false;
+    },
+    { flush: 'sync' },
+  );
   onScopeDispose(() => {
-    active = false;
+    generation++;
   });
   async function run<T>(
     action: () => Promise<T>,
@@ -173,10 +193,13 @@ export function useEducationMutation() {
     const started = performance.now();
     const epoch = coreAdminSession.epoch();
     const revision = workspace.revision;
+    const version = generation;
     busy.value = true;
     error.value = null;
     const current = () =>
-      active && epoch === coreAdminSession.epoch() && revision === workspace.revision;
+      version === generation &&
+      epoch === coreAdminSession.epoch() &&
+      revision === workspace.revision;
     try {
       const result = await action();
       if (current()) await accept(result);

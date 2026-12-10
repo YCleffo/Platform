@@ -3,7 +3,8 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppCalendarGrid from '@/shared/ui/fields/AppCalendarGrid.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeft, ChevronRight } from '@/shared/ui/icons';
 import {
@@ -61,20 +62,12 @@ const view = ref<CalendarViewMode>(
     : 'day',
 );
 const filter = ref<CalendarFilter>('all');
-const narrow = ref(false);
-let media: MediaQueryList | undefined;
-function syncNarrow(): void {
-  narrow.value = media?.matches ?? false;
-}
-onMounted(() => {
-  if (typeof window === 'undefined' || !window.matchMedia) return;
-  media = window.matchMedia('(max-width: 720px)');
-  syncNarrow();
-  media.addEventListener('change', syncNarrow);
-});
-onUnmounted(() => media?.removeEventListener('change', syncNarrow));
+const narrow = useMediaQuery('(max-width: 767px)');
 const dayAgendaItems = computed(() =>
   visibleItems.value.filter((item) => eventIntersectsDay(item, selected.value, timezone.value)),
+);
+const agendaItems = computed(() =>
+  view.value === 'day' ? dayAgendaItems.value : visibleItems.value,
 );
 const timezone = computed(() => workspace.header!.timezone);
 const today = computed(() => workspace.header!.date);
@@ -224,15 +217,9 @@ watch(data, async (value) => {
 });
 </script>
 <template>
-  <AppPage
-    class="edu-calendar-page"
-    width="full"
-  >
+  <AppPage width="full">
     <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="t('education.calendar')"
-      >
+      <AppPageHeader :title="t('education.calendar')">
         <template #actions>
           <AppButton
             leading-icon="plus"
@@ -243,76 +230,76 @@ watch(data, async (value) => {
           </AppButton>
           <AppButton
             :to="`/calendar/new?date=${selected}`"
-            variant="soft"
+            variant="secondary"
           >
             {{ t('education.createEvent') }}
           </AppButton>
         </template>
       </AppPageHeader>
     </template>
-    <AppToolbar class="edu-calendar-toolbar">
-      <template #start>
-        <div
-          class="edu-calendar-nav"
-          role="group"
-          :aria-label="t('education.period')"
-        >
-          <AppIconButton
-            :label="stepLabel(-1)"
-            variant="secondary"
-            size="m"
-            @click="navigate(-1)"
+    <template #toolbar>
+      <AppToolbar :label="t('education.calendar')">
+        <template #start>
+          <div
+            class="edu-calendar-nav"
+            role="group"
+            :aria-label="t('education.period')"
           >
-            <ChevronLeft
-              :size="20"
-              aria-hidden="true"
-            />
-          </AppIconButton>
-          <p
-            class="edu-calendar-period"
-            aria-live="polite"
+            <AppIconButton
+              :label="stepLabel(-1)"
+              variant="secondary"
+              size="m"
+              @click="navigate(-1)"
+            >
+              <ChevronLeft
+                :size="20"
+                aria-hidden="true"
+              />
+            </AppIconButton>
+            <p
+              class="edu-calendar-period"
+              aria-live="polite"
+            >
+              {{ periodLabel }}
+            </p>
+            <AppIconButton
+              :label="stepLabel(1)"
+              variant="secondary"
+              size="m"
+              @click="navigate(1)"
+            >
+              <ChevronRight
+                :size="20"
+                aria-hidden="true"
+              />
+            </AppIconButton>
+          </div>
+          <AppButton
+            type="button"
+            variant="soft"
+            @click="goToday"
           >
-            {{ periodLabel }}
-          </p>
-          <AppIconButton
-            :label="stepLabel(1)"
-            variant="secondary"
-            size="m"
-            @click="navigate(1)"
-          >
-            <ChevronRight
-              :size="20"
-              aria-hidden="true"
-            />
-          </AppIconButton>
-        </div>
-        <AppButton
-          type="button"
-          variant="soft"
-          @click="goToday"
-        >
-          {{ t('education.today') }}
-        </AppButton>
-      </template>
-      <template #filters>
-        <AppInput
-          id="education-calendar-date"
-          v-model="selected"
-          class="edu-calendar-date"
-          type="date"
-          :label="t('education.calendar')"
-          hide-label
-        />
-        <AppTabs
-          :model-value="view"
-          :items="modeTabs"
-          :label="t('education.calendar')"
-          size="s"
-          scrollable
-          @update:model-value="onViewMode"
-        />
-      </template>
-    </AppToolbar>
+            {{ t('education.today') }}
+          </AppButton>
+        </template>
+        <template #filters>
+          <AppInput
+            id="education-calendar-date"
+            v-model="selected"
+            class="edu-calendar-date"
+            type="date"
+            :label="t('education.date')"
+          />
+          <AppTabs
+            :model-value="view"
+            :items="modeTabs"
+            :label="t('education.calendar')"
+            size="s"
+            @update:model-value="onViewMode"
+          />
+        </template>
+      </AppToolbar>
+    </template>
     <div class="edu-calendar-meta">
       <p class="edu-subtle">
         {{ timezone }}
@@ -325,12 +312,10 @@ watch(data, async (value) => {
       </p>
       <AppTabs
         v-if="counts.all"
-        class="edu-calendar-filters"
         :model-value="filter"
         :items="filterTabs"
         :label="t('education.calendarFilters')"
         size="s"
-        scrollable
         @update:model-value="onFilter"
       />
     </div>
@@ -362,11 +347,11 @@ watch(data, async (value) => {
         />
         <template v-if="data">
           <EducationState
-            v-if="!visibleItems.length"
+            v-if="!agendaItems.length"
             :empty="emptyText"
           />
           <CalendarTimeGrid
-            v-else-if="view === 'week' || (view === 'day' && !narrow)"
+            v-else-if="!narrow && (view === 'week' || view === 'day')"
             :columns="timeColumns"
             :timezone="timezone"
             :today="today"
@@ -374,7 +359,7 @@ watch(data, async (value) => {
             :day-view="view === 'day'"
           />
           <CalendarMonthView
-            v-else-if="view === 'month'"
+            v-else-if="!narrow && view === 'month'"
             :month="monthKey(selected)"
             :items="visibleItems"
             :selected="selected"
@@ -386,7 +371,7 @@ watch(data, async (value) => {
           />
           <CalendarAgendaView
             v-else
-            :items="view === 'day' ? dayAgendaItems : visibleItems"
+            :items="agendaItems"
             :timezone="timezone"
             :locale="locale"
             :today="today"
@@ -397,14 +382,6 @@ watch(data, async (value) => {
   </AppPage>
 </template>
 <style scoped>
-.edu-calendar-page {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-}
-.edu-calendar-toolbar {
-  margin: 0;
-}
 .edu-calendar-nav {
   display: flex;
   align-items: center;
@@ -431,12 +408,6 @@ watch(data, async (value) => {
   justify-content: space-between;
   align-items: center;
   gap: var(--space-8);
-  min-width: 0;
-}
-.edu-calendar-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
   min-width: 0;
 }
 .edu-calendar-layout {

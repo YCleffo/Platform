@@ -1,28 +1,42 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { type Appearance, type ColorMode, type FontFamilyKey } from '@/app/appearance';
+import {
+  DEFAULT_APPEARANCE,
+  type Appearance,
+  type ColorMode,
+  type FontFamilyKey,
+} from '@/app/appearance';
 import {
   PALETTE_PRESETS,
-  accentControlColors,
-  contrastRatio,
-  normalizeHex,
+  SURFACE_CONTRAST,
+  palettePresetById,
   type PalettePreset,
 } from '@/app/theme/palette';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppColorField from '@/shared/ui/fields/AppColorField.vue';
+import AppRange from '@/shared/ui/fields/AppRange.vue';
 import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 
 const props = defineProps<{
   appearance: Readonly<Appearance>;
-  resolvedTheme: 'light' | 'dark';
+  showReset: boolean;
 }>();
-const emit = defineEmits<{ update: [patch: Partial<Appearance>] }>();
+const emit = defineEmits<{
+  update: [patch: Partial<Appearance>];
+  palettePreset: [preset: PalettePreset];
+  palettePreview: [id?: string];
+  reset: [];
+  beginEdit: [];
+  endEdit: [];
+}>();
 const { t } = useI18n();
 
-const colorModes: ColorMode[] = ['default', 'accent', 'custom', 'monochrome'];
+const colorModes: ColorMode[] = ['monochrome', 'custom'];
 const colorModeOptions = computed(() =>
   colorModes.map((mode) => ({ value: mode, label: t(`appearance.colorMode_${mode}`) })),
 );
@@ -35,47 +49,47 @@ const fontOptions = computed(() =>
   fontFamilies.map((font) => ({ value: font, label: t(`appearance.font_${font}`) })),
 );
 
-const liveContrast = computed(() => {
-  const { text, fill, hover, pressed } = accentControlColors(
-    props.appearance.accentColor,
-    props.resolvedTheme === 'dark',
-  );
-  const ratio = Math.min(
-    contrastRatio(text, fill),
-    contrastRatio(text, hover),
-    contrastRatio(text, pressed),
-  );
-  return {
-    ratio: ratio.toFixed(1),
-    level: ratio >= 7 ? 'AAA' : 'AA',
-  };
+const colorFields = computed(() => {
+  const fields = [
+    { key: 'accentColor', id: 'accent' },
+    { key: 'backgroundColor', id: 'bg' },
+  ] as const;
+  return props.appearance.colorMode === 'custom' ? fields : fields.slice(0, 1);
 });
 
-function isColorPresetActive(preset: PalettePreset): boolean {
-  if (props.appearance.colorMode !== preset.mode) return false;
-  if (preset.mode === 'default') return true;
-  return props.appearance.accentColor.toUpperCase() === preset.accent.toUpperCase();
+const paletteField = ref<HTMLElement>();
+const paletteOptions = computed(() =>
+  PALETTE_PRESETS.map(({ id }) => ({ value: id, label: t(`appearance.presetPalette_${id}`) })),
+);
+
+function choosePalette(value: string | string[]): void {
+  const preset = palettePresetById(value);
+  if (preset) emit('palettePreset', preset);
 }
 
-function applyColorPreset(preset: PalettePreset): void {
-  const patch: Partial<Appearance> = {
-    colorMode: preset.mode,
-    accentColor: preset.accent,
-  };
-  if (preset.background) patch.backgroundColor = preset.background;
-  emit('update', patch);
+function swatch(value: string): Record<string, string> {
+  const preset = palettePresetById(value);
+  return preset
+    ? {
+        '--palette-swatch-accent': preset.accent,
+        '--palette-swatch-background': preset.background ?? preset.accent,
+      }
+    : {};
 }
 
-function onNativeColor(key: 'accentColor' | 'backgroundColor', event: Event): void {
-  const value = (event.target as HTMLInputElement).value.toUpperCase();
-  emit('update', key === 'accentColor' ? { accentColor: value } : { backgroundColor: value });
+async function resetColors(): Promise<void> {
+  emit('reset');
+  await nextTick();
+  paletteField.value
+    ?.querySelector<HTMLButtonElement>('#appearance-palette')
+    ?.focus({ preventScroll: true });
 }
 
-function commitHex(key: 'accentColor' | 'backgroundColor', event: Event): void {
-  const input = event.target as HTMLInputElement;
-  const value = normalizeHex(input.value, props.appearance[key]);
-  input.value = value;
-  emit('update', key === 'accentColor' ? { accentColor: value } : { backgroundColor: value });
+function updateColor(key: 'accentColor' | 'backgroundColor', color: string): void {
+  emit('update', {
+    [key]: color,
+    colorMode: props.appearance.colorMode === 'default' ? 'monochrome' : props.appearance.colorMode,
+  });
 }
 
 function fontChange(value: string | string[]): void {
@@ -86,229 +100,137 @@ function fontChange(value: string | string[]): void {
 </script>
 
 <template>
-  <AppSettingsSection :title="$t('appearance.colorSection')">
-    <h3 class="appearance-view__presets-title">{{ $t('appearance.colorPresets') }}</h3>
+  <AppSettingsSection
+    :title="$t('appearance.colorSection')"
+    :help="$t('appearance.colorModeHint')"
+  >
+    <template #actions>
+      <AppButton
+        id="appearance-reset-colors"
+        :class="{ 'layout-hidden': !showReset }"
+        :aria-hidden="!showReset || undefined"
+        :disabled="!showReset"
+        variant="ghost"
+        icon="restart"
+        :label="$t('appearance.resetColors')"
+        size="xs"
+        @click="resetColors"
+      />
+    </template>
     <div
-      class="appearance-palettes"
-      role="group"
-      :aria-label="$t('appearance.colorPresets')"
+      ref="paletteField"
+      class="appearance-palette"
     >
-      <button
-        v-for="preset in PALETTE_PRESETS"
-        :key="preset.id"
-        type="button"
-        class="appearance-palette-chip"
-        :aria-pressed="isColorPresetActive(preset)"
-        @click="applyColorPreset(preset)"
+      <AppDropdown
+        id="appearance-palette"
+        :label="$t('appearance.colorPresets')"
+        :placeholder="$t('appearance.customPalette')"
+        :model-value="appearance.palettePresetId ?? ''"
+        :options="paletteOptions"
+        :visible-rows="7"
+        preview-after-scroll
+        searchable
+        @update:model-value="choosePalette"
+        @option-hover="emit('palettePreview', $event ?? undefined)"
       >
-        <span
-          class="appearance-palette-chip__swatch"
-          :style="{ backgroundColor: preset.accent }"
-          aria-hidden="true"
-        />
-        <span class="appearance-palette-chip__label">
-          {{ $t(`appearance.presetPalette_${preset.id}`) }}
-        </span>
-      </button>
+        <template #option-leading="{ value }">
+          <span
+            class="appearance-palette__swatch"
+            :style="swatch(value)"
+            aria-hidden="true"
+          />
+        </template>
+      </AppDropdown>
     </div>
 
     <AppRadioGroup
+      class="appearance-color-mode"
       name="appearance-color-mode"
-      variant="cards"
-      inline
+      variant="segmented"
+      hide-label
       :label="$t('appearance.colorMode')"
       :model-value="appearance.colorMode"
       :options="colorModeOptions"
       @update:model-value="selectColorMode"
     />
-    <p class="appearance-view__note appearance-view__mode-hint">
-      {{ $t('appearance.colorModeHint') }}
-    </p>
 
-    <div
-      v-if="appearance.colorMode !== 'default'"
-      class="appearance-color-pickers"
-    >
-      <div class="appearance-color-field">
-        <label
-          for="appearance-accent-picker"
-          class="appearance-view__select-label"
-        >
-          {{ $t('appearance.accentColor') }}
-        </label>
-        <div class="appearance-color-row">
-          <input
-            id="appearance-accent-picker"
-            type="color"
-            class="appearance-color-native"
-            :value="appearance.accentColor"
-            @input="onNativeColor('accentColor', $event)"
-          />
-          <AppInput
-            id="appearance-accent-hex"
-            :model-value="appearance.accentColor"
-            :label="$t('appearance.accentColor')"
-            maxlength="7"
-            @change="commitHex('accentColor', $event)"
-          />
-        </div>
-      </div>
-
-      <div
-        v-if="appearance.colorMode === 'custom'"
-        class="appearance-color-field"
-      >
-        <label
-          for="appearance-bg-picker"
-          class="appearance-view__select-label"
-        >
-          {{ $t('appearance.backgroundColor') }}
-        </label>
-        <div class="appearance-color-row">
-          <input
-            id="appearance-bg-picker"
-            type="color"
-            class="appearance-color-native"
-            :value="appearance.backgroundColor"
-            @input="onNativeColor('backgroundColor', $event)"
-          />
-          <AppInput
-            id="appearance-bg-hex"
-            :model-value="appearance.backgroundColor"
-            :label="$t('appearance.backgroundColor')"
-            maxlength="7"
-            @change="commitHex('backgroundColor', $event)"
-          />
-        </div>
-      </div>
+    <div class="appearance-color-pickers">
+      <AppColorField
+        v-for="{ key, id } in colorFields"
+        :id="`appearance-${id}`"
+        :key="key"
+        :label="$t(`appearance.${key}`)"
+        :model-value="appearance[key]"
+        @update:model-value="updateColor(key, $event)"
+        @start="emit('beginEdit')"
+        @end="emit('endEdit')"
+      />
     </div>
-
-    <p
-      v-if="appearance.colorMode !== 'default'"
-      class="appearance-view__note appearance-contrast-badge"
+    <AppDisclosure
+      id="appearance-contrast-controls"
+      :label="$t('appearance.contrastControls')"
+      divided
     >
-      <AppBadge variant="neutral">
-        {{ $t('appearance.contrastBadge', liveContrast) }}
-      </AppBadge>
-    </p>
-
-    <label
-      class="appearance-view__select-label"
-      for="appearance-font-family"
-    >
-      {{ $t('appearance.fontFamily') }}
-    </label>
-    <AppDropdown
-      id="appearance-font-family"
-      :model-value="appearance.fontFamily"
+      <AppRange
+        id="appearance-surface-contrast"
+        :label="$t('appearance.surfaceContrast')"
+        :model-value="appearance.surfaceContrast"
+        :min="SURFACE_CONTRAST.min"
+        :max="SURFACE_CONTRAST.max"
+        :step="SURFACE_CONTRAST.step"
+        :default-value="DEFAULT_APPEARANCE.surfaceContrast"
+        suffix="%"
+        @update:model-value="emit('update', { surfaceContrast: $event })"
+        @start="emit('beginEdit')"
+        @end="emit('endEdit')"
+      />
+    </AppDisclosure>
+    <AppSettingsRow
       :label="$t('appearance.fontFamily')"
-      :options="fontOptions"
-      @update:model-value="fontChange"
-    />
+      label-for="appearance-font-family"
+      control-width="full"
+    >
+      <AppDropdown
+        id="appearance-font-family"
+        :model-value="appearance.fontFamily"
+        :label="$t('appearance.fontFamily')"
+        :options="fontOptions"
+        @update:model-value="fontChange"
+      />
+    </AppSettingsRow>
   </AppSettingsSection>
 </template>
 
 <style scoped>
-.appearance-view__presets-title {
-  font-size: var(--type-body-medium-emphasis-size);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  margin-bottom: var(--space-8);
+.appearance-palette {
+  margin-bottom: var(--space-12);
 }
-.appearance-palettes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
-  gap: var(--gap-s);
-  margin: var(--space-12) 0 var(--space-20);
-}
-.appearance-palette-chip {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-10);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-  color: var(--text-1);
-  cursor: pointer;
-  min-width: 0;
-  text-align: left;
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-  transition: var(--theme-transition);
-}
-.appearance-palette-chip:hover {
-  background: var(--surface-hover);
-}
-.appearance-palette-chip[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: var(--type-body-small-emphasis-weight);
-}
-.appearance-palette-chip__swatch {
-  width: 16px;
-  height: 16px;
+.appearance-palette__swatch {
+  --palette-swatch-accent: var(--accent);
+  --palette-swatch-background: var(--accent);
+  display: inline-block;
+  background: var(--palette-swatch-accent);
+  inline-size: var(--space-16);
+  block-size: var(--space-16);
   flex-shrink: 0;
   border-radius: var(--radius-circle);
   border: 1px solid var(--border-strong);
+  overflow: clip;
 }
-.appearance-palette-chip__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.appearance-palette__swatch::after {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--palette-swatch-background);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
-.appearance-view__select-label {
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-.appearance-view__mode-hint {
-  margin-top: var(--space-8);
+.appearance-color-mode {
+  margin-bottom: var(--space-12);
 }
 .appearance-color-pickers {
   display: grid;
   gap: var(--space-16);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  margin-bottom: var(--space-16);
-}
-.appearance-color-field {
-  display: grid;
-  gap: var(--space-6);
-  min-width: 0;
-}
-.appearance-color-row {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: var(--space-8);
-  align-items: end;
-}
-.appearance-color-native {
-  width: 44px;
-  height: 44px;
-  padding: var(--space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-  cursor: pointer;
-}
-.appearance-contrast-badge {
-  margin-bottom: var(--space-16);
-}
-.appearance-view__select-label {
-  display: block;
-  margin-bottom: var(--space-8);
-}
-.appearance-view__note {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
+  margin-bottom: var(--space-12);
 }
 </style>

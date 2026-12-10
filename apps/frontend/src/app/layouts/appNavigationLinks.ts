@@ -5,9 +5,7 @@ import {
   Bell,
   Building2,
   Eye,
-  Inbox,
   Layers,
-  LayoutGrid,
   Message,
   Search,
   Settings,
@@ -21,9 +19,16 @@ import { useAuthStore } from '@/core/auth/authStore';
 
 export interface MenuLink {
   label: string;
-  to: RouteLocationRaw;
+  to?: RouteLocationRaw;
   routeName: string;
   icon: Component;
+}
+
+export interface MenuGroup {
+  key: string;
+  title: string;
+  links: MenuLink[];
+  activeRoute?: string;
 }
 
 export function usePersonalSettingsLinks() {
@@ -59,7 +64,9 @@ export function useMobileMenuLinks() {
   const accountId = computed(() =>
     typeof route.params.accountId === 'string' ? route.params.accountId : null,
   );
-  const detail = computed(() => accountStore.accountDetail);
+  const detail = computed(() =>
+    accountStore.accountDetail?.id === accountId.value ? accountStore.accountDetail : null,
+  );
   const accountInitials = computed(() => {
     const name = detail.value?.display_name?.trim() ?? '';
     return name === ''
@@ -70,13 +77,6 @@ export function useMobileMenuLinks() {
           .map((part) => part[0]?.toUpperCase() ?? '')
           .join('');
   });
-
-  const mainLinks = computed<MenuLink[]>(() => [
-    { label: t('nav.catalog'), to: { name: 'catalog' }, routeName: 'catalog', icon: LayoutGrid },
-    { label: t('nav.cabinet'), to: { name: 'cabinet' }, routeName: 'cabinet', icon: Building2 },
-    { label: t('nav.drive'), to: { name: 'drive' }, routeName: 'drive', icon: Inbox },
-    { label: t('nav.settings'), to: { name: 'settings' }, routeName: 'settings', icon: Settings },
-  ]);
 
   const workspaceLinks = computed<MenuLink[]>(() => {
     if (!adminAuth.isAuthenticated) return [];
@@ -108,14 +108,7 @@ export function useMobileMenuLinks() {
     if (accountId.value === null || detail.value === null) {
       return [];
     }
-    const links: MenuLink[] = [
-      {
-        label: t('account.overview'),
-        to: { name: 'account-overview', params: { accountId: accountId.value } },
-        routeName: 'account-overview',
-        icon: LayoutGrid,
-      },
-    ];
+    const links: MenuLink[] = [];
     if (detail.value.permissions.view_members) {
       links.push({
         label: t('account.members'),
@@ -169,7 +162,6 @@ export function useMobileMenuLinks() {
     accountId,
     detail,
     accountInitials,
-    mainLinks,
     workspaceLinks,
     accountLinks,
     personalLinks,

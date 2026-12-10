@@ -163,23 +163,22 @@ async function inspectAdminDrawer() {
   await page.waitForFunction(() => document.activeElement?.id === 'admin-main');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
   await page.setViewportSize({ width: 393, height: 852 });
-  const trigger = page.getByRole('button', { name: 'Open menu', exact: true });
-  const drawer = page.locator('.admin__drawer');
+  const trigger = page.locator('.app-layout__menu-button');
+  const drawer = page.getByRole('dialog', { name: 'Menu', exact: true });
   const close = drawer.getByRole('button', { name: 'Close', exact: true });
   const current = drawer.locator('a[href="/admin/profile"]');
-  const last = drawer.getByRole('link').last();
+  const first = drawer.locator('.mobile-menu nav a').first();
 
+  await trigger.waitFor({ state: 'visible' });
   await trigger.press('Enter');
   await drawer.waitFor();
-  assert.deepEqual(await drawer.locator('nav a').evaluateAll((links) =>
-    links.map((link) => link.getAttribute('href')),
-  ), desktopLinks, 'the desktop rail and mobile drawer use the same destinations');
-  assert.equal(await drawer.evaluate((element) => {
-    const header = document.querySelector('.admin__topbar').getBoundingClientRect();
-    return element.contains(document.elementFromPoint(header.left + header.width / 2, header.top + header.height / 2));
-  }), true, 'the mobile drawer must be above the sticky header');
+  assert.deepEqual(await drawer.locator('.mobile-menu nav a').evaluateAll((links) =>
+    links.map((link) => link.getAttribute('href')).sort(),
+  ), desktopLinks.sort(), 'the desktop rail and mobile menu use the same destinations');
+  await page.waitForFunction(() => document.querySelector('.app-header').getBoundingClientRect().bottom >= innerHeight - 1);
+  assert.ok((await close.boundingBox()).y < 100, 'the same close control stays at the top');
   assert.equal(
-    await close.evaluate((node) => node === document.activeElement),
+    await first.evaluate((node) => node === document.activeElement),
     true,
     'focus enters the admin drawer',
   );
@@ -187,13 +186,13 @@ async function inspectAdminDrawer() {
   assert.equal(await current.getAttribute('aria-current'), 'page');
   await page.keyboard.press('Shift+Tab');
   assert.equal(
-    await last.evaluate((node) => node === document.activeElement),
+    await close.evaluate((node) => node === document.activeElement),
     true,
     'reverse Tab wraps inside the drawer',
   );
   await page.keyboard.press('Tab');
   assert.equal(
-    await close.evaluate((node) => node === document.activeElement),
+    await first.evaluate((node) => node === document.activeElement),
     true,
     'Tab wraps inside the drawer',
   );
@@ -361,7 +360,11 @@ try {
   await stableScreenshot(page, 'screenshots/core-profile-template-mobile.png');
   assert.equal(await page.getByRole('button', { name: 'Дать согласие', exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Закрыть документ', exact: true }).click();
-  await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await page.locator('.app-layout__menu-button').click();
+  await page
+    .getByRole('dialog', { name: 'Меню', exact: true })
+    .getByRole('button', { name: 'Выйти', exact: true })
+    .click();
   await page.waitForURL((url) => url.pathname === '/admin/login');
   assert.equal(await page.locator('.core-preferences').count(), 0);
   assert.deepEqual(errors, []);

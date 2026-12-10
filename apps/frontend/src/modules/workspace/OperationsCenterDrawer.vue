@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Clock, RotateCw, X } from '@/shared/ui/icons';
+import { registerOverlay, type ReleaseOverlay } from '@/shared/ui/overlays/overlayStack';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import { useToast } from '@/shared/composables/useToast';
@@ -18,9 +19,10 @@ const operations = useOperationsCenter();
 const toast = useToast();
 
 const drawerEl = ref<HTMLElement | null>(null);
-const { activate, deactivate, isActive } = useFocusTrap(drawerEl);
+const { activate, deactivate } = useFocusTrap(drawerEl);
 let overlayLocked = false;
-let previousFocus: HTMLElement | null = null;
+let releaseOverlay: ReleaseOverlay | undefined;
+const overlayOrder = ref(0);
 const busyId = ref<string | null>(null);
 
 const open = computed({
@@ -96,19 +98,17 @@ function close(): void {
   open.value = false;
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && open.value && isActive()) {
-    event.preventDefault();
-    close();
-  }
-}
-
 watch(
   open,
   async (isOpen) => {
     if (isOpen) {
-      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      document.addEventListener('keydown', onKeydown);
+      releaseOverlay = registerOverlay({
+        kind: 'modal',
+        content: () => drawerEl.value,
+        outside: close,
+        escape: close,
+      });
+      overlayOrder.value = releaseOverlay.order;
       if (!overlayLocked) {
         overlayLocked = true;
         lockScroll();
@@ -117,15 +117,12 @@ watch(
       activate();
       void operations.syncOperations().catch(() => undefined);
     } else {
-      document.removeEventListener('keydown', onKeydown);
+      releaseOverlay?.();
+      releaseOverlay = undefined;
       deactivate();
       if (overlayLocked) {
         overlayLocked = false;
         unlockScroll();
-      }
-      if (previousFocus && typeof previousFocus.focus === 'function') {
-        previousFocus.focus();
-        previousFocus = null;
       }
     }
   },
@@ -133,7 +130,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onKeydown);
+  releaseOverlay?.();
   deactivate();
   if (overlayLocked) {
     overlayLocked = false;
@@ -146,8 +143,8 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div
       v-if="open"
-      class="ops-drawer__backdrop"
-      @mousedown.self="close"
+      class="ops-drawer__backdrop app-overlay-layer"
+      :style="{ '--overlay-order': overlayOrder }"
     >
       <aside
         ref="drawerEl"
@@ -485,7 +482,6 @@ onBeforeUnmount(() => {
 .ops-drawer__backdrop {
   position: fixed;
   inset: 0;
-  z-index: 960;
   display: flex;
   justify-content: flex-end;
   background: var(--backdrop);

@@ -130,13 +130,13 @@ function handlePointerUp(event: PointerEvent): void {
 .app-audio-waveform:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: var(--radius-card-s, 4px);
+  border-radius: var(--radius-card-s);
 }
 
 .app-audio-waveform__bar {
   flex: 1;
   min-width: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-detail-xs);
   background-color: var(--border);
   transition:
     background-color var(--theme-transition),

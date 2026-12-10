@@ -28,7 +28,7 @@ export function breadcrumbs(
         item('navigation.' + (security[route.slice(15)] ?? 'security')),
       ];
     if (route.startsWith('admin-profile-')) {
-      const chain = [root, item('admin.profile', { name: 'admin-profile' })];
+      const chain = [root, item('navigation.profile', { name: 'admin-profile' })];
       if (route === 'admin-profile-privacy-request')
         return [
           ...chain,

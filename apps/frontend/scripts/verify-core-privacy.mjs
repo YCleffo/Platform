@@ -73,6 +73,7 @@ await context.route('**/api/**', async (route) => {
   const request = route.request();
   const url = new URL(request.url());
   const path = url.pathname;
+  if (!path.startsWith('/api/')) return route.continue();
   const method = request.method();
   const send = (status, body) =>
     route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -478,7 +479,8 @@ try {
   await inspect('create dialog RU 140% mobile');
   await stableScreenshot(page, 'screenshots/core-privacy-create-mobile.png');
   await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click();
-  await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await page.getByRole('button', { name: 'Открыть меню', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Меню', exact: true }).getByRole('button', { name: 'Выйти', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/admin/login');
   assert.equal(await page.locator('.core-privacy__list').count(), 0);
   assert.deepEqual(errors, []);

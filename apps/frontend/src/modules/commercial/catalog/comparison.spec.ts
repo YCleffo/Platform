@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Plan } from '@/shared/types';
-import { comparisonRows, latestPlans } from './comparison';
+import { comparisonPair, comparisonRows, latestPlans } from './comparison';
 
 function plan(code: string, version: number, features: Record<string, unknown>): Plan {
   return {
@@ -22,6 +22,21 @@ describe('plan comparison', () => {
     ]);
   });
 
+  it('honors the requested pair and falls back to distinct published plans', () => {
+    const offers = [plan('start', 1, {}), plan('business', 1, {}), plan('team', 1, {})];
+    expect(comparisonPair(offers, 'team', 'start').map((item) => item.code)).toEqual(['team', 'start']);
+    expect(comparisonPair(offers, 'business', 'business').map((item) => item.code)).toEqual(['business', 'start']);
+    expect(comparisonPair(offers.slice(0, 1), 'missing', 'team')).toEqual([offers[0]]);
+    expect(comparisonPair([], 'start', 'business')).toEqual([]);
+  });
+
+  it('uses Scale as the default opponent, never as both sides of a comparison', () => {
+    const offers = [plan('start', 1, {}), plan('business', 1, {}), plan('scale', 1, {})];
+    expect(comparisonPair(offers, 'business', undefined).map((item) => item.code)).toEqual(['business', 'scale']);
+    expect(comparisonPair(offers, 'scale', undefined).map((item) => item.code)).toEqual(['scale', 'start']);
+    expect(comparisonPair(offers, 'business', 'start').map((item) => item.code)).toEqual(['business', 'start']);
+  });
+
   it('builds a first-seen feature matrix and drops false values', () => {
     const plans = [
       plan('start', 1, { seats: 3, sso: false }),
@@ -29,7 +44,7 @@ describe('plan comparison', () => {
     ];
     const rows = comparisonRows(plans);
     expect(rows.map((row) => row.code)).toEqual(['seats', 'analytics', 'sso']);
-    expect(rows[0]?.values.map((value) => value?.value)).toEqual(['3', '25']);
+    expect(rows[0]?.values.map((value) => value?.value)).toEqual([3, 25]);
     expect(rows[1]?.values.map((value) => value?.kind ?? null)).toEqual([null, 'included']);
     expect(rows[2]?.values.map((value) => value?.kind ?? null)).toEqual([null, 'included']);
   });

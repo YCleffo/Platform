@@ -174,7 +174,7 @@ function entries(day: string): Entry[] {
   place-items: center;
   width: 1.25rem;
   height: 1.25rem;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--accent);
   color: var(--on-accent);
   font-size: var(--type-body-caption-size);

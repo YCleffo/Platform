@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Chat\Application\ChatService;
+use App\Core\Time\Application\ClockInterface;
 use App\Education\Application\EducationError;
 use App\Education\Application\EducationStore;
 use App\Education\Application\Scope;
@@ -21,6 +22,19 @@ final readonly class PostgresEducationStore implements EducationStore
         l.curriculum_snapshot::text AS "curriculumSnapshot",
         (SELECT count(*) FROM education.attendance a WHERE a.lesson_id=l.id) AS "studentCount"
         FROM education.lessons l JOIN education.groups g ON g.id=l.group_id WHERE ';
+
+    // Completed snapshots are history. Live lesson details still require current group membership.
+    private const string STUDENT_LESSON = "SELECT l.id::text,l.group_id::text AS \"groupId\",g.name AS \"groupName\",l.title,
+        l.starts_at::text AS \"startsAt\",l.ends_at::text AS \"endsAt\",l.status,
+        CASE WHEN gs.student_id IS NULL THEN '' ELSE l.location END AS location,
+        a.status AS attendance,COALESCE(r.status,'pending') AS \"resultStatus\",r.comment AS \"resultComment\"
+        FROM education.attendance a JOIN education.lessons l ON l.id=a.lesson_id AND l.organization_id=a.organization_id
+        JOIN education.groups g ON g.id=l.group_id
+        LEFT JOIN education.group_students gs ON gs.group_id=l.group_id AND gs.student_id=a.student_id AND gs.organization_id=l.organization_id
+        LEFT JOIN education.lesson_results r ON r.lesson_id=l.id AND r.student_id=a.student_id AND r.organization_id=l.organization_id
+          AND l.status='completed'
+        WHERE a.organization_id=CAST(:org AS uuid) AND a.student_id=CAST(:student AS uuid)
+        AND (l.status='completed' OR gs.student_id IS NOT NULL)";
 
     public function __construct(
         private ConnectionInterface $db,
@@ -57,30 +71,105 @@ final readonly class PostgresEducationStore implements EducationStore
         )->execute();
     }
 
-    public function groups(Scope $scope, int $offset): array
+    public function groups(Scope $scope, int $offset, array $filters = []): array
     {
+        $where = self::where('g');
+        $params = [...self::owner($scope), ':offset' => $offset];
+        if ($filters['activeOnly'] ?? false) {
+            $where .= ' AND g.archived_at IS NULL';
+        }
+        if (($filters['q'] ?? null) !== null) {
+            $where .= ' AND strpos(lower(g.name),lower(:search))>0';
+            $params[':search'] = $filters['q'];
+        }
+        if (($filters['id'] ?? null) !== null) {
+            $where .= ' AND g.id=CAST(:selected AS uuid)';
+            $params[':selected'] = $filters['id'];
+        }
+        if (($filters['excludeId'] ?? null) !== null) {
+            $where .= ' AND g.id<>CAST(:excluded AS uuid)';
+            $params[':excluded'] = $filters['excludeId'];
+        }
+        if (($filters['sameOwnerAs'] ?? null) !== null) {
+            $where .= ' AND EXISTS (SELECT 1 FROM education.groups source WHERE source.id=CAST(:source AS uuid)
+                AND source.organization_id=g.organization_id AND source.owner_account_id=g.owner_account_id)';
+            $params[':source'] = $filters['sameOwnerAs'];
+        }
+        if (($filters['studentId'] ?? null) !== null) {
+            $where .= ' AND EXISTS (SELECT 1 FROM education.students s WHERE s.id=CAST(:student AS uuid)
+                AND s.organization_id=g.organization_id AND s.owner_account_id=g.owner_account_id)
+                AND NOT EXISTS (SELECT 1 FROM education.group_students gs WHERE gs.group_id=g.id AND gs.student_id=CAST(:student AS uuid))';
+            $params[':student'] = $filters['studentId'];
+        }
         return $this->all('SELECT g.id::text,g.name,g.archived_at::text AS "archivedAt",(SELECT count(*) FROM education.group_students gs
-            WHERE gs.group_id=g.id) AS "studentCount" FROM education.groups g WHERE ' . self::where('g') . '
-            ORDER BY (g.archived_at IS NOT NULL),g.created_at,g.id LIMIT 51 OFFSET :offset', [...self::owner($scope), ':offset' => $offset]);
+            WHERE gs.group_id=g.id) AS "studentCount" FROM education.groups g WHERE ' . $where . '
+            ORDER BY (g.archived_at IS NOT NULL),g.created_at,g.id LIMIT 51 OFFSET :offset', $params);
     }
 
-    public function group(Scope $scope, string $id): ?array
+    public function group(Scope $scope, string $id, bool $lock = false): ?array
     {
         return $this->one('SELECT g.id::text,g.name,g.archived_at::text AS "archivedAt",
             (SELECT count(*) FROM education.group_students gs WHERE gs.group_id=g.id) AS "studentCount"
             FROM education.groups g WHERE ' . self::where('g') . '
-            AND g.id=CAST(:id AS uuid)', [...self::owner($scope), ':id' => $id]);
+            AND g.id=CAST(:id AS uuid)' . ($lock ? ' FOR SHARE OF g' : ''), [...self::owner($scope), ':id' => $id]);
     }
 
-    public function createGroup(Scope $scope, string $name): array
+    public function groupLinks(Scope $scope, string $id, int $offset): array
     {
-        $row = $this->required(
-            'INSERT INTO education.groups(organization_id,owner_account_id,owner_person_id,name)
-            VALUES(CAST(:org AS uuid),CAST(:actor AS uuid),CAST(:person AS uuid),:name)
+        return $this->all('SELECT g.id::text,g.name,g.archived_at::text AS "archivedAt" FROM (
+            SELECT second_group_id AS neighbor FROM education.group_links WHERE organization_id=CAST(:org AS uuid) AND first_group_id=CAST(:id AS uuid)
+            UNION ALL
+            SELECT first_group_id AS neighbor FROM education.group_links WHERE organization_id=CAST(:org AS uuid) AND second_group_id=CAST(:id AS uuid)
+            ) edges JOIN education.groups g ON g.id=edges.neighbor WHERE ' . self::where('g') . '
+            ORDER BY g.id LIMIT 51 OFFSET :offset', [...self::owner($scope), ':id' => $id, ':offset' => $offset]);
+    }
+
+    public function setGroupLink(Scope $scope, string $first, string $second, bool $linked): void
+    {
+        $this->db->transaction(function () use ($scope, $first, $second, $linked): void {
+            // Archive and teacher assignments take the same row locks on education.groups.
+            $rows = $this->all(
+                'SELECT g.archived_at::text AS "archivedAt" FROM education.groups g WHERE ' . self::where('g') . '
+                AND g.id IN (CAST(:first AS uuid),CAST(:second AS uuid)) ORDER BY g.id FOR UPDATE OF g',
+                [...self::owner($scope), ':first' => $first, ':second' => $second],
+            );
+            if (count($rows) !== 2) {
+                throw new EducationError(404, 'not_found');
+            }
+            if ($linked && ($rows[0]['archivedAt'] !== null || $rows[1]['archivedAt'] !== null)) {
+                throw new EducationError(409, 'group_archived');
+            }
+            $this->db->createCommand(
+                $linked
+                    ? 'INSERT INTO education.group_links(organization_id,first_group_id,second_group_id)
+                        VALUES(CAST(:org AS uuid),CAST(:first AS uuid),CAST(:second AS uuid)) ON CONFLICT DO NOTHING'
+                    : 'DELETE FROM education.group_links WHERE organization_id=CAST(:org AS uuid)
+                        AND first_group_id=CAST(:first AS uuid) AND second_group_id=CAST(:second AS uuid)',
+                [':org' => $scope->organizationId, ':first' => $first, ':second' => $second],
+            )->execute();
+        });
+    }
+
+    public function createGroup(Scope $scope, string $name, ?string $id = null): array
+    {
+        $row = $this->one(
+            'INSERT INTO education.groups(id,organization_id,owner_account_id,owner_person_id,name)
+            VALUES(COALESCE(CAST(:id AS uuid),uuidv7()),CAST(:org AS uuid),CAST(:actor AS uuid),CAST(:person AS uuid),:name)
+            ON CONFLICT(id) DO NOTHING
             RETURNING id::text,name,archived_at::text AS "archivedAt"',
-            [...self::owner($scope), ':person' => $scope->personId, ':name' => $name],
+            [...self::owner($scope), ':person' => $scope->personId, ':name' => $name, ':id' => $id],
         );
-        return [...$row, 'studentCount' => 0];
+        if ($row !== null) {
+            return [...$row, 'studentCount' => 0];
+        }
+        $existing = $this->one(
+            'SELECT g.id::text,g.name,g.archived_at::text AS "archivedAt",
+                (SELECT count(*) FROM education.group_students gs WHERE gs.group_id=g.id) AS "studentCount"
+            FROM education.groups g WHERE g.id=CAST(:id AS uuid) AND g.organization_id=CAST(:org AS uuid)
+                AND g.owner_account_id=CAST(:actor AS uuid) AND g.name=:name',
+            [...self::owner($scope), ':id' => $id, ':name' => $name],
+        );
+        return $existing ?? throw new EducationError(409, 'group_create_conflict');
     }
 
     public function updateGroup(Scope $scope, string $id, string $name): array
@@ -153,9 +242,9 @@ final readonly class PostgresEducationStore implements EducationStore
         );
     }
 
-    public function enrollStudent(Scope $scope, string $personId, string $groupId): array
+    public function enrollStudent(Scope $scope, string $personId, string $groupId, ClockInterface $clock, ?string $expectedStudentId = null): array
     {
-        return $this->db->transaction(function () use ($scope, $personId, $groupId): array {
+        return $this->db->transaction(function () use ($scope, $personId, $groupId, $clock, $expectedStudentId): array {
             $this->lockGroup($scope, $groupId);
             $group = $this->group($scope, $groupId);
             if ($group === null) {
@@ -171,17 +260,20 @@ final readonly class PostgresEducationStore implements EducationStore
                 RETURNING id::text,person_id::text AS "personId"',
                 [...self::owner($scope), ':person' => $personId],
             );
+            if ($expectedStudentId !== null && $student['id'] !== $expectedStudentId) {
+                throw new EducationError(409, 'group_owner_mismatch');
+            }
             $params = [...self::owner($scope), ':student' => (string) $student['id'], ':group' => $groupId];
             $this->db->createCommand('INSERT INTO education.group_students(group_id,student_id,organization_id,owner_account_id)
                 VALUES(CAST(:group AS uuid),CAST(:student AS uuid),CAST(:org AS uuid),CAST(:actor AS uuid)) ON CONFLICT DO NOTHING', $params)->execute();
-            $this->addFutureAttendance($scope, (string) $student['id'], $groupId);
+            $this->addFutureAttendance($scope, (string) $student['id'], $groupId, self::attendanceInstant($clock));
             return $student;
         });
     }
 
-    public function removeGroupStudent(Scope $scope, string $groupId, string $studentId): void
+    public function removeGroupStudent(Scope $scope, string $groupId, string $studentId, ClockInterface $clock): void
     {
-        $this->db->transaction(function () use ($scope, $groupId, $studentId): void {
+        $this->db->transaction(function () use ($scope, $groupId, $studentId, $clock): void {
             $this->lockGroup($scope, $groupId);
             $group = $this->group($scope, $groupId);
             if ($group === null) {
@@ -194,13 +286,16 @@ final readonly class PostgresEducationStore implements EducationStore
                 'SELECT s.person_id::text AS "personId" FROM education.students s WHERE ' . self::where('s') . ' AND s.id=CAST(:student AS uuid)',
                 [...self::owner($scope), ':student' => $studentId],
             );
-            $this->db->createCommand(
+            $removed = $this->db->createCommand(
                 'DELETE FROM education.group_students gs WHERE gs.organization_id=CAST(:org AS uuid)
                 AND education.can_teach_group(gs.organization_id,CAST(:actor AS uuid),gs.group_id) AND gs.group_id=CAST(:group AS uuid)
                 AND gs.student_id=CAST(:student AS uuid)',
                 [...self::owner($scope), ':group' => $groupId, ':student' => $studentId],
             )->execute();
-            $this->deleteFutureAttendance($scope, $studentId, $groupId);
+            if ($removed === 0) {
+                return;
+            }
+            $this->deleteFutureAttendance($scope, $studentId, $groupId, self::attendanceInstant($clock));
             $this->chat->revokeContextAccess(
                 $scope->organizationId,
                 'group',
@@ -212,13 +307,14 @@ final readonly class PostgresEducationStore implements EducationStore
         });
     }
 
-    public function transferStudent(Scope $scope, string $sourceGroupId, string $targetGroupId, string $studentId): void
+    public function transferStudent(Scope $scope, string $sourceGroupId, string $targetGroupId, string $studentId, ClockInterface $clock): void
     {
-        $this->db->transaction(function () use ($scope, $sourceGroupId, $targetGroupId, $studentId): void {
+        $this->db->transaction(function () use ($scope, $sourceGroupId, $targetGroupId, $studentId, $clock): void {
             if ($sourceGroupId === $targetGroupId) {
                 throw new EducationError(422, 'same_group');
             }
             $this->lockGroups($scope, [$sourceGroupId, $targetGroupId]);
+            $now = self::attendanceInstant($clock);
             $source = $this->group($scope, $sourceGroupId);
             $target = $this->group($scope, $targetGroupId);
             if ($source === null || $target === null) {
@@ -248,7 +344,7 @@ final readonly class PostgresEducationStore implements EducationStore
                 AND gs.student_id=CAST(:student AS uuid)',
                 [...self::owner($scope), ':source' => $sourceGroupId, ':student' => $studentId],
             )->execute();
-            $this->deleteFutureAttendance($scope, $studentId, $sourceGroupId);
+            $this->deleteFutureAttendance($scope, $studentId, $sourceGroupId, $now);
             $this->chat->revokeContextAccess(
                 $scope->organizationId,
                 'group',
@@ -257,8 +353,27 @@ final readonly class PostgresEducationStore implements EducationStore
                 $scope->actor(),
                 $scope->personId,
             );
-            $this->addFutureAttendance($scope, $studentId, $targetGroupId);
+            $this->addFutureAttendance($scope, $studentId, $targetGroupId, $now);
         });
+    }
+
+    public function groupScheduledLessons(Scope $scope, string $groupId, int $offset): array
+    {
+        return $this->all(
+            self::LESSON . self::where('l') . " AND l.group_id=CAST(:group AS uuid) AND l.status='scheduled'
+                ORDER BY l.starts_at,l.id LIMIT 51 OFFSET :offset",
+            [...self::owner($scope), ':group' => $groupId, ':offset' => $offset],
+        );
+    }
+
+    public function groupAttendanceLessons(Scope $scope, string $groupId, string $start, string $end, int $offset): array
+    {
+        return $this->all(
+            self::LESSON . self::where('l') . ' AND l.group_id=CAST(:group AS uuid)
+                AND l.starts_at>=CAST(:start AS timestamptz) AND l.starts_at<CAST(:end AS timestamptz)
+                ORDER BY l.starts_at,l.id LIMIT 51 OFFSET :offset',
+            [...self::owner($scope), ':group' => $groupId, ':start' => $start, ':end' => $end, ':offset' => $offset],
+        );
     }
 
     public function lessons(Scope $scope, string $from, string $to): array
@@ -439,20 +554,49 @@ final readonly class PostgresEducationStore implements EducationStore
         });
     }
 
-    public function participants(Scope $scope, string $lessonId): array
+    public function attendanceParticipants(Scope $scope, array $lessonIds, ?string $studentId = null): array
     {
-        return $this->all('SELECT s.id::text,s.person_id::text AS "personId",a.status FROM education.attendance a
-            JOIN education.students s ON s.id=a.student_id WHERE ' . self::where('a') . '
-            AND a.lesson_id=CAST(:id AS uuid) ORDER BY s.created_at,s.id LIMIT 501', [...self::owner($scope), ':id' => $lessonId]);
+        if ($lessonIds === []) {
+            return [];
+        }
+        return $this->all(
+            'SELECT l.id::text AS "lessonId",p.id,p."personId",p.status
+            FROM education.lessons l CROSS JOIN LATERAL (
+                SELECT s.id::text,s.person_id::text AS "personId",a.status,s.created_at
+                FROM education.attendance a JOIN education.students s ON s.id=a.student_id
+                WHERE a.lesson_id=l.id AND a.organization_id=l.organization_id'
+            . ($studentId === null ? '' : ' AND a.student_id=CAST(:student AS uuid)') . '
+                ORDER BY s.created_at,s.id LIMIT 501
+            ) p WHERE ' . self::where('l') . ' AND l.id IN (' . self::in(':lesson', $lessonIds) . ')
+            ORDER BY l.id,p.created_at,p.id',
+            [...self::owner($scope), ...self::inParams(':lesson', $lessonIds), ...($studentId === null ? [] : [':student' => $studentId])],
+        );
     }
 
-    public function markAttendance(Scope $scope, string $lessonId, string $studentId, string $status): void
+    public function markAttendance(Scope $scope, string $lessonId, string $studentId, string $status, ClockInterface $clock): void
     {
-        $this->required(
-            'UPDATE education.attendance a SET status=:status,updated_at=now() WHERE ' . self::where('a') . '
-            AND lesson_id=CAST(:lesson AS uuid) AND student_id=CAST(:student AS uuid) RETURNING student_id::text AS id',
-            [...self::owner($scope), ':lesson' => $lessonId, ':student' => $studentId, ':status' => $status],
-        );
+        $this->db->transaction(function () use ($scope, $lessonId, $studentId, $status, $clock): void {
+            $this->lockSchedule($scope);
+            $before = $this->lesson($scope, $lessonId) ?? throw new EducationError(404, 'not_found');
+            $this->lockGroup($scope, (string) $before['groupId']);
+            $lesson = $this->required(
+                'SELECT l.status,l.starts_at::text AS "startsAt" FROM education.lessons l WHERE ' . self::where('l') . '
+                    AND l.id=CAST(:lesson AS uuid) FOR UPDATE OF l',
+                [...self::owner($scope), ':lesson' => $lessonId],
+            );
+            $now = self::attendanceInstant($clock);
+            if ($lesson['status'] === 'cancelled') {
+                throw new EducationError(409, 'lesson_cancelled');
+            }
+            if (new DateTimeImmutable((string) $lesson['startsAt']) > new DateTimeImmutable($now)) {
+                throw new EducationError(409, 'lesson_not_started');
+            }
+            $this->required(
+                'UPDATE education.attendance a SET status=:status,updated_at=CAST(:now AS timestamptz) WHERE ' . self::where('a') . '
+                AND lesson_id=CAST(:lesson AS uuid) AND student_id=CAST(:student AS uuid) RETURNING student_id::text AS id',
+                [...self::owner($scope), ':lesson' => $lessonId, ':student' => $studentId, ':status' => $status, ':now' => $now],
+            );
+        });
     }
 
     public function events(Scope $scope, string $from, string $to): array
@@ -658,6 +802,21 @@ final readonly class PostgresEducationStore implements EducationStore
             if ($participant === null) {
                 throw new EducationError(404, 'not_found');
             }
+            $same = $this->one(
+                'SELECT r.id::text,r.lesson_id::text AS "lessonId",r.student_id::text AS "studentId",r.status,r.comment,
+                    r.updated_at::text AS "updatedAt" FROM education.lesson_results r
+                 JOIN LATERAL (SELECT v.revised_by_account_id,v.source_activity_attempt_id
+                    FROM education.result_revisions v WHERE v.result_id=r.id AND v.organization_id=r.organization_id
+                    ORDER BY v.revised_at DESC,v.id DESC LIMIT 1) latest ON true
+                 WHERE r.organization_id=CAST(:org AS uuid) AND r.lesson_id=CAST(:lesson AS uuid) AND r.student_id=CAST(:student AS uuid)
+                    AND r.status=:status AND r.comment IS NOT DISTINCT FROM :comment
+                    AND latest.revised_by_account_id=CAST(:reviser AS uuid) AND latest.source_activity_attempt_id IS NULL',
+                [':org' => $scope->organizationId, ':lesson' => $lessonId, ':student' => $studentId,
+                    ':status' => $status, ':comment' => $comment, ':reviser' => $scope->actor()],
+            );
+            if ($same !== null) {
+                return $same;
+            }
             $row = $this->required(
                 'INSERT INTO education.lesson_results(organization_id,owner_account_id,lesson_id,student_id,status,comment)
                 VALUES(CAST(:org AS uuid),CAST(:actor AS uuid),CAST(:lesson AS uuid),CAST(:student AS uuid),:status,:comment)
@@ -691,14 +850,35 @@ final readonly class PostgresEducationStore implements EducationStore
         );
     }
 
-    public function journal(Scope $scope, string $groupId, string $from, string $to, ?string $studentId, int $offset): array
-    {
+    public function journal(
+        Scope $scope,
+        string $groupId,
+        string $from,
+        string $to,
+        ?string $studentId,
+        int $offset,
+        ?string $programId = null,
+        ?string $resultStatus = null,
+    ): array {
         $filters = ' AND l.status=\'completed\' AND l.starts_at>=CAST(:from AS timestamptz) AND l.starts_at<CAST(:to AS timestamptz)';
         $params = [...self::owner($scope), ':group' => $groupId, ':from' => $from, ':to' => $to, ':offset' => $offset];
+        if ($programId !== null) {
+            $filters .= ' AND EXISTS(SELECT 1 FROM education.group_programs gp WHERE gp.id=l.group_program_id
+                AND gp.organization_id=l.organization_id AND gp.program_id=CAST(:program AS uuid))';
+            $params[':program'] = $programId;
+        }
+        if ($studentId !== null || $resultStatus !== null) {
+            $filters .= " AND EXISTS(SELECT 1 FROM education.attendance a2
+                LEFT JOIN education.lesson_results r2 ON r2.lesson_id=a2.lesson_id AND r2.student_id=a2.student_id
+                WHERE a2.lesson_id=l.id AND a2.organization_id=l.organization_id"
+                . ($studentId === null ? '' : ' AND a2.student_id=CAST(:student AS uuid)')
+                . ($resultStatus === null ? '' : " AND COALESCE(r2.status,'pending')=:resultStatus") . ')';
+        }
         if ($studentId !== null) {
-            $filters .= ' AND EXISTS(SELECT 1 FROM education.attendance a2 WHERE a2.lesson_id=l.id AND a2.organization_id=CAST(:org AS uuid)
-                AND (a2.owner_account_id=CAST(:actor AS uuid) OR EXISTS(SELECT 1 FROM education.lessons scope_l WHERE scope_l.id=a2.lesson_id AND education.can_teach_group(scope_l.organization_id,CAST(:actor AS uuid),scope_l.group_id))) AND a2.student_id=CAST(:student AS uuid))';
             $params[':student'] = $studentId;
+        }
+        if ($resultStatus !== null) {
+            $params[':resultStatus'] = $resultStatus;
         }
         return $this->all(
             self::LESSON . self::where('l') . ' AND l.group_id=CAST(:group AS uuid)' . $filters
@@ -730,10 +910,11 @@ final readonly class PostgresEducationStore implements EducationStore
     public function studentAttendance(Scope $scope, string $studentId, string $from, string $to, int $offset): array
     {
         return $this->all(
-            'SELECT a.lesson_id::text AS "lessonId",l.title,l.starts_at::text AS "startsAt",l.status,a.status AS "attendance"
-            FROM education.attendance a JOIN education.lessons l ON l.id=a.lesson_id
+            'SELECT a.lesson_id::text AS "lessonId",l.group_id::text AS "groupId",g.name AS "groupName",
+            l.title,l.starts_at::text AS "startsAt",l.status,a.status AS "attendance"
+            FROM education.attendance a JOIN education.lessons l ON l.id=a.lesson_id JOIN education.groups g ON g.id=l.group_id
             WHERE a.organization_id=CAST(:org AS uuid) AND (a.owner_account_id=CAST(:actor AS uuid) OR EXISTS(SELECT 1 FROM education.lessons scope_l WHERE scope_l.id=a.lesson_id AND education.can_teach_group(scope_l.organization_id,CAST(:actor AS uuid),scope_l.group_id)))
-            AND a.student_id=CAST(:student AS uuid) AND l.status<>\'cancelled\'
+            AND a.student_id=CAST(:student AS uuid)
             AND l.starts_at>=CAST(:from AS timestamptz) AND l.starts_at<CAST(:to AS timestamptz)
             ORDER BY l.starts_at DESC,l.id DESC LIMIT 51 OFFSET :offset',
             [...self::owner($scope), ':student' => $studentId, ':from' => $from, ':to' => $to, ':offset' => $offset],
@@ -743,9 +924,10 @@ final readonly class PostgresEducationStore implements EducationStore
     public function studentResults(Scope $scope, string $studentId, int $offset): array
     {
         return $this->all(
-            'SELECT r.id::text,r.lesson_id::text AS "lessonId",l.title AS "lessonTitle",l.starts_at::text AS "startsAt",
+            'SELECT r.id::text,r.lesson_id::text AS "lessonId",l.group_id::text AS "groupId",g.name AS "groupName",
+            l.title AS "lessonTitle",l.starts_at::text AS "startsAt",
             r.status,r.comment,r.updated_at::text AS "updatedAt"
-            FROM education.lesson_results r JOIN education.lessons l ON l.id=r.lesson_id
+            FROM education.lesson_results r JOIN education.lessons l ON l.id=r.lesson_id JOIN education.groups g ON g.id=l.group_id
             WHERE r.organization_id=CAST(:org AS uuid) AND (r.owner_account_id=CAST(:actor AS uuid) OR EXISTS(SELECT 1 FROM education.lessons scope_l WHERE scope_l.id=r.lesson_id AND education.can_teach_group(scope_l.organization_id,CAST(:actor AS uuid),scope_l.group_id)))
             AND r.student_id=CAST(:student AS uuid) AND l.status=\'completed\'
             ORDER BY l.starts_at DESC,l.id DESC LIMIT 51 OFFSET :offset',
@@ -806,7 +988,7 @@ final readonly class PostgresEducationStore implements EducationStore
         }
         return $this->all(
             'SELECT a.lesson_id::text AS "lessonId",s.id::text AS "studentId",s.person_id::text AS "personId",
-            COALESCE(r.status,\'pending\') AS status,r.comment,r.updated_at::text AS "updatedAt"
+            a.status AS attendance,COALESCE(r.status,\'pending\') AS status,r.comment,r.updated_at::text AS "updatedAt"
             FROM education.attendance a JOIN education.students s ON s.id=a.student_id
             LEFT JOIN education.lesson_results r ON r.lesson_id=a.lesson_id AND r.student_id=a.student_id
             WHERE ' . self::where('a') . ' AND a.lesson_id IN (' . self::in(':lesson', $lessonIds) . ')'
@@ -960,17 +1142,7 @@ final readonly class PostgresEducationStore implements EducationStore
             ? 'g.archived_at IS NULL AND l.status=\'scheduled\' AND l.ends_at>=CAST(:from AS timestamptz)'
             : 'l.starts_at>=CAST(:from AS timestamptz)';
         return $this->all(
-            'SELECT l.id::text,l.group_id::text AS "groupId",g.name AS "groupName",l.title,l.starts_at::text AS "startsAt",
-            l.ends_at::text AS "endsAt",l.location,l.status,
-            COALESCE(a.status,\'pending\') AS "attendance",
-            COALESCE(r.status,\'pending\') AS "resultStatus",r.comment AS "resultComment"
-            FROM education.lessons l JOIN education.groups g ON g.id=l.group_id
-            JOIN education.group_students gs ON gs.group_id=l.group_id
-            LEFT JOIN education.attendance a ON a.lesson_id=l.id AND a.student_id=gs.student_id
-            LEFT JOIN education.lesson_results r ON r.lesson_id=l.id AND r.student_id=gs.student_id
-            WHERE gs.student_id=CAST(:student AS uuid) AND gs.organization_id=CAST(:org AS uuid)
-            AND l.organization_id=CAST(:org AS uuid)
-            AND ' . $conditions . ' AND l.starts_at<CAST(:to AS timestamptz)
+            self::STUDENT_LESSON . ' AND ' . $conditions . ' AND l.starts_at<CAST(:to AS timestamptz)
             ORDER BY l.starts_at,l.id LIMIT 101',
             [':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':from' => $from, ':to' => $to],
         );
@@ -979,16 +1151,7 @@ final readonly class PostgresEducationStore implements EducationStore
     public function studentLessons(Scope $scope, int $offset, bool $withResultsOnly = false): array
     {
         return $this->all(
-            'SELECT l.id::text,l.group_id::text AS "groupId",g.name AS "groupName",l.title,l.starts_at::text AS "startsAt",
-            l.ends_at::text AS "endsAt",l.location,l.status,
-            COALESCE(a.status,\'pending\') AS "attendance",
-            COALESCE(r.status,\'pending\') AS "resultStatus",r.comment AS "resultComment"
-            FROM education.lessons l JOIN education.groups g ON g.id=l.group_id
-            JOIN education.group_students gs ON gs.group_id=l.group_id
-            LEFT JOIN education.attendance a ON a.lesson_id=l.id AND a.student_id=gs.student_id
-            LEFT JOIN education.lesson_results r ON r.lesson_id=l.id AND r.student_id=gs.student_id
-            WHERE gs.student_id=CAST(:student AS uuid) AND gs.organization_id=CAST(:org AS uuid)
-            AND l.organization_id=CAST(:org AS uuid)' . ($withResultsOnly ? ' AND r.status<>\'pending\'' : '') . '
+            self::STUDENT_LESSON . ($withResultsOnly ? ' AND r.status<>\'pending\'' : '') . '
             ORDER BY l.starts_at DESC,l.id DESC LIMIT 51 OFFSET :offset',
             [':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':offset' => $offset],
         );
@@ -997,16 +1160,7 @@ final readonly class PostgresEducationStore implements EducationStore
     public function studentLesson(Scope $scope, string $lessonId): ?array
     {
         return $this->one(
-            'SELECT l.id::text,l.group_id::text AS "groupId",g.name AS "groupName",l.title,l.starts_at::text AS "startsAt",
-            l.ends_at::text AS "endsAt",l.location,l.status,
-            COALESCE(a.status,\'pending\') AS "attendance",
-            COALESCE(r.status,\'pending\') AS "resultStatus",r.comment AS "resultComment"
-            FROM education.lessons l JOIN education.groups g ON g.id=l.group_id
-            JOIN education.group_students gs ON gs.group_id=l.group_id
-            LEFT JOIN education.attendance a ON a.lesson_id=l.id AND a.student_id=gs.student_id
-            LEFT JOIN education.lesson_results r ON r.lesson_id=l.id AND r.student_id=gs.student_id
-            WHERE gs.student_id=CAST(:student AS uuid) AND gs.organization_id=CAST(:org AS uuid)
-            AND l.organization_id=CAST(:org AS uuid) AND l.id=CAST(:lesson AS uuid)',
+            self::STUDENT_LESSON . ' AND l.id=CAST(:lesson AS uuid)',
             [':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':lesson' => $lessonId],
         );
     }
@@ -1426,25 +1580,30 @@ final readonly class PostgresEducationStore implements EducationStore
         }
     }
 
-    private function addFutureAttendance(Scope $scope, string $studentId, string $groupId): void
+    private function addFutureAttendance(Scope $scope, string $studentId, string $groupId, string $now): void
     {
         $this->db->createCommand(
             'INSERT INTO education.attendance(lesson_id,student_id,organization_id,owner_account_id)
             SELECT l.id,CAST(:student AS uuid),l.organization_id,l.owner_account_id FROM education.lessons l
-            WHERE ' . self::where('l') . " AND l.group_id=CAST(:group AS uuid) AND l.starts_at>now()
+            WHERE ' . self::where('l') . " AND l.group_id=CAST(:group AS uuid) AND l.starts_at>CAST(:now AS timestamptz)
             AND l.status='scheduled' ON CONFLICT DO NOTHING",
-            [...self::owner($scope), ':student' => $studentId, ':group' => $groupId],
+            [...self::owner($scope), ':student' => $studentId, ':group' => $groupId, ':now' => $now],
         )->execute();
     }
 
-    private function deleteFutureAttendance(Scope $scope, string $studentId, string $groupId): void
+    private static function attendanceInstant(ClockInterface $clock): string
+    {
+        return $clock->now()->format('Y-m-d\TH:i:s.uP');
+    }
+
+    private function deleteFutureAttendance(Scope $scope, string $studentId, string $groupId, string $now): void
     {
         $this->db->createCommand(
             'DELETE FROM education.attendance a USING education.lessons l
             WHERE a.lesson_id=l.id AND a.organization_id=CAST(:org AS uuid) AND (a.owner_account_id=CAST(:actor AS uuid) OR EXISTS(SELECT 1 FROM education.lessons scope_l WHERE scope_l.id=a.lesson_id AND education.can_teach_group(scope_l.organization_id,CAST(:actor AS uuid),scope_l.group_id)))
             AND a.student_id=CAST(:student AS uuid) AND l.group_id=CAST(:group AS uuid)
-            AND l.status=\'scheduled\' AND l.starts_at>now()',
-            [...self::owner($scope), ':student' => $studentId, ':group' => $groupId],
+            AND l.status=\'scheduled\' AND l.starts_at>CAST(:now AS timestamptz)',
+            [...self::owner($scope), ':student' => $studentId, ':group' => $groupId, ':now' => $now],
         )->execute();
     }
 

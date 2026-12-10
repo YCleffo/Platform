@@ -251,6 +251,7 @@ final readonly class HomeworkService
         }
         if ($operation === 'publish') {
             if ($assignment['groupId'] !== null) {
+                $this->assertActiveGroup($scope, $assignment['groupId']);
                 $members = array_values(array_filter(
                     $this->store->groupRecipients($scope, $assignment['groupId']),
                     fn(array $student): bool => $this->access->member($student['personId'], $scope->organizationId)
@@ -368,6 +369,15 @@ final readonly class HomeworkService
 
     private const FIELDS = ['title', 'description', 'instructions', 'type', 'groupId', 'lessonId', 'dueAt', 'allowLate', 'activityCode', 'activityConfig', 'maxAttempts', 'attemptPolicy'];
 
+    private function assertActiveGroup(Scope $scope, string $groupId): void
+    {
+        $this->access->assertResource($scope, 'group', $groupId);
+        $group = $this->education->group($scope, $groupId, lock: true) ?? throw new EducationError(404, 'not_found');
+        if ($group['archivedAt'] !== null) {
+            throw new EducationError(409, 'group_archived');
+        }
+    }
+
     private function values(Scope $scope, array $input): array
     {
         $type = $input['type'] ?? 'text';
@@ -377,11 +387,7 @@ final readonly class HomeworkService
         $group = isset($input['groupId']) && $input['groupId'] !== '' ? Input::uuid($input['groupId']) : null;
         $lesson = isset($input['lessonId']) && $input['lessonId'] !== '' ? Input::uuid($input['lessonId']) : null;
         if ($group !== null) {
-            $this->access->assertResource($scope, 'group', $group);
-            $actual = $this->education->group($scope, $group) ?? throw new EducationError(404, 'not_found');
-            if ($actual['archivedAt'] !== null) {
-                throw new EducationError(409, 'group_archived');
-            }
+            $this->assertActiveGroup($scope, $group);
         }
         if ($lesson !== null) {
             $this->access->assertResource($scope, 'lesson', $lesson);

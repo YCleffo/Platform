@@ -43,7 +43,7 @@ async function verifySettingsRanges() {
         localStorage.setItem('platform.theme', theme);
       }, variant);
       const page = await context.newPage();
-      await page.goto(base + '/settings');
+      await page.goto(base + '/settings/appearance');
       const [fontSize] = rangeNames[locale];
       const fontRange = page.getByRole('group', { name: fontSize[0], exact: true });
       await fontRange.waitFor();
@@ -129,7 +129,7 @@ async function verifySettingsAtLargeText() {
         colorMode: index % 3 === 0 ? 'custom' : 'default',
       });
       const page = await context.newPage();
-      await page.goto(base + '/settings');
+      await page.goto(base + '/settings/appearance');
       await page.getByRole('main').getByRole('heading', { level: 1 }).waitFor();
       assert.deepEqual(await page.evaluate(() => {
         const root = document.documentElement;
@@ -240,7 +240,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     await context.addInitScript(theme => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', theme); }, theme);
     const page = await context.newPage();
-    for (const path of ['/login', '/admin/login', '/register', '/verify-email', '/resend-verification', '/forgot-password', '/reset-password', '/reset-password?token=synthetic', '/invitation', '/does-not-exist', '/settings', '/__dev/components']) {
+    for (const path of ['/login', '/admin/login', '/register', '/verify-email', '/resend-verification', '/forgot-password', '/reset-password', '/reset-password?token=synthetic', '/invitation', '/does-not-exist', '/settings', '/settings/appearance', '/settings/shortcuts', '/__dev/components']) {
       await page.goto(base + path, { waitUntil: 'networkidle' });
       await scan(page, `${theme} ${path}`);
     }

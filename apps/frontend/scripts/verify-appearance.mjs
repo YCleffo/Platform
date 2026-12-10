@@ -13,7 +13,11 @@ function track(page) {
   });
 }
 async function range(page, id, value) {
-  await page.locator(`#${id}`).evaluate((input, value) => {
+  const input = page.locator(`#${id}`);
+  const trigger = page.locator('.app-disclosure').filter({ has: input }).locator(':scope > button');
+  if (await trigger.getAttribute('aria-expanded') === 'false') await trigger.click();
+  await input.waitFor();
+  await input.evaluate((input, value) => {
     input.value = String(value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, value);
@@ -51,13 +55,13 @@ try {
     if (!localStorage.getItem('platform.theme')) localStorage.setItem('platform.theme', 'light');
   });
   const page = await context.newPage(); track(page);
-  await page.goto(`${base}/settings`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
   await page.locator('.appearance-view').waitFor();
   check((await page.locator('.app-layout__nav-link--active').getAttribute('href')) === '/settings', 'Settings navigation is not active');
   const initialFont = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
   const initialSpacing = await page.evaluate(() => ({
     page: parseFloat(getComputedStyle(document.querySelector('.app-layout__main')).paddingLeft),
-    card: parseFloat(getComputedStyle(document.querySelector('.appearance-view__preview .app-card')).paddingLeft),
+    card: parseFloat(getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).paddingLeft),
   }));
   await page.evaluate(() => {
     window.__viewTransitionDurations = [];
@@ -91,7 +95,7 @@ try {
     check(durations.length > 0 && durations.every(duration => duration === 600), `Theme animations are not synchronized: ${durations}`);
   }
   await settled(page);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('[data-app-scroll]').evaluate(scroll => { scroll.scrollTop = 0; });
   // Rapid changes must leave the last requested theme, without rejected ready promises.
   await page.locator('input[name="appearance-theme"]').evaluateAll(radios => {
     for (let index = 0; index < 10; index++) {
@@ -113,24 +117,30 @@ try {
   await themeIs(page, 'dark');
   await page.getByRole('radio', { name: 'Light', exact: true }).check();
   await themeIs(page, 'light');
-  check(await page.locator('.app-skeleton').first().evaluate(el => getComputedStyle(el).animationName === 'none'), 'Animations were not disabled');
+  check(await page.locator('#appearance-motion-controls > button svg').evaluate(el =>
+    getComputedStyle(el).transitionDuration.split(',').every(value => parseFloat(value) === 0),
+  ), 'Animations were not disabled for the settings disclosures');
   await range(page, 'appearance-font-scale', 1.4);
-  await page.locator('#appearance-spacing-scale').waitFor({ state: 'visible' });
   await range(page, 'appearance-spacing-scale', 1.25);
   await range(page, 'appearance-button-x', 32);
   await range(page, 'appearance-button-y', 16);
   await range(page, 'appearance-radius-scale', 0);
   await page.getByRole('radio', { name: 'Spacious', exact: true }).check();
   await selectDropdown(page, 'appearance-shadows', 'none');
+  const reset = page.locator('#appearance-reset-all');
+  await reset.click();
+  const resetConfirm = page.getByRole('dialog').getByRole('button', { name: 'Reset settings', exact: true });
+  const confirmPadding = await resetConfirm.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft));
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
   const measured = await page.evaluate(() => ({
     font: parseFloat(getComputedStyle(document.body).fontSize),
-    padding: parseFloat(getComputedStyle(document.querySelector('.appearance-view__preview .app-button--primary')).paddingLeft),
     pagePadding: parseFloat(getComputedStyle(document.querySelector('.app-layout__main')).paddingLeft),
-    cardPadding: parseFloat(getComputedStyle(document.querySelector('.appearance-view__preview .app-card')).paddingLeft),
-    shadow: getComputedStyle(document.querySelector('.appearance-view__preview .app-card')).boxShadow,
-    radius: getComputedStyle(document.querySelector('.appearance-view__preview .app-card')).borderRadius,
+    cardPadding: parseFloat(getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).paddingLeft),
+    shadow: getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).boxShadow,
+    radius: getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).borderRadius,
   }));
-  check(measured.font > initialFont && Math.abs(measured.padding - 36.8) < .2, `Font/button settings not applied: ${JSON.stringify(measured)}`);
+  check(measured.font > initialFont && Math.abs(confirmPadding - 36.8) < .2, `Font/button settings not applied: ${JSON.stringify({ ...measured, confirmPadding })}`);
   check(measured.shadow === 'none' && measured.radius === '0px', 'Shadow/radius settings not applied');
   check(measured.pagePadding > initialSpacing.page * 1.4 && measured.cardPadding > initialSpacing.card * 1.4, `Spacing settings do not scale page/card padding: ${JSON.stringify({ initialSpacing, measured })}`);
   for (const width of [320, 393, 768, 1024, 1440]) {
@@ -138,38 +148,44 @@ try {
     await overflow(page, `${width}px spacious + largest font`);
     await wholeLabels(page, `${width}px spacious + largest font`);
   }
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
   check(await page.locator('#appearance-font-scale').inputValue() === '1.4', 'Preferences were not restored on reload');
   await themeIs(page, 'light');
   check(await page.getByRole('radio', { name: 'Light', exact: true }).isChecked(), 'Theme selection was not restored on reload');
   const other = await context.newPage(); track(other);
-  await other.goto(`${base}/settings`, { waitUntil: 'networkidle' });
+  await other.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
+  await other.locator('.appearance-view').waitFor();
   await range(page, 'appearance-font-scale', 1.1);
   await other.waitForFunction(() => document.documentElement.style.getPropertyValue('--ui-font-scale') === '1.1');
   await page.locator('#appearance-animations').check();
   await other.waitForFunction(() => document.documentElement.dataset.motion === 'full');
-  await page.locator('#appearance-preview-input').fill('Unsubmitted appearance preview');
-  await page.getByRole('button', { name: 'Open a dialog', exact: true }).click();
-  await page.getByRole('dialog').waitFor();
+  const openColorEditor = page.locator('#appearance-accent-picker');
+  await openColorEditor.click();
+  const dialog = page.getByRole('dialog');
+  const hex = dialog.locator('#appearance-accent-editor-hex');
+  const originalHex = await hex.inputValue();
+  await hex.fill('#12');
+  const draft = await hex.inputValue();
   await other.getByRole('radio', { name: 'Dark', exact: true }).check();
   await themeIs(page, 'dark');
-  check(await page.getByRole('dialog').isVisible(), 'Cross-tab theme change closed the dialog');
-  const dialog = page.getByRole('dialog');
+  check(await dialog.isVisible(), 'Cross-tab theme change closed the dialog');
+  check(draft === '#12' && await hex.inputValue() === draft, 'Theme change cleared the color draft');
   const focused = await dialog.evaluate(el => {
     el.dataset.testLocaleDialog = 'preserve';
     return el.contains(document.activeElement);
   });
-  check(focused, 'Preview dialog did not receive focus');
+  check(focused, 'Color editor did not receive focus');
   const appearanceUrl = page.url();
   await selectDropdown(other, 'appearance-language', 'ru');
   await page.waitForFunction(() => document.documentElement.lang === 'ru', null, { timeout: 5000 });
   await dialog.getByRole('button', { name: 'Закрыть', exact: true }).first().waitFor();
   check(await dialog.evaluate(el => el.dataset.testLocaleDialog === 'preserve' && el.contains(document.activeElement)), 'Language change replaced the dialog or lost focus');
-  check(await page.locator('#appearance-preview-input').inputValue() === 'Unsubmitted appearance preview', 'Language change cleared the preview field');
+  check(await hex.inputValue() === draft, 'Language change cleared the color draft');
   await selectDropdown(other, 'appearance-language', 'en');
   await page.waitForFunction(() => document.documentElement.lang === 'en', null, { timeout: 5000 });
   await dialog.getByRole('button', { name: 'Close', exact: true }).first().waitFor();
   check(page.url() === appearanceUrl && await dialog.evaluate(el => el.dataset.testLocaleDialog === 'preserve' && el.contains(document.activeElement)), 'Round-trip language change navigated away or lost focus');
+  await hex.fill(originalHex);
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   const dropdown = page.locator('#appearance-shadows');
@@ -178,7 +194,6 @@ try {
   await other.getByRole('radio', { name: 'Light', exact: true }).check();
   await themeIs(page, 'light');
   check(await page.locator('#appearance-shadows-menu').isVisible(), 'Cross-tab theme change closed the dropdown');
-  check(await page.locator('#appearance-preview-input').inputValue() === 'Unsubmitted appearance preview', 'Theme changes cleared the preview field');
   await page.keyboard.press('Escape');
   await page.locator('#appearance-shadows-menu').waitFor({ state: 'hidden' });
   await other.close();
@@ -186,16 +201,16 @@ try {
   await page.locator('#appearance-preset-default').click();
   check(await page.locator('#appearance-font-scale').inputValue() === '1', 'Reset did not restore defaults');
   check(!(await page.locator('#appearance-animations').isChecked()), 'Visual presets must preserve the motion preference');
-  await page.getByRole('button', { name: 'Open a dialog', exact: true }).click();
+  await openColorEditor.click();
   await page.getByRole('dialog').waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
-  check(await page.getByRole('button', { name: 'Open a dialog', exact: true }).evaluate(el => el === document.activeElement), 'Dialog did not restore focus');
+  check(await openColorEditor.evaluate(el => el === document.activeElement), 'Dialog did not restore focus');
   await page.locator('#appearance-font-scale').focus();
   await page.keyboard.press('ArrowRight');
   check(await page.locator('#appearance-font-scale').inputValue() === '1.05', 'Range is not keyboard accessible');
   await page.locator('#appearance-preset-default').click();
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('[data-app-scroll]').evaluate(scroll => { scroll.scrollTop = 0; });
   await page.screenshot({ path: 'screenshots/settings-desktop-light.png', fullPage: true });
   await page.getByRole('radio', { name: 'Dark', exact: true }).check(); await settled(page);
   await page.screenshot({ path: 'screenshots/settings-desktop-dark.png', fullPage: true });
@@ -219,7 +234,8 @@ try {
   const reduced = await browser.newContext({ reducedMotion: 'reduce', colorScheme: 'dark', viewport: { width: 393, height: 852 } });
   await reduced.addInitScript(() => { localStorage.setItem('platform.theme', 'system'); localStorage.setItem('platform.locale', 'en'); });
   const reducedPage = await reduced.newPage(); track(reducedPage);
-  await reducedPage.goto(`${base}/settings`, { waitUntil: 'networkidle' });
+  await reducedPage.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
+  await reducedPage.locator('#appearance-motion-controls > button').click();
   check(await reducedPage.locator('#appearance-speed').isDisabled(), 'System reduced motion is not respected');
   check(await reducedPage.evaluate(() => document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.motion === 'reduced'), 'System theme/motion not applied');
   await reducedPage.emulateMedia({ colorScheme: 'light' });
@@ -243,17 +259,54 @@ try {
   await initialPage.route('**/*', route =>
     route.request().resourceType() === 'script' ? route.abort() : route.continue(),
   );
-  await initialPage.goto(`${base}/settings`, { waitUntil: 'domcontentloaded' });
+  await initialPage.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
   check(await initialPage.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'Initial theme ignored system dark when storage was blocked');
   await initialPage.close();
   const blockedPage = await blocked.newPage(); track(blockedPage);
-  await blockedPage.goto(`${base}/settings`, { waitUntil: 'networkidle' });
+  await blockedPage.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
   await blockedPage.locator('.appearance-view').waitFor();
   await range(blockedPage, 'appearance-font-scale', 1.2);
   check(await blockedPage.evaluate(() => document.documentElement.style.getPropertyValue('--ui-font-scale') === '1.2'), 'Blocked storage prevented session preferences');
   await blockedPage.getByRole('radio', { name: 'Light', exact: true }).check();
   await themeIs(blockedPage, 'light');
   await blocked.close();
+
+  for (const theme of ['light', 'dark']) {
+    const tonal = await browser.newContext({ viewport: { width: 320, height: 920 }, reducedMotion: 'reduce' });
+    await tonal.addInitScript((theme) => {
+      localStorage.setItem('platform.locale', 'en');
+      localStorage.setItem('platform.theme', theme);
+      localStorage.setItem('platform.appearance.v1', JSON.stringify({
+        colorMode: 'accent', accentColor: '#D97706', fontScale: 1.4,
+      }));
+    }, theme);
+    const tonalPage = await tonal.newPage();
+    track(tonalPage);
+    await tonalPage.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
+    await tonalPage.locator('.appearance-view').waitFor();
+    const token = (page) => page.evaluate(() => {
+      const root = document.documentElement;
+      const styles = getComputedStyle(root);
+      return ['--bg', '--card', '--overlay-surface', '--surface', '--text-1'].map((name) => styles.getPropertyValue(name));
+    });
+    const amber = await token(tonalPage);
+    check(await tonalPage.getByRole('radio', { name: 'Full palette' }).isChecked(), 'Legacy accent was not migrated');
+    check(amber.every((color) => color.startsWith('#')), 'The chosen hue must be applied to site surfaces');
+    const help = tonalPage.getByRole('button', { name: 'Help: Palette and typography', exact: true });
+    await help.focus();
+    await tonalPage.getByRole('tooltip').filter({ hasText: 'Full palette colors' }).waitFor();
+    await tonalPage.keyboard.press('Escape');
+    const swatch = await tonalPage.locator('#appearance-accent-picker').evaluate((input) => {
+      const style = getComputedStyle(input);
+      return { padding: style.padding, radius: style.borderRadius };
+    });
+    check(swatch.padding === '0px' && parseFloat(swatch.radius) > 0, 'The color swatch must fill its rounded outline');
+    await selectDropdown(tonalPage, 'appearance-palette', 'emerald_fresh');
+    const emerald = await token(tonalPage);
+    check(emerald.every((color, index) => color !== amber[index]), 'A new hue must recolor every tonal layer');
+    await overflow(tonalPage, `Tonal palette ${theme}, 320px, 140% font`);
+    await tonal.close();
+  }
 
   for (const theme of ['light', 'dark']) {
     const custom = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -274,8 +327,10 @@ try {
     );
     const customPage = await custom.newPage();
     track(customPage);
-    await customPage.goto(`${base}/settings`, { waitUntil: 'networkidle' });
+    await customPage.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
     await customPage.locator('.appearance-view').waitFor();
+    await customPage.locator('#appearance-reset-all').click();
+    await customPage.getByRole('dialog').getByRole('button', { name: 'Reset settings', exact: true }).waitFor();
     const customMeasured = await customPage.evaluate(() => {
       const rgb = (value) => value.match(/[\d.]+/g)?.slice(0, 3).map(Number) ?? [];
       const luminance = (value) => {
@@ -294,9 +349,9 @@ try {
         return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
       };
       const button = getComputedStyle(
-        document.querySelector('.appearance-view__preview .app-button--primary'),
+        document.querySelector('[role="dialog"] .app-button--primary'),
       );
-      const card = getComputedStyle(document.querySelector('.appearance-view__preview .app-card'));
+      const card = getComputedStyle(document.querySelector('.appearance-view .app-settings-section'));
       return {
         button: contrast(button.color, button.backgroundColor),
         text: contrast(card.color, card.backgroundColor),
@@ -312,6 +367,6 @@ try {
   }
 
   check(errors.length === 0, errors.join('\n'));
-  console.log('APPEARANCE CHECKS PASSED: synchronized theme, ten rapid changes, zero-duration and fallback switches, system/reduced motion, density/font/padding/radius/shadows, persistence, multi-tab RU/EN without dialog, draft or focus reset, 320–1440px, guards and blocked storage.');
+  console.log('APPEARANCE CHECKS PASSED: synchronized theme, ten rapid changes, zero-duration and fallback switches, system/reduced motion, density/font/padding/radius/shadows, persistence, multi-tab RU/EN without dialog, draft or focus reset, 320вЂ“1440px, guards and blocked storage.');
 } catch (error) { console.error(errors.join('\n')); throw error; }
 finally { await browser.close(); }

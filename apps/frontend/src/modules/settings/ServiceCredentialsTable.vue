@@ -23,8 +23,8 @@ const emit = defineEmits<{
 const { t, locale } = useI18n();
 
 const columns = computed<AppDataTableColumn<ServiceCredentialSummary>[]>(() => [
-  { key: 'name', label: t('developer.keyName') },
-  { key: 'prefix', label: t('developer.prefix') },
+  { key: 'name', label: t('developer.keyName'), mobile: 'primary' },
+  { key: 'prefix', label: t('developer.prefix'), mobile: 'hidden' },
   { key: 'scopes', label: t('developer.scopes') },
   { key: 'status', label: t('developer.status') },
   { key: 'expiresAt', label: t('developer.expiresAt') },
@@ -44,6 +44,8 @@ function statusVariant(status: string): 'success' | 'warning' | 'danger' {
     :loading="props.loading"
     :error="props.error"
     :empty="t('developer.noCredentials')"
+    mobile-layout="list"
+    compact
     framed
     @retry="emit('retry')"
   >

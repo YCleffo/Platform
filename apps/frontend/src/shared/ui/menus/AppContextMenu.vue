@@ -4,6 +4,7 @@ import { MoreHorizontal } from '@/shared/ui/icons';
 import AppIconButton from '../actions/AppIconButton.vue';
 import AppMenu from './AppMenu.vue';
 import type { MenuItem } from './types';
+import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 
 type ContextEvent = MouseEvent | KeyboardEvent | PointerEvent;
 
@@ -12,7 +13,8 @@ const MOVE_SLOP = 10;
 
 const props = withDefaults(
   defineProps<{
-    items: readonly MenuItem[];
+    items?: readonly MenuItem[];
+    itemsFor?: (target: HTMLElement) => readonly MenuItem[] | undefined;
     label: string;
     as?: 'div' | 'li' | 'article' | 'section';
     showTrigger?: boolean;
@@ -23,6 +25,8 @@ const props = withDefaults(
     beforeOpen?: (context: { target: HTMLElement; event: ContextEvent }) => Promise<void> | void;
   }>(),
   {
+    items: () => [],
+    itemsFor: undefined,
     searchable: false,
     as: undefined,
     showTrigger: false,
@@ -33,10 +37,12 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{ select: [item: MenuItem] }>();
+const emit = defineEmits<{ select: [item: MenuItem, target: HTMLElement | null] }>();
 const menuId = `context-${useId()}`;
 const area = ref<HTMLElement | null>(null);
-const hasCommands = computed(() => props.items.some((item) => !item.kind || item.kind === 'item'));
+const activeTarget = ref<HTMLElement | null>(null);
+const menuItems = computed(() => commandsAt(activeTarget.value));
+const hasCommands = computed(() => hasAction(menuItems.value));
 const open = ref(false);
 const point = ref<{ x: number; y: number } | null>(null);
 const anchor = ref<HTMLElement | null>(null);
@@ -69,11 +75,25 @@ function menuTarget(event: Event): HTMLElement | null {
   return target instanceof Element ? target.parentElement : null;
 }
 
+function commandsAt(target: HTMLElement | null): readonly MenuItem[] {
+  if (props.itemsFor) return (target ? props.itemsFor(target) : undefined) ?? [];
+  return props.items;
+}
+
+function hasAction(items: readonly MenuItem[]): boolean {
+  return items.some((item) => !item.kind || item.kind === 'item');
+}
+
+function scopedTrigger(target: HTMLElement | null): HTMLElement | null {
+  const button = target?.closest<HTMLElement>(`[data-context-trigger="${menuId}"]`) ?? null;
+  return button && area.value?.contains(button) ? button : null;
+}
+
 function eligible(target: HTMLElement): boolean {
   const excluded = target.closest(EXCLUDED);
   // Dialogs nested in a broad wrapper keep their native menu. A local menu
   // inside a dialog is scoped to its own surface and may open normally.
-  return !!area.value && (!excluded || !area.value.contains(excluded));
+  return !!area.value && (!!scopedTrigger(target) || !excluded || !area.value.contains(excluded));
 }
 
 function isCompletedPress(target: HTMLElement | null): boolean {
@@ -94,15 +114,26 @@ async function openAt(
 ) {
   const request = ++generation;
   if (props.beforeOpen) await props.beforeOpen({ target, event });
-  if (request !== generation || props.disabled || !hasCommands.value || !target.isConnected) return;
-  anchor.value = triggerElement() ?? target.closest<HTMLElement>('[tabindex]') ?? target;
+  if (
+    request !== generation ||
+    props.disabled ||
+    !hasAction(commandsAt(target)) ||
+    !target.isConnected
+  )
+    return;
+  activeTarget.value = target;
+  anchor.value =
+    scopedTrigger(target) ??
+    triggerElement() ??
+    target.closest<HTMLElement>('[tabindex]') ??
+    target;
   point.value = position;
   initialFocus.value = focus;
   open.value = true;
 }
 
 async function show(event: ContextEvent): Promise<void> {
-  if (!props.contextual || props.disabled || !hasCommands.value) return;
+  if (!props.contextual || props.disabled) return;
   if (event.defaultPrevented || (event.shiftKey && event instanceof MouseEvent)) return;
   const target = menuTarget(event);
   if (
@@ -115,7 +146,7 @@ async function show(event: ContextEvent): Promise<void> {
     event.stopPropagation();
     return;
   }
-  if (!target || !eligible(target)) return;
+  if (!target || !eligible(target) || !hasAction(commandsAt(target))) return;
   event.preventDefault();
   event.stopPropagation();
   const rect = target.getBoundingClientRect();
@@ -137,14 +168,15 @@ function cancelPress(): void {
 }
 
 function pointerDown(event: PointerEvent): void {
-  if (!props.contextual || props.disabled || !hasCommands.value || event.defaultPrevented) return;
+  if (!props.contextual || props.disabled || event.defaultPrevented) return;
   if (event.pointerType !== 'touch' || event.button !== 0) return;
   if (pressStart && pressStart.id !== event.pointerId) {
     cancelPress();
     return;
   }
   const target = menuTarget(event);
-  if (!target || !eligible(target)) return;
+  if (!target || !eligible(target) || scopedTrigger(target) || !hasAction(commandsAt(target)))
+    return;
   // The nearest eligible context owns the gesture. Do not preventDefault or
   // capture the pointer: native scrolling must still cancel the long press.
   event.stopPropagation();
@@ -181,10 +213,10 @@ function suppressClick(event: MouseEvent): void {
 }
 
 function toggleTrigger(event: MouseEvent): void {
-  const trigger = triggerElement();
+  const trigger = scopedTrigger(menuTarget(event)) ?? triggerElement();
   if (!trigger) return;
   event.stopPropagation();
-  if (open.value) {
+  if (open.value && anchor.value === trigger) {
     generation++;
     open.value = false;
     return;
@@ -192,10 +224,23 @@ function toggleTrigger(event: MouseEvent): void {
   void openAt(trigger, null, event);
 }
 
+function triggerAttrs(key: string | number) {
+  const active = open.value && anchor.value?.dataset.contextKey === String(key);
+  return {
+    'data-context-trigger': menuId,
+    'data-context-key': String(key),
+    'aria-haspopup': 'menu' as const,
+    'aria-expanded': active,
+    'aria-controls': active ? menuId : undefined,
+    'aria-keyshortcuts': shortcutAria('contextMenu'),
+    onClick: toggleTrigger,
+  };
+}
+
 function keydown(event: KeyboardEvent): void {
   const target = menuTarget(event);
-  const trigger = triggerElement();
-  const contextKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
+  const trigger = scopedTrigger(target) ?? triggerElement();
+  const contextKey = event.key === 'ContextMenu' || matchesShortcut(event, 'contextMenu');
   if (
     target &&
     trigger?.contains(target) &&
@@ -236,7 +281,7 @@ onBeforeUnmount(() => {
     @click.capture="suppressClick"
     @keydown="keydown"
   >
-    <slot />
+    <slot :trigger-attrs="triggerAttrs" />
     <AppIconButton
       v-if="showTrigger && hasCommands"
       :label="label"
@@ -244,6 +289,7 @@ onBeforeUnmount(() => {
       :disabled="disabled"
       :data-context-trigger="menuId"
       aria-haspopup="menu"
+      :aria-keyshortcuts="shortcutAria('contextMenu')"
       :aria-expanded="open"
       :aria-controls="open ? menuId : undefined"
       @click="toggleTrigger"
@@ -254,16 +300,18 @@ onBeforeUnmount(() => {
       />
     </AppIconButton>
     <AppMenu
+      v-if="props.contextual || props.showTrigger || props.itemsFor"
       v-model="open"
       :id="menuId"
-      :items="items"
+      :items="menuItems"
       :label="label"
       :anchor="anchor"
       :point="point"
       :searchable="searchable"
       :initial-focus="initialFocus"
-      :close-on-anchor="!showTrigger"
-      @select="emit('select', $event)"
+      context-menu
+      :close-on-anchor="!showTrigger && !itemsFor"
+      @select="emit('select', $event, activeTarget)"
     />
   </component>
 </template>

@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
+import AppAuthFrame from '@/shared/ui/surfaces/AppAuthFrame.vue';
+import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
@@ -30,7 +31,6 @@ import {
   operatorChallenge,
   loginOperator,
   verifyOperator,
-  logoutOperator,
   clearOperator,
 } from './session';
 import OperatorSecurity from './OperatorSecurity.vue';
@@ -169,13 +169,6 @@ async function login(): Promise<void> {
     busy.value = false;
   }
 }
-async function logout(): Promise<void> {
-  try {
-    await logoutOperator();
-  } catch (e) {
-    error.value = resolveErrorMessage(e);
-  }
-}
 async function load(): Promise<void> {
   controller?.abort();
   const version = ++generation;
@@ -278,92 +271,60 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <AppPage
-    class="operator-console"
-    width="standard"
-  >
-    <template #header>
-      <AppPageHeader :title="t('operator.title')">
-        <template #actions>
-          <AppButton
-            v-if="operatorIdentity?.catalog"
-            variant="secondary"
-            :to="{ name: 'operator-catalog' }"
-          >
-            {{ t('operator.catalog') }}
-          </AppButton>
-          <AppButton
-            v-if="operatorIdentity"
-            variant="secondary"
-            @click="logout"
-          >
-            {{ t('operator.signOut') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
-    </template>
-    <AppPageSection
-      v-if="!operatorIdentity"
+  <AppAuthFrame v-if="!operatorIdentity">
+    <AppSignInForm
+      v-model:email="email"
+      v-model:password="password"
       :title="t('operator.signIn')"
+      :context="operatorChallenge ? undefined : t('operator.boundary')"
+      :submit-label="operatorChallenge ? t('admin.verify') : undefined"
+      :email-id="operatorChallenge ? undefined : 'operator-email'"
+      :password-id="operatorChallenge ? undefined : 'operator-password'"
+      :submitting="busy"
+      :error="error"
+      native-validation
+      @submit="login"
     >
-      <p>{{ t('operator.boundary') }}</p>
-      <form
-        class="operator-console__login"
-        @submit.prevent="login"
+      <template #challenge>
+        <AppInput
+          id="operator-code"
+          v-model="code"
+          :label="t('operator.mfaCode')"
+          :autocomplete="recovery ? 'off' : 'one-time-code'"
+          required
+          :disabled="busy"
+        />
+        <AppCheckbox
+          id="operator-recovery"
+          v-model="recovery"
+          :label="t('operator.useRecovery')"
+          :disabled="busy"
+        />
+      </template>
+      <template
+        v-if="operatorChallenge"
+        #footer
       >
-        <template v-if="!operatorChallenge">
-          <AppInput
-            id="operator-email"
-            v-model="email"
-            type="email"
-            :label="t('auth.email')"
-            autocomplete="username"
-            required
-            :disabled="busy"
-          />
-          <AppPasswordInput
-            id="operator-password"
-            v-model="password"
-            :label="t('auth.password')"
-            autocomplete="current-password"
-            required
-            :disabled="busy"
-          />
-        </template>
-        <template v-else>
-          <AppInput
-            id="operator-code"
-            v-model="code"
-            :label="t('operator.mfaCode')"
-            required
-            :disabled="busy"
-          />
-          <AppCheckbox
-            id="operator-recovery"
-            v-model="recovery"
-            :label="t('operator.useRecovery')"
-            :disabled="busy"
-          />
-        </template>
         <AppButton
-          leading-icon="login"
-          type="submit"
-          :loading="busy"
-        >
-          {{ t('operator.signIn') }}
-        </AppButton>
-        <AppButton
-          v-if="operatorChallenge"
-          type="button"
-          variant="secondary"
+          block
+          variant="ghost"
           :disabled="busy"
           @click="clearOperator"
         >
           {{ t('common.cancel') }}
         </AppButton>
-      </form>
-    </AppPageSection>
-    <template v-else>
+      </template>
+    </AppSignInForm>
+  </AppAuthFrame>
+  <AppPage
+    v-else
+    class="operator-console"
+    width="standard"
+  >
+    <template #header>
+      <AppPageHeader :title="t('operator.title')" />
+    </template>
+    <template v-if="operatorIdentity">
       <p>{{ operatorIdentity.user.email }}</p>
       <OperatorSecurity />
       <AppTabs
@@ -419,6 +380,7 @@ onBeforeUnmount(() => {
             {{ state(row.status) }}
           </AppBadge>
           <AppContextMenu
+            v-if="rowMenu(row).length"
             show-trigger
             :contextual="false"
             :items="rowMenu(row)"
@@ -532,14 +494,6 @@ onBeforeUnmount(() => {
   gap: var(--space-8);
   flex-wrap: wrap;
   align-items: center;
-}
-.operator-console__login {
-  display: grid;
-  gap: var(--space-16);
-  max-width: 480px;
-  margin-top: var(--space-16);
-}
-.operator-console__actions {
   margin-top: var(--space-12);
 }
 .operator-console__error {

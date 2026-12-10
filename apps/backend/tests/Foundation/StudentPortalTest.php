@@ -300,6 +300,27 @@ final class StudentPortalTest extends TestCase
         $otherIdentity = new AuthenticatedIdentity($otherAccount, $otherTeacherPerson, $this->id(), ['education.teacher'], [], 'en-US', 'UTC');
         $otherScope = $this->access->scope($otherIdentity, $this->organization, 'education.activities.manage');
         $this->assertError(404, fn() => $this->service->read('group_activity_results', $otherScope, ['activity' => 'platform-typing'], $group['id']));
+
+        $destination = $this->service->write('create_group', $this->teacherScope, ['name' => 'Another activity group']);
+        $this->service->write('transfer_student', $this->teacherScope, ['groupId' => $destination['id']], $group['id'], $student['id']);
+        self::assertSame([], $this->service->read('student_activity_config', $scope, [], 'platform-typing')['assignments']);
+        $this->service->write('archive_group', $this->teacherScope, [], $group['id']);
+        $this->assertError(403, fn() => $this->service->write(
+            'activities_assign',
+            $this->teacherScope,
+            ['groupId' => $group['id'], 'config' => ['timeLimitSeconds' => 30]],
+            'platform-typing',
+        ), 'assignment_target_forbidden');
+        self::assertContains($assignment['id'], array_column($this->service->read(
+            'activity_assignments',
+            $this->teacherScope,
+            [],
+        )['items'], 'id'));
+        self::assertContains($started['attempt']['id'], array_column($this->service->read(
+            'student_typing_history',
+            $scope,
+            [],
+        )['items'], 'attemptId'));
     }
 
     public function testStudentMessagingWithTeacherAndSecurityBoundaries(): void
@@ -342,6 +363,40 @@ final class StudentPortalTest extends TestCase
         } catch (HttpError $error) {
             self::assertSame(403, $error->status);
         }
+    }
+
+    public function testRemovingOneMembershipRevokesItsGroupChatWithoutDeletingAnother(): void
+    {
+        $source = $this->service->write('create_group', $this->teacherScope, ['name' => 'Chat source']);
+        $target = $this->service->write('create_group', $this->teacherScope, ['name' => 'Chat target']);
+        $person = $this->person('Two group chats');
+        $this->member($person);
+        $student = $this->service->write('enroll_student', $this->teacherScope, ['groupId' => $source['id'], 'personId' => $person]);
+        self::assertSame($student, $this->service->write('enroll_student', $this->teacherScope, ['groupId' => $target['id'], 'studentId' => $student['id']]));
+        $account = $this->account($person, 'Two group chats');
+        $identity = new AuthenticatedIdentity($account, $person, $this->id(), ['education.student'], [], 'ru-RU', 'Europe/Moscow');
+        $invite = $this->service->write('invite_student', $this->teacherScope, [], $student['id']);
+        $this->service->activateInvite($identity, $person, ['code' => $invite['code']]);
+        $chat = $this->container->get(ChatService::class);
+        $room = fn(array $group): array => $chat->createRoom($this->teacher, $this->organization, [
+            'roomType' => 'context', 'contextType' => 'group', 'contextId' => $group['id'],
+            'title' => $group['name'], 'memberPersonIds' => [$person], 'body' => $group['name'],
+        ]);
+        $a = $room($source);
+        $b = $room($target);
+        self::assertSame('Chat source', $chat->listMessages($identity, $this->organization, $a['id'])['items'][0]['body']);
+        self::assertSame('Chat target', $chat->listMessages($identity, $this->organization, $b['id'])['items'][0]['body']);
+        $this->service->write('remove_group_student', $this->teacherScope, [], $source['id'], $student['id']);
+        $this->service->write('archive_group', $this->teacherScope, [], $source['id']);
+        try {
+            $chat->listMessages($identity, $this->organization, $a['id']);
+            self::fail('Former member kept group chat access.');
+        } catch (HttpError $error) {
+            self::assertContains($error->status, [403, 404]);
+        }
+        self::assertSame('Chat source', $chat->listMessages($this->teacher, $this->organization, $a['id'])['items'][0]['body']);
+        self::assertSame('Chat target', $chat->listMessages($identity, $this->organization, $b['id'])['items'][0]['body']);
+        self::assertSame([$target['id']], array_column($this->service->read('student', $this->teacherScope, [], $student['id'])['groups'], 'id'));
     }
 
     private function fixedClock(): ClockInterface

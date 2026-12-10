@@ -19,6 +19,7 @@ interface Props {
   width?: AppPageWidth;
   icon?: string;
   headingLevel?: 1 | 2;
+  headerSize?: 'm' | 'l';
   backTo?: RouteLocationRaw;
   backLabel?: string;
   breadcrumbs?: readonly Breadcrumb[];
@@ -41,6 +42,7 @@ const props = withDefaults(defineProps<Props>(), {
   width: 'standard',
   icon: undefined,
   headingLevel: 1,
+  headerSize: 'l',
   backTo: undefined,
   backLabel: undefined,
   breadcrumbs: undefined,
@@ -59,7 +61,7 @@ const props = withDefaults(defineProps<Props>(), {
   titleClass: undefined,
 });
 
-const emit = defineEmits<{ retry: [] }>();
+const emit = defineEmits<{ retry: []; 'update:active-tab': [value: string] }>();
 const { t } = useI18n();
 const errorKind = computed(() =>
   props.accessDenied ? 'access-denied' : props.notFound ? 'not-found' : props.errorKind,
@@ -88,11 +90,18 @@ const message = computed(() =>
         :title="props.title"
         :icon="props.icon"
         :heading-level="props.headingLevel"
+        :size="props.headerSize"
         :back-to="props.backTo"
         :back-label="props.backLabel"
         :breadcrumbs="props.breadcrumbs"
         :title-class="props.titleClass"
       >
+        <template
+          v-if="$slots.description && !blocked"
+          #description
+        >
+          <slot name="description" />
+        </template>
         <template
           v-if="$slots.status && !blocked"
           #status
@@ -129,11 +138,24 @@ const message = computed(() =>
         :model-value="props.activeTab"
         :items="props.tabs"
         :label="props.tabsLabel ?? props.title"
+        @update:model-value="emit('update:active-tab', $event)"
       />
       <slot
         v-else
         name="tabs"
       />
+    </template>
+    <template
+      v-if="$slots.toolbar"
+      #toolbar
+    >
+      <slot name="toolbar" />
+    </template>
+    <template
+      v-if="$slots.overlays"
+      #overlays
+    >
+      <slot name="overlays" />
     </template>
     <template
       v-if="$slots.loading"

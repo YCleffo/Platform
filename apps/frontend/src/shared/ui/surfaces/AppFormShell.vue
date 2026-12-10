@@ -3,11 +3,13 @@ interface Props {
   title: string;
   error?: string | null;
   centered?: boolean;
+  nativeValidation?: boolean;
 }
 
 withDefaults(defineProps<Props>(), {
   error: null,
   centered: false,
+  nativeValidation: false,
 });
 const emit = defineEmits<{ submit: [] }>();
 </script>
@@ -35,7 +37,7 @@ const emit = defineEmits<{ submit: [] }>();
       <form
         v-if="$slots.form"
         class="app-form-shell__form"
-        novalidate
+        :novalidate="!nativeValidation"
         @submit.prevent="emit('submit')"
       >
         <slot name="form" />
@@ -96,6 +98,7 @@ const emit = defineEmits<{ submit: [] }>();
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
+  text-align: start;
 }
 
 .app-form-shell__form-footer {

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
+import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 const source = ts.transpileModule(readFileSync('src/modules/admin/workbench/catalog.ts', 'utf8'), {
@@ -37,6 +38,7 @@ const opEn = (
       ).toString('base64')
   )
 ).operatorEn;
+const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://localhost:5194';
 const browser = await launchBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -352,7 +354,7 @@ async function fill(op) {
   }
   if (op.danger) await dialog.getByRole('checkbox', { name: en.confirmAction }).check();
   if (op.key === 'representation.create')
-    await stableScreenshot(page, 'screenshots/workflows-core-form.png');
+    await stableScreenshot(page, join(artifacts, 'workflows-core-form.png'));
   const count = calls.length;
   await dialog
     .getByRole('button', { name: op.method === 'GET' ? 'Open' : 'Save', exact: true })
@@ -397,7 +399,7 @@ async function navigate(path, selector) {
   await page.locator(selector).waitFor();
   await page.waitForFunction(() => !document.querySelector('main .app-skeleton'));
 }
-mkdirSync('screenshots', { recursive: true });
+mkdirSync(artifacts, { recursive: true });
 try {
   await page.goto(base + '/admin/login');
   await page.locator('#admin-identifier').fill('operator@example.test');
@@ -435,7 +437,7 @@ try {
     if (resource.create) {
       const op = coreOperations.find((o) => o.key === resource.create);
       await page
-        .locator('.admin-resource__head')
+        .locator('.admin-resource .app-page-header__actions')
         .getByRole('button', { name: 'Create', exact: true })
         .click();
       await fill(op);
@@ -443,7 +445,7 @@ try {
     for (const key of resource.global ?? []) {
       const op = coreOperations.find((o) => o.key === key);
       await page
-        .locator('.admin-resource__head')
+        .locator('.admin-resource .app-page-header__actions')
         .getByRole('button', { name: label(op.label), exact: true })
         .click();
       await fill(op);
@@ -455,7 +457,7 @@ try {
       await select(filters.locator('[data-field=actorAccountId]'));
       await filters.getByRole('button', { name: 'Apply filters', exact: true }).click();
       await page.waitForFunction(
-        () => !document.querySelector('.admin-resource__head [aria-busy=true]'),
+        () => !document.querySelector('.admin-resource .app-page-header__actions [aria-busy=true]'),
       );
       const request = calls.filter((c) => c.path === '/api/core/audit-events').at(-1);
       assert.equal(request.query.action, 'auth.');
@@ -487,7 +489,7 @@ try {
       .click();
     await fill(op);
   }
-  await stableScreenshot(page, 'screenshots/workflows-core-desktop.png');
+  await stableScreenshot(page, join(artifacts, 'workflows-core-desktop.png'));
   for (const op of coreOperations)
     assert.ok(
       calls.some(
@@ -501,21 +503,21 @@ try {
   await page.locator('.admin-resource tbody tr').first().waitFor();
   restricted = true;
   await page
-    .locator('.admin-resource__head')
+    .locator('.admin-resource .app-page-header__actions')
     .getByRole('button', { name: 'Refresh', exact: true })
     .click();
   await page.locator('.admin-resource .app-error').waitFor();
   assert.equal(await page.locator('.admin-resource tbody tr').count(), 0);
   restricted = false;
   await page
-    .locator('.admin-resource__head')
+    .locator('.admin-resource .app-page-header__actions')
     .getByRole('button', { name: 'Refresh', exact: true })
     .click();
   await page.locator('.admin-resource tbody tr').first().waitFor();
   states.push('403 evicts warmed directory rows');
   uncertainPerson = true;
   await page
-    .locator('.admin-resource__head')
+    .locator('.admin-resource .app-page-header__actions')
     .getByRole('button', { name: 'Create', exact: true })
     .click();
   let unknownDialog = page.getByRole('dialog');
@@ -537,7 +539,7 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await page
-    .locator('.admin-resource__head')
+    .locator('.admin-resource .app-page-header__actions')
     .getByRole('button', { name: 'Create', exact: true })
     .click();
   unknownDialog = page.getByRole('dialog');
@@ -559,7 +561,7 @@ try {
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).click();
   await page.locator('#membership-existing-user').fill(id(2));
   await page.getByRole('dialog').getByRole('checkbox', { name: en.confirmAction }).check();
-  await stableScreenshot(page, 'screenshots/workflows-direct-membership.png');
+  await stableScreenshot(page, join(artifacts, 'workflows-direct-membership.png'));
   await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   const membership = calls.find(
@@ -595,7 +597,7 @@ try {
   await navigate('/operator', '.operator-console');
   await page.locator('#operator-email').fill('operator@example.test');
   await page.locator('#operator-password').fill('Fixture-password');
-  await page.locator('.operator-console__login button[type=submit]').click();
+  await page.locator('.app-sign-in button[type=submit]').click();
   await page.locator('.operator-console__tabs').waitFor();
   for (const [tab, keys] of [
     ['requests', ['intake', 'resolve']],
@@ -621,7 +623,7 @@ try {
   }
   assert.ok((await page.locator('.operator-console').innerText()).includes('$1,250.00'));
   assert.ok((await page.locator('.operator-console').innerText()).includes('€420.00'));
-  await stableScreenshot(page, 'screenshots/workflows-commercial-desktop.png');
+  await stableScreenshot(page, join(artifacts, 'workflows-commercial-desktop.png'));
   const operatorCalls = calls.filter(
     (c) => c.path.includes('/operator/') || c.path.includes('/finance/'),
   );
@@ -639,20 +641,20 @@ try {
     assert.deepEqual(overflow, [], `Commercial operator viewport overflow at ${width}px`);
   }
   await page.setViewportSize({ width: 393, height: 1000 });
-  await stableScreenshot(page, 'screenshots/workflows-commercial-mobile.png');
+  await stableScreenshot(page, join(artifacts, 'workflows-commercial-mobile.png'));
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
   assert.deepEqual(accessibility.violations, []);
   await page.getByRole('button', { name: opEn.signOut, exact: true }).click();
-  await page.locator('.operator-console__login').waitFor();
+  await page.locator('.app-sign-in').waitFor();
   await navigateClientSide(page, '/accounts/' + id(1) + '/members');
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/accounts/' + id(1) + '/members');
   states.push('operator logout preserves customer session');
   assert.deepEqual(errors, []);
   writeFileSync(
-    'screenshots/workflows-results.json',
+    join(artifacts, 'workflows-results.json'),
     JSON.stringify(
       {
         fixtureOnly: true,
@@ -677,9 +679,9 @@ try {
     }),
   );
 } catch (error) {
-  await page.screenshot({ path: 'screenshots/workflows-failure.png' });
+  await page.screenshot({ path: join(artifacts, 'workflows-failure.png') });
   writeFileSync(
-    'screenshots/workflows-failure.json',
+    join(artifacts, 'workflows-failure.json'),
     JSON.stringify({ states, errors, lastCalls: calls.slice(-8) }, null, 2),
   );
   throw error;

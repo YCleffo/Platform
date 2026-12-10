@@ -36,6 +36,7 @@ const active = computed(() => {
   <AppSettingsPage
     class="core-profile-layout"
     :title="$t('coreProfile.title')"
+    title-visually-hidden
     :active="active"
     :items="items"
     :label="$t('coreProfile.title')"

@@ -37,6 +37,7 @@ const rowKey = (row: CommercialMembership): string => row.id;
     :rows="memberships"
     :row-key="rowKey"
     :label="t('account.membersTitle')"
+    mobile-layout="list"
     row-class="member"
   >
     <template #cell-email="{ row }">

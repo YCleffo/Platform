@@ -1,5 +1,5 @@
-import { mount, flushPromises } from '@vue/test-utils';
-import { reactive } from 'vue';
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
+import { nextTick, reactive } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/errors';
 import { i18n, setLocale } from '@/shared/i18n';
@@ -12,13 +12,18 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 vi.mock('@/core/admin/adminAuthStore', () => ({ useAdminAuthStore: () => mocks.auth }));
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
   useRoute: () => mocks.route,
   useRouter: () => ({ replace: mocks.replace }),
 }));
 vi.mock('../api', () => ({ educationApi: { context: mocks.context } }));
 
 const global = { stubs: ['RouterLink'], plugins: [i18n] };
+async function fillCredentials(wrapper: VueWrapper) {
+  await wrapper.get('#education-email').setValue('student@example.test');
+  await wrapper.get('#education-password').setValue('fixture-password');
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,6 +49,7 @@ describe('existing Core parent login', () => {
         new Error('Education permission is not granted until activation'),
       );
       const wrapper = mount(EducationLoginView, { global });
+      await fillCredentials(wrapper);
       await wrapper.get('form').trigger('submit');
       await flushPromises();
       expect(mocks.context).not.toHaveBeenCalled();
@@ -55,6 +61,7 @@ describe('existing Core parent login', () => {
   it('keeps the normal role-based destination for an already activated parent', async () => {
     mocks.context.mockResolvedValue({ organizations: [{ parent: true }] });
     const wrapper = mount(EducationLoginView, { global });
+    await fillCredentials(wrapper);
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(mocks.context).toHaveBeenCalledOnce();
@@ -69,14 +76,16 @@ describe('existing Core parent login', () => {
     );
     const wrapper = mount(EducationLoginView, { global });
     try {
-      await wrapper.get('#education-email').setValue('student@example.test');
+      await fillCredentials(wrapper);
       await wrapper.get('form').trigger('submit');
       await flushPromises();
-      expect(wrapper.get('[role="alert"]').text()).toBe('Check the form fields.');
+      const english = wrapper.get('[role="alert"]').text();
+      expect(english).toBe(i18n.global.t('auth.invalidCredentials'));
 
-      await wrapper.get('button[lang="ru"]').trigger('click');
-      expect(wrapper.get('[role="alert"]').text()).toBe('Проверьте заполненные поля.');
-      expect(wrapper.get('button[lang="ru"]').attributes('aria-pressed')).toBe('true');
+      setLocale('ru');
+      await nextTick();
+      expect(wrapper.get('[role="alert"]').text()).toBe(i18n.global.t('auth.invalidCredentials'));
+      expect(wrapper.get('[role="alert"]').text()).not.toBe(english);
       expect(wrapper.get<HTMLInputElement>('#education-email').element.value).toBe(
         'student@example.test',
       );

@@ -2,6 +2,7 @@
 :root {
   --z-sticky-header: 900;
   --z-shell-overlay: 950;
+  --z-modal: 1000;
   --z-menu: 1200;
   --ui-density-scale: 1;
   --ui-font-scale: 1;
@@ -10,6 +11,7 @@
   --ui-spacing-scale: 1;
   --ui-radius-scale: 1;
   --ui-shadow-strength: 1;
+  --ui-shadow-depth: 1;
   --ui-button-padding-x: 16px;
   --ui-button-padding-y: 10px;
   --ui-motion-scale: 1;
@@ -17,6 +19,7 @@
   --motion-theme-duration: calc(var(--ui-theme-duration) * var(--ui-motion-scale));
   --motion-color-duration: var(--motion-theme-duration);
   --motion-fast-duration: calc(120ms * var(--ui-motion-scale));
+  --motion-page-offset: 64px;
   --motion-control-duration: calc(240ms * var(--ui-motion-scale));
   --motion-spring-ease: cubic-bezier(0.22, 1.35, 0.36, 1);
   --motion-enter-duration: calc(180ms * var(--ui-motion-scale));
@@ -25,15 +28,20 @@
   --motion-skeleton-duration: calc(1400ms * var(--ui-motion-scale));
   --motion-caret-duration: calc(1000ms * var(--ui-motion-scale));
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-segment-ease: cubic-bezier(0.35, 0, 0.35, 1);
   --motion-linear: linear;
   --motion-pulse-ease: ease-in-out;
-  --button-height-m: max(var(--control-h-m), calc(44px * var(--ui-density-scale)));
-  --action-height-m: var(--control-h-l);
-  --action-height-l: calc(var(--action-height-m) + var(--space-4));
   --action-touch-min: 44px;
-  --field-height-s: var(--control-h-s);
-  --field-height-m: max(var(--control-h-l), calc(var(--action-touch-min) + 2px));
-  --field-height-l: calc(var(--field-height-m) + var(--space-4));
+  --control-stroke: 1px;
+  --media-stage: #000;
+  --media-control-scrim: rgb(0 0 0 / 0.65);
+  --media-control-scrim-strong: rgb(0 0 0 / 0.85);
+  --media-control-text: #fff;
+  --media-control-border: rgb(255 255 255 / 0.3);
+  --media-buffer-track: rgb(255 255 255 / 0.25);
+  --control-size-s: var(--control-h-s);
+  --control-size-m: var(--control-h-m);
+  --control-size-l: var(--control-h-l);
   --focus-outline: 2px solid var(--focus-border);
   --focus-inset: -3px;
   --theme-transition:
@@ -109,21 +117,55 @@ html[data-motion='reduced'] *::after {
   }
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 767px) {
   :root {
-    --field-height-s: max(var(--control-h-s), calc(var(--action-touch-min) + 2px));
+    --control-size-s: max(var(--control-h-s), var(--action-touch-min));
+    --control-size-m: max(var(--control-h-m), var(--action-touch-min));
+    --control-size-l: max(var(--control-h-l), var(--action-touch-min));
   }
-  .app-icon-button,
-  .app-input__control,
-  .app-dropdown__trigger,
-  .app-dropdown__clear,
+}
+
+@media (pointer: coarse) {
   .app-menu__item,
   .app-menu__back,
-  .app-menu__search input,
   .appearance-view input[type='range'] {
     min-height: var(--action-touch-min);
   }
-  .app-icon-button {
-    min-width: var(--action-touch-min);
-  }
+}
+
+/* Page swipe transitions */
+.page-slide-left-enter-active,
+.page-slide-right-enter-active {
+  transition:
+    var(--theme-transition),
+    transform var(--motion-control-duration) var(--motion-ease),
+    opacity var(--motion-control-duration) var(--motion-ease);
+}
+
+.page-slide-left-leave-active,
+.page-slide-right-leave-active {
+  transition:
+    var(--theme-transition),
+    transform var(--motion-fast-duration) var(--motion-ease),
+    opacity var(--motion-fast-duration) var(--motion-ease);
+}
+
+.page-slide-left-enter-from {
+  opacity: 0;
+  transform: translateX(var(--motion-page-offset));
+}
+
+.page-slide-left-leave-to {
+  opacity: 0;
+  transform: translateX(calc(-1 * var(--motion-page-offset)));
+}
+
+.page-slide-right-enter-from {
+  opacity: 0;
+  transform: translateX(calc(-1 * var(--motion-page-offset)));
+}
+
+.page-slide-right-leave-to {
+  opacity: 0;
+  transform: translateX(var(--motion-page-offset));
 }

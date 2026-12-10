@@ -1,15 +1,16 @@
 .app-tooltip__bubble {
-  --app-tooltip-max-width: 100vw;
+  --app-tooltip-max-width: 60vw;
   --app-tooltip-max-height: 100vh;
   position: fixed;
   z-index: 1400;
   box-sizing: border-box;
   width: max-content;
-  max-width: min(240px, var(--app-tooltip-max-width, 100vw));
+  max-width: var(--app-tooltip-max-width);
   max-height: var(--app-tooltip-max-height, 100vh);
   max-height: var(--app-tooltip-max-height, 100dvh);
   overflow: auto;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
   padding: var(--space-6) var(--space-8);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-s);

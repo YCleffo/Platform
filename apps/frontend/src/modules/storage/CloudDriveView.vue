@@ -5,10 +5,7 @@ import type { MediaAsset } from '@/shared/api/mediaApi';
 import { formatFileSize } from '@/shared/formatting/fileSize';
 import { useToast } from '@/shared/composables/useToast';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppMenu from '@/shared/ui/menus/AppMenu.vue';
@@ -78,16 +75,23 @@ const {
   resetFolder,
 } = browser;
 
-const selection = useDriveSelection(() => visibleAssets.value);
-const {
-  selectedIds,
-  allVisibleSelected,
-  toggle,
-  toggleAll,
-  clear: clearSelection,
-  retain,
-  remove: removeSelection,
-} = selection;
+const searchActive = computed(
+  () => Boolean(searchQuery.value.trim()) || kindFilter.value !== 'all',
+);
+const showEmpty = computed(
+  () =>
+    !childFolders.value.length &&
+    !visibleAssets.value.length &&
+    (!currentFolder.value || searchActive.value),
+);
+
+function clearFilters(): void {
+  searchQuery.value = '';
+  kindFilter.value = 'all';
+}
+
+const selection = useDriveSelection();
+const { selectedIds, toggle, clear: clearSelection, retain, remove: removeSelection } = selection;
 
 async function reload(): Promise<void> {
   const applied = await loadFiles();
@@ -239,7 +243,6 @@ let mediaRealtimeUnsub: (() => void) | null = null;
 let mediaRealtimeTimer: ReturnType<typeof setTimeout> | null = null;
 
 onMounted(() => {
-  if (window.matchMedia('(max-width: 599px)').matches) viewMode.value = 'grid';
   mediaRealtimeUnsub = realtimeClient.onAnyEvent((event) => {
     if (event.organizationId !== activeOrgId.value) return;
     if (
@@ -262,47 +265,59 @@ onMounted(() => {
     class="cloud-drive"
     width="wide"
     data-testid="universal-file-manager"
+    :loading="loading && !assets.length"
+    :loading-variant="viewMode === 'list' ? 'list' : 'card'"
+    :loading-rows="5"
+    :error="error || null"
+    :empty="showEmpty ? $t(searchActive ? 'menus.noResults' : 'drive.noFiles') : null"
+    @retry="reload"
   >
     <template #header>
       <DriveHeader
         v-model:view-mode="viewMode"
+        :file-count="assets.length"
+        :size-text="formatBytes(totalBytes)"
         @new-folder="openNewFolderModal"
       />
     </template>
 
-    <AppCard class="cloud-drive__summary-card">
-      <div class="cloud-drive__quota-header">
-        <span class="cloud-drive__quota-title">{{ $t('drive.storageSpace') }}</span>
-        <span class="cloud-drive__quota-stats">
-          {{ assets.length }} · {{ formatBytes(totalBytes) }}
-        </span>
+    <template #toolbar>
+      <div class="cloud-drive__tools">
+        <AppFileDropzone
+          multiple
+          :label="$t('drive.uploadFile')"
+          :busy="saving"
+          :progress="uploadProgress"
+          :cancellable="saving"
+          :error="uploadError"
+          :retryable="retryFiles.length > 0"
+          :retry-label="$t('drive.retryUpload')"
+          @select="handleFilesSelected"
+          @cancel="cancelActiveUpload"
+          @retry="retryUpload"
+        />
+
+        <DriveToolbar
+          v-model:search="searchQuery"
+          v-model:kind="kindFilter"
+          v-model:sort="sortField"
+          v-model:sort-dir="sortDir"
+          :breadcrumbs="breadcrumbs"
+          :current-folder="currentFolder"
+          @open-folder="navigateTo"
+        />
       </div>
-    </AppCard>
+    </template>
 
-    <AppFileDropzone
-      multiple
-      :label="$t('drive.uploadFile')"
-      :hint="$t('drive.dropToUpload')"
-      :busy="saving"
-      :progress="uploadProgress"
-      :cancellable="saving"
-      :error="uploadError"
-      :retryable="retryFiles.length > 0"
-      :retry-label="$t('drive.retryUpload')"
-      @select="handleFilesSelected"
-      @cancel="cancelActiveUpload"
-      @retry="retryUpload"
-    />
-
-    <DriveToolbar
-      v-model:search="searchQuery"
-      v-model:kind="kindFilter"
-      v-model:sort="sortField"
-      v-model:sort-dir="sortDir"
-      :breadcrumbs="breadcrumbs"
-      :current-folder="currentFolder"
-      @open-folder="navigateTo"
-    />
+    <template #empty-action>
+      <AppButton
+        v-if="searchActive"
+        variant="secondary"
+        @click="clearFilters"
+      >
+        {{ $t('common.clear') }}
+      </AppButton>
+    </template>
 
     <DriveBulkBar
       v-if="selectedIds.length > 0"
@@ -312,136 +327,86 @@ onMounted(() => {
       @clear="clearSelection"
     />
 
-    <AppErrorState
-      v-if="error"
-      :message="error"
-      retry
-      @retry="reload"
+    <DriveFileTable
+      v-if="viewMode === 'list'"
+      :folders="childFolders"
+      :assets="visibleAssets"
+      :current-folder="currentFolder"
+      :selected-ids="selectedIds"
+      @open-folder="navigateTo"
+      @go-up="goUpAndClear"
+      @update-selection="selectedIds = $event"
+      @preview="openPreviewModal"
+      @download="downloadAsset"
+      @menu="openAssetMenu"
     />
-
-    <AppCard
-      v-else-if="loading"
-      class="cloud-drive__card"
-    >
-      <AppSkeleton
-        variant="table"
-        :rows="5"
-        :columns="5"
-      />
-    </AppCard>
-
-    <div
-      v-else-if="childFolders.length > 0 || visibleAssets.length > 0 || currentFolder"
-      class="cloud-drive__table-wrapper"
-    >
-      <DriveFileTable
-        v-if="viewMode === 'list'"
-        :folders="childFolders"
-        :assets="visibleAssets"
-        :current-folder="currentFolder"
-        :selected-ids="selectedIds"
-        :all-visible-selected="allVisibleSelected"
-        @open-folder="navigateTo"
-        @go-up="goUpAndClear"
-        @toggle-select-all="toggleAll"
-        @toggle-select="toggle"
-        @preview="openPreviewModal"
-        @download="downloadAsset"
-        @menu="openAssetMenu"
-      />
-      <DriveFileGrid
-        v-else
-        :folders="childFolders"
-        :assets="visibleAssets"
-        :current-folder="currentFolder"
-        :selected-ids="selectedIds"
-        @open-folder="navigateTo"
-        @go-up="goUpAndClear"
-        @toggle-select="toggle"
-        @preview="openPreviewModal"
-        @download="downloadAsset"
-        @info="openInfoModal"
-        @menu="openAssetMenu"
-      />
-    </div>
-
-    <AppEmptyState
+    <DriveFileGrid
       v-else
-      :title="$t('drive.noFiles')"
-      :description="$t('drive.subtitle')"
+      :folders="childFolders"
+      :assets="visibleAssets"
+      :current-folder="currentFolder"
+      :selected-ids="selectedIds"
+      @open-folder="navigateTo"
+      @go-up="goUpAndClear"
+      @toggle-select="toggle"
+      @preview="openPreviewModal"
+      @download="downloadAsset"
+      @info="openInfoModal"
+      @menu="openAssetMenu"
     />
+    <template #overlays>
+      <DriveNewFolderDialog
+        v-model:open="showNewFolderModal"
+        v-model="newFolderName"
+        @submit="handleCreateFolder"
+      />
 
-    <DriveNewFolderDialog
-      v-model:open="showNewFolderModal"
-      v-model="newFolderName"
-      @submit="handleCreateFolder"
-    />
+      <DriveRenameDialog
+        v-model:open="showRenameModal"
+        v-model="newFileName"
+        :busy="saving"
+        @submit="handleRenameFile"
+      />
 
-    <DriveRenameDialog
-      v-model:open="showRenameModal"
-      v-model="newFileName"
-      :busy="saving"
-      @submit="handleRenameFile"
-    />
+      <DriveMoveDialog
+        v-model:open="showMoveModal"
+        v-model="targetMoveFolder"
+        :busy="saving"
+        @submit="handleMoveFiles"
+      />
 
-    <DriveMoveDialog
-      v-model:open="showMoveModal"
-      v-model="targetMoveFolder"
-      :busy="saving"
-      @submit="handleMoveFiles"
-    />
+      <DriveInfoDialog
+        v-model:open="showInfoModal"
+        :asset="infoAsset"
+      />
 
-    <DriveInfoDialog
-      v-model:open="showInfoModal"
-      :asset="infoAsset"
-    />
+      <AppConfirmDialog
+        v-model="showDeleteModal"
+        :title="$t('drive.deleteSelected')"
+        :description="$t('drive.deleteConfirm')"
+        :confirm-label="$t('admin.delete')"
+        :cancel-label="$t('common.cancel')"
+        :busy="saving"
+        danger
+        @confirm="handleDeleteFiles"
+      />
 
-    <AppConfirmDialog
-      v-model="showDeleteModal"
-      :title="$t('drive.deleteSelected')"
-      :description="$t('drive.deleteConfirm')"
-      :confirm-label="$t('admin.delete')"
-      :cancel-label="$t('common.cancel')"
-      :busy="saving"
-      danger
-      @confirm="handleDeleteFiles"
-    />
-
-    <AppMenu
-      v-model="assetMenuOpen"
-      :items="contextMenuItems"
-      :label="$t('admin.actions')"
-      :anchor="assetMenuAnchor"
-      :point="assetMenuPoint"
-      @select="handleContextSelect"
-    />
+      <AppMenu
+        v-model="assetMenuOpen"
+        :items="contextMenuItems"
+        :label="$t('admin.actions')"
+        :anchor="assetMenuAnchor"
+        :point="assetMenuPoint"
+        @select="handleContextSelect"
+      />
+    </template>
   </AppPage>
 </template>
 
 <style scoped>
-.cloud-drive__quota-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.cloud-drive__quota-title {
-  font-weight: var(--type-body-medium-emphasis-weight);
-  color: var(--text-1);
-}
-
-.cloud-drive__quota-stats {
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  line-height: var(--type-body-small-line);
-}
-
-.cloud-drive__table-wrapper {
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
-  background: var(--card);
+.cloud-drive__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
 }
 </style>

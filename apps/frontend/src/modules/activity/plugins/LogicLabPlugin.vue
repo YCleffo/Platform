@@ -2,6 +2,7 @@
 import { AppIcon } from '@/shared/ui/icons';
 import { computed, ref, useId, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
 import { actT } from '../activityI18n';
 
 interface BreakdownRow {
@@ -79,7 +80,7 @@ function selectAnswer(id: string, option: string): void {
 
 <template>
   <div class="uact-logic">
-    <fieldset
+    <div
       v-for="(r, idx) in rounds"
       :key="r.id"
       class="uact-logic__card"
@@ -88,24 +89,15 @@ function selectAnswer(id: string, option: string): void {
         'is-wrong': readonly && breakdownByRound.get(r.id)?.correct === false,
       }"
     >
-      <legend>{{ idx + 1 }}. {{ r.prompt }}</legend>
-      <div class="uact-logic__opts">
-        <label
-          v-for="opt in r.options"
-          :key="opt"
-          class="uact-logic__opt"
-        >
-          <input
-            type="radio"
-            :name="`logic-${groupId}-${r.id}`"
-            :value="opt"
-            :checked="answers[r.id] === opt"
-            :disabled="readonly"
-            @change="selectAnswer(r.id, opt)"
-          />
-          <span>{{ opt }}</span>
-        </label>
-      </div>
+      <AppRadioGroup
+        :name="`logic-${groupId}-${r.id}`"
+        :label="`${idx + 1}. ${r.prompt}`"
+        :model-value="String(answers[r.id] ?? '')"
+        :options="r.options.map((option) => ({ label: option, value: option }))"
+        :disabled="readonly"
+        inline
+        @update:model-value="selectAnswer(r.id, $event)"
+      />
       <div
         v-if="readonly && breakdownByRound.get(r.id)"
         class="uact-logic__feedback"
@@ -131,7 +123,7 @@ function selectAnswer(id: string, option: string): void {
           {{ breakdownByRound.get(r.id)?.explanation }}
         </p>
       </div>
-    </fieldset>
+    </div>
     <AppButton
       v-if="!readonly"
       variant="primary"
@@ -164,21 +156,6 @@ function selectAnswer(id: string, option: string): void {
 }
 .uact-logic__card.is-wrong {
   border-color: var(--danger);
-}
-.uact-logic__opts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-10);
-}
-.uact-logic__opt {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-6) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-s);
-  background: var(--surface);
-  cursor: pointer;
 }
 .uact-logic__feedback {
   font-size: var(--type-body-large-size);

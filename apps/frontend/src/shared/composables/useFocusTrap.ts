@@ -5,7 +5,7 @@ const FOCUSABLE =
 
 const activeTraps: Array<() => void> = [];
 
-export function useFocusTrap(container: Ref<HTMLElement | null>) {
+export function useFocusTrap(container: Ref<HTMLElement | null>, activationFocus?: FocusOptions) {
   let lastActive: HTMLElement | null = null;
 
   function isActive(): boolean {
@@ -21,9 +21,9 @@ export function useFocusTrap(container: Ref<HTMLElement | null>) {
     const first =
       autofocus?.matches(FOCUSABLE) === true ? autofocus : el.querySelector<HTMLElement>(FOCUSABLE);
     if (first !== null) {
-      first.focus();
+      first.focus(activationFocus);
     } else {
-      el.focus();
+      el.focus(activationFocus);
     }
   }
 
@@ -68,14 +68,15 @@ export function useFocusTrap(container: Ref<HTMLElement | null>) {
     focusFirst();
   }
 
-  function deactivate(): void {
+  function deactivate(restore = true): void {
     const position = activeTraps.indexOf(focusFirst);
     if (position === -1) return;
-    const restoreFocus = isActive();
+    const restoreFocus = restore && isActive();
     activeTraps.splice(position, 1);
     document.removeEventListener('keydown', onKeydown);
     if (restoreFocus) {
-      if (lastActive?.isConnected && !lastActive.closest('[inert]')) lastActive.focus();
+      if (lastActive?.isConnected && !lastActive.closest('[inert]'))
+        lastActive.focus(activationFocus);
       else activeTraps.at(-1)?.();
     }
     lastActive = null;

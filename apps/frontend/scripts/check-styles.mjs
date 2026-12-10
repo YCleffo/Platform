@@ -17,7 +17,6 @@ const fixedSpacing = new Set([
   'modules/education/education.css|.edu-sr-only|margin|-1px',
   'modules/workspace/CommandPalette.vue|.cmd-palette__backdrop|padding|88px',
   'shared/styles/base.css|.visually-hidden|margin|-1px',
-  'shared/ui/fields/AppRange.vue|.app-range input::-webkit-slider-thumb|margin-top|-9px',
   'shared/ui/navigation/AppBottomNav.vue|.app-bottom-nav__pill|margin-top|-21px',
 ]);
 for (const relative of readdirSync(root, { recursive: true })) {
@@ -35,6 +34,9 @@ for (const relative of readdirSync(root, { recursive: true })) {
     }
     postcss.parse(css, { from: path }).walkDecls(decl => {
       if (decl.prop.startsWith('--')) definitions.add(decl.prop);
+      if (/\b(?:linear|radial|conic)-gradient\s*\(/i.test(decl.value)) {
+        problems.push(`${relative}: use flat UI colors instead of gradients: ${decl.toString()}`);
+      }
       if (/^(?:(?:padding|margin)(?:-[\w-]+)?|(?:column-|row-)?gap)$/.test(decl.prop)) {
         const value = decl.value.replace(/\b(?:var|env)\([^()]*\)/g, '');
         for (const [length, number] of value.matchAll(/(?<![\w.-])(-?\d*\.?\d+)(?:px|rem)\b/g)) {
@@ -43,10 +45,17 @@ for (const relative of readdirSync(root, { recursive: true })) {
           }
         }
       }
-      if (/^background(?:-color)?$/.test(decl.prop)
+      if (/^border-(?:[a-z-]+-)?radius$/.test(decl.prop)
+        && !/^(?:inherit|initial|unset|(?:var\(--radius-[\w-]+\)|0|\/)(?:\s+(?:var\(--radius-[\w-]+\)|0|\/))*)$/.test(decl.value.trim())) {
+        problems.push(`${relative}: rounding must use a radius token: ${decl.toString()}`);
+      }
+      const whiteContentBackground = /^background(?:-color)?$/.test(decl.prop)
         && /^(?:white|#fff(?:fff)?|var\(--color-white\))$/i.test(decl.value.trim())
-        && !whiteContentSurfaces.has(filename)) {
-        problems.push(`${relative}: UI backgrounds must use a semantic theme token: ${decl.toString()}`);
+        && whiteContentSurfaces.has(filename);
+      if (/^(?:background(?:-color)?|color|border(?:-[\w-]+)?|box-shadow|stroke|fill)$/.test(decl.prop)
+        && /(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\(|\b(?:white|black)\b|var\(--color-white\))/i.test(decl.value)
+        && !whiteContentBackground) {
+        problems.push(`${relative}: UI colors must use a semantic theme token: ${decl.toString()}`);
       }
       const fontFace = decl.parent.type === 'atrule' && decl.parent.name === 'font-face';
       if (!fontFace && /^(font-size|font-weight|line-height|letter-spacing)$/.test(decl.prop)
@@ -76,4 +85,4 @@ for (const relative of readdirSync(root, { recursive: true })) {
 }
 for (const { name, file } of references) if (!definitions.has(name)) problems.push(`${file}: undefined ${name}`);
 if (problems.length) { console.error([...new Set(problems)].join('\n')); process.exit(1); }
-console.log('STYLE CHECKS PASSED: defined variables, token spacing and typography, shared transitions and centralized motion timings.');
+console.log('STYLE CHECKS PASSED: defined variables, token spacing, radii and typography, shared transitions and centralized motion timings.');

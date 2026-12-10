@@ -48,6 +48,9 @@ const visible = ref(false);
     <template #trailing>
       <AppIconButton
         size="s"
+        :tooltip="false"
+        :disabled="disabled"
+        :aria-controls="id"
         :label="visible ? $t('common.hidePassword') : $t('common.showPassword')"
         @click="visible = !visible"
       >

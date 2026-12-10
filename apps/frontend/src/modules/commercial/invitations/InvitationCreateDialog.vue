@@ -66,62 +66,65 @@ function submit(): void {
     :title="$t('invitations.createTitle')"
     :description="$t('invitations.createDescription')"
     :persistent="busy"
+    :confirm-close="form.isDirty.value || role !== 'admin'"
     size="s"
   >
-    <form
-      class="invite-form"
-      novalidate
-      @submit.prevent="submit"
-    >
-      <AppInput
-        id="invitation-email"
-        v-model="form.values.email"
-        :label="$t('invitations.email')"
-        :error="form.errors.email ? $t(form.errors.email) : undefined"
-        type="email"
-        autocomplete="off"
-        required
-      />
-      <div class="invite-form__role">
-        <label
-          class="invite-form__label"
-          for="invitation-role"
-        >
-          {{ $t('invitations.role') }}
-        </label>
-        <AppDropdown
-          id="invitation-role"
-          v-model="role"
-          :label="$t('invitations.role')"
-          :options="roleOptions"
-          :disabled="busy"
-        />
-      </div>
-      <p
-        v-if="error"
-        class="invite-form__error"
-        role="alert"
+    <template #default="{ requestClose }">
+      <form
+        class="invite-form"
+        novalidate
+        @submit.prevent="submit"
       >
-        {{ error }}
-      </p>
-      <div class="invite-form__actions">
-        <AppButton
-          type="button"
-          variant="secondary"
-          :disabled="busy"
-          @click="open = false"
+        <AppInput
+          id="invitation-email"
+          v-model="form.values.email"
+          :label="$t('invitations.email')"
+          :error="form.errors.email ? $t(form.errors.email) : undefined"
+          type="email"
+          autocomplete="off"
+          required
+        />
+        <div class="invite-form__role">
+          <label
+            class="invite-form__label"
+            for="invitation-role"
+          >
+            {{ $t('invitations.role') }}
+          </label>
+          <AppDropdown
+            id="invitation-role"
+            v-model="role"
+            :label="$t('invitations.role')"
+            :options="roleOptions"
+            :disabled="busy"
+          />
+        </div>
+        <p
+          v-if="error"
+          class="invite-form__error"
+          role="alert"
         >
-          {{ $t('common.cancel') }}
-        </AppButton>
-        <AppButton
-          leading-icon="check"
-          type="submit"
-          :loading="busy"
-        >
-          {{ $t('invitations.send') }}
-        </AppButton>
-      </div>
-    </form>
+          {{ error }}
+        </p>
+        <div class="invite-form__actions">
+          <AppButton
+            type="button"
+            variant="secondary"
+            :disabled="busy"
+            @click="requestClose"
+          >
+            {{ $t('common.cancel') }}
+          </AppButton>
+          <AppButton
+            leading-icon="check"
+            type="submit"
+            :loading="busy"
+          >
+            {{ $t('invitations.send') }}
+          </AppButton>
+        </div>
+      </form>
+    </template>
   </AppDialog>
 </template>
 

@@ -84,6 +84,7 @@ function pageTo(next: number): void {
       :rows="rows"
       :row-key="rowKey"
       :label="$t('billing.historyTitle')"
+      mobile-layout="list"
       :loading="busy"
       :error="error"
       :empty="$t('billing.historyEmpty')"

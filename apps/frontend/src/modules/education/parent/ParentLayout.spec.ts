@@ -60,6 +60,7 @@ function open() {
     global: {
       plugins: [i18n],
       stubs: {
+        AppWorkspaceShell: { template: '<main><slot /></main>' },
         AppDropdown: dropdown,
         RouterLink: { template: '<a><slot /></a>' },
         RouterView: true,

@@ -8,6 +8,7 @@ import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
 import { educationApi, type Group } from './api';
+import EducationGroupPicker from './EducationGroupPicker.vue';
 import { curriculumLessonOptions, curriculumSnapshotLabel } from './curriculum';
 import { useEducationWorkspace } from './workspace';
 import { useEducationError, useEducationMutation, useEducationResource } from './resources';
@@ -19,22 +20,31 @@ const workspace = useEducationWorkspace();
 const { t } = useEducationI18n();
 const issue = useEducationError();
 const id = computed(() => String(route.params.id ?? ''));
-const { data, loading, error, refresh } = useEducationResource(async (org, signal) => {
-  const lesson = await educationApi.lesson(org, id.value, signal);
-  const groups = await educationApi.groups(org, 0, signal);
-  const selectedGroup = groups.items.some((item) => item.id === lesson.groupId)
-    ? null
-    : await educationApi.group(org, lesson.groupId, signal).catch(() => null);
-  return { lesson, groups, selectedGroup };
-});
+const { data, loading, error, refresh } = useEducationResource(
+  async (org, signal) => {
+    const lesson = await educationApi.lesson(org, id.value, signal);
+    return { lesson };
+  },
+  [id],
+);
 const title = ref('');
 const groupId = ref('');
+const selectedGroup = ref<Group | null>(null);
 const curriculumLessonId = ref('');
 const startsAt = ref('');
 const endsAt = ref('');
 const location = ref('');
 const localError = ref('');
 let loaded = false;
+watch(
+  [id, () => workspace.revision],
+  () => {
+    loaded = false;
+    selectedGroup.value = null;
+    groupId.value = '';
+  },
+  { flush: 'sync' },
+);
 watch(
   groupId,
   (group) => {
@@ -83,11 +93,6 @@ const curriculumOptions = computed(() => {
   }
   return [{ value: '', label: t('education.noCurriculumLesson') }, ...options];
 });
-const groupOptions = computed<Group[]>(() => {
-  const selected = data.value?.selectedGroup;
-  const items = data.value?.groups.items ?? [];
-  return selected && !items.some((item) => item.id === selected.id) ? [selected, ...items] : items;
-});
 const locked = computed(() => !!data.value && data.value.lesson.status !== 'scheduled');
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
@@ -98,7 +103,7 @@ const actionMessage = computed(() => {
 });
 async function submit(): Promise<void> {
   const lesson = data.value?.lesson;
-  if (!lesson || locked.value) return;
+  if (!lesson || locked.value || !selectedGroup.value) return;
   localError.value = '';
   let start = '';
   let end = '';
@@ -140,6 +145,7 @@ async function submit(): Promise<void> {
     :action-error="actionMessage"
     :submitting="busy || uncertain"
     :show-actions="!locked"
+    :submit-disabled="!selectedGroup"
     :show-cancel="false"
     :submit-label="t(busy ? 'education.loading' : 'education.save')"
     @submit="submit"
@@ -169,17 +175,13 @@ async function submit(): Promise<void> {
         required
         :disabled="busy || uncertain"
       />
-      <AppDropdown
+      <EducationGroupPicker
         id="education-edit-group"
         v-model="groupId"
         :label="t('education.group')"
-        show-label
-        :options="
-          groupOptions
-            .filter((item) => !item.archivedAt)
-            .map((item) => ({ value: item.id, label: item.name }))
-        "
+        :same-owner-as="data.lesson.groupId"
         :disabled="busy || uncertain"
+        @update:selection="selectedGroup = $event"
       />
       <AppDropdown
         v-if="groupId"

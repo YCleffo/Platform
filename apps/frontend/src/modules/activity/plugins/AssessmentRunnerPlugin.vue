@@ -8,6 +8,8 @@ import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import { assessmentMedia } from '../assessmentMedia';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
+import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import { actT } from '../activityI18n';
@@ -349,57 +351,42 @@ function confirmSubmit(): void {
       />
 
       <!-- Single Choice / True-False -->
-      <div
+      <AppRadioGroup
         v-if="
           currentQuestion.questionType === 'single_choice' ||
           currentQuestion.questionType === 'true_false'
         "
-        class="uact-assess__opts"
-      >
-        <label
-          v-for="opt in currentQuestion.content.options ||
-          (currentQuestion.questionType === 'true_false' ? ['true', 'false'] : [])"
-          :key="normalizeOption(opt).value"
-          class="uact-assess__opt"
-          :class="{ 'is-selected': answers[currentQuestion.id] === normalizeOption(opt).value }"
-        >
-          <input
-            v-model="answers[currentQuestion.id]"
-            type="radio"
-            :name="`q-${currentQuestion.id}`"
-            :value="normalizeOption(opt).value"
-            :disabled="readonly"
-          />
-          <span>{{ normalizeOption(opt).label }}</span>
-        </label>
-      </div>
+        :name="`q-${currentQuestion.id}`"
+        :label="currentQuestion.content.prompt || actT('studentAnswerLabel')"
+        :model-value="String(answers[currentQuestion.id] ?? '')"
+        :options="
+          (
+            currentQuestion.content.options ??
+            (currentQuestion.questionType === 'true_false' ? ['true', 'false'] : [])
+          ).map(normalizeOption)
+        "
+        :disabled="readonly"
+        hide-label
+        @update:model-value="answers[currentQuestion.id] = $event"
+      />
 
       <!-- Multi Choice -->
       <div
         v-else-if="currentQuestion.questionType === 'multi_choice'"
         class="uact-assess__opts"
       >
-        <label
+        <AppCheckbox
           v-for="opt in currentQuestion.content.options || []"
           :key="normalizeOption(opt).value"
-          class="uact-assess__opt"
-          :class="{
-            'is-selected':
-              Array.isArray(answers[currentQuestion.id]) &&
-              (answers[currentQuestion.id] as string[]).includes(normalizeOption(opt).value),
-          }"
-        >
-          <input
-            type="checkbox"
-            :checked="
-              Array.isArray(answers[currentQuestion.id]) &&
-              (answers[currentQuestion.id] as string[]).includes(normalizeOption(opt).value)
-            "
-            :disabled="readonly"
-            @change="toggleMulti(currentQuestion.id, normalizeOption(opt).value)"
-          />
-          <span>{{ normalizeOption(opt).label }}</span>
-        </label>
+          :id="`q-${currentQuestion.id}-${encodeURIComponent(normalizeOption(opt).value)}`"
+          :label="normalizeOption(opt).label"
+          :model-value="
+            Array.isArray(answers[currentQuestion.id]) &&
+            (answers[currentQuestion.id] as string[]).includes(normalizeOption(opt).value)
+          "
+          :disabled="readonly"
+          @update:model-value="toggleMulti(currentQuestion.id, normalizeOption(opt).value)"
+        />
       </div>
 
       <!-- Short Text / Numeric -->
@@ -697,7 +684,7 @@ function confirmSubmit(): void {
   right: 3px;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: var(--danger);
 }
 .uact-assess__card {
@@ -744,7 +731,6 @@ function confirmSubmit(): void {
   flex-direction: column;
   gap: var(--space-8);
 }
-.uact-assess__opt,
 .uact-assess__pair {
   display: flex;
   align-items: center;
@@ -754,13 +740,6 @@ function confirmSubmit(): void {
   border-radius: var(--radius-control-s);
   border: 1px solid var(--border);
   background: var(--surface);
-  cursor: pointer;
-}
-.uact-assess__opt {
-  justify-content: flex-start;
-}
-.uact-assess__opt.is-selected {
-  border-color: var(--accent);
 }
 .uact-assess__input {
   width: 100%;

@@ -7,7 +7,8 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { calendarWeek, isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
-import { educationApi } from '../api';
+import { educationApi, type Group } from '../api';
+import EducationGroupPicker from '../EducationGroupPicker.vue';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
 import { useEducationError } from '../resources';
@@ -27,8 +28,8 @@ const workspace = useEducationWorkspace(),
   route = useRoute();
 const { t } = useEducationI18n(),
   issue = useEducationError();
-const groupOffset = ref(0),
-  studentOffset = ref(0);
+const studentOffset = ref(0);
+const pickedGroup = ref<Group | null>(null);
 const lessonDate = ref(workspace.header?.date ?? new Date().toISOString().slice(0, 10));
 const queryLessonId =
   typeof route.query.lessonId === 'string'
@@ -90,6 +91,7 @@ const groupChoice = computed({
     form.groupId = String(value) || null;
   },
 });
+const groupUnresolved = computed(() => !!form.groupId && pickedGroup.value?.id !== form.groupId);
 const lessonChoice = computed({
   get: () => form.lessonId ?? '',
   set: (value: string | string[]) => {
@@ -121,22 +123,20 @@ const {
   () => workspace.organizationId,
   async (org, signal) => {
     const week = calendarWeek(lessonDate.value);
-    const [groups, students, schedule] = await Promise.all([
-      educationApi.groups(org, groupOffset.value, signal),
+    const [students, schedule] = await Promise.all([
       form.groupId
         ? educationApi.groupStudents(org, form.groupId, studentOffset.value, signal)
         : educationApi.students(org, studentOffset.value, signal),
       educationApi.schedule(org, week[0]!, week[6]!, signal),
     ]);
     return {
-      groups,
       students,
       lessons: schedule.lessons.filter(
         (lesson) => !form.groupId || lesson.groupId === form.groupId,
       ),
     };
   },
-  [groupOffset, studentOffset, () => form.groupId, lessonDate],
+  [studentOffset, () => form.groupId, lessonDate],
 );
 watch(
   () => form.groupId,
@@ -169,6 +169,7 @@ async function save(): Promise<void> {
     !form.title.trim() ||
     !form.instructions.trim() ||
     (!form.groupId && !form.studentIds.length) ||
+    groupUnresolved.value ||
     !Number.isInteger(Number(form.maxAttempts)) ||
     form.maxAttempts < 1 ||
     form.maxAttempts > 20
@@ -228,7 +229,7 @@ async function save(): Promise<void> {
         : localError || (actionError ? issue(actionError) : null)
     "
     :submitting="busy"
-    :submit-disabled="uncertain"
+    :submit-disabled="uncertain || groupUnresolved"
     :submit-label="t('education.save')"
     :cancel-label="t('education.back')"
     @submit="save"
@@ -273,40 +274,22 @@ async function save(): Promise<void> {
         }))
       "
     />
+    <p class="edu-subtle">{{ t('education.homeworkRecipientHint') }}</p>
+    <EducationGroupPicker
+      id="education-homework-group"
+      v-model="groupChoice"
+      :label="t('education.group')"
+      :active-only="!assignment || assignment.status === 'DRAFT'"
+      :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
+      clearable
+      @update:selection="pickedGroup = $event"
+    />
     <EducationState
       :loading="loading"
       :error="error"
       @retry="refresh"
     />
     <template v-if="choices">
-      <p class="edu-subtle">{{ t('education.homeworkRecipientHint') }}</p>
-      <AppDropdown
-        v-model="groupChoice"
-        :label="t('education.group')"
-        show-label
-        :disabled="busy || (!!assignment && assignment.status !== 'DRAFT')"
-        :options="[
-          { value: '', label: t('education.homeworkAll') },
-          ...choices.groups.items.map((group) => ({ value: group.id, label: group.name })),
-        ]"
-        clearable
-      />
-      <div class="edu-form-actions">
-        <AppButton
-          v-if="groupOffset"
-          variant="secondary"
-          @click="groupOffset = Math.max(0, groupOffset - 50)"
-        >
-          {{ t('education.back') }}
-        </AppButton>
-        <AppButton
-          v-if="choices.groups.nextOffset !== null"
-          variant="secondary"
-          @click="groupOffset = choices.groups.nextOffset!"
-        >
-          {{ t('education.loadMore') }} · {{ t('education.groups') }}
-        </AppButton>
-      </div>
       <AppDropdown
         v-model="form.studentIds"
         multiple

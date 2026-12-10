@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { TEXT_LIMITS } from '@/shared/validation/textLimits';
 import { actT } from '../activityI18n';
 import {
   characterStateClass,
@@ -183,6 +184,7 @@ defineExpose({ focusInput, updateCaretPosition });
       :disabled="props.readonly"
       :aria-label="actT('typingPlaceholder')"
       rows="3"
+      :maxlength="TEXT_LIMITS.multiline"
       spellcheck="false"
       autocapitalize="off"
       autocomplete="off"
@@ -258,7 +260,7 @@ defineExpose({ focusInput, updateCaretPosition });
   top: 0;
   left: 0;
   width: 2.5px;
-  border-radius: 2px;
+  border-radius: var(--radius-detail-s);
   background: var(--accent);
   pointer-events: none;
   transition:

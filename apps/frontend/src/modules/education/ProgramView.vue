@@ -2,17 +2,21 @@
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { AppIcon } from '@/shared/ui/icons';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { educationApi, type CurriculumModule, type CurriculumLesson } from './api';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource, useEducationMutation, useEducationError } from './resources';
+import {
+  educationPageErrorKind,
+  useEducationResource,
+  useEducationMutation,
+  useEducationError,
+} from './resources';
 import { useEducationI18n } from './i18n';
-import EducationState from './EducationState.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace();
 const route = useRoute();
@@ -20,15 +24,27 @@ const { t } = useEducationI18n();
 const issue = useEducationError();
 const id = computed(() => String(route.params.id));
 const moduleId = computed(() => String(route.params.moduleId ?? ''));
-const { data, loading, error, refresh } = useEducationResource(
-  (org, signal) => educationApi.program(org, id.value, signal),
-  [id],
+const {
+  data: response,
+  loading,
+  error,
+  refresh,
+} = useEducationResource((org, signal) => educationApi.program(org, id.value, signal), [id]);
+const data = computed(() => (response.value?.id === id.value ? response.value : null));
+const activeModule = computed(() =>
+  data.value?.modules?.find((item) => item.id === moduleId.value),
 );
 const name = ref('');
 const description = ref('');
 const moduleName = ref('');
 const moduleDescription = ref('');
 const editing = ref(false);
+const archiveOpen = ref(false);
+type ArchiveTarget =
+  | { kind: 'program' }
+  | { kind: 'module'; value: CurriculumModule }
+  | { kind: 'lesson'; value: CurriculumLesson };
+const archiveTarget = ref<ArchiveTarget | null>(null);
 const moduleDrafts = reactive(
   new Map<string, { name: string; description: string; position: number }>(),
 );
@@ -36,6 +52,20 @@ const lessonDrafts = reactive(
   new Map<string, { title: string; description: string; position: number }>(),
 );
 const lessonNames = reactive<Record<string, string>>({});
+watch(
+  [id, () => workspace.revision],
+  () => {
+    editing.value = false;
+    archiveOpen.value = false;
+    archiveTarget.value = null;
+    moduleName.value = '';
+    moduleDescription.value = '';
+    moduleDrafts.clear();
+    lessonDrafts.clear();
+    for (const key of Object.keys(lessonNames)) delete lessonNames[key];
+  },
+  { flush: 'sync' },
+);
 watch(data, (value) => {
   if (!value) return;
   name.value = value.name;
@@ -51,7 +81,7 @@ const modules = computed(() =>
     .filter((m) => !moduleId.value || m.id === moduleId.value)
     .sort((a, b) => a.position - b.position),
 );
-const mutation = useEducationMutation();
+const mutation = useEducationMutation(id);
 const { busy, error: actionError, uncertain } = mutation;
 async function save(): Promise<void> {
   await mutation.run(
@@ -124,66 +154,81 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
       () => refresh(),
     );
 }
+function askArchive(target: ArchiveTarget): void {
+  actionError.value = null;
+  archiveTarget.value = target;
+  archiveOpen.value = true;
+}
+async function confirmArchive(): Promise<void> {
+  const target = archiveTarget.value;
+  if (!target) return;
+  if (target.kind === 'program') await archive();
+  else if (target.kind === 'module') await saveModule(target.value, true);
+  else await saveLesson(target.value, true);
+  if (!actionError.value) archiveOpen.value = false;
+}
 </script>
 <template>
-  <AppPage>
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="data?.name ?? t('education.programs')"
-        :back-to="'/programs'"
-      />
+  <AppEntityPage
+    :title="activeModule?.name ?? data?.name ?? t('education.programs')"
+    :back-to="moduleId ? `/programs/${id}` : '/programs'"
+    :back-label="t(moduleId ? 'education.allModules' : 'education.programs')"
+    :loading="loading && !data"
+    :error="error ? issue(error) : null"
+    :error-kind="educationPageErrorKind(error)"
+    :not-found="!!data && !!moduleId && !activeModule"
+    @retry="refresh"
+  >
+    <template
+      v-if="data?.archivedAt || activeModule?.archivedAt"
+      #status
+    >
+      <EducationStatusBadge status="archived">{{ t('education.archived') }}</EducationStatusBadge>
     </template>
-    <EducationState
-      :loading="loading && !data"
-      :error="error"
-      @retry="refresh"
-    />
+    <template
+      v-if="data && activeModule"
+      #meta
+    >
+      {{ data.name }}
+    </template>
+    <template
+      v-if="data && !data.archivedAt && !moduleId"
+      #actions
+    >
+      <AppButton
+        variant="primary"
+        :aria-expanded="editing"
+        @click="editing = !editing"
+      >
+        {{ t('education.edit') }}
+      </AppButton>
+      <AppButton
+        variant="danger"
+        :disabled="busy || uncertain"
+        @click="askArchive({ kind: 'program' })"
+      >
+        {{ t('education.archive') }}
+      </AppButton>
+    </template>
     <p
-      v-if="actionError"
+      v-if="actionError && !archiveOpen"
       class="edu-error"
       role="alert"
     >
       {{ uncertain ? t('education.uncertain') : issue(actionError) }}
     </p>
     <template v-if="data">
-      <p class="edu-subtle">{{ t('education.catalogHistoryHint') }}</p>
       <p
         v-if="data.archivedAt"
         class="edu-notice edu-notice--warning"
       >
         {{ t('education.programArchivedHint') }}
       </p>
-      <AppPageSection>
-        <template #actions>
-          <div
-            v-if="!data.archivedAt"
-            class="edu-form-actions"
-          >
-            <AppButton
-              :label="t('education.edit')"
-              type="button"
-              :aria-expanded="editing"
-              variant="soft"
-              tooltip
-              @click="editing = !editing"
-            >
-              <AppIcon
-                name="pencil"
-                :size="18"
-              />
-            </AppButton>
-            <AppButton
-              type="button"
-              :disabled="busy || uncertain"
-              variant="soft"
-              @click="archive"
-            >
-              {{ t('education.archive') }}
-            </AppButton>
-          </div>
-        </template>
-        <p>{{ data.description }}</p>
+      <AppPageSection
+        v-if="!moduleId && (data.description || editing)"
+        padding="compact"
+      >
+        <p v-if="data.description && !editing">{{ data.description }}</p>
         <form
           v-if="editing"
           class="edu-form"
@@ -214,15 +259,11 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
           </AppButton>
         </form>
       </AppPageSection>
-      <div class="edu-section-title">
+      <div
+        v-if="!moduleId"
+        class="edu-section-title"
+      >
         <h2>{{ t('education.curriculumModules') }}</h2>
-        <RouterLink
-          v-if="moduleId"
-          :to="`/programs/${id}`"
-          class="edu-link"
-        >
-          {{ t('education.allModules') }}
-        </RouterLink>
       </div>
       <AppCard
         v-for="m in modules"
@@ -231,7 +272,10 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
         class="edu-module"
         as="article"
       >
-        <header class="edu-section-title">
+        <header
+          v-if="!activeModule"
+          class="edu-section-title"
+        >
           <h2>
             <RouterLink
               class="edu-link"
@@ -248,8 +292,10 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
           </EducationStatusBadge>
         </header>
         <p class="edu-subtle">{{ m.description }}</p>
-        <details v-if="!data.archivedAt && !m.archivedAt">
-          <summary>{{ t('education.edit') }}</summary>
+        <AppDisclosure
+          v-if="!data.archivedAt && !m.archivedAt"
+          :label="t('education.edit')"
+        >
           <form
             v-if="moduleDrafts.get(m.id)"
             class="edu-form"
@@ -268,16 +314,14 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
               :label="t('education.description')"
               :maxlength="5000"
             />
-            <label :for="`module-position-${m.id}`">
-              {{ t('education.position') }}
-              <input
-                :id="`module-position-${m.id}`"
-                v-model.number="moduleDrafts.get(m.id)!.position"
-                type="number"
-                min="0"
-                required
-              />
-            </label>
+            <AppInput
+              :id="`module-position-${m.id}`"
+              v-model.number="moduleDrafts.get(m.id)!.position"
+              :label="t('education.position')"
+              type="number"
+              min="0"
+              required
+            />
             <div class="edu-form-actions">
               <AppButton
                 leading-icon="check"
@@ -290,14 +334,14 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
               <AppButton
                 type="button"
                 :disabled="busy || uncertain"
-                @click="saveModule(m, true)"
-                variant="soft"
+                @click="askArchive({ kind: 'module', value: m })"
+                variant="danger"
               >
                 {{ t('education.archive') }}
               </AppButton>
             </div>
           </form>
-        </details>
+        </AppDisclosure>
         <ol class="edu-module__lessons">
           <li
             v-for="lesson in [...m.lessons].sort((a, b) => a.position - b.position)"
@@ -313,8 +357,10 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
                 {{ t('education.archived') }}
               </EducationStatusBadge>
             </div>
-            <details v-if="!data.archivedAt && !m.archivedAt && !lesson.archivedAt">
-              <summary>{{ t('education.edit') }}</summary>
+            <AppDisclosure
+              v-if="!data.archivedAt && !m.archivedAt && !lesson.archivedAt"
+              :label="t('education.edit')"
+            >
               <form
                 v-if="lessonDrafts.get(lesson.id)"
                 class="edu-form"
@@ -333,16 +379,14 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
                   :label="t('education.description')"
                   :maxlength="5000"
                 />
-                <label :for="`lesson-position-${lesson.id}`">
-                  {{ t('education.position') }}
-                  <input
-                    :id="`lesson-position-${lesson.id}`"
-                    v-model.number="lessonDrafts.get(lesson.id)!.position"
-                    type="number"
-                    min="0"
-                    required
-                  />
-                </label>
+                <AppInput
+                  :id="`lesson-position-${lesson.id}`"
+                  v-model.number="lessonDrafts.get(lesson.id)!.position"
+                  :label="t('education.position')"
+                  type="number"
+                  min="0"
+                  required
+                />
                 <div class="edu-form-actions">
                   <AppButton
                     leading-icon="check"
@@ -355,14 +399,14 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
                   <AppButton
                     type="button"
                     :disabled="busy || uncertain"
-                    @click="saveLesson(lesson, true)"
-                    variant="soft"
+                    @click="askArchive({ kind: 'lesson', value: lesson })"
+                    variant="danger"
                   >
                     {{ t('education.archive') }}
                   </AppButton>
                 </div>
               </form>
-            </details>
+            </AppDisclosure>
           </li>
         </ol>
         <form
@@ -419,5 +463,23 @@ async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> 
         </form>
       </AppPageSection>
     </template>
-  </AppPage>
+    <AppConfirmDialog
+      v-model="archiveOpen"
+      :title="t('education.archive')"
+      :description="t('education.catalogHistoryHint')"
+      :confirm-label="t('education.archive')"
+      :busy="busy"
+      :confirm-disabled="uncertain"
+      danger
+      @confirm="confirmArchive"
+    >
+      <p
+        v-if="actionError"
+        class="edu-error"
+        role="alert"
+      >
+        {{ uncertain ? t('education.uncertain') : issue(actionError) }}
+      </p>
+    </AppConfirmDialog>
+  </AppEntityPage>
 </template>

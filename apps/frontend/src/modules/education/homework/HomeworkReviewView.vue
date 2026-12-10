@@ -7,14 +7,14 @@ import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
-import { useEducationError } from '../resources';
-import EducationState from '../EducationState.vue';
+import { educationPageErrorKind, useEducationError } from '../resources';
+import EducationActionError from '../EducationActionError.vue';
+import EducationStatusBadge from '../EducationStatusBadge.vue';
 import HomeworkFiles from './HomeworkFiles.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import { homeworkApi } from './api';
 import { useHomeworkMutation, useHomeworkResource } from './resources';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace(),
   route = useRoute(),
@@ -44,13 +44,17 @@ const keys = new Map<string, string>();
 const reviewable = computed(
   () => data.value && ['SUBMITTED', 'RESUBMITTED'].includes(data.value.submission.state),
 );
-watch(id, () => {
-  comment.value = '';
-  resultStatus.value = '';
-  localError.value = '';
-  confirm.value = false;
-  keys.clear();
-});
+watch(
+  [id, () => workspace.revision],
+  () => {
+    comment.value = '';
+    resultStatus.value = '';
+    localError.value = '';
+    confirm.value = false;
+    keys.clear();
+  },
+  { flush: 'sync' },
+);
 function propose(value: 'accepted' | 'returned'): void {
   localError.value = '';
   if (value === 'returned' && !comment.value.trim()) {
@@ -87,26 +91,35 @@ async function reconcile(): Promise<void> {
   if (data.value && !error.value) {
     uncertain.value = false;
     actionError.value = null;
+    if (!reviewable.value) confirm.value = false;
   }
 }
 </script>
 <template>
-  <AppPage>
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="t('education.homeworkReview')"
-        :back-to="data ? `/homework/${data.assignment.id}` : '/homework'"
-      />
+  <AppEntityPage
+    :title="t('education.homeworkReview')"
+    :back-to="data ? `/homework/${data.assignment.id}` : '/homework'"
+    :loading="loading && !data"
+    :error="error ? issue(error) : null"
+    :error-kind="educationPageErrorKind(error)"
+    @retry="refresh"
+  >
+    <template
+      v-if="data"
+      #status
+    >
+      <EducationStatusBadge :status="data.submission.state">
+        {{ t(`education.homework${data.submission.state}`) }}
+      </EducationStatusBadge>
     </template>
-    <EducationState
-      :loading="loading"
-      :error="error"
-      @retry="refresh"
-    />
+    <template
+      v-if="data"
+      #meta
+    >
+      {{ data.recipient.name }}
+    </template>
     <template v-if="data">
       <AppPageSection :title="data.assignment.title">
-        <p>{{ data.recipient.name }} · {{ t(`education.homework${data.submission.state}`) }}</p>
         <p class="edu-homework-prose">{{ data.assignment.instructions }}</p>
         <h3>{{ t('education.homeworkAnswer') }}</h3>
         <p class="edu-homework-prose">
@@ -146,11 +159,14 @@ async function reconcile(): Promise<void> {
             :rows="5"
             maxlength="5000"
             :disabled="busy || uncertain"
+            :error="localError || undefined"
+            @update:model-value="localError = ''"
           />
           <AppDropdown
             id="homework-review-result"
             v-model="resultStatus"
             :label="t('education.results')"
+            show-label
             clearable
             :options="
               (['mastered', 'developing', 'needs_support'] as const).map((value) => ({
@@ -160,13 +176,6 @@ async function reconcile(): Promise<void> {
             "
             :disabled="busy || uncertain"
           />
-          <p
-            v-if="localError"
-            class="edu-error"
-            role="alert"
-          >
-            {{ localError }}
-          </p>
           <div class="edu-form-actions">
             <AppButton
               leading-icon="check"
@@ -191,25 +200,12 @@ async function reconcile(): Promise<void> {
         :assignment-id="data.assignment.id"
       />
     </template>
-    <p
-      v-if="actionError"
-      class="edu-error"
-      role="alert"
-    >
-      {{ issue(actionError) }}
-    </p>
-    <p
-      v-if="uncertain"
-      role="alert"
-    >
-      {{ t('education.homeworkUncertain') }}
-      <AppButton
-        icon="restart"
-        :label="t('education.homeworkReload')"
-        variant="secondary"
-        @click="reconcile"
-      />
-    </p>
+    <EducationActionError
+      v-if="!confirm"
+      :error="actionError"
+      :uncertain="uncertain"
+      @retry="reconcile"
+    />
     <AppConfirmDialog
       v-model="confirm"
       :title="t(decision === 'accepted' ? 'education.homeworkAccept' : 'education.homeworkReturn')"
@@ -217,7 +213,14 @@ async function reconcile(): Promise<void> {
         t(decision === 'accepted' ? 'education.homeworkAccept' : 'education.homeworkReturn')
       "
       :busy="busy"
+      :confirm-disabled="uncertain || !reviewable"
       @confirm="review"
-    />
-  </AppPage>
+    >
+      <EducationActionError
+        :error="actionError"
+        :uncertain="uncertain"
+        @retry="reconcile"
+      />
+    </AppConfirmDialog>
+  </AppEntityPage>
 </template>

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useEducationWorkspace } from '@/modules/education/workspace';
 import { studentSession } from '@/modules/education/student/session';
 import UniversalMessenger from './UniversalMessenger.vue';
@@ -104,6 +105,7 @@ onMounted(async () => {
     </div>
     <UniversalMessenger
       v-if="workspace.organizationId && workspace.personId"
+      :heading-level="1"
       :organization-id="workspace.organizationId"
       :current-person-id="workspace.personId"
       :initial-room-id="initialRoomId"
@@ -114,9 +116,12 @@ onMounted(async () => {
       @select-room="onSelectRoom"
       @close-room="onCloseRoom"
     />
-    <AppEmptyState
-      v-else-if="unavailable"
-      :title="chatT('roomUnavailable')"
-    />
+    <template v-else>
+      <AppPageHeader :title="chatT('title')" />
+      <AppEmptyState
+        v-if="unavailable"
+        :title="chatT('roomUnavailable')"
+      />
+    </template>
   </section>
 </template>

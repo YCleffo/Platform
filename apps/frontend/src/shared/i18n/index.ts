@@ -1,3 +1,4 @@
+import { computed, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import en from './messages/en';
 import ru from './messages/ru';
@@ -7,6 +8,7 @@ export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
 const storageKey = 'platform.locale';
 const fallbackLocale = 'en';
+type LocalePreference = SupportedLocale | 'system';
 
 function supportedLocale(value: string | null | undefined): SupportedLocale | undefined {
   if (!value) return;
@@ -18,28 +20,34 @@ function supportedLocale(value: string | null | undefined): SupportedLocale | un
   }
 }
 
-function storedLocale(): SupportedLocale | undefined {
+function storedLocale(): LocalePreference | undefined {
   try {
     const stored = localStorage.getItem(storageKey);
-    if (stored === 'en' || stored === 'ru') return stored;
+    if (stored === 'en' || stored === 'ru' || stored === 'system') return stored;
   } catch {
     // The language selector still works for the current page without storage.
   }
 }
 
-let explicitLocale = storedLocale();
+function readDeviceLocale(): SupportedLocale {
+  const navigator = globalThis.navigator;
+  return (
+    [navigator?.language, ...(navigator?.languages ?? [])]
+      .map(supportedLocale)
+      .find((locale) => locale !== undefined) ?? fallbackLocale
+  );
+}
+
+const explicitLocale = ref(storedLocale());
+const deviceLocale = ref(readDeviceLocale());
 let accountLocale: SupportedLocale | undefined;
 let contextLocale: SupportedLocale | undefined;
 
-// A browser choice is persisted. Server defaults last only for the current Core session.
+// An explicit device setting follows the OS instead of account/workspace defaults.
+// With no browser preference, those defaults remain scoped to the Core session.
 function effectiveLocale(): SupportedLocale {
-  return (
-    explicitLocale ??
-    accountLocale ??
-    contextLocale ??
-    supportedLocale(globalThis.navigator?.language) ??
-    fallbackLocale
-  );
+  if (explicitLocale.value === 'system') return deviceLocale.value;
+  return explicitLocale.value ?? accountLocale ?? contextLocale ?? deviceLocale.value;
 }
 
 export const i18n = createI18n({
@@ -59,27 +67,50 @@ function syncStoredLocale(event: StorageEvent): void {
   if (event.key !== storageKey && event.key !== null) return;
   try {
     if (event.storageArea !== localStorage) return;
-    const stored = localStorage.getItem(storageKey);
-    explicitLocale = stored === 'en' || stored === 'ru' ? stored : undefined;
+    explicitLocale.value = storedLocale();
   } catch {
     return;
   }
   updateLocale();
 }
 
-export function initLocale(): void {
+function syncDeviceLocale(): void {
+  deviceLocale.value = readDeviceLocale();
   updateLocale();
-  window.addEventListener('storage', syncStoredLocale);
 }
 
-export function setLocale(locale: SupportedLocale): void {
-  explicitLocale = locale;
+export function initLocale(): void {
+  syncDeviceLocale();
+  window.addEventListener('storage', syncStoredLocale);
+  window.addEventListener('languagechange', syncDeviceLocale);
+}
+
+function setLocalePreference(preference: LocalePreference): void {
+  explicitLocale.value = preference;
   try {
-    localStorage.setItem(storageKey, locale);
+    localStorage.setItem(storageKey, preference);
   } catch {
     /* Keep the choice in memory. */
   }
   updateLocale();
+}
+
+export function setLocale(locale: SupportedLocale): void {
+  setLocalePreference(locale === deviceLocale.value ? 'system' : locale);
+}
+
+export function resetLocale(): void {
+  setLocalePreference('system');
+}
+
+const isDeviceLocale = computed(
+  () =>
+    explicitLocale.value === 'system' ||
+    (explicitLocale.value === undefined && i18n.global.locale.value === deviceLocale.value),
+);
+
+export function useLocalePreference() {
+  return { isDeviceLocale };
 }
 
 export function applyAccountLocale(locale: string | null): void {

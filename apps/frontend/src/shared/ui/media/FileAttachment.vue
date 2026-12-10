@@ -168,7 +168,7 @@ function openPreview(): void {
   gap: var(--space-12);
   background-color: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card-m, 12px);
+  border-radius: var(--radius-card-m);
   padding: var(--space-10) var(--space-12);
   max-width: 380px;
   min-width: 0;
@@ -191,7 +191,7 @@ function openPreview(): void {
   justify-content: center;
   width: 38px;
   height: 38px;
-  border-radius: var(--radius-card-s, 8px);
+  border-radius: var(--radius-card-s);
   background: var(--surface-2);
   color: var(--accent);
   flex-shrink: 0;

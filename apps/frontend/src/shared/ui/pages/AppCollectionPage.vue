@@ -16,8 +16,11 @@ interface Props {
   icon?: string;
   headingLevel?: 1 | 2;
   headerSize?: 'm' | 'l';
+  headerVisuallyHidden?: boolean;
+  titleVisuallyHidden?: boolean;
   titleClass?: string;
   backTo?: RouteLocationRaw;
+  backLabel?: string;
   breadcrumbs?: readonly Breadcrumb[];
   loading?: boolean;
   loadingVariant?: 'text' | 'card' | 'list' | 'table';
@@ -55,8 +58,11 @@ const props = withDefaults(defineProps<Props>(), {
   icon: undefined,
   headingLevel: 1,
   headerSize: 'l',
+  headerVisuallyHidden: false,
+  titleVisuallyHidden: false,
   titleClass: undefined,
   backTo: undefined,
+  backLabel: undefined,
   breadcrumbs: undefined,
   loading: false,
   loadingVariant: 'list',
@@ -109,6 +115,7 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
   <AppPage
     class="app-collection-page"
     :width="props.width"
+    :header-visually-hidden="props.headerVisuallyHidden"
     :loading="props.loading"
     :loading-variant="props.loadingVariant"
     :loading-lines="props.loadingLines"
@@ -127,9 +134,17 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
         :heading-level="props.headingLevel"
         :size="props.headerSize"
         :title-class="props.titleClass"
+        :title-visually-hidden="props.titleVisuallyHidden"
         :back-to="props.backTo"
+        :back-label="props.backLabel"
         :breadcrumbs="props.breadcrumbs"
       >
+        <template
+          v-if="$slots.description && !blocked"
+          #description
+        >
+          <slot name="description" />
+        </template>
         <template
           v-if="$slots.status && !blocked"
           #status
@@ -147,6 +162,12 @@ const errorKind = computed(() => (props.accessDenied ? 'access-denied' : props.e
           #actions
         >
           <slot name="header-actions" />
+        </template>
+        <template
+          v-if="$slots.menu && !blocked"
+          #menu
+        >
+          <slot name="menu" />
         </template>
       </AppPageHeader>
     </template>

@@ -2,21 +2,24 @@
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import type { MenuItem } from '@/shared/ui/menus/types';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
 import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import { formatCalendarDate, formatZonedTime } from '@/shared/formatting/calendar';
-import { educationApi, type Lesson, type ResultStatus } from './api';
+import { formatCalendarDate, formatZonedTime, zonedDay } from '@/shared/formatting/calendar';
+import { educationApi, type Lesson, type Participant, type ResultStatus } from './api';
 import { curriculumSnapshotLabel } from './curriculum';
 import { useEducationWorkspace } from './workspace';
 import {
@@ -30,11 +33,14 @@ import { resultStatusKey } from './journal';
 import { lessonDisplayStatus, lessonStarted } from './status';
 import EducationState from './EducationState.vue';
 import MaterialList from './MaterialList.vue';
+import EducationAttendanceCell from './EducationAttendanceCell.vue';
+import { useAttendanceMarking } from './attendance';
 const props = withDefaults(
   defineProps<{ mode?: 'detail' | 'participants' | 'materials' | 'results' | 'current' }>(),
   { mode: 'detail' },
 );
 const route = useRoute();
+const auth = useAdminAuthStore();
 const workspace = useEducationWorkspace();
 const { t, locale, students } = useEducationI18n();
 const offset = ref(0);
@@ -64,8 +70,50 @@ const { data, loading, error, refresh } = useEducationResource(
   },
   [offset, () => route.params.id, () => props.mode],
 );
-const mutation = useEducationMutation();
+const participantColumns = computed<AppDataTableColumn<Participant>[]>(() => [
+  { key: 'name', label: t('education.students'), mobile: 'primary' },
+  { key: 'status', label: t('education.attendance') },
+]);
+let focusedResult = '';
+watch(
+  [() => route.fullPath, () => data.value?.results],
+  async () => {
+    if (focusedResult && focusedResult !== route.fullPath) focusedResult = '';
+    if (
+      props.mode !== 'results' ||
+      !route.hash.startsWith('#result-student-') ||
+      focusedResult ||
+      !data.value?.results
+    )
+      return;
+    await nextTick();
+    const target = document.getElementById(route.hash.slice(1));
+    if (!target) return;
+    focusedResult = route.fullPath;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
+  },
+  { flush: 'post', immediate: true },
+);
+const lessonContext = () => `${String(route.params.id ?? '')}:${props.mode}`;
+const mutation = useEducationMutation(lessonContext);
 const { busy, error: actionError, uncertain } = mutation;
+const marking = useAttendanceMarking(
+  lessonContext,
+  () => (data.value?.lesson ? [data.value.lesson] : []),
+  (lessonId, studentId, observed) => {
+    const current = data.value;
+    if (!current?.participants || current.lesson?.id !== lessonId) return;
+    data.value = {
+      ...current,
+      participants: {
+        items: current.participants.items.flatMap((item) =>
+          item.id === studentId ? (observed ? [observed] : []) : [item],
+        ),
+      },
+    };
+  },
+);
 const homeworkRoute = computed(() => {
   const lesson = data.value?.lesson;
   return lesson
@@ -82,7 +130,7 @@ const lessonActions = computed<MenuItem[]>(() => {
       label: t('education.homeworkCreateFromLesson'),
       to: homeworkRoute.value,
     });
-  if (lesson.status === 'scheduled')
+  if (lesson.status === 'scheduled' && marking.canManage())
     actions.push(
       { id: 'edit', label: t('education.editLesson'), to: `/lessons/${lesson.id}/edit` },
       { id: 'separator', kind: 'separator', label: '' },
@@ -96,16 +144,13 @@ const lessonActions = computed<MenuItem[]>(() => {
   return actions;
 });
 const started = computed(
-  () => !!data.value?.lesson && lessonStarted(data.value.lesson, workspace.header!.now),
+  () => !!data.value?.lesson && lessonStarted(data.value.lesson, marking.now.value),
 );
 const displayStatus = computed<Lesson['status'] | 'now'>(() =>
-  data.value?.lesson ? lessonDisplayStatus(data.value.lesson, workspace.header!.now) : 'scheduled',
+  data.value?.lesson ? lessonDisplayStatus(data.value.lesson, marking.now.value) : 'scheduled',
 );
 const programLesson = computed(() =>
   curriculumSnapshotLabel(data.value?.lesson?.curriculumSnapshot),
-);
-const canMarkAttendance = computed(
-  () => !!data.value?.lesson && data.value.lesson.status !== 'cancelled' && started.value,
 );
 const currentTab = computed(() =>
   props.mode === 'current' || props.mode === 'detail' ? 'detail' : props.mode,
@@ -133,13 +178,14 @@ function statusLabel(value: Lesson['status'] | 'now'): string {
   return t(`education.${value === 'now' ? 'inProgress' : value}`);
 }
 function ask(action: 'complete' | 'cancel'): void {
+  if (!marking.canManage()) return;
   pendingAction.value = action;
   confirmOpen.value = true;
 }
 async function confirmStatus(): Promise<void> {
   const lesson = data.value?.lesson;
   const action = pendingAction.value;
-  if (!lesson || !action) return;
+  if (!lesson || !action || !marking.canManage()) return;
   await mutation.run(
     () =>
       action === 'complete'
@@ -156,44 +202,11 @@ async function confirmStatus(): Promise<void> {
 function time(value: string): string {
   return formatZonedTime(value, locale.value, workspace.header!.timezone);
 }
-async function attendance(id: string, value: unknown): Promise<void> {
+function attendance(person: Participant, value?: string): void {
   const lesson = data.value?.lesson;
-  const participant = data.value?.participants?.items.find((item) => item.id === id);
-  if (
-    !lesson ||
-    !participant ||
-    busy.value ||
-    uncertain.value ||
-    !['pending', 'present', 'absent'].includes(String(value))
-  )
-    return;
-  const previous = participant.status;
-  const snapshot = data.value!;
-  data.value = {
-    ...snapshot,
-    participants: {
-      items: snapshot.participants!.items.map((item) =>
-        item.id === id ? { ...item, status: String(value) as typeof previous } : item,
-      ),
-    },
-  };
-  await mutation.run(
-    () => educationApi.attendance(workspace.organizationId, lesson.id, id, String(value)),
-    async () => {
-      await refresh();
-      await nextTick();
-      document.getElementById(`education-attendance-${id}`)?.focus();
-    },
-  );
-  if (actionError.value && data.value?.lesson?.id === lesson.id && data.value.participants)
-    data.value = {
-      ...data.value,
-      participants: {
-        items: data.value.participants.items.map((item) =>
-          item.id === id ? { ...item, status: previous } : item,
-        ),
-      },
-    };
+  if (!lesson || lesson.id !== String(route.params.id)) return;
+  if (value === undefined) void marking.reconcile(lesson, person);
+  else void marking.save(lesson, person, value);
 }
 async function reconcile(): Promise<void> {
   await refresh();
@@ -239,7 +252,7 @@ watch(
 );
 async function saveReport(): Promise<void> {
   const lesson = data.value?.lesson;
-  if (!lesson) return;
+  if (!lesson || !marking.canManage()) return;
   await mutation.run(
     () =>
       educationApi.saveLessonReport(workspace.organizationId, lesson.id, {
@@ -255,6 +268,7 @@ async function saveReport(): Promise<void> {
   );
 }
 async function saveResult(studentId: string): Promise<void> {
+  if (!marking.canManage()) return;
   const lesson = data.value?.lesson;
   const key = lesson ? draftKey(lesson.id, studentId) : '';
   const draft = key ? resultDrafts.get(key) : undefined;
@@ -275,7 +289,9 @@ async function saveResult(studentId: string): Promise<void> {
 <template>
   <AppEntityPage
     width="wide"
-    class="edu-page-title"
+    :tabs="data?.lesson ? lessonTabs : undefined"
+    :active-tab="currentTab"
+    :tabs-label="t('education.openLesson')"
     :title="data?.lesson?.title ?? t('education.openLesson')"
     :back-to="'/calendar'"
     :loading="loading"
@@ -296,19 +312,39 @@ async function saveResult(studentId: string): Promise<void> {
     </template>
     <template
       v-if="data?.lesson"
+      #meta
+    >
+      <RouterLink
+        :to="`/groups/${data.lesson.groupId}`"
+        class="edu-link"
+      >
+        {{ data.lesson.groupName }}
+      </RouterLink>
+      <span>
+        {{
+          formatCalendarDate(zonedDay(data.lesson.startsAt, workspace.header!.timezone), locale, {
+            dateStyle: 'long',
+          })
+        }}
+        · {{ time(data.lesson.startsAt) }} – {{ time(data.lesson.endsAt) }}
+      </span>
+      <span v-if="data.lesson.location">{{ data.lesson.location }}</span>
+    </template>
+    <template
+      v-if="data?.lesson"
       #actions
     >
       <AppButton
-        v-if="data.lesson.status === 'completed'"
+        v-if="data.lesson.status === 'completed' && auth.can('education.homework.manage')"
         :to="homeworkRoute"
-        variant="primary"
+        :variant="props.mode === 'detail' || props.mode === 'current' ? 'primary' : 'secondary'"
       >
         {{ t('education.homeworkCreateFromLesson') }}
       </AppButton>
       <AppButton
-        v-if="data.lesson.status === 'scheduled'"
+        v-if="data.lesson.status === 'scheduled' && marking.canManage()"
         type="button"
-        :disabled="busy || uncertain"
+        :disabled="busy || uncertain || !started"
         variant="primary"
         @click="ask('complete')"
       >
@@ -345,49 +381,21 @@ async function saveResult(studentId: string): Promise<void> {
       </AppButton>
     </AppEmptyState>
     <template v-if="data?.lesson">
-      <AppPageSection>
-        <p>
-          <RouterLink
-            :to="`/groups/${data.lesson.groupId}`"
-            class="edu-link"
-          >
-            {{ data.lesson.groupName }}
-          </RouterLink>
-          · {{ students(data.lesson.studentCount) }}
-        </p>
+      <AppPageSection
+        v-if="props.mode === 'detail' || props.mode === 'current'"
+        padding="compact"
+      >
+        <p>{{ students(data.lesson.studentCount) }} · {{ workspace.header!.timezone }}</p>
         <p v-if="programLesson">
           <strong>{{ t('education.curriculumLesson') }}</strong>
           · {{ programLesson }}
         </p>
-        <p>
-          {{ time(data.lesson.startsAt) }} – {{ time(data.lesson.endsAt) }} ·
-          {{ workspace.header!.timezone }}
-        </p>
-        <p v-if="data.lesson.location">{{ data.lesson.location }}</p>
-        <p class="edu-subtle">
-          {{
-            formatCalendarDate(
-              new Intl.DateTimeFormat('en-CA', {
-                timeZone: workspace.header!.timezone,
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-              }).format(new Date(data.lesson.startsAt)),
-              locale,
-              { dateStyle: 'long' },
-            )
-          }}
-        </p>
       </AppPageSection>
-      <AppTabs
-        class="edu-toolbar"
-        :model-value="currentTab"
-        :items="lessonTabs"
-        :label="t('education.openLesson')"
-        scrollable
-      />
       <p
-        v-if="data.lesson.status !== 'scheduled'"
+        v-if="
+          data.lesson.status !== 'scheduled' &&
+          (props.mode === 'detail' || props.mode === 'participants')
+        "
         class="edu-subtle"
       >
         {{ t('education.lessonLocked') }}
@@ -396,51 +404,26 @@ async function saveResult(studentId: string): Promise<void> {
         v-if="data.participants"
         :title="t('education.attendance')"
       >
-        <EducationState
-          v-if="!data.participants.items.length"
+        <AppDataTable
+          :columns="participantColumns"
+          :rows="data.participants.items"
+          row-key="id"
+          :label="t('education.attendance')"
           :empty="t('education.noParticipants')"
-        />
-        <p
-          v-if="actionError"
-          class="edu-error"
-          role="alert"
+          mobile-layout="list"
         >
-          {{ uncertain ? t('education.uncertain') : issue(actionError) }}
-        </p>
-        <AppButton
-          v-if="uncertain"
-          type="button"
-          @click="reconcile"
-          variant="soft"
-        >
-          {{ t('education.checkList') }}
-        </AppButton>
-        <ul class="edu-list">
-          <li
-            v-for="person in data.participants.items"
-            :key="person.id"
-            class="edu-list__item"
-          >
-            <strong>{{ person.name }}</strong>
-            <AppDropdown
-              v-if="canMarkAttendance"
+          <template #cell-status="{ row: person }">
+            <EducationAttendanceCell
               :id="`education-attendance-${person.id}`"
               :label="`${t('education.attendance')}: ${person.name}`"
-              :model-value="person.status"
-              :options="
-                ['pending', 'present', 'absent'].map((value) => ({
-                  value,
-                  label: t(`education.${value === 'absent' ? 'absentStatus' : value}`),
-                }))
-              "
-              :disabled="busy || uncertain"
-              @update:model-value="(value) => attendance(person.id, value)"
+              :status="person.status"
+              :reason="marking.reason(data.lesson)"
+              :state="marking.cell(data.lesson.id, person.id)"
+              @change="attendance(person, $event)"
+              @reconcile="attendance(person)"
             />
-            <span v-else>
-              {{ t(`education.${person.status === 'absent' ? 'absentStatus' : person.status}`) }}
-            </span>
-          </li>
-        </ul>
+          </template>
+        </AppDataTable>
       </AppPageSection>
       <AppPageSection
         v-if="data.results"
@@ -474,10 +457,7 @@ async function saveResult(studentId: string): Promise<void> {
           {{ t('education.resultsCancelled') }}
         </p>
         <template v-if="data.lesson.status === 'completed'">
-          <AppPageSection
-            :title="t('education.lessonReport')"
-            :heading-level="3"
-          >
+          <AppDisclosure :label="t('education.lessonReport')">
             <form
               class="edu-form"
               @submit.prevent="saveReport"
@@ -489,6 +469,7 @@ async function saveResult(studentId: string): Promise<void> {
                 :maxlength="240"
                 required
                 :disabled="busy || uncertain"
+                :readonly="!marking.canManage()"
                 @update:model-value="dirtyReport = true"
               />
               <AppInput
@@ -500,6 +481,7 @@ async function saveResult(studentId: string): Promise<void> {
                 :maxlength="4000"
                 required
                 :disabled="busy || uncertain"
+                :readonly="!marking.canManage()"
                 @update:model-value="dirtyReport = true"
               />
               <AppInput
@@ -510,9 +492,13 @@ async function saveResult(studentId: string): Promise<void> {
                 :rows="4"
                 :maxlength="4000"
                 :disabled="busy || uncertain"
+                :readonly="!marking.canManage()"
                 @update:model-value="dirtyReport = true"
               />
-              <div class="edu-form-actions">
+              <div
+                v-if="marking.canManage()"
+                class="edu-form-actions"
+              >
                 <AppButton
                   leading-icon="check"
                   type="submit"
@@ -523,7 +509,7 @@ async function saveResult(studentId: string): Promise<void> {
                 </AppButton>
               </div>
             </form>
-          </AppPageSection>
+          </AppDisclosure>
           <h3>{{ t('education.students') }}</h3>
           <EducationState
             v-if="!data.results.items.length"
@@ -536,12 +522,18 @@ async function saveResult(studentId: string): Promise<void> {
             <li
               v-for="person in data.results.items"
               :key="person.id"
+              :id="`result-student-${person.id}`"
+              tabindex="-1"
               class="edu-list__item"
               data-result-student
             >
-              <div>
+              <div class="edu-form">
                 <strong>{{ person.name }}</strong>
-                <div class="edu-form-actions">
+                <form
+                  v-if="marking.canManage()"
+                  class="edu-form"
+                  @submit.prevent="saveResult(person.id)"
+                >
                   <AppDropdown
                     :id="`education-result-${person.id}`"
                     :label="`${t('education.results')}: ${person.name}`"
@@ -555,6 +547,7 @@ async function saveResult(studentId: string): Promise<void> {
                       }))
                     "
                     :disabled="busy || uncertain"
+                    show-label
                     @update:model-value="
                       (value) => {
                         const key = draftKey(data!.lesson!.id, person.id);
@@ -593,14 +586,19 @@ async function saveResult(studentId: string): Promise<void> {
                     "
                   />
                   <AppButton
-                    type="button"
+                    type="submit"
                     :disabled="busy || uncertain"
-                    @click="saveResult(person.id)"
-                    variant="soft"
+                    variant="secondary"
                   >
                     {{ t('education.saveResult') }}
                   </AppButton>
-                </div>
+                </form>
+                <template v-else>
+                  <EducationStatusBadge :status="person.status">
+                    {{ t(`education.${resultStatusKey(person.status)}`) }}
+                  </EducationStatusBadge>
+                  <p v-if="person.comment">{{ person.comment }}</p>
+                </template>
               </div>
             </li>
           </ul>

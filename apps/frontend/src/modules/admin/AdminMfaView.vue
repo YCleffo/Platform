@@ -238,124 +238,127 @@ onMounted(load);
                 : 'security.mfaSetupTitle',
         )
       "
-      :persistent="busy || mode === 'codes'"
+      :persistent="busy"
+      :confirm-close="mode === 'codes' ? 'sensitive' : false"
       @update:model-value="
         (value) => {
           if (!value) close();
         }
       "
     >
-      <div
-        v-if="mode === 'codes'"
-        class="core-mfa__content"
-      >
-        <p>{{ $t('security.recoveryIntro') }}</p>
-        <ul class="core-mfa__codes">
-          <li
-            v-for="item in codes"
-            :key="item"
-          >
-            <code>{{ item }}</code>
-          </li>
-        </ul>
-        <AppButton
-          :icon="copied ? 'check' : 'copy'"
-          :label="$t(copied ? 'security.copied' : 'security.copyCodes')"
-          variant="secondary"
-          :disabled="busy"
-          @click="copyCodes"
-        />
-        <p
-          v-if="formError"
-          role="alert"
+      <template #default="{ requestClose }">
+        <div
+          v-if="mode === 'codes'"
+          class="core-mfa__content"
         >
-          {{ formError }}
-        </p>
-        <AppButton
-          :disabled="busy"
-          @click="close"
-        >
-          {{ $t('security.recoveryDone') }}
-        </AppButton>
-      </div>
-      <form
-        v-else
-        class="core-mfa__content"
-        @submit.prevent="submit"
-      >
-        <template v-if="mode === 'setup' && setup">
-          <p>{{ $t('security.mfaSetupIntro') }}</p>
-          <div
-            class="core-mfa__qr"
-            role="img"
-            :aria-label="$t('security.qrLabel')"
-          >
-            <QrCode
-              aria-hidden="true"
-              :value="setup.provisioningUri"
-              :size="180"
-            />
-          </div>
-          <p>{{ $t('security.manualSecret') }}</p>
-          <code class="core-mfa__secret">{{ setup.secret }}</code>
-          <p>{{ $t('security.expiresAt') }}: {{ formatDateTime(setup.expiresAt, locale) }}</p>
-        </template>
-        <p v-if="mode === 'disable'">{{ $t('coreSecurity.disableWarning') }}</p>
-        <p v-if="mode === 'regenerate'">{{ $t('coreSecurity.regenerateWarning') }}</p>
-        <template v-if="mode !== 'setup' || setup">
-          <AppPasswordInput
-            v-if="mode === 'disable'"
-            id="core-disable-password"
-            v-model="password"
-            :label="$t('security.currentPassword')"
-            :hint="$t('coreSecurity.passwordOptional')"
-            autocomplete="current-password"
+          <p>{{ $t('security.recoveryIntro') }}</p>
+          <ul class="core-mfa__codes">
+            <li
+              v-for="item in codes"
+              :key="item"
+            >
+              <code>{{ item }}</code>
+            </li>
+          </ul>
+          <AppButton
+            :icon="copied ? 'check' : 'copy'"
+            :label="$t(copied ? 'security.copied' : 'security.copyCodes')"
+            variant="secondary"
+            :disabled="busy"
+            @click="copyCodes"
           />
-          <AppInput
-            id="core-mfa-code"
-            v-model="code"
-            :label="$t('security.codeLabel')"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxlength="6"
-            required
+          <p
+            v-if="formError"
+            role="alert"
+          >
+            {{ formError }}
+          </p>
+          <AppButton
+            :disabled="busy"
+            @click="requestClose"
+          >
+            {{ $t('security.recoveryDone') }}
+          </AppButton>
+        </div>
+        <form
+          v-else
+          class="core-mfa__content"
+          @submit.prevent="submit"
+        >
+          <template v-if="mode === 'setup' && setup">
+            <p>{{ $t('security.mfaSetupIntro') }}</p>
+            <div
+              class="core-mfa__qr"
+              role="img"
+              :aria-label="$t('security.qrLabel')"
+            >
+              <QrCode
+                aria-hidden="true"
+                :value="setup.provisioningUri"
+                :size="180"
+              />
+            </div>
+            <p>{{ $t('security.manualSecret') }}</p>
+            <code class="core-mfa__secret">{{ setup.secret }}</code>
+            <p>{{ $t('security.expiresAt') }}: {{ formatDateTime(setup.expiresAt, locale) }}</p>
+          </template>
+          <p v-if="mode === 'disable'">{{ $t('coreSecurity.disableWarning') }}</p>
+          <p v-if="mode === 'regenerate'">{{ $t('coreSecurity.regenerateWarning') }}</p>
+          <template v-if="mode !== 'setup' || setup">
+            <AppPasswordInput
+              v-if="mode === 'disable'"
+              id="core-disable-password"
+              v-model="password"
+              :label="$t('security.currentPassword')"
+              :hint="$t('coreSecurity.passwordOptional')"
+              autocomplete="current-password"
+            />
+            <AppInput
+              id="core-mfa-code"
+              v-model="code"
+              :label="$t('security.codeLabel')"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              required
+            />
+            <AppButton
+              leading-icon="check"
+              type="submit"
+              :variant="mode === 'disable' ? 'danger' : 'primary'"
+              :loading="busy"
+            >
+              {{ $t(mode === 'disable' ? 'security.disableMfa' : 'security.confirm') }}
+            </AppButton>
+          </template>
+          <AppSkeleton
+            v-else-if="busy"
+            :lines="3"
           />
           <AppButton
-            leading-icon="check"
-            type="submit"
-            :variant="mode === 'disable' ? 'danger' : 'primary'"
-            :loading="busy"
+            leading-icon="restart"
+            v-else-if="!recentRequired"
+            variant="secondary"
+            @click="startSetup"
           >
-            {{ $t(mode === 'disable' ? 'security.disableMfa' : 'security.confirm') }}
+            {{ $t('common.retry') }}
           </AppButton>
-        </template>
-        <AppSkeleton
-          v-else-if="busy"
-          :lines="3"
-        />
-        <AppButton
-          leading-icon="restart"
-          v-else-if="!recentRequired"
-          variant="secondary"
-          @click="startSetup"
-        >
-          {{ $t('common.retry') }}
-        </AppButton>
-        <p
-          v-if="formError"
-          role="alert"
-        >
-          {{ formError }}
-        </p>
-        <AppButton
-          v-if="recentRequired"
-          variant="secondary"
-          @click="signInAgain"
-        >
-          {{ $t('coreSecurity.signInAgain') }}
-        </AppButton>
-      </form>
+          <p
+            v-if="formError"
+            role="alert"
+          >
+            {{ formError }}
+          </p>
+          <AppButton
+            v-if="recentRequired"
+            variant="secondary"
+            @click="signInAgain"
+          >
+            {{ $t('coreSecurity.signInAgain') }}
+          </AppButton>
+        </form>
+      </template>
     </AppDialog>
   </section>
 </template>

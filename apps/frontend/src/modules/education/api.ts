@@ -38,6 +38,15 @@ export interface Group {
   studentCount?: number;
   archivedAt?: string | null;
 }
+
+export interface GroupFilters {
+  activeOnly?: boolean;
+  q?: string;
+  id?: string;
+  excludeId?: string;
+  sameOwnerAs?: string;
+  studentId?: string;
+}
 export interface Student {
   id: string;
   personId: string;
@@ -86,6 +95,11 @@ export interface Participant {
   name: string;
   status: 'pending' | 'present' | 'absent';
 }
+
+export interface AttendanceColumn {
+  lesson: Lesson;
+  people: Participant[];
+}
 export type ResultStatus = 'pending' | 'mastered' | 'developing' | 'needs_support';
 export interface LessonReport {
   id: string;
@@ -111,6 +125,7 @@ export interface JournalStudentResult {
   studentId: string;
   name: string;
   status: ResultStatus;
+  attendance?: Participant['status'];
   comment: string | null;
 }
 export interface JournalHomeworkResult {
@@ -150,6 +165,8 @@ export interface StudentCard {
 }
 export interface StudentAttendanceEntry {
   lessonId: string;
+  groupId?: string;
+  groupName?: string;
   title: string;
   startsAt: string;
   status: Lesson['status'];
@@ -158,6 +175,8 @@ export interface StudentAttendanceEntry {
 export interface StudentResultEntry {
   id: string;
   lessonId: string;
+  groupId?: string;
+  groupName?: string;
   lessonTitle: string;
   startsAt: string;
   status: ResultStatus;
@@ -505,6 +524,10 @@ const journalStudentResultGuard: Guard<JournalStudentResult> = (v): v is Journal
   uuid(v.studentId) &&
   text(v.name) &&
   resultStatusGuard(v.status) &&
+  (v.attendance === undefined ||
+    v.attendance === 'pending' ||
+    v.attendance === 'present' ||
+    v.attendance === 'absent') &&
   nullableText(v.comment);
 const journalEntryGuard: Guard<JournalEntry> = (v): v is JournalEntry =>
   record(v) &&
@@ -566,6 +589,8 @@ const groupActivityAttemptGuard: Guard<GroupActivityAttempt> = (v): v is GroupAc
 const studentAttendanceGuard: Guard<StudentAttendanceEntry> = (v): v is StudentAttendanceEntry =>
   record(v) &&
   uuid(v.lessonId) &&
+  (v.groupId === undefined || uuid(v.groupId)) &&
+  (v.groupName === undefined || text(v.groupName)) &&
   text(v.title) &&
   instant(v.startsAt) &&
   ['scheduled', 'completed', 'cancelled'].includes(String(v.status)) &&
@@ -574,6 +599,8 @@ const studentResultEntryGuard: Guard<StudentResultEntry> = (v): v is StudentResu
   record(v) &&
   uuid(v.id) &&
   uuid(v.lessonId) &&
+  (v.groupId === undefined || uuid(v.groupId)) &&
+  (v.groupName === undefined || text(v.groupName)) &&
   text(v.lessonTitle) &&
   instant(v.startsAt) &&
   resultStatusGuard(v.status) &&
@@ -618,21 +645,18 @@ async function get<T>(
   organization: string | null,
   guard: Guard<T>,
   signal?: AbortSignal,
+  fresh = false,
 ): Promise<T> {
-  return educationRead(
-    organization,
-    path,
-    async (requestSignal) =>
-      checked(
-        await coreAdminHttp.request<unknown>(`/education${path}`, {
-          signal: requestSignal,
-          headers: organization ? { 'X-Education-Organization': organization } : {},
-        }),
-        guard,
-        path,
-      ),
-    signal,
-  );
+  const load = async (requestSignal?: AbortSignal): Promise<T> =>
+    checked(
+      await coreAdminHttp.request<unknown>(`/education${path}`, {
+        signal: requestSignal,
+        headers: organization ? { 'X-Education-Organization': organization } : {},
+      }),
+      guard,
+      path,
+    );
+  return fresh ? load(signal) : educationRead(organization, path, load, signal);
 }
 async function write<T>(
   path: string,
@@ -788,7 +812,8 @@ export const educationApi = {
     },
   ) => write('/students/new', org, values, studentGuard),
   context: (signal?: AbortSignal) => get('/context', null, contextGuard, signal),
-  header: (org: string, signal?: AbortSignal) => get('/today/header', org, headerGuard, signal),
+  header: (org: string, signal?: AbortSignal) =>
+    get('/today/header', org, headerGuard, signal, true),
   profile: (org: string, signal?: AbortSignal) => get('/profile', org, headerGuard, signal),
   schedule: (org: string, from: string, to: string, signal?: AbortSignal) =>
     get(
@@ -832,10 +857,48 @@ export const educationApi = {
         ),
       signal,
     ),
-  groups: (org: string, offset = 0, signal?: AbortSignal) =>
-    get(query('/groups', offset), org, pageGuard(groupGuard), signal),
+  groups: (org: string, offset = 0, signal?: AbortSignal, filters: GroupFilters = {}) => {
+    const params = new URLSearchParams({ offset: String(offset) });
+    if (filters.activeOnly) params.set('activeOnly', '1');
+    if (filters.q) params.set('q', filters.q);
+    for (const key of ['id', 'excludeId', 'sameOwnerAs', 'studentId'] as const) {
+      const value = filters[key];
+      if (value) params.set(key, pathId(value));
+    }
+    return get(`/groups?${params}`, org, pageGuard(groupGuard), signal);
+  },
   group: (org: string, id: string, signal?: AbortSignal) =>
     get(`/groups/${pathId(id)}`, org, groupGuard, signal),
+  groupLinks: (org: string, id: string, offset = 0, signal?: AbortSignal) =>
+    get(query(`/groups/${pathId(id)}/links`, offset), org, pageGuard(groupGuard), signal),
+  groupScheduledLessons: (org: string, id: string, offset = 0, signal?: AbortSignal) =>
+    get(
+      query(`/groups/${pathId(id)}/scheduled-lessons`, offset),
+      org,
+      pageGuard(lessonGuard),
+      signal,
+    ),
+  groupAttendance: (
+    org: string,
+    id: string,
+    from: string,
+    to: string,
+    offset = 0,
+    signal?: AbortSignal,
+  ) =>
+    get(
+      query(`/groups/${pathId(id)}/attendance?${new URLSearchParams({ from, to })}`, offset),
+      org,
+      pageGuard(
+        (value): value is AttendanceColumn =>
+          record(value) &&
+          lessonGuard(value.lesson) &&
+          value.lesson.groupId === id &&
+          Array.isArray(value.people) &&
+          value.people.every(participantGuard),
+      ),
+      signal,
+    ),
   groupStudents: (org: string, id: string, offset = 0, signal?: AbortSignal) =>
     get(query(`/groups/${pathId(id)}/students`, offset), org, pageGuard(studentGuard), signal),
   students: (org: string, offset = 0, signal?: AbortSignal) =>
@@ -851,13 +914,14 @@ export const educationApi = {
     ),
   lesson: (org: string, id: string, signal?: AbortSignal) =>
     get(`/lessons/${pathId(id)}`, org, lessonGuard, signal),
-  participants: (org: string, id: string, signal?: AbortSignal) =>
+  participants: (org: string, id: string, signal?: AbortSignal, fresh = false) =>
     get(
       `/lessons/${pathId(id)}/participants`,
       org,
       (v): v is { items: Participant[] } =>
         record(v) && Array.isArray(v.items) && v.items.every(participantGuard),
       signal,
+      fresh,
     ),
   lessonResults: (org: string, id: string, signal?: AbortSignal) =>
     get(`/lessons/${pathId(id)}/results`, org, lessonResultsGuard, signal),
@@ -882,13 +946,22 @@ export const educationApi = {
   journal: (
     org: string,
     id: string,
-    filters: { from?: string; to?: string; studentId?: string; offset?: number } = {},
+    filters: {
+      from?: string;
+      to?: string;
+      studentId?: string;
+      programId?: string;
+      resultStatus?: string;
+      offset?: number;
+    } = {},
     signal?: AbortSignal,
   ) => {
     const params = new URLSearchParams();
     if (filters.from) params.set('from', filters.from);
     if (filters.to) params.set('to', filters.to);
     if (filters.studentId) params.set('studentId', filters.studentId);
+    if (filters.programId) params.set('programId', filters.programId);
+    if (filters.resultStatus) params.set('resultStatus', filters.resultStatus);
     params.set('offset', String(filters.offset ?? 0));
     return get(
       `/groups/${pathId(id)}/journal?${params.toString()}`,
@@ -982,11 +1055,20 @@ export const educationApi = {
           text((v as { activity?: unknown }).activity)),
       signal,
     ),
-  createGroup: (org: string, name: string) => write('/groups', org, { name }, groupGuard),
+  createGroup: (org: string, name: string, id?: string) =>
+    write('/groups', org, { name, ...(id ? { id } : {}) }, groupGuard),
   updateGroup: (org: string, id: string, name: string) =>
     write(`/groups/${pathId(id)}`, org, { name }, groupGuard, 'PUT'),
   archiveGroup: (org: string, id: string) =>
     write(`/groups/${pathId(id)}/archive`, org, {}, groupGuard),
+  setGroupLink: (org: string, id: string, target: string, linked: boolean) =>
+    write(
+      `/groups/${pathId(id)}/links/${pathId(target)}`,
+      org,
+      {},
+      updated,
+      linked ? 'PUT' : 'DELETE',
+    ),
   removeGroupStudent: (org: string, groupId: string, studentId: string) =>
     write(`/groups/${pathId(groupId)}/students/${pathId(studentId)}`, org, {}, updated, 'DELETE'),
   transferStudent: (org: string, groupId: string, studentId: string, targetGroupId: string) =>
@@ -998,6 +1080,8 @@ export const educationApi = {
     ),
   enroll: (org: string, personId: string, groupId: string) =>
     write('/students', org, { personId, groupId }, studentGuard),
+  enrollStudent: (org: string, studentId: string, groupId: string) =>
+    write('/students', org, { studentId, groupId }, studentGuard),
   createLesson: (
     org: string,
     values: {

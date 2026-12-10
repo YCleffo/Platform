@@ -19,7 +19,7 @@ const tabs = computed<AppTabItem[]>(() => {
       ? [
           {
             value: 'roster',
-            label: t('education.groupStudents'),
+            label: t('education.groupRoster'),
             to: { name: 'education-group', params: { id } },
           },
           {
@@ -29,7 +29,7 @@ const tabs = computed<AppTabItem[]>(() => {
           },
           {
             value: 'journal',
-            label: t('education.openJournal'),
+            label: t('education.journal'),
             to: { name: 'education-group-journal', params: { id } },
           },
         ]

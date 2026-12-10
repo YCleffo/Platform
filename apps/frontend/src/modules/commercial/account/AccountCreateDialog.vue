@@ -66,61 +66,64 @@ async function onSubmit(): Promise<void> {
     v-model="open"
     :title="$t('cabinet.createTitle')"
     :persistent="submitting"
+    :confirm-close="form.isDirty.value"
   >
-    <form
-      class="account-create"
-      novalidate
-      @submit.prevent="onSubmit"
-    >
-      <AppInput
-        id="account-code"
-        v-model="form.values.code"
-        :label="$t('cabinet.code')"
-        :error="form.errors.code ? $t(form.errors.code) : undefined"
-        placeholder="acme"
-        autocomplete="off"
-        required
-      />
-      <AppInput
-        id="account-name"
-        v-model="form.values.displayName"
-        :label="$t('cabinet.displayName')"
-        :error="form.errors.displayName ? $t(form.errors.displayName) : undefined"
-        autocomplete="off"
-        required
-      />
-      <AppInput
-        id="account-legal"
-        v-model="form.values.legalName"
-        :label="$t('cabinet.legalName')"
-        :error="form.errors.legalName ? $t(form.errors.legalName) : undefined"
-        autocomplete="off"
-      />
-      <p
-        v-if="message"
-        class="account-create__error"
-        role="alert"
+    <template #default="{ requestClose }">
+      <form
+        class="account-create"
+        novalidate
+        @submit.prevent="onSubmit"
       >
-        {{ message }}
-      </p>
-      <div class="account-create__actions">
-        <AppButton
-          type="button"
-          variant="secondary"
-          :disabled="submitting"
-          @click="open = false"
+        <AppInput
+          id="account-code"
+          v-model="form.values.code"
+          :label="$t('cabinet.code')"
+          :error="form.errors.code ? $t(form.errors.code) : undefined"
+          placeholder="acme"
+          autocomplete="off"
+          required
+        />
+        <AppInput
+          id="account-name"
+          v-model="form.values.displayName"
+          :label="$t('cabinet.displayName')"
+          :error="form.errors.displayName ? $t(form.errors.displayName) : undefined"
+          autocomplete="off"
+          required
+        />
+        <AppInput
+          id="account-legal"
+          v-model="form.values.legalName"
+          :label="$t('cabinet.legalName')"
+          :error="form.errors.legalName ? $t(form.errors.legalName) : undefined"
+          autocomplete="off"
+        />
+        <p
+          v-if="message"
+          class="account-create__error"
+          role="alert"
         >
-          {{ $t('common.cancel') }}
-        </AppButton>
-        <AppButton
-          leading-icon="plus"
-          type="submit"
-          :loading="submitting"
-        >
-          {{ $t('cabinet.create') }}
-        </AppButton>
-      </div>
-    </form>
+          {{ message }}
+        </p>
+        <div class="account-create__actions">
+          <AppButton
+            type="button"
+            variant="secondary"
+            :disabled="submitting"
+            @click="requestClose"
+          >
+            {{ $t('common.cancel') }}
+          </AppButton>
+          <AppButton
+            leading-icon="plus"
+            type="submit"
+            :loading="submitting"
+          >
+            {{ $t('cabinet.create') }}
+          </AppButton>
+        </div>
+      </form>
+    </template>
   </AppDialog>
 </template>
 

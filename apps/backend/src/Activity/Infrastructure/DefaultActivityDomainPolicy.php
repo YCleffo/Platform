@@ -97,6 +97,7 @@ final readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicy
         string $organizationId,
         string $targetType,
         string $targetId,
+        bool $creating = false,
     ): bool {
         $personId = $identity->personId ?? '';
         if ($personId === '') {

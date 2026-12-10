@@ -8530,6 +8530,203 @@
     },
     {
       "rls": false,
+      "name": "group_links",
+      "schema": "education",
+      "columns": [
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "first_group_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "second_group_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "organization_id",
+            "first_group_id",
+            "second_group_id"
+          ],
+          "name": "group_links_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 3,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX group_links_pkey ON education.group_links USING btree (organization_id, first_group_id, second_group_id)",
+          "attribute_count": 3
+        },
+        {
+          "keys": [
+            "organization_id",
+            "second_group_id",
+            "first_group_id"
+          ],
+          "name": "group_links_second_group",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 3,
+          "predicate": null,
+          "definition": "CREATE INDEX group_links_second_group ON education.group_links USING btree (organization_id, second_group_id, first_group_id)",
+          "attribute_count": 3
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "c",
+          "name": "group_links_check",
+          "columns": [
+            "first_group_id",
+            "second_group_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (first_group_id < second_group_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "group_links_first_group_id_not_null",
+          "columns": [
+            "first_group_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL first_group_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "group_links_first_group_id_organization_id_fkey",
+          "columns": [
+            "first_group_id",
+            "organization_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (first_group_id, organization_id) REFERENCES education.groups(id, organization_id) ON DELETE CASCADE",
+          "target_table": "groups",
+          "target_schema": "education",
+          "target_columns": [
+            "id",
+            "organization_id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "group_links_organization_id_not_null",
+          "columns": [
+            "organization_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL organization_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "group_links_pkey",
+          "columns": [
+            "organization_id",
+            "first_group_id",
+            "second_group_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (organization_id, first_group_id, second_group_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "group_links_second_group_id_not_null",
+          "columns": [
+            "second_group_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL second_group_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "group_links_second_group_id_organization_id_fkey",
+          "columns": [
+            "second_group_id",
+            "organization_id"
+          ],
+          "on_delete": "c",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (second_group_id, organization_id) REFERENCES education.groups(id, organization_id) ON DELETE CASCADE",
+          "target_table": "groups",
+          "target_schema": "education",
+          "target_columns": [
+            "id",
+            "organization_id"
+          ],
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "group_programs",
       "schema": "education",
       "columns": [
@@ -22795,7 +22992,8 @@
     "027_activity_result_revision_source.sql",
     "028_drop_reconciled_messaging.sql",
     "029_canonical_messaging_permissions.sql",
-    "030_activity_config_canonical.sql"
+    "030_activity_config_canonical.sql",
+    "031_group_links.sql"
   ],
   "migration_sources": [
     {
@@ -22925,6 +23123,10 @@
     {
       "path": "apps/backend/migrations/education/030_activity_config_canonical.sql",
       "sha256": "dbf692150d31b0b8536fe4fe05608bb6944c5c1d951e72a2d2ba699884af936c"
+    },
+    {
+      "path": "apps/backend/migrations/education/031_group_links.sql",
+      "sha256": "4f7e7e8d428c4cb1acf66f3cbf8eb91cbba26c9e14d33a51dbf27404f4d31069"
     }
   ]
 }

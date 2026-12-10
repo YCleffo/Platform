@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Command, Search, X } from '@/shared/ui/icons';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useTheme } from '@/app/theme';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 import { setLocale } from '@/shared/i18n';
+import { registerOverlay, type ReleaseOverlay } from '@/shared/ui/overlays/overlayStack';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import { useToast } from '@/shared/composables/useToast';
@@ -17,6 +20,7 @@ import {
   type WorkspaceSearchItem,
 } from '@/shared/api/workspaceApi';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { useOperationsCenter } from './useOperationsCenter';
@@ -31,7 +35,8 @@ const operations = useOperationsCenter();
 const toast = useToast();
 
 const dialogEl = ref<HTMLElement | null>(null);
-const inputEl = ref<HTMLInputElement | null>(null);
+const inputEl = ref<InstanceType<typeof AppInput> | null>(null);
+const paletteId = useId();
 const query = ref('');
 const selectedIndex = ref(0);
 const searchLoading = ref(false);
@@ -42,11 +47,12 @@ const confirmOpen = ref(false);
 const confirmBusy = ref(false);
 const pendingCommand = ref<CommandEntry | null>(null);
 
-const { activate, deactivate, isActive } = useFocusTrap(dialogEl);
+const { activate, deactivate } = useFocusTrap(dialogEl);
 let overlayLocked = false;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let searchController: AbortController | null = null;
-let previousFocus: HTMLElement | null = null;
+let releaseOverlay: ReleaseOverlay | undefined;
+const overlayOrder = ref(0);
 
 const open = computed({
   get: () => operations.commandPaletteOpen,
@@ -94,52 +100,55 @@ watch(combinedCommands, (items) => {
   }
 });
 
-watch(query, (val) => {
-  selectedIndex.value = 0;
-  if (searchTimer) {
-    clearTimeout(searchTimer);
-    searchTimer = null;
-  }
-  searchController?.abort();
-  searchController = null;
-
-  const trimmed = val.trim();
-  searchError.value = '';
-  if (!trimmed || !adminAuth.isAuthenticated) {
-    entityResults.value = [];
-    searchLoading.value = false;
-    return;
-  }
-
-  searchLoading.value = true;
-  searchTimer = setTimeout(async () => {
-    const controller = new AbortController();
-    searchController = controller;
-    try {
-      const res = await workspaceApi.search(
-        {
-          q: trimmed,
-          limit: 8,
-          organizationId: operations.organizationId,
-        },
-        controller.signal,
-      );
-      if (!controller.signal.aborted) {
-        entityResults.value = res.items ?? [];
-        searchError.value = '';
-      }
-    } catch (caught) {
-      if (!controller.signal.aborted) {
-        entityResults.value = [];
-        searchError.value = resolveErrorMessage(caught);
-      }
-    } finally {
-      if (searchController === controller) {
-        searchLoading.value = false;
-      }
+watch(
+  [query, () => operations.organizationId, () => adminAuth.isAuthenticated, coreAdminSessionEpoch],
+  ([val, organizationId, authenticated]) => {
+    selectedIndex.value = 0;
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
     }
-  }, 200);
-});
+    searchController?.abort();
+    searchController = null;
+
+    const trimmed = val.trim();
+    searchError.value = '';
+    entityResults.value = [];
+    if (!open.value || !trimmed || !authenticated) {
+      searchLoading.value = false;
+      return;
+    }
+
+    searchLoading.value = true;
+    searchTimer = setTimeout(async () => {
+      const controller = new AbortController();
+      searchController = controller;
+      try {
+        const res = await workspaceApi.search(
+          {
+            q: trimmed,
+            limit: 8,
+            organizationId,
+          },
+          controller.signal,
+        );
+        if (!controller.signal.aborted) {
+          entityResults.value = res.items ?? [];
+          searchError.value = '';
+        }
+      } catch (caught) {
+        if (!controller.signal.aborted) {
+          entityResults.value = [];
+          searchError.value = resolveErrorMessage(caught);
+        }
+      } finally {
+        if (searchController === controller) {
+          searchLoading.value = false;
+        }
+      }
+    }, 200);
+  },
+);
 
 function closePalette(): void {
   open.value = false;
@@ -193,35 +202,37 @@ async function confirmPendingCommand(): Promise<void> {
   }
 }
 
+function optionId(index: number): string {
+  return `${paletteId}-option-${index}`;
+}
+
+function stepSelection(index: number): void {
+  selectedIndex.value = index;
+  document.getElementById(optionId(index))?.scrollIntoView({ block: 'nearest' });
+}
+
 function onInputKeydown(event: KeyboardEvent): void {
   const len = combinedCommands.value.length;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
-    if (len > 0) selectedIndex.value = (selectedIndex.value + 1) % len;
+    if (len > 0) stepSelection((selectedIndex.value + 1) % len);
   } else if (event.key === 'ArrowUp') {
     event.preventDefault();
-    if (len > 0) selectedIndex.value = (selectedIndex.value - 1 + len) % len;
+    if (len > 0) stepSelection((selectedIndex.value - 1 + len) % len);
   } else if (event.key === 'Enter') {
     const active = combinedCommands.value[selectedIndex.value];
     if (active) {
       event.preventDefault();
       void runCommand(active);
     }
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    closePalette();
   }
 }
 
 function onGlobalKeydown(event: KeyboardEvent): void {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+  if (!event.repeat && matchesShortcut(event, 'spotlight')) {
     event.preventDefault();
     open.value = !open.value;
     return;
-  }
-  if (event.key === 'Escape' && open.value && !confirmOpen.value && isActive()) {
-    event.preventDefault();
-    closePalette();
   }
 }
 
@@ -229,7 +240,13 @@ watch(
   open,
   async (isOpen) => {
     if (isOpen) {
-      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      releaseOverlay = registerOverlay({
+        kind: 'modal',
+        content: () => dialogEl.value,
+        outside: closePalette,
+        escape: closePalette,
+      });
+      overlayOrder.value = releaseOverlay.order;
       query.value = '';
       entityResults.value = [];
       selectedIndex.value = 0;
@@ -243,14 +260,12 @@ watch(
     } else {
       searchController?.abort();
       if (searchTimer) clearTimeout(searchTimer);
+      releaseOverlay?.();
+      releaseOverlay = undefined;
       deactivate();
       if (overlayLocked) {
         overlayLocked = false;
         unlockScroll();
-      }
-      if (previousFocus && typeof previousFocus.focus === 'function') {
-        previousFocus.focus();
-        previousFocus = null;
       }
     }
   },
@@ -262,6 +277,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  releaseOverlay?.();
   document.removeEventListener('keydown', onGlobalKeydown);
   searchController?.abort();
   if (searchTimer) clearTimeout(searchTimer);
@@ -277,8 +293,8 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div
       v-if="open"
-      class="cmd-palette__backdrop"
-      @mousedown.self="closePalette"
+      class="cmd-palette__backdrop app-overlay-layer"
+      :style="{ '--overlay-order': overlayOrder }"
     >
       <div
         ref="dialogEl"
@@ -294,16 +310,24 @@ onBeforeUnmount(() => {
             class="cmd-palette__search-icon"
             aria-hidden="true"
           />
-          <input
+          <AppInput
+            :id="`${paletteId}-query`"
             ref="inputEl"
-            v-model="query"
+            :model-value="query"
             type="search"
             class="cmd-palette__input"
             :placeholder="$t('workspace.palettePlaceholder')"
-            :aria-label="$t('workspace.palettePlaceholder')"
+            :label="$t('workspace.palettePlaceholder')"
+            hide-label
+            role="combobox"
+            :aria-controls="`${paletteId}-options`"
+            :aria-activedescendant="combinedCommands.length ? optionId(selectedIndex) : undefined"
+            aria-expanded="true"
             aria-autocomplete="list"
             data-testid="command-palette-input"
+            @update:model-value="query = String($event)"
             @keydown="onInputKeydown"
+            :aria-keyshortcuts="shortcutAria('spotlight')"
           />
           <AppIconButton
             :label="$t('common.close')"
@@ -317,6 +341,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div
+          :id="`${paletteId}-options`"
           class="cmd-palette__body"
           role="listbox"
           :aria-label="$t('workspace.paletteTitle')"
@@ -348,9 +373,11 @@ onBeforeUnmount(() => {
             <p class="cmd-palette__group-label">{{ $t('workspace.paletteStaticGroup') }}</p>
             <button
               v-for="(cmd, idx) in filteredStatic"
+              :id="optionId(idx)"
               :key="cmd.id"
               type="button"
               role="option"
+              tabindex="-1"
               class="cmd-palette__item"
               :class="{ 'cmd-palette__item--active': selectedIndex === idx }"
               :aria-selected="selectedIndex === idx"
@@ -385,9 +412,11 @@ onBeforeUnmount(() => {
             <p class="cmd-palette__group-label">{{ $t('workspace.paletteEntityGroup') }}</p>
             <button
               v-for="(cmd, eIdx) in entityCommands"
+              :id="optionId(filteredStatic.length + eIdx)"
               :key="cmd.id"
               type="button"
               role="option"
+              tabindex="-1"
               class="cmd-palette__item"
               :class="{
                 'cmd-palette__item--active': selectedIndex === filteredStatic.length + eIdx,
@@ -438,7 +467,6 @@ onBeforeUnmount(() => {
 .cmd-palette__backdrop {
   position: fixed;
   inset: 0;
-  z-index: 950;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -448,7 +476,7 @@ onBeforeUnmount(() => {
 
 .cmd-palette {
   width: min(100%, 640px);
-  max-height: min(76vh, 580px);
+  max-height: min(76dvh, 580px);
   display: flex;
   flex-direction: column;
   background: var(--overlay-surface);
@@ -476,13 +504,6 @@ onBeforeUnmount(() => {
 .cmd-palette__input {
   flex: 1;
   min-width: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-1);
-  font-size: var(--type-body-large-size);
-  line-height: var(--type-body-large-line);
-  font-weight: var(--type-body-large-weight);
-  padding: var(--space-4) 0;
 }
 
 .cmd-palette__body {
@@ -540,9 +561,7 @@ onBeforeUnmount(() => {
   font-size: var(--type-body-medium-size);
   line-height: var(--type-body-medium-line);
   font-weight: var(--type-body-medium-emphasis-weight);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .cmd-palette__item-sub {
@@ -550,9 +569,7 @@ onBeforeUnmount(() => {
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .cmd-palette__status,

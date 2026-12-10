@@ -527,9 +527,6 @@ final readonly class ActivityAuthoringService
             : $orgId;
 
         $policy = $this->access->policy();
-        if (!$policy->canAssignTarget($identity, $orgId, $targetType, $targetId)) {
-            throw new HttpError(403, 'assignment_target_forbidden');
-        }
 
         $opensAt = is_string($input['opensAt'] ?? null) && $input['opensAt'] !== '' ? $input['opensAt'] : null;
         $dueAt = is_string($input['dueAt'] ?? null) && $input['dueAt'] !== '' ? $input['dueAt'] : null;
@@ -540,27 +537,45 @@ final readonly class ActivityAuthoringService
         $plugin = $this->plugins->get($pluginCode);
         $overrideCfg = ActivityPayload::filterAssignmentOverrideConfig($plugin, ActivityPayload::assoc($input['configOverride'] ?? null));
 
-        $assignmentId = (string) $this->db->createCommand(
-            "INSERT INTO activity.assignments (
+        $assignmentId = $this->db->transaction(function () use (
+            $policy,
+            $identity,
+            $orgId,
+            $targetType,
+            $targetId,
+            $aid,
+            $versionId,
+            $assignerId,
+            $opensAt,
+            $dueAt,
+            $allowLate,
+            $overrideCfg,
+        ): string {
+            if (!$policy->canAssignTarget($identity, $orgId, $targetType, $targetId, creating: true)) {
+                throw new HttpError(403, 'assignment_target_forbidden');
+            }
+            return (string) $this->db->createCommand(
+                "INSERT INTO activity.assignments (
                 organization_id, activity_id, version_id, assigned_by_person_id,
                 target_type, target_id, opens_at, due_at, allow_late, config_override, status
              ) VALUES (
                 CAST(:org AS uuid), CAST(:aid AS uuid), CAST(:vid AS uuid), CAST(:by AS uuid),
                 :ttype, CAST(:tid AS uuid), CAST(:opens AS timestamptz), CAST(:due AS timestamptz), :late, CAST(:cfg AS jsonb), 'ACTIVE'
              ) RETURNING id::text",
-            [
-                ':org' => $orgId,
-                ':aid' => $aid,
-                ':vid' => $versionId,
-                ':by' => $assignerId,
-                ':ttype' => $targetType,
-                ':tid' => $targetId,
-                ':opens' => $opensAt,
-                ':due' => $dueAt,
-                ':late' => $allowLate,
-                ':cfg' => ActivityPayload::encodeObject($overrideCfg),
-            ],
-        )->queryScalar();
+                [
+                    ':org' => $orgId,
+                    ':aid' => $aid,
+                    ':vid' => $versionId,
+                    ':by' => $assignerId,
+                    ':ttype' => $targetType,
+                    ':tid' => $targetId,
+                    ':opens' => $opensAt,
+                    ':due' => $dueAt,
+                    ':late' => $allowLate,
+                    ':cfg' => ActivityPayload::encodeObject($overrideCfg),
+                ],
+            )->queryScalar();
+        });
 
         $rawActTitle = $activity['title'] ?? null;
         $title = is_string($rawActTitle) ? $rawActTitle : 'Activity';

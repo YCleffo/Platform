@@ -241,10 +241,13 @@ describe('Assessment Studio Components', () => {
     await addOptBtn!.trigger('click');
     await flushPromises();
     const singleCard = wrapper.findAll('.edu-question-card')[3]!;
-    const radioValuesBefore = singleCard
-      .findAll('input[type="radio"]')
-      .map((r) => r.attributes('value'));
-    expect(new Set(radioValuesBefore).size).toBe(3);
+    const answerSelector = singleCard.get('button[id^="asm-correct-"]');
+    await answerSelector.trigger('click');
+    await flushPromises();
+    const answerMenu = document.getElementById(`${answerSelector.attributes('id')}-menu`);
+    const answerOptions = [...(answerMenu?.querySelectorAll<HTMLElement>('[data-menu-id]') ?? [])];
+    expect(new Set(answerOptions.map((option) => option.dataset.menuId)).size).toBe(3);
+    await answerSelector.trigger('click');
 
     // Toggle preview mode
     const previewBtn = wrapper
@@ -323,13 +326,10 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.text()).toContain('Kernel');
 
     // Select option
-    const optionLabel = wrapper
-      .findAll('.uact-assess__opt')
-      .find((b) => b.text().includes('Kernel'));
-    expect(optionLabel).toBeDefined();
-    await optionLabel!.find('input').setValue(true);
+    const option = wrapper.get('input[type="radio"][value="opt_kernel"]');
+    await option.setValue(true);
     await flushPromises();
 
-    expect(optionLabel!.classes()).toContain('is-selected');
+    expect((option.element as HTMLInputElement).checked).toBe(true);
   });
 });

@@ -14,6 +14,8 @@ interface Props {
   width?: AppPageWidth;
   as?: 'section' | 'div' | 'article';
   compact?: boolean;
+  /** For title-only headers when persistent navigation already names the page. */
+  headerVisuallyHidden?: boolean;
   loading?: boolean;
   loadingVariant?: 'text' | 'card' | 'list' | 'table';
   loadingLines?: number;
@@ -31,6 +33,7 @@ const props = withDefaults(defineProps<Props>(), {
   width: 'standard',
   as: 'section',
   compact: false,
+  headerVisuallyHidden: false,
   loading: false,
   loadingVariant: 'card',
   loadingLines: 3,
@@ -58,6 +61,7 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
     <div
       v-if="$slots.header"
       class="app-page__header"
+      :class="{ 'visually-hidden': props.headerVisuallyHidden }"
     >
       <slot
         name="header"
@@ -168,6 +172,10 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
 
 .app-page__footer:empty {
   display: none;
+}
+
+.app-page__header:has(> .app-page-header.visually-hidden) {
+  display: contents;
 }
 
 @media (min-width: 768px) {

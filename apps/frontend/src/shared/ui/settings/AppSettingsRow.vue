@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 
 interface Props {
   label: string;
@@ -28,18 +29,24 @@ const props = withDefaults(defineProps<Props>(), {
 const uid = useId();
 const { t } = useI18n();
 const labelId = `${uid}-label`;
+const descriptionId = `${uid}-description`;
 const helpId = `${uid}-help`;
 const errorId = `${uid}-error`;
 const describedBy = computed(
   () =>
-    [props.help ? helpId : '', props.error ? errorId : ''].filter(Boolean).join(' ') || undefined,
+    [props.description ? descriptionId : '', props.help ? helpId : '', props.error ? errorId : '']
+      .filter(Boolean)
+      .join(' ') || undefined,
 );
 </script>
 
 <template>
   <div
     class="app-settings-row"
-    :class="{ 'app-settings-row--disabled': props.disabled }"
+    :class="{
+      'app-settings-row--disabled': props.disabled,
+      'app-settings-row--full': props.controlWidth === 'full',
+    }"
   >
     <div
       v-if="$slots.icon"
@@ -48,16 +55,24 @@ const describedBy = computed(
       <slot name="icon" />
     </div>
     <div class="app-settings-row__copy">
-      <component
-        :is="props.labelFor ? 'label' : 'span'"
-        :id="labelId"
-        :for="props.labelFor"
-        class="app-settings-row__label"
-      >
-        {{ props.label }}
-      </component>
+      <div class="app-settings-row__label-line">
+        <component
+          :is="props.labelFor ? 'label' : 'span'"
+          :id="labelId"
+          :for="props.labelFor"
+          class="app-settings-row__label"
+        >
+          {{ props.label }}
+        </component>
+        <AppHelpButton
+          v-if="props.help"
+          :text="props.help"
+          :context="props.label"
+        />
+      </div>
       <p
         v-if="props.description"
+        :id="descriptionId"
         class="app-settings-row__description"
       >
         {{ props.description }}
@@ -72,7 +87,7 @@ const describedBy = computed(
       <p
         v-if="props.help"
         :id="helpId"
-        class="app-settings-row__help"
+        class="visually-hidden"
       >
         {{ props.help }}
       </p>
@@ -98,6 +113,7 @@ const describedBy = computed(
     >
       <slot
         :help-id="helpId"
+        :description-id="descriptionId"
         :label-id="labelId"
         :error-id="errorId"
         :described-by="describedBy"
@@ -110,7 +126,7 @@ const describedBy = computed(
 .app-settings-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-8) var(--space-20);
   min-width: 0;
   padding-block: var(--space-16);
@@ -145,6 +161,7 @@ const describedBy = computed(
 }
 
 .app-settings-row__label {
+  justify-self: start;
   color: var(--text-1);
   font-size: var(--type-body-medium-emphasis-size);
   letter-spacing: var(--type-body-medium-emphasis-tracking);
@@ -153,9 +170,14 @@ const describedBy = computed(
   overflow-wrap: anywhere;
   transition: var(--theme-transition);
 }
+.app-settings-row__label-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
 
 .app-settings-row__description,
-.app-settings-row__help,
 .app-settings-row__status {
   margin: 0;
   color: var(--text-2);
@@ -190,6 +212,7 @@ const describedBy = computed(
 
 .app-settings-row__control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
   min-width: 0;
@@ -197,11 +220,23 @@ const describedBy = computed(
 
 .app-settings-row__control--auto {
   flex: 0 1 auto;
-  margin-left: auto;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.app-settings-row--full {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+.app-settings-row--full:has(> .app-settings-row__icon) {
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 .app-settings-row__control--full {
-  flex: 1 1 320px;
+  grid-column: 1 / -1;
+  width: 100%;
 }
 
 .app-settings-row--disabled {
@@ -213,13 +248,8 @@ const describedBy = computed(
     padding-block: var(--space-12);
   }
 
-  .app-settings-row__control,
-  .app-settings-row__control--auto,
-  .app-settings-row__control--full {
-    flex: 1 1 100%;
-    width: 100%;
-    margin-left: 0;
-    justify-content: flex-start;
+  .app-settings-row__copy {
+    flex-basis: min(100%, 10rem);
   }
 }
 </style>

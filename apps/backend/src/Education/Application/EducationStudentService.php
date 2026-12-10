@@ -52,7 +52,8 @@ final readonly class EducationStudentService
         return [
             ...$student,
             'name' => $this->access->personName($personId),
-            'groups' => $this->store->studentGroups($scope, $id),
+            'groups' => array_values(array_filter($this->store->studentGroups($scope, $id), fn(array $group): bool =>
+                $this->access->resourceAllowed($scope->personId, 'group', $group['id']))),
             'account' => $this->store->studentAccount($scope, $id),
             'guardians' => $this->families?->guardians($scope, $id) ?? [],
         ];
@@ -64,12 +65,11 @@ final readonly class EducationStudentService
      */
     public function studentAttendance(Scope $scope, string $id, array $query, int $offset): array
     {
-        $this->student($scope, $id);
+        $this->assertStudent($scope, $id);
         [$from, $to] = Input::range((string) ($query['from'] ?? null), (string) ($query['to'] ?? null), $scope->timezone);
         $items = $this->store->studentAttendance($scope, $id, $from, $to, $offset);
         $page = EducationPage::page($items, $offset);
-        $page['items'] = array_values(array_filter(array_slice($items, 0, 50), fn(array $row): bool =>
-        $this->access->resourceAllowed($scope->personId, 'lesson', (string) $row['lessonId'])));
+        $page['items'] = $this->visibleLessons($scope, array_slice($items, 0, 50), 'lessonId');
         $page['from'] = (string) $query['from'];
         $page['to'] = (string) $query['to'];
         return $page;
@@ -78,11 +78,10 @@ final readonly class EducationStudentService
     /** @return array<string,mixed> */
     public function studentResults(Scope $scope, string $id, int $offset): array
     {
-        $this->student($scope, $id);
+        $this->assertStudent($scope, $id);
         $items = $this->store->studentResults($scope, $id, $offset);
         $page = EducationPage::page($items, $offset);
-        $page['items'] = array_values(array_filter(array_slice($items, 0, 50), fn(array $row): bool =>
-        $this->access->resourceAllowed($scope->personId, 'lesson', (string) $row['lessonId'])));
+        $page['items'] = $this->visibleLessons($scope, array_slice($items, 0, 50), 'lessonId');
         return $page;
     }
 
@@ -161,7 +160,7 @@ final readonly class EducationStudentService
         return [
             'from' => (string) $query['from'],
             'to' => (string) $query['to'],
-            'items' => array_slice($this->store->studentSchedule($scope, $from, $to), 0, 100),
+            'items' => $this->visibleLessons($scope, array_slice($this->store->studentSchedule($scope, $from, $to), 0, 100)),
         ];
     }
 
@@ -170,7 +169,7 @@ final readonly class EducationStudentService
     {
         $items = $this->store->studentLessons($scope, $offset);
         $page = EducationPage::page($items, $offset);
-        $page['items'] = array_slice($items, 0, 50);
+        $page['items'] = $this->visibleLessons($scope, array_slice($items, 0, 50));
         return $page;
     }
 
@@ -181,11 +180,23 @@ final readonly class EducationStudentService
         if (!$this->access->resourceAllowed($scope->personId, 'lesson', $id)) {
             throw new EducationError(403, 'processing_restricted');
         }
+        $this->access->assertResource($scope, 'group', (string) $lesson['groupId']);
         $materials = array_values(array_filter(
             $this->store->studentMaterials($scope, $id),
             fn(array $material): bool => $this->access->resourceAllowed($scope->personId, 'file', $material['id']),
         ));
         return [...$lesson, 'materials' => $materials];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $lessons
+     * @return list<array<string,mixed>>
+     */
+    private function visibleLessons(Scope $scope, array $lessons, string $lessonKey = 'id'): array
+    {
+        return array_values(array_filter($lessons, fn(array $lesson): bool =>
+            $this->access->resourceAllowed($scope->personId, 'lesson', (string) $lesson[$lessonKey])
+            && $this->access->resourceAllowed($scope->personId, 'group', (string) $lesson['groupId'])));
     }
 
     private function permissionsAllowed(Scope $scope, string $permission): bool

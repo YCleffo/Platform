@@ -4,18 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
+import { educationApi, type Group, type Page } from '../api';
 import { studentSession } from '../student/session';
 import { homeworkApi, type HomeworkAnswer, type SubmissionState } from './api';
 import StudentHomeworkView from './StudentHomeworkView.vue';
 import HomeworkReviewView from './HomeworkReviewView.vue';
+import HomeworkForm from './HomeworkForm.vue';
 
 const state = vi.hoisted(() => ({ route: undefined as unknown, workspace: undefined as unknown }));
 vi.mock('vue-router', () => ({ useRoute: () => state.route }));
 vi.mock('../workspace', () => ({ useEducationWorkspace: () => state.workspace }));
 vi.mock('../i18n', () => ({
-  useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
+  useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en'), students: String }),
 }));
-vi.mock('../resources', async (importOriginal) => ({ ...(await importOriginal<typeof import('../resources')>()), useEducationError: () => () => 'Request failed' }));
+vi.mock('../resources', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../resources')>()),
+  useEducationError: () => () => 'Request failed',
+}));
 vi.mock('./api', () => ({
   homeworkApi: {
     studentDetail: vi.fn(),
@@ -23,6 +28,7 @@ vi.mock('./api', () => ({
     submit: vi.fn(),
     answer: vi.fn(),
     review: vi.fn(),
+    create: vi.fn(),
   },
 }));
 const id = '01900000-0000-7000-8000-000000000001',
@@ -57,7 +63,9 @@ const stubs = {
   RouterLink: { template: '<a><slot /></a>' },
 };
 const wrappers: VueWrapper[] = [];
-function open(component: typeof StudentHomeworkView | typeof HomeworkReviewView) {
+function open(
+  component: typeof StudentHomeworkView | typeof HomeworkReviewView | typeof HomeworkForm,
+) {
   const wrapper = mount(component, { global: { plugins: [i18n], stubs } });
   wrappers.push(wrapper);
   return wrapper;
@@ -212,6 +220,58 @@ describe('Homework learner view', () => {
     await flushPromises();
     expect(wrapper.text()).not.toContain('Private learner assignment');
     expect(wrapper.find('textarea').exists()).toBe(false);
+  });
+});
+
+describe('Homework teacher form', () => {
+  it('keeps the draft and enables save once a deep-linked group has been verified', async () => {
+    (state.route as { query: object }).query = { groupId: id };
+    const page = { items: [], limit: 50, offset: 0, nextOffset: null };
+    let resolveGroup!: (value: Page<Group>) => void;
+    const groups = vi
+      .spyOn(educationApi, 'groups')
+      .mockImplementation(async (_, __, ___, filters) =>
+        filters?.id
+          ? new Promise((resolve) => {
+              resolveGroup = resolve;
+            })
+          : page,
+      );
+    const roster = vi.spyOn(educationApi, 'groupStudents').mockResolvedValue(page);
+    const schedule = vi.spyOn(educationApi, 'schedule').mockImplementation(async (_, from, to) => ({
+      from,
+      to,
+      timezone: 'UTC',
+      lessons: [],
+      events: [],
+    }));
+    try {
+      vi.mocked(homeworkApi.create).mockResolvedValue(answer());
+      const wrapper = open(HomeworkForm);
+      await flushPromises();
+      await wrapper.get('#homework-title').setValue('Lesson draft');
+      await wrapper.get('#homework-instructions').setValue('Show the solution');
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+      await wrapper.get('form').trigger('submit');
+      expect(homeworkApi.create).not.toHaveBeenCalled();
+
+      resolveGroup({ ...page, items: [{ id, name: 'Selected group', archivedAt: null }] });
+      await flushPromises();
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
+      await wrapper.get('form').trigger('submit');
+      expect(homeworkApi.create).toHaveBeenCalledExactlyOnceWith(
+        org,
+        expect.objectContaining({
+          groupId: id,
+          title: 'Lesson draft',
+          instructions: 'Show the solution',
+        }),
+      );
+    } finally {
+      groups.mockRestore();
+      roster.mockRestore();
+      schedule.mockRestore();
+    }
   });
 });
 

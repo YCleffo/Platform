@@ -63,7 +63,10 @@ export function buildTokensCss() {
     const color = name !== 'focus-ring' && /^#[\da-f]{8}$/i.test(c)
       ? `rgb(${parseInt(c.slice(1, 3), 16)} ${parseInt(c.slice(3, 5), 16)} ${parseInt(c.slice(5, 7), 16)} / calc(${parseInt(c.slice(7, 9), 16) / 255} * var(--ui-shadow-strength, 1)))`
       : c;
-    w(`  --shadow-${name}: ${x}px ${y}px ${blur}px ${spread}px ${color};`);
+    const distance = (pixels) => name === 'focus-ring' || !pixels
+      ? `${pixels}px`
+      : `calc(${pixels}px * var(--ui-shadow-depth, 1))`;
+    w(`  --shadow-${name}: ${distance(x)} ${distance(y)} ${distance(blur)} ${distance(spread)} ${color};`);
   };
 
   w('/* AUTO-GENERATED from design/design-tokens.json. Do not edit by hand. Run: npm run generate:tokens */');

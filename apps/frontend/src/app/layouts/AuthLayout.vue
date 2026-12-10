@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppHeader from '@/shared/ui/navigation/AppHeader.vue';
 import AppSkipLink from '@/shared/ui/navigation/AppSkipLink.vue';
+import AppAuthFrame from '@/shared/ui/surfaces/AppAuthFrame.vue';
 import AppBrandLink from './AppBrandLink.vue';
 import AppShellPreferences from './AppShellPreferences.vue';
 </script>
@@ -19,14 +20,14 @@ import AppShellPreferences from './AppShellPreferences.vue';
       tabindex="-1"
       data-route-focus
     >
-      <div class="auth-layout__card">
+      <AppAuthFrame class="auth-layout__frame">
         <RouterView v-slot="{ Component, route }">
           <component
             :is="Component"
             :key="route.name"
           />
         </RouterView>
-      </div>
+      </AppAuthFrame>
     </main>
   </div>
 </template>
@@ -41,10 +42,9 @@ import AppShellPreferences from './AppShellPreferences.vue';
 }
 
 .auth-layout__main {
-  flex: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: var(--space-24) var(--pad-page-mobile-horizontal);
 }
 
@@ -52,20 +52,8 @@ import AppShellPreferences from './AppShellPreferences.vue';
   outline: none;
 }
 
-.auth-layout__card {
-  width: 100%;
-  max-width: 420px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-l);
-  box-shadow: var(--shadow-card);
-  padding: var(--space-24);
-  transition: var(--theme-transition);
-}
-
 @media (min-width: 768px) {
   .auth-layout__main {
-    align-items: center;
     padding: var(--space-48) var(--pad-page-desktop);
   }
 }

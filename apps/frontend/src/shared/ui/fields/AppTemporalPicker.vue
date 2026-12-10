@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { readOverlayViewport } from '@/shared/ui/overlays/overlayViewport';
+import {
+  ANCHORED_PANEL_GAP,
+  ANCHORED_PANEL_MARGIN,
+  anchoredPanelWidth,
+  isOverlayAnchorVisible,
+  readOverlayViewport,
+} from '@/shared/ui/overlays/overlayViewport';
+import { registerOverlay } from '@/shared/ui/overlays/overlayStack';
+import { useFocusTrap } from '@/shared/composables/useFocusTrap';
+import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -37,6 +46,22 @@ const selectingMonth = ref(false);
 const draftErrorId = `${uid}-draft-error`;
 const trigger = ref<HTMLButtonElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
+const content = ref<HTMLElement | null>(null);
+const centered = ref(false);
+const split = ref(false);
+const editingTime = ref(false);
+const showDate = computed(() => props.mode !== 'time' && (!split.value || !editingTime.value));
+const showTime = computed(() => props.mode !== 'date' && (!split.value || editingTime.value));
+const { activate, deactivate } = useFocusTrap(panel);
+const panelLabel = computed(() =>
+  t(
+    props.mode === 'time'
+      ? 'picker.chooseTime'
+      : props.mode === 'date'
+        ? 'picker.chooseDate'
+        : 'picker.chooseDateTime',
+  ),
+);
 const grid = ref<InstanceType<typeof AppCalendarGrid> | null>(null);
 const point = ref({ left: 0, top: 0, width: 296, maxHeight: 600 });
 const today = () => isoDay(new Date());
@@ -119,6 +144,8 @@ const yearValue = computed({
 const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'));
 const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
 let observer: ResizeObserver | undefined;
+let unregisterOverlay: (() => void) | undefined;
+let scrollLocked = false;
 let layoutFrame = 0;
 function parse(value: string): string {
   return normalizeTemporal(value, props.mode, locale.value) ?? value;
@@ -154,45 +181,43 @@ function view(day: string): void {
   month.value = Number(day.slice(5, 7));
 }
 function layout(): void {
-  if (!open.value || !trigger.value || !panel.value) return;
+  if (!open.value || !trigger.value || !panel.value || !content.value) return;
   const box =
     trigger.value.closest('.app-input__control')?.getBoundingClientRect() ??
     trigger.value.getBoundingClientRect();
   const { left, top, width, height, bottom } = readOverlayViewport();
-  if (box.bottom < top || box.top > bottom) {
+  if (!centered.value && (box.bottom < top || box.top > bottom)) {
     close(false);
     return;
   }
-  const panelWidth = Math.min(320, width - 24);
-  const below = bottom - box.bottom - 12;
-  const above = box.top - top - 12;
-  const preferBelow = below >= Math.min(panel.value.scrollHeight, 430) || below >= above;
-  const available = preferBelow ? below : above;
-  const maxHeight = available < 160 ? Math.max(0, height - 24) : available;
-  const panelHeight = Math.min(panel.value.scrollHeight, maxHeight);
+  const margin = ANCHORED_PANEL_MARGIN;
+  const gap = ANCHORED_PANEL_GAP;
+  const panelWidth = anchoredPanelWidth(box.width, 220, width);
+  const desiredHeight =
+    panel.value.offsetHeight - content.value.clientHeight + content.value.scrollHeight;
+  const below = bottom - box.bottom - margin - gap;
+  const above = box.top - top - margin - gap;
+  const available = Math.max(0, height - 2 * margin);
+  // Use the complete viewport when the trigger has no side tall enough. Keep that
+  // presentation for this open session so opening month/year can't move the picker back.
+  centered.value ||= Math.max(above, below) < desiredHeight;
+  split.value ||= props.mode === 'datetime-local' && desiredHeight > available + 1;
+  const panelHeight = Math.min(desiredHeight, available);
   point.value = {
-    left: Math.max(left + 12, Math.min(box.left, left + width - panelWidth - 12)),
-    top:
-      available < 160
-        ? top + 12
-        : Math.max(top + 12, preferBelow ? box.bottom + 6 : box.top - panelHeight - 6),
+    left: Math.max(left + margin, Math.min(box.left, left + width - panelWidth - margin)),
+    top: centered.value
+      ? top + Math.max(margin, (height - panelHeight) / 2)
+      : below >= desiredHeight
+        ? box.bottom + gap
+        : box.top - panelHeight - gap,
     width: panelWidth,
-    maxHeight,
+    maxHeight: available,
   };
 }
 function close(restore = true): void {
   open.value = false;
   selectingMonth.value = false;
   if (restore) trigger.value?.focus({ preventScroll: true });
-}
-function outside(event: PointerEvent): void {
-  const node = event.target as Node;
-  if (!panel.value?.contains(node) && !trigger.value?.contains(node)) close(false);
-}
-function outsideFocus(event: FocusEvent): void {
-  const node = event.target as Node;
-  if (!panel.value?.contains(node) && !trigger.value?.contains(node) && node !== props.input)
-    close(false);
 }
 async function show(): Promise<void> {
   if (props.disabled || props.readonly) return;
@@ -212,11 +237,28 @@ async function show(): Promise<void> {
     `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}:00`
   ).split(':') as [string, string, string];
   second.value ||= '00';
+  centered.value = false;
+  split.value = false;
+  editingTime.value = false;
   open.value = true;
   await nextTick();
   layout();
+  // Re-measure at the actual width before moving focus into the panel.
+  await nextTick();
+  layout();
+  if (!open.value) return;
+  activate();
   if (props.mode !== 'time') grid.value?.focus(selected.value);
   else panel.value?.querySelector<HTMLElement>('[role="listbox"]')?.focus({ preventScroll: true });
+}
+async function changeStep(time: boolean): Promise<void> {
+  editingTime.value = time;
+  await nextTick();
+  if (content.value) content.value.scrollTop = 0;
+  layout();
+  if (time)
+    panel.value?.querySelector<HTMLElement>('[role="listbox"]')?.focus({ preventScroll: true });
+  else grid.value?.focus(selected.value);
 }
 function apply(value = draft.value): void {
   if (validationMessage(value)) return;
@@ -251,14 +293,27 @@ function scheduleLayout(): void {
   layoutFrame = requestAnimationFrame(layout);
 }
 function onScroll(event: Event): void {
-  if (!(event.target instanceof Node) || !panel.value?.contains(event.target)) scheduleLayout();
+  if (!open.value || !trigger.value) return;
+  if (event.target instanceof Node && panel.value?.contains(event.target)) return;
+  const anchor = trigger.value.closest<HTMLElement>('.app-input__control') ?? trigger.value;
+  // A centered picker is an independent dialog, not attached to the scrolling field.
+  if (!centered.value && !isOverlayAnchorVisible(anchor)) {
+    close(Boolean(panel.value?.contains(document.activeElement)));
+    return;
+  }
+  scheduleLayout();
 }
 watch(
   open,
   (value) => {
     if (value) {
-      document.addEventListener('pointerdown', outside, true);
-      document.addEventListener('focusin', outsideFocus, true);
+      unregisterOverlay = registerOverlay({
+        kind: 'picker',
+        content: () => panel.value,
+        inside: (target) => Boolean(trigger.value?.contains(target)),
+        outside: (blocked) => close(blocked || centered.value),
+        escape: () => close(),
+      });
       window.addEventListener('resize', scheduleLayout);
       window.addEventListener('scroll', onScroll, true);
       window.visualViewport?.addEventListener('resize', scheduleLayout);
@@ -266,6 +321,8 @@ watch(
       if (typeof ResizeObserver !== 'undefined') {
         observer = new ResizeObserver(layout);
         if (panel.value) observer.observe(panel.value);
+        const anchor = trigger.value?.closest('.app-input__control');
+        if (anchor) observer.observe(anchor);
       }
     } else cleanup();
   },
@@ -273,14 +330,26 @@ watch(
 );
 function cleanup(): void {
   cancelAnimationFrame(layoutFrame);
-  document.removeEventListener('pointerdown', outside, true);
-  document.removeEventListener('focusin', outsideFocus, true);
+  unregisterOverlay?.();
+  unregisterOverlay = undefined;
+  deactivate(false);
+  if (scrollLocked) {
+    unlockScroll();
+    scrollLocked = false;
+  }
   window.removeEventListener('resize', scheduleLayout);
   window.removeEventListener('scroll', onScroll, true);
   window.visualViewport?.removeEventListener('resize', scheduleLayout);
   window.visualViewport?.removeEventListener('scroll', scheduleLayout);
   observer?.disconnect();
 }
+watch(centered, (value) => {
+  if (value && open.value && !scrollLocked) {
+    lockScroll();
+    scrollLocked = true;
+    scheduleLayout();
+  }
+});
 function inactive(element: Element): void {
   element.setAttribute('inert', '');
   element.setAttribute('aria-hidden', 'true');
@@ -301,6 +370,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
 
 <template>
   <AppIconButton
+    class="temporal-clear"
     v-if="String(model) && !disabled && !readonly"
     size="s"
     :label="t('picker.clear')"
@@ -316,7 +386,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
     ref="trigger"
     type="button"
     class="temporal-trigger"
-    :aria-label="t(mode === 'time' ? 'picker.chooseTime' : 'picker.chooseDate')"
+    :aria-label="panelLabel"
     aria-haspopup="dialog"
     :aria-expanded="open"
     :aria-controls="open ? uid : undefined"
@@ -335,6 +405,11 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
     />
   </button>
   <Teleport :to="target">
+    <div
+      v-if="open && centered"
+      class="app-temporal__scrim"
+      aria-hidden="true"
+    />
     <Transition
       name="temporal"
       @before-enter="active"
@@ -346,16 +421,21 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
         ref="panel"
         class="app-temporal"
         role="dialog"
-        :aria-label="t(mode === 'time' ? 'picker.chooseTime' : 'picker.chooseDate')"
+        :aria-label="panelLabel"
+        :aria-modal="centered || undefined"
+        tabindex="-1"
         :style="{
           left: `${point.left}px`,
           top: `${point.top}px`,
           width: `${point.width}px`,
           maxHeight: `${point.maxHeight}px`,
         }"
-        @keydown.esc.stop.prevent="close()"
       >
-        <template v-if="mode !== 'time'">
+        <div
+          v-if="mode !== 'time'"
+          v-show="showDate"
+          class="app-temporal__date-heading"
+        >
           <div class="app-temporal__navigation">
             <button
               v-tooltip="true"
@@ -411,63 +491,104 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
               size="s"
             />
           </div>
-          <AppCalendarGrid
-            ref="grid"
-            compact
-            :month="monthKey"
-            :selected="selected"
-            :min="min?.slice(0, 10)"
-            :max="max?.slice(0, 10)"
-            :first-day="weekStart"
-            :today="today()"
-            :locale="locale"
-            :label="monthHeading"
-            :is-disabled="disabledDay"
-            @select="selectDay"
-            @update:month="setMonth"
-          />
-          <AppButton
-            size="s"
-            variant="secondary"
-            block
-            :disabled="!allowedDay(today())"
-            @click="selectDay(today())"
-          >
-            {{ t('picker.today') }}
-          </AppButton>
-        </template>
-        <template v-if="mode !== 'date'">
-          <output class="app-temporal__clock">{{ clock }}</output>
+        </div>
+        <div
+          ref="content"
+          class="app-temporal__content"
+        >
           <div
-            class="app-temporal__time"
-            :class="{ 'app-temporal__time--seconds': seconds }"
+            v-if="mode !== 'time'"
+            v-show="showDate"
+            class="app-temporal__step"
           >
-            <AppTimeWheel
-              v-model="hour"
-              :values="hours"
-              :label="t('picker.hours')"
+            <AppCalendarGrid
+              ref="grid"
+              compact
+              :month="monthKey"
+              :selected="selected"
+              :min="min?.slice(0, 10)"
+              :max="max?.slice(0, 10)"
+              :first-day="weekStart"
+              :today="today()"
+              :locale="locale"
+              :label="monthHeading"
+              :is-disabled="disabledDay"
+              @select="selectDay"
+              @update:month="setMonth"
             />
-            <AppTimeWheel
-              v-model="minute"
-              :values="minutes"
-              :label="t('picker.minutes')"
-            />
-            <AppTimeWheel
-              v-if="seconds"
-              v-model="second"
-              :values="minutes"
-              :label="t('picker.seconds')"
-            />
+            <AppButton
+              size="s"
+              variant="secondary"
+              block
+              :disabled="!allowedDay(today())"
+              @click="selectDay(today())"
+            >
+              {{ t('picker.today') }}
+            </AppButton>
           </div>
-          <p
-            v-if="draftError"
-            :id="draftErrorId"
-            class="app-temporal__error"
-            role="status"
+          <div
+            v-if="mode !== 'date'"
+            v-show="showTime"
+            class="app-temporal__step"
           >
-            {{ draftError }}
-          </p>
+            <output class="app-temporal__clock">{{ clock }}</output>
+            <div
+              class="app-temporal__time"
+              :class="{ 'app-temporal__time--seconds': seconds }"
+            >
+              <AppTimeWheel
+                v-model="hour"
+                :values="hours"
+                :label="t('picker.hours')"
+              />
+              <AppTimeWheel
+                v-model="minute"
+                :values="minutes"
+                :label="t('picker.minutes')"
+              />
+              <AppTimeWheel
+                v-if="seconds"
+                v-model="second"
+                :values="minutes"
+                :label="t('picker.seconds')"
+              />
+            </div>
+            <p
+              v-if="draftError"
+              :id="draftErrorId"
+              class="app-temporal__error"
+              role="status"
+            >
+              {{ draftError }}
+            </p>
+          </div>
+        </div>
+        <div
+          v-if="mode !== 'date'"
+          class="app-temporal__actions"
+          :class="{ 'app-temporal__actions--split': split && editingTime }"
+        >
           <AppButton
+            v-if="split && editingTime"
+            variant="secondary"
+            size="s"
+            block
+            leading-icon="chevron-left"
+            @click="changeStep(false)"
+          >
+            {{ t('picker.date') }}
+          </AppButton>
+          <AppButton
+            v-if="split && !editingTime"
+            size="s"
+            block
+            leading-icon="clock"
+            @click="changeStep(true)"
+          >
+            {{ t('picker.chooseTime') }}
+          </AppButton>
+          <AppButton
+            v-else
             size="s"
             block
             leading-icon="check"
@@ -477,7 +598,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
           >
             {{ t('picker.apply') }}
           </AppButton>
-        </template>
+        </div>
       </section>
     </Transition>
   </Teleport>
@@ -488,8 +609,8 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   flex: none;
   display: grid;
   place-items: center;
-  min-width: var(--control-h-s);
-  min-height: var(--control-h-s);
+  min-width: var(--control-size-s);
+  min-height: var(--control-size-s);
   padding: 0;
   border: 0;
   border-radius: var(--radius-control-s);
@@ -497,15 +618,17 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   color: var(--text-2);
   cursor: pointer;
 }
+.temporal-trigger,
+.temporal-clear {
+  /* Keep the complete touch area without adding the surrounding field stroke to row height. */
+  margin-block: calc(-1 * var(--control-stroke));
+}
 .temporal-trigger:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text-1);
 }
-@media (pointer: coarse) {
-  .temporal-trigger {
-    min-width: var(--action-touch-min);
-    min-height: var(--action-touch-min);
-  }
+.temporal-trigger:focus-visible {
+  outline-offset: var(--focus-inset);
 }
 .temporal-trigger:disabled {
   opacity: 0.5;
@@ -516,13 +639,12 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   position: fixed;
   margin-block-start: 0;
   z-index: var(--z-menu);
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-8);
   padding: var(--space-12);
   padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control-l);
   box-shadow: var(--shadow-popover);
   background: var(--overlay-surface);
@@ -532,11 +654,44 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
 }
+.app-temporal__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu);
+  background: var(--backdrop);
+}
+.app-temporal__content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: var(--space-2);
+}
+.app-temporal__date-heading,
+.app-temporal__step {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.app-temporal__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  padding-inline: var(--space-2);
+}
+.app-temporal__actions--split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.app-temporal > :not(.app-temporal__content) {
+  flex-shrink: 0;
+}
 .app-temporal__arrow {
   display: grid;
   place-items: center;
-  min-width: var(--control-h-s);
-  min-height: var(--control-h-s);
+  min-width: var(--control-size-s);
+  min-height: var(--control-size-s);
   border: 0;
   padding: 0;
   border-radius: var(--radius-control-s);

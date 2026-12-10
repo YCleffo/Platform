@@ -15,7 +15,7 @@ final class Configuration
     public static function params(): array
     {
         $audit = [];
-        foreach (['create_group', 'update_group', 'archive_group', 'enroll_student', 'remove_group_student',
+        foreach (['create_group', 'update_group', 'archive_group', 'link_group', 'unlink_group', 'enroll_student', 'remove_group_student',
             'transfer_student', 'create_lesson', 'update_lesson', 'complete_lesson', 'cancel_lesson', 'create_event',
             'mark_attendance', 'save_lesson_report', 'save_lesson_result', 'invite_student', 'revoke_student_account',
             'activate_invite', 'activities_assign', 'student_start_attempt', 'student_finish_attempt', 'student_save_attempt_state', 'revoke_activity_attempt', 'save_profile',

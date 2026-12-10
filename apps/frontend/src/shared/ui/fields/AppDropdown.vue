@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Value extends string = string">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { computed, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { ChevronDown, X } from '@/shared/ui/icons';
 import AppMenu from '../menus/AppMenu.vue';
 import type { DropdownOption, MenuItem } from '../menus/types';
@@ -20,6 +20,8 @@ const props = withDefaults(
     invalid?: boolean;
     size?: 's' | 'm' | 'l';
     showLabel?: boolean;
+    visibleRows?: number;
+    previewAfterScroll?: boolean;
   }>(),
   {
     id: undefined,
@@ -31,13 +33,17 @@ const props = withDefaults(
     invalid: false,
     size: 'm',
     showLabel: false,
+    visibleRows: undefined,
+    previewAfterScroll: false,
   },
 );
 const model = defineModel<Value | Value[]>({ required: true });
+const emit = defineEmits<{ 'option-hover': [value: Value | null] }>();
 const uid = useId();
 const fieldId = computed(() => props.id ?? `dropdown-${uid}`);
 const open = ref(false);
 const trigger = ref<HTMLButtonElement | null>(null);
+const control = ref<HTMLElement | null>(null);
 const initialFocus = ref<'first' | 'last' | 'selected'>('selected');
 const selected = computed(() =>
   Array.isArray(model.value) ? model.value : model.value ? [model.value] : [],
@@ -66,8 +72,52 @@ const selectedOptions = computed(() =>
   flatten(props.options).filter((option) => selected.value.includes(option.value)),
 );
 const text = computed(() => selectedOptions.value.map((option) => option.label).join(', '));
-const visibleSelected = computed(() => selectedOptions.value.slice(0, 2));
-const hiddenSelectedCount = computed(() => Math.max(0, selectedOptions.value.length - 2));
+const chips = ref<HTMLElement | null>(null);
+const measurements = ref<HTMLElement | null>(null);
+const fittedCount = ref(1);
+const visibleSelected = computed(() => selectedOptions.value.slice(0, fittedCount.value));
+const hiddenSelectedCount = computed(
+  () => selectedOptions.value.length - visibleSelected.value.length,
+);
+const badgeDigits = computed(() =>
+  Array.from({ length: String(selectedOptions.value.length).length }, (_, index) => index + 1),
+);
+let observer: ResizeObserver | undefined;
+
+function fitChips(): void {
+  if (!chips.value || !measurements.value) return;
+  const available = chips.value.clientWidth;
+  const sizes = [...measurements.value.querySelectorAll<HTMLElement>('[data-chip-measure]')];
+  const badges = [...measurements.value.querySelectorAll<HTMLElement>('[data-badge-measure]')];
+  const gap = Number.parseFloat(getComputedStyle(chips.value).columnGap) || 0;
+  let used = 0;
+  let fits = 0;
+  sizes.forEach((chip, index) => {
+    used += chip.getBoundingClientRect().width + (index ? gap : 0);
+    const remaining = sizes.length - index - 1;
+    const badge = remaining ? badges[String(remaining).length - 1] : undefined;
+    if (used + (badge ? gap + badge.getBoundingClientRect().width : 0) <= available) {
+      fits = index + 1;
+    }
+  });
+  fittedCount.value = Math.max(1, fits);
+}
+
+watch(
+  [chips, measurements],
+  ([host, measure]) => {
+    observer?.disconnect();
+    fitChips();
+    if (host && measure && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(fitChips);
+      observer.observe(host);
+      observer.observe(measure);
+    }
+  },
+  { flush: 'post' },
+);
+watch(selectedOptions, fitChips, { flush: 'post' });
+onBeforeUnmount(() => observer?.disconnect());
 const searchEnabled = computed(
   () =>
     props.searchable === true || (props.searchable === 'auto' && flatten(props.options).length > 8),
@@ -81,9 +131,37 @@ function choose(item: MenuItem): void {
       : [...selected.value, value]
     : value;
 }
+function hoverOption(item: MenuItem | null): void {
+  const value = item
+    ? flatten(props.options).find((option) => option.value === item.id)?.value
+    : null;
+  emit('option-hover', value ?? null);
+}
 function clearSelection(): void {
   trigger.value?.focus({ preventScroll: true });
   model.value = (props.multiple ? [] : '') as Value | Value[];
+}
+function toggle(event: MouseEvent): void {
+  const button = trigger.value;
+  // A label forwards the original pointer position, including its empty area.
+  // Only the button or the rendered label text should activate the field.
+  if (event.detail > 0 && button) {
+    const containsPoint = ({ left, right, top, bottom }: DOMRect) =>
+      event.clientX >= left &&
+      event.clientX < right &&
+      event.clientY >= top &&
+      event.clientY < bottom;
+    if (!containsPoint(button.getBoundingClientRect())) {
+      const range = button.ownerDocument.createRange();
+      const onLabelText = Array.from(button.labels ?? []).some((label) => {
+        range.selectNodeContents(label);
+        return Array.from(range.getClientRects()).some(containsPoint);
+      });
+      if (!onLabelText) return;
+    }
+  }
+  initialFocus.value = 'selected';
+  open.value = !open.value;
 }
 function keydown(event: KeyboardEvent): void {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -126,23 +204,24 @@ watch(
     >
       {{ label }}
     </span>
-    <div class="app-dropdown__control">
+    <div
+      ref="control"
+      class="app-dropdown__control"
+    >
       <button
         :id="fieldId"
         ref="trigger"
         v-bind="$attrs"
         type="button"
         class="app-dropdown__trigger"
+        data-dropdown-trigger
         :disabled="disabled"
         aria-haspopup="menu"
         :aria-expanded="open"
         :aria-controls="open ? `${fieldId}-menu` : undefined"
         :aria-labelledby="`${fieldId}-label ${fieldId}-value`"
         :aria-invalid="invalid || undefined"
-        @click="
-          initialFocus = 'selected';
-          open = !open;
-        "
+        @click="toggle"
         @keydown="keydown"
       >
         <span
@@ -156,6 +235,7 @@ watch(
         >
           <template v-if="multiple && selected.length > 0">
             <span
+              ref="chips"
               class="app-dropdown__chips"
               aria-hidden="true"
             >
@@ -172,49 +252,99 @@ watch(
               >
                 +{{ hiddenSelectedCount }}
               </span>
+              <span
+                ref="measurements"
+                class="app-dropdown__measure"
+              >
+                <span
+                  v-for="option in selectedOptions"
+                  :key="option.value"
+                  class="app-dropdown__chip"
+                  data-chip-measure
+                >
+                  {{ option.label }}
+                </span>
+                <span
+                  v-for="digits in badgeDigits"
+                  :key="digits"
+                  class="app-dropdown__chip app-dropdown__chip--more"
+                  data-badge-measure
+                >
+                  {{ '+' + '9'.repeat(digits) }}
+                </span>
+              </span>
             </span>
             <span class="visually-hidden">{{ text }}</span>
           </template>
-          <template v-else>{{ text || placeholder || $t('menus.choose') }}</template>
+          <template v-else>
+            <span
+              v-if="selectedOptions[0] && $slots['option-leading']"
+              class="app-dropdown__value-leading"
+            >
+              <slot
+                name="option-leading"
+                :value="selectedOptions[0].value"
+              />
+            </span>
+            {{ text || placeholder || $t('menus.choose') }}
+          </template>
         </span>
         <ChevronDown
           :size="18"
           aria-hidden="true"
         />
       </button>
-      <button
-        v-tooltip="true"
+      <AppIconButton
         v-if="clearable && selected.length"
-        type="button"
         class="app-dropdown__clear"
+        variant="secondary"
+        :size="size"
         :disabled="disabled"
-        :aria-label="$t('menus.clearSelection')"
+        :label="$t('menus.clearSelection')"
         @click="clearSelection"
       >
         <X
           :size="16"
           aria-hidden="true"
         />
-      </button>
+      </AppIconButton>
     </div>
     <AppMenu
       :id="`${fieldId}-menu`"
       v-model="open"
       :anchor="trigger"
+      :anchor-box="control"
       :items="items"
       :label="label"
       :searchable="searchEnabled"
       :close-on-select="!multiple"
       :initial-focus="initialFocus"
       :size="size === 'l' ? 'm' : size"
+      :visible-rows="visibleRows"
+      :preview-after-scroll="previewAfterScroll"
       @select="choose"
+      @hover="hoverOption"
     >
+      <template
+        v-if="$slots['option-leading']"
+        #item-leading="{ item }"
+      >
+        <slot
+          name="option-leading"
+          :value="item.id"
+        />
+      </template>
       <template #footer><slot name="footer" /></template>
     </AppMenu>
   </div>
 </template>
 
 <style scoped>
+.app-dropdown__value-leading {
+  display: inline-flex;
+  margin-inline-end: var(--space-6);
+  vertical-align: middle;
+}
 .app-dropdown {
   position: relative;
   display: flex;
@@ -224,6 +354,9 @@ watch(
   min-width: 0;
 }
 .app-dropdown__label {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: var(--type-body-medium-emphasis-size);
   letter-spacing: var(--type-body-medium-emphasis-tracking);
   line-height: var(--type-body-medium-emphasis-line);
@@ -248,10 +381,10 @@ watch(
   flex: 1 1 0;
   width: auto;
   min-width: 0;
-  min-height: var(--field-height-m);
+  min-height: var(--control-size-m);
   box-sizing: border-box;
   padding: var(--pad-input-m-vertical) var(--pad-input-m-horizontal);
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   border-radius: var(--radius-control-m);
   background: var(--surface);
   color: var(--text-1);
@@ -267,6 +400,9 @@ watch(
 .app-dropdown__trigger[aria-expanded='true'] {
   border-color: var(--focus-border);
 }
+.app-dropdown__trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
 .app-dropdown__trigger:focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-inset);
@@ -278,9 +414,7 @@ watch(
 .app-dropdown__value {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .app-dropdown__value--multiple {
   display: flex;
@@ -292,6 +426,7 @@ watch(
   transition: var(--theme-transition);
 }
 .app-dropdown__chips {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -304,8 +439,8 @@ watch(
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  padding: var(--space-2) var(--space-8);
-  border-radius: 999px;
+  padding: var(--space-2) var(--space-6);
+  border-radius: var(--radius-badge-pill);
   background: var(--accent-soft);
   color: var(--accent-text);
   font-size: var(--type-body-small-size);
@@ -317,11 +452,20 @@ watch(
   white-space: nowrap;
   transition: var(--theme-transition);
 }
-.app-dropdown__chip:not(:only-child) {
-  max-width: 45%;
+.app-dropdown__measure {
+  position: absolute;
+  inset-inline-start: 0;
+  display: flex;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+.app-dropdown__measure .app-dropdown__chip {
+  flex: none;
 }
 .app-dropdown__chip--more {
   flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
   background: var(--surface-hover);
   color: var(--text-2);
 }
@@ -329,46 +473,25 @@ watch(
   flex: 0 0 auto;
 }
 .app-dropdown--s .app-dropdown__trigger {
-  min-height: var(--field-height-s);
+  min-height: var(--control-size-s);
   padding: var(--pad-input-s-vertical) var(--pad-input-s-horizontal);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
 }
-.app-dropdown--s .app-dropdown__clear {
-  flex-basis: var(--field-height-s);
-  min-height: var(--field-height-s);
-}
 .app-dropdown--l .app-dropdown__trigger {
-  min-height: var(--field-height-l);
+  min-height: var(--control-size-l);
   padding: var(--pad-input-l-vertical) var(--pad-input-l-horizontal);
   font-size: var(--type-body-large-size);
   font-weight: var(--type-body-large-weight);
   letter-spacing: var(--type-body-large-tracking);
   line-height: var(--type-body-large-line);
 }
-.app-dropdown--l .app-dropdown__clear {
-  flex-basis: var(--field-height-l);
-  min-height: var(--field-height-l);
-}
-.app-dropdown__trigger:disabled,
-.app-dropdown__clear:disabled {
+.app-dropdown__trigger:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
-}
-.app-dropdown__clear {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 var(--field-height-m);
-  min-height: var(--field-height-m);
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  color: var(--text-2);
-  background: var(--surface);
-  cursor: pointer;
-  transition: var(--theme-transition);
+  background: var(--disabled-surface);
+  border-color: var(--disabled-border);
+  color: var(--disabled-text);
 }
 </style>

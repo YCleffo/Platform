@@ -18,9 +18,14 @@ describe('AppRange', () => {
   it('allows precise decimal steps, exposes readable values and respects boundaries', async () => {
     const wrapper = mount(AppRange, { props, global: { plugins: [i18n] } });
     expect(wrapper.find('input').attributes('aria-valuetext')).toBe('95%');
+    expect(wrapper.get('.app-range__value').text()).toBe('95%');
+    expect(wrapper.get('.app-range__value-track').attributes('aria-hidden')).toBe('true');
+    expect(wrapper.get('.app-range__heading').find('output').exists()).toBe(false);
     await wrapper.find('[aria-label="Increase Font size"]').trigger('click');
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([1]);
     await wrapper.setProps({ modelValue: 1.4 });
+    expect(wrapper.get('.app-range__value').text()).toBe('140%');
+    expect(wrapper.get('input').attributes('aria-valuetext')).toBe('140%');
     expect(
       wrapper.find<HTMLButtonElement>('[aria-label="Increase Font size"]').element.disabled,
     ).toBe(true);
@@ -40,6 +45,25 @@ describe('AppRange', () => {
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([1]);
     wrapper.unmount();
   });
+  it('shows its reset only away from the default and hides it when the value is restored', async () => {
+    const wrapper = mount(AppRange, {
+      props: { ...props, modelValue: props.defaultValue },
+      global: { plugins: [i18n] },
+    });
+    const reset = '[aria-label="Reset to default: Font size"]';
+    expect(wrapper.get(reset).classes()).toContain('layout-hidden');
+    expect(wrapper.get(reset).attributes('aria-hidden')).toBe('true');
+    await wrapper.setProps({ modelValue: 1.2 });
+    expect(wrapper.get(reset).classes()).not.toContain('layout-hidden');
+    expect(wrapper.get(reset).attributes('aria-hidden')).toBeUndefined();
+    await wrapper.get(reset).trigger('click');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([props.defaultValue]);
+    await wrapper.setProps({ modelValue: props.defaultValue });
+    expect(wrapper.get(reset).classes()).toContain('layout-hidden');
+    expect(wrapper.get(reset).attributes('aria-hidden')).toBe('true');
+    wrapper.unmount();
+  });
+
   it('disables every way of changing a system-restricted setting', () => {
     const wrapper = mount(AppRange, {
       props: { ...props, disabled: true },

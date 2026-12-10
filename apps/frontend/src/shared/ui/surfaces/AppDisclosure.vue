@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from 'vue';
 import { ChevronDown } from '@/shared/ui/icons';
-defineProps<{ label: string; disabled?: boolean }>();
+defineProps<{ label: string; disabled?: boolean; divided?: boolean; variant?: 'inline' | 'row' }>();
 const open = defineModel<boolean>({ default: false });
 const id = `disclosure-${useId()}`;
 </script>
@@ -9,7 +9,12 @@ const id = `disclosure-${useId()}`;
 <template>
   <section
     class="app-disclosure"
-    :class="{ 'app-disclosure--open': open }"
+    :class="{
+      'app-disclosure--open': open,
+      'app-disclosure--row': variant === 'row',
+      'app-disclosure--divided': divided,
+      'app-disclosure--with-actions': $slots.actions,
+    }"
   >
     <button
       :id="`${id}-trigger`"
@@ -27,6 +32,12 @@ const id = `disclosure-${useId()}`;
         aria-hidden="true"
       />
     </button>
+    <div
+      v-if="$slots.actions"
+      class="app-disclosure__actions"
+    >
+      <slot name="actions" />
+    </div>
     <Transition name="disclosure">
       <div
         v-show="open"
@@ -46,6 +57,28 @@ const id = `disclosure-${useId()}`;
 <style scoped>
 .app-disclosure {
   min-width: 0;
+}
+.app-disclosure--with-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+.app-disclosure__actions {
+  display: flex;
+  align-items: center;
+  padding-inline-end: var(--space-8);
+  transition: var(--theme-transition);
+}
+.app-disclosure--row.app-disclosure--open > .app-disclosure__actions {
+  background: var(--accent-soft);
+}
+.app-disclosure--with-actions > .app-disclosure__content {
+  grid-column: 1 / -1;
+}
+.app-disclosure--divided {
+  border-top: 1px solid var(--border);
+  padding-block: var(--space-8);
+  transition: var(--theme-transition);
 }
 .app-disclosure__trigger {
   transition: var(--theme-transition);
@@ -74,6 +107,22 @@ const id = `disclosure-${useId()}`;
   outline: 2px solid var(--accent);
   outline-offset: var(--space-4);
   border-radius: var(--radius-control-s);
+}
+.app-disclosure--row > .app-disclosure__trigger {
+  min-height: var(--action-touch-min);
+  padding: var(--space-8) var(--space-12);
+  overflow-wrap: anywhere;
+}
+.app-disclosure--row > .app-disclosure__trigger:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-inset);
+}
+.app-disclosure--row > .app-disclosure__trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.app-disclosure--row.app-disclosure--open > .app-disclosure__trigger {
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .app-disclosure__icon {
   flex: none;
@@ -107,7 +156,7 @@ const id = `disclosure-${useId()}`;
 }
 @media (pointer: coarse) {
   .app-disclosure__trigger {
-    min-height: var(--button-height-m);
+    min-height: var(--control-size-m);
   }
 }
 </style>

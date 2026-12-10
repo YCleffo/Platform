@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { X } from '@/shared/ui/icons';
 import { useAppearance } from '@/app/appearance';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
 import AppIconButton from '../actions/AppIconButton.vue';
 import { readOverlayViewport } from './overlayViewport';
+import { registerOverlay, type ReleaseOverlay } from './overlayStack';
+
+const AppUnsavedChangesDialog = defineAsyncComponent(() => import('./AppUnsavedChangesDialog.vue'));
 
 interface Props {
   title: string;
@@ -14,6 +17,8 @@ interface Props {
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   persistent?: boolean;
+  /** True only while dismissing this dialog would lose important information. */
+  confirmClose?: boolean | 'sensitive';
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -22,9 +27,11 @@ const props = withDefaults(defineProps<Props>(), {
   closeOnBackdrop: true,
   closeOnEscape: true,
   persistent: false,
+  confirmClose: false,
 });
 
 const open = defineModel<boolean>({ default: false });
+const discardOpen = ref(false);
 
 const uid = useId();
 const titleId = `${uid}-title`;
@@ -32,35 +39,42 @@ const descriptionId = `${uid}-description`;
 
 const dialogEl = ref<HTMLElement | null>(null);
 const { reducedMotion } = useAppearance();
-const { activate, deactivate, isActive } = useFocusTrap(dialogEl);
+const { activate, deactivate } = useFocusTrap(dialogEl);
 const canSwipe = computed(
   () => !props.persistent && props.closeOnBackdrop && props.size !== 'full',
 );
 const dragOffset = ref(0);
+const dragTravel = ref(0);
 const dragging = ref(false);
 let gesture: { id: number; startY: number } | null = null;
 const viewportHeight = ref<number | null>(null);
 const viewportTop = ref(0);
-const overlayStyle = computed<Record<string, string> | undefined>(() => {
-  if (viewportHeight.value === null) {
-    return undefined;
+const overlayOrder = ref(0);
+const overlayStyle = computed(() => {
+  const style: Record<string, string> = { '--overlay-order': String(overlayOrder.value) };
+  if (dragTravel.value > 0 && dragOffset.value > 0) {
+    style['--app-dialog-drag-offset'] = `${dragOffset.value}px`;
+    style['--app-dialog-backdrop-strength'] = String(1 - dragOffset.value / dragTravel.value);
   }
-  return {
-    top: `${Math.round(viewportTop.value)}px`,
-    height: `${Math.round(viewportHeight.value)}px`,
-    bottom: 'auto',
-    '--app-dialog-viewport-height': `${Math.round(viewportHeight.value)}px`,
-  };
+  if (viewportHeight.value !== null) {
+    const height = `${Math.round(viewportHeight.value)}px`;
+    style.top = `${Math.round(viewportTop.value)}px`;
+    style.height = height;
+    style.bottom = 'auto';
+    style['--app-dialog-viewport-height'] = height;
+  }
+  return style;
 });
 
 let overlayActive = false;
 let scrollLocked = false;
+let unregisterOverlay: ReleaseOverlay | undefined;
 
 function syncViewport(): void {
   if (typeof window === 'undefined') {
     return;
   }
-  const { top, height } = readOverlayViewport();
+  const { height, top } = readOverlayViewport();
   if (!Number.isFinite(height) || height <= 0) {
     return;
   }
@@ -69,16 +83,25 @@ function syncViewport(): void {
 }
 
 function requestClose(): void {
-  if (props.persistent) {
+  if (props.persistent || discardOpen.value) return;
+  if (props.confirmClose) {
+    resetDrag();
+    discardOpen.value = true;
     return;
   }
   open.value = false;
+}
+
+function discard(): void {
+  discardOpen.value = false;
+  if (!props.persistent) open.value = false;
 }
 
 function startDrag(event: PointerEvent): void {
   if (!canSwipe.value || gesture || !event.isPrimary || event.button !== 0) return;
   const handle = event.currentTarget as HTMLElement;
   handle.setPointerCapture(event.pointerId);
+  dragTravel.value = dialogEl.value?.offsetHeight ?? 0;
   gesture = { id: event.pointerId, startY: event.clientY };
   dragOffset.value = 0;
   dragging.value = true;
@@ -86,22 +109,23 @@ function startDrag(event: PointerEvent): void {
 
 function moveDrag(event: PointerEvent): void {
   if (gesture?.id !== event.pointerId) return;
-  dragOffset.value = Math.max(0, event.clientY - gesture.startY);
+  dragOffset.value = Math.min(dragTravel.value, Math.max(0, event.clientY - gesture.startY));
 }
 
 function resetDrag(): void {
   gesture = null;
   dragging.value = false;
   dragOffset.value = 0;
+  dragTravel.value = 0;
 }
 
 function finishDrag(event: PointerEvent): void {
   if (gesture?.id !== event.pointerId) return;
-  const distance = Math.max(0, event.clientY - gesture.startY);
-  const threshold = Math.min(120, Math.max(64, (dialogEl.value?.offsetHeight ?? 0) / 4));
-  if (canSwipe.value && distance >= threshold) {
+  const distance = Math.min(dragTravel.value, Math.max(0, event.clientY - gesture.startY));
+  if (canSwipe.value && dragTravel.value > 0 && distance >= dragTravel.value / 2) {
     gesture = null;
     dragging.value = false;
+    dragOffset.value = distance;
     requestClose();
   } else resetDrag();
 }
@@ -110,20 +134,23 @@ function cancelDrag(event: PointerEvent): void {
   if (gesture?.id === event.pointerId) resetDrag();
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && !event.defaultPrevented && props.closeOnEscape && isActive()) {
-    event.preventDefault();
-    requestClose();
-  }
-}
-
 function activateOverlay(): void {
   if (overlayActive) {
     return;
   }
   overlayActive = true;
   syncViewport();
-  document.addEventListener('keydown', onKeydown);
+  unregisterOverlay = registerOverlay({
+    kind: 'modal',
+    content: () => dialogEl.value,
+    outside: () => {
+      if (props.closeOnBackdrop) requestClose();
+    },
+    escape: () => {
+      if (props.closeOnEscape) requestClose();
+    },
+  });
+  overlayOrder.value = unregisterOverlay.order;
   window.addEventListener('resize', syncViewport);
   window.visualViewport?.addEventListener('resize', syncViewport);
   window.visualViewport?.addEventListener('scroll', syncViewport);
@@ -137,7 +164,9 @@ function activateOverlay(): void {
 }
 
 function deactivateOverlay(): void {
-  document.removeEventListener('keydown', onKeydown);
+  unregisterOverlay?.();
+  unregisterOverlay = undefined;
+  discardOpen.value = false;
   window.removeEventListener('resize', syncViewport);
   window.visualViewport?.removeEventListener('resize', syncViewport);
   window.visualViewport?.removeEventListener('scroll', syncViewport);
@@ -168,6 +197,13 @@ watch(
 onBeforeUnmount(deactivateOverlay);
 
 function markLeaving(element: Element): void {
+  if (element instanceof HTMLElement) {
+    const panel = element.querySelector<HTMLElement>('.app-dialog__panel');
+    if (panel) element.style.setProperty('--app-dialog-exit-offset', `${panel.offsetHeight}px`);
+    // Vue keeps the old branch for leave, including its last drag class.
+    // Keep its last offset, but let the panel and backdrop animate from it.
+    element.classList.remove('app-dialog--dragging');
+  }
   element.setAttribute('inert', '');
   element.setAttribute('aria-hidden', 'true');
 }
@@ -189,16 +225,14 @@ function markEntering(element: Element): void {
     >
       <div
         v-if="open"
-        class="app-dialog"
-        :class="{ 'app-dialog--full': size === 'full' }"
+        class="app-dialog app-overlay-layer"
+        :class="{ 'app-dialog--full': size === 'full', 'app-dialog--dragging': dragging }"
         :style="overlayStyle"
-        @mousedown.self="closeOnBackdrop ? requestClose() : undefined"
       >
         <div
           ref="dialogEl"
           class="app-dialog__panel"
-          :class="[`app-dialog__panel--${size}`, { 'app-dialog__panel--dragging': dragging }]"
-          :style="dragOffset ? { '--app-dialog-drag-offset': `${dragOffset}px` } : undefined"
+          :class="`app-dialog__panel--${size}`"
           role="dialog"
           aria-modal="true"
           :aria-labelledby="titleId"
@@ -257,58 +291,46 @@ function markEntering(element: Element): void {
             v-if="$slots.default"
             class="app-dialog__body"
           >
-            <slot />
+            <slot :request-close="requestClose" />
           </div>
           <footer
             v-if="$slots.footer"
             class="app-dialog__footer"
           >
-            <slot name="footer" />
+            <slot
+              name="footer"
+              :request-close="requestClose"
+            />
           </footer>
         </div>
       </div>
     </Transition>
   </Teleport>
+  <AppUnsavedChangesDialog
+    v-if="discardOpen"
+    v-model="discardOpen"
+    :title="confirmClose === 'sensitive' ? $t('common.closeSensitiveTitle') : undefined"
+    :description="confirmClose === 'sensitive' ? $t('common.closeSensitiveDescription') : undefined"
+    :confirm-label="confirmClose === 'sensitive' ? $t('common.close') : undefined"
+    :cancel-label="confirmClose === 'sensitive' ? $t('common.cancel') : undefined"
+    @discard="discard"
+  />
 </template>
 
 <style scoped>
-.dialog-enter-active {
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-enter-duration) var(--motion-ease);
-}
-.dialog-leave-active {
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-leave-duration) var(--motion-ease);
-}
-.dialog-enter-active .app-dialog__panel {
-  transition:
-    var(--theme-transition),
-    inset-block-start var(--motion-enter-duration) var(--motion-ease);
-}
-.dialog-leave-active .app-dialog__panel {
-  transition:
-    var(--theme-transition),
-    inset-block-start var(--motion-leave-duration) var(--motion-ease);
-}
-.dialog-enter-from,
-.dialog-leave-to {
-  opacity: 0;
-}
-.dialog-enter-from .app-dialog__panel,
-.dialog-leave-to .app-dialog__panel {
-  inset-block-start: var(--space-12);
-}
 .app-dialog {
   --app-dialog-viewport-height: 100dvh;
+  --app-dialog-exit-offset: var(--app-dialog-viewport-height);
+  --app-dialog-drag-offset: 0px;
+  --app-dialog-backdrop-strength: 1;
   position: fixed;
   inset: 0;
-  z-index: 1000;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  transition: var(--theme-transition);
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-control-duration) var(--motion-ease);
 }
 
 /* Blur on a separate layer. Filtering the dialog would change the containing block of its menus. */
@@ -318,13 +340,16 @@ function markEntering(element: Element): void {
   inset: 0;
   pointer-events: none;
   background: var(--backdrop);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  transition: var(--theme-transition);
+  opacity: var(--app-dialog-backdrop-strength);
+  backdrop-filter: blur(calc(6px * var(--app-dialog-backdrop-strength)));
+  -webkit-backdrop-filter: blur(calc(6px * var(--app-dialog-backdrop-strength)));
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-control-duration) var(--motion-ease),
+    backdrop-filter var(--motion-control-duration) var(--motion-ease);
 }
 
 .app-dialog__panel {
-  --app-dialog-drag-offset: 0px;
   position: relative;
   inset-block-start: var(--app-dialog-drag-offset);
   box-sizing: border-box;
@@ -340,7 +365,23 @@ function markEntering(element: Element): void {
   padding-right: env(safe-area-inset-right);
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
-  transition: var(--theme-transition);
+  transition:
+    var(--theme-transition),
+    inset-block-start var(--motion-control-duration) var(--motion-ease);
+}
+
+.dialog-enter-from,
+.dialog-leave-to {
+  opacity: 0;
+}
+.dialog-enter-from::before,
+.dialog-leave-to::before {
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+}
+.dialog-enter-from .app-dialog__panel,
+.dialog-leave-to .app-dialog__panel {
+  inset-block-start: var(--space-12);
 }
 
 .app-dialog__panel--xl {
@@ -352,19 +393,17 @@ function markEntering(element: Element): void {
 }
 
 @media (max-width: 767px) {
-  .app-dialog__panel {
-    transition:
-      var(--theme-transition),
-      inset-block-start var(--motion-control-duration) var(--motion-ease);
-  }
-
-  .app-dialog__panel.app-dialog__panel--dragging {
+  .app-dialog--dragging .app-dialog__panel,
+  .app-dialog--dragging::before {
     transition: var(--theme-transition);
   }
 
-  .app-dialog:not(.app-dialog--full).dialog-enter-from .app-dialog__panel,
+  .app-dialog:not(.app-dialog--full).dialog-enter-from .app-dialog__panel {
+    inset-block-start: 100%;
+  }
+
   .app-dialog:not(.app-dialog--full).dialog-leave-to .app-dialog__panel {
-    inset-block-start: var(--app-dialog-viewport-height);
+    inset-block-start: var(--app-dialog-exit-offset);
   }
 
   .app-dialog__grip {

@@ -7,7 +7,6 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { AppIcon } from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
@@ -108,8 +107,18 @@ function cell(value: unknown): string {
         ? t('workbench.open')
         : String(value);
 }
+const mobileDetailColumns = new Set([
+  'id',
+  'personId',
+  'subjectPersonId',
+  'givenName',
+  'familyName',
+  'description',
+  'errorCode',
+]);
 const tableColumns = computed<AppDataTableColumn<Record<string, unknown>>[]>(() =>
-  props.config.columns.map((column) => ({
+  props.config.columns.map((column, index) => ({
+    mobile: index === 0 ? 'primary' : mobileDetailColumns.has(column) ? 'hidden' : 'secondary',
     key: column,
     label: label(column),
     value: (row) => cell(row[column]),
@@ -243,39 +252,30 @@ onBeforeUnmount(() => {
     @update:page-size="pageSize = String($event)"
   >
     <template #header-actions>
-      <div class="admin-resource__head">
-        <div class="admin-resource__actions">
-          <AppButton
-            v-for="op in globals"
-            :key="op.key"
-            :variant="op.danger ? 'danger' : 'secondary'"
-            :disabled="!!error || refreshing"
-            @click="start(op)"
-          >
-            {{ t(op.label) }}
-          </AppButton>
-          <AppButton
-            leading-icon="plus"
-            v-if="create"
-            :disabled="!!error || refreshing"
-            @click="start(create)"
-          >
-            {{ t('admin.create') }}
-          </AppButton>
-          <AppButton
-            :label="t('configuration.refresh')"
-            variant="secondary"
-            :loading="refreshing"
-            @click="load"
-          >
-            <AppIcon
-              name="restart"
-              :size="18"
-            />
-            {{ t('configuration.refresh') }}
-          </AppButton>
-        </div>
-      </div>
+      <AppButton
+        v-for="op in globals"
+        :key="op.key"
+        :variant="op.danger ? 'danger' : 'ghost'"
+        :disabled="!!error || refreshing"
+        @click="start(op)"
+      >
+        {{ t(op.label) }}
+      </AppButton>
+      <AppButton
+        leading-icon="plus"
+        v-if="create"
+        :disabled="!!error || refreshing"
+        @click="start(create)"
+      >
+        {{ t('admin.create') }}
+      </AppButton>
+      <AppButton
+        icon="restart"
+        :label="t('configuration.refresh')"
+        variant="ghost"
+        :loading="refreshing"
+        @click="load"
+      />
     </template>
 
     <template #toolbar>
@@ -313,7 +313,8 @@ onBeforeUnmount(() => {
     </template>
 
     <AppDataTable
-      class="admin-resource__table"
+      mobile-layout="list"
+      compact
       framed
       :columns="tableColumns"
       :rows="shown"
@@ -322,28 +323,26 @@ onBeforeUnmount(() => {
       :actions-label="t('admin.actions')"
     >
       <template #actions="{ row }">
-        <div class="admin-resource__row-actions">
-          <AppButton
-            size="s"
-            variant="secondary"
-            @click="
-              detail = row;
-              detailOpen = true;
-            "
-          >
-            {{ t('admin.details') }}
-          </AppButton>
-          <AppDropdown
-            v-if="actions(row).length"
-            :model-value="''"
-            :label="t('admin.actions')"
-            :placeholder="t('admin.actions')"
-            size="s"
-            :options="actions(row).map((o) => ({ value: o.key, label: t(o.label) }))"
-            :disabled="!!error || refreshing"
-            @update:model-value="choose(row, $event)"
-          />
-        </div>
+        <AppButton
+          size="s"
+          variant="secondary"
+          @click="
+            detail = row;
+            detailOpen = true;
+          "
+        >
+          {{ t('admin.details') }}
+        </AppButton>
+        <AppDropdown
+          v-if="actions(row).length"
+          :model-value="''"
+          :label="t('admin.actions')"
+          :placeholder="t('admin.actions')"
+          size="s"
+          :options="actions(row).map((o) => ({ value: o.key, label: t(o.label) }))"
+          :disabled="!!error || refreshing"
+          @update:model-value="choose(row, $event)"
+        />
       </template>
     </AppDataTable>
 
@@ -366,32 +365,6 @@ onBeforeUnmount(() => {
   </AppCollectionPage>
 </template>
 <style scoped>
-.admin-resource {
-  display: grid;
-  gap: var(--space-16);
-  min-width: 0;
-}
-.admin-resource__head {
-  display: flex;
-  justify-content: end;
-  min-width: 0;
-}
-.admin-resource__actions,
-.admin-resource__row-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  flex-wrap: wrap;
-}
-.admin-resource__table td,
-.admin-resource__table th {
-  max-width: 280px;
-  min-width: 100px;
-}
-.admin-resource__row-actions .app-dropdown {
-  min-width: 150px;
-}
-
 .admin-resource__filters {
   display: grid;
   gap: var(--space-12);

@@ -12,6 +12,7 @@ interface Props {
   title?: string;
   width?: AppPageWidth;
   backTo?: RouteLocationRaw;
+  backLabel?: string;
   breadcrumbs?: readonly Breadcrumb[];
   loading?: boolean;
   error?: string | null;
@@ -31,6 +32,7 @@ const props = withDefaults(defineProps<Props>(), {
   title: undefined,
   width: 'narrow',
   backTo: undefined,
+  backLabel: undefined,
   breadcrumbs: undefined,
   loading: false,
   error: null,
@@ -67,8 +69,15 @@ const { t } = useI18n();
       <AppPageHeader
         :title="props.title"
         :back-to="props.backTo"
+        :back-label="props.backLabel"
         :breadcrumbs="props.breadcrumbs"
       >
+        <template
+          v-if="$slots.description && !blocked"
+          #description
+        >
+          <slot name="description" />
+        </template>
         <template
           v-if="$slots.status && !blocked"
           #status
@@ -127,6 +136,7 @@ const { t } = useI18n();
             v-if="props.showCancel && props.cancelTo"
             variant="secondary"
             :to="props.cancelTo"
+            :disabled="props.submitting"
           >
             {{ props.cancelLabel ?? t('common.cancel') }}
           </AppButton>
@@ -200,11 +210,13 @@ const { t } = useI18n();
 
 @media (max-width: 767px) {
   .app-form-page__actions {
-    justify-content: stretch;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   }
 
-  .app-form-page__actions :slotted(.app-button) {
-    flex: 1 1 160px;
+  .app-form-page__actions > .app-button,
+  .app-form-page__actions > :slotted(.app-button) {
+    width: 100%;
   }
 }
 </style>

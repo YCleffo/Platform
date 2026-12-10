@@ -33,6 +33,7 @@ const emit = defineEmits<{ done: [] }>();
 const open = defineModel<boolean>({ required: true });
 const { t } = useI18n();
 const data = ref<FormData>({});
+const initial = ref('{}');
 const error = ref('');
 const fieldError = ref('');
 const busy = ref(false);
@@ -66,6 +67,7 @@ async function prepare(): Promise<void> {
   const version = generation;
   const epoch = coreAdminSession.epoch();
   data.value = initialData(op.fields, props.row);
+  initial.value = JSON.stringify(data.value);
   ack.value = false;
   fieldError.value = '';
   reviewed.value = false;
@@ -82,6 +84,7 @@ async function prepare(): Promise<void> {
     if (!record || typeof record !== 'object' || Array.isArray(record))
       throw new ApiResponseError(path);
     data.value = initialData(op.fields, { ...props.row, ...record });
+    initial.value = JSON.stringify(data.value);
   } catch (e) {
     if (version === generation) {
       error.value = resolveErrorMessage(e);
@@ -198,98 +201,104 @@ onBeforeUnmount(clear);
     v-model="open"
     :title="operation ? t(operation.label) : t('admin.actions')"
     :persistent="busy"
+    :confirm-close="mutation && (ack || JSON.stringify(data) !== initial)"
   >
-    <div class="wb-operation">
-      <slot
-        v-if="stepUp"
-        name="authorization"
-      />
-      <form
-        class="wb-operation"
-        @submit.prevent="submit"
-      >
-        <p
-          class="wb-operation__target"
-          v-if="row.name || row.displayName || row.label || row.id"
-        >
-          {{ row.name || row.displayName || row.label || row.id }}
-        </p>
-        <p
-          v-if="preparing"
-          role="status"
-        >
-          {{ t('common.loading') }}
-        </p>
-        <TypedFields
-          v-if="operation && !unavailable"
-          v-model="data"
-          :fields="operation.fields"
-          :row="row"
-          :disabled="busy || preparing"
-          :error-field="fieldError"
+    <template #default="{ requestClose }">
+      <div class="wb-operation">
+        <slot
+          v-if="stepUp"
+          name="authorization"
         />
-        <p
-          v-if="error"
-          role="alert"
-          class="wb-operation__error"
+        <form
+          class="wb-operation"
+          @submit.prevent="submit"
         >
-          {{ error }}
-        </p>
-        <p
-          v-if="uncertain"
-          role="alert"
-        >
-          {{ t('workbench.uncertain') }}
-        </p>
-        <AppCheckbox
-          v-if="uncertain"
-          id="wb-reviewed"
-          v-model="reviewed"
-          :label="t('workbench.reviewed')"
-          :disabled="busy"
-        />
-        <AppButton
-          leading-icon="restart"
-          v-if="unavailable && operation?.prepare"
-          type="button"
-          variant="secondary"
-          @click="prepare"
-        >
-          {{ t('common.retry') }}
-        </AppButton>
-        <AppCheckbox
-          v-if="operation?.danger"
-          id="wb-ack"
-          v-model="ack"
-          :label="t('workbench.confirmAction')"
-          :disabled="busy"
-        />
-        <div class="wb-operation__actions">
+          <p
+            class="wb-operation__target"
+            v-if="row.name || row.displayName || row.label || row.id"
+          >
+            {{ row.name || row.displayName || row.label || row.id }}
+          </p>
+          <p
+            v-if="preparing"
+            role="status"
+          >
+            {{ t('common.loading') }}
+          </p>
+          <TypedFields
+            v-if="operation && !unavailable"
+            v-model="data"
+            :fields="operation.fields"
+            :row="row"
+            :disabled="busy || preparing"
+            :error-field="fieldError"
+          />
+          <p
+            v-if="error"
+            role="alert"
+            class="wb-operation__error"
+          >
+            {{ error }}
+          </p>
+          <p
+            v-if="uncertain"
+            role="alert"
+          >
+            {{ t('workbench.uncertain') }}
+          </p>
+          <AppCheckbox
+            v-if="uncertain"
+            id="wb-reviewed"
+            v-model="reviewed"
+            :label="t('workbench.reviewed')"
+            :disabled="busy"
+          />
           <AppButton
+            leading-icon="restart"
+            v-if="unavailable && operation?.prepare"
             type="button"
             variant="secondary"
+            @click="prepare"
+          >
+            {{ t('common.retry') }}
+          </AppButton>
+          <AppCheckbox
+            v-if="operation?.danger"
+            id="wb-ack"
+            v-model="ack"
+            :label="t('workbench.confirmAction')"
             :disabled="busy"
-            @click="open = false"
-          >
-            {{ t('common.cancel') }}
-          </AppButton>
-          <AppButton
-            leading-icon="check"
-            type="submit"
-            :variant="operation?.danger ? 'danger' : 'primary'"
-            :loading="busy"
-            :disabled="
-              preparing || unavailable || (operation?.danger && !ack) || (uncertain && !reviewed)
-            "
-          >
-            {{ t(mutation ? 'common.save' : 'workbench.open') }}
-          </AppButton>
-        </div>
-      </form>
-    </div>
+          />
+          <div class="wb-operation__actions">
+            <AppButton
+              type="button"
+              variant="secondary"
+              :disabled="busy"
+              @click="requestClose"
+            >
+              {{ t('common.cancel') }}
+            </AppButton>
+            <AppButton
+              leading-icon="check"
+              type="submit"
+              :variant="operation?.danger ? 'danger' : 'primary'"
+              :loading="busy"
+              :disabled="
+                preparing || unavailable || (operation?.danger && !ack) || (uncertain && !reviewed)
+              "
+            >
+              {{ t(mutation ? 'common.save' : 'workbench.open') }}
+            </AppButton>
+          </div>
+        </form>
+      </div>
+    </template>
   </AppDialog>
   <AppDialog
     v-model="resultOpen"
+    :confirm-close="
+      result && typeof result === 'object' && 'secret' in result ? 'sensitive' : false
+    "
     :title="t('admin.response')"
     size="full"
   >

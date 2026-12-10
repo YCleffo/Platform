@@ -35,7 +35,7 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.motion === 'reduced' && document.documentElement.dataset.transparency === 'opaque');
   const persisted = fixture('profile-state', actor.email); assert.deepEqual(persisted.preferences, { locale: 'ru-RU', timezone: 'Asia/Yekaterinburg' }); assert.equal(JSON.parse(persisted.settings.settings).notifications.email, true); assert.equal(persisted.settings.schema_version, 2);
   states.push('preferences and sparse schema-v2 settings saved through UI and verified in PostgreSQL');
-  await navigateClientSide(page, '/settings'); await page.locator('#appearance-font-scale').waitFor(); assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), 'full');
+  await navigateClientSide(page, '/settings/appearance'); await page.locator('.appearance-view').waitFor(); assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), 'full');
   await navigateClientSide(page, '/admin/profile'); await page.locator('#core-profile-email').waitFor(); assert.equal(await page.locator('#core-profile-email').isChecked(), true); assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), 'reduced');
   await navigateClientSide(page, '/admin/profile/consents'); const card = page.locator('.core-consents__grid .app-card').first(); await card.getByRole('button', { name: 'Read document', exact: true }).click();
   await page.locator('#core-consent-accepted').check(); await page.getByRole('button', { name: 'Give consent', exact: true }).click(); await page.getByText('Consent recorded.', { exact: true }).waitFor();

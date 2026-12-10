@@ -311,7 +311,8 @@ try {
   await inspect('setting dialog RU mobile 140%');
   await stableScreenshot(page, 'screenshots/core-config-setting-mobile.png');
   await click('Отмена', true);
-  await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await page.getByRole('button', { name: 'Открыть меню', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Меню', exact: true }).getByRole('button', { name: 'Выйти', exact: true }).click();
   await page.waitForURL((u) => u.pathname === '/admin/login');
   readonly = true;
   await page.evaluate(() => localStorage.setItem('platform.locale', 'en'));

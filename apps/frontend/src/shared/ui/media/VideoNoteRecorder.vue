@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
   padding: var(--space-16);
   background-color: var(--overlay-surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card-m, 16px);
+  border-radius: var(--radius-card-m);
   box-shadow: var(--shadow-soft);
   max-width: 320px;
   margin: 0 auto;
@@ -447,9 +447,9 @@ onBeforeUnmount(() => {
 
 .app-video-note-recorder__bubble {
   position: relative;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   overflow: hidden;
-  background-color: #000;
+  background-color: var(--media-stage);
   box-shadow: 0 0 0 2px var(--border);
   flex-shrink: 0;
 }
@@ -497,8 +497,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  background: var(--media-control-scrim);
+  color: var(--media-control-text);
   padding: var(--space-4) var(--space-10);
   border-radius: var(--radius-badge-pill);
   font-size: var(--type-body-small-emphasis-size);
@@ -512,7 +512,7 @@ onBeforeUnmount(() => {
 .app-video-note-recorder__dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background-color: var(--danger);
   animation: app-vn-pulse var(--motion-caret-duration) infinite alternate;
 }
@@ -533,10 +533,10 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   width: 52px;
   height: 52px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   border: none;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
+  background: var(--media-control-scrim);
+  color: var(--media-control-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -556,7 +556,7 @@ onBeforeUnmount(() => {
   font-size: var(--type-body-small-size);
   line-height: var(--type-body-small-line);
   font-weight: var(--type-body-small-weight);
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--media-control-scrim-strong);
   z-index: 6;
 }
 
@@ -572,7 +572,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   border: none;
   cursor: pointer;
   font-size: var(--type-h3-size);

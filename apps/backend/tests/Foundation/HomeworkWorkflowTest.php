@@ -55,6 +55,17 @@ final class HomeworkWorkflowTest extends HomeworkFixture
         $rows = $this->homework->read('teacher_submissions', $this->teacher, [], $published['id'])['items'];
         self::assertCount(4, $rows);
         self::assertSame(['NOT_STARTED'], array_values(array_unique(array_column($rows, 'state'))));
+
+        $unpublished = $this->draft();
+        $this->education->write('archive_group', $this->teacher, [], $this->group['id']);
+        $this->rejection(409, fn() => $this->homework->write(
+            'publish',
+            $this->teacher,
+            ['version' => $unpublished['version']],
+            $unpublished['id'],
+        ), 'group_archived');
+        self::assertSame(0, $this->rowCount('homework_recipients', 'assignment_id', $unpublished['id']));
+        self::assertSame($published['id'], $this->detail($published['id'])['assignment']['id']);
     }
 
     public function testReturnResubmitAcceptPreservesImmutableAnswersAndAssignmentSnapshots(): void

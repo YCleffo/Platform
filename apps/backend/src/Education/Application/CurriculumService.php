@@ -146,7 +146,12 @@ final readonly class CurriculumService
         if ($this->organizations->addMember($scope->organizationId, $person->id) === null) {
             throw new EducationError(409, 'membership_not_created');
         }
-        $student = $this->education->enrollStudent($this->store->delegatedScope($scope, 'group', $groupId), $person->id, $groupId);
+        $student = $this->education->enrollStudent(
+            $this->store->delegatedScope($scope, 'group', $groupId),
+            $person->id,
+            $groupId,
+            $this->clock,
+        );
         return [...$student, 'name' => $person->displayName ?: trim($person->givenName . ' ' . $person->familyName)];
     }
 

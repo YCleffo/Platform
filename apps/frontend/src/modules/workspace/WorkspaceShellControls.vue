@@ -3,6 +3,7 @@ import { computed, getCurrentInstance, ref } from 'vue';
 import type { Router } from 'vue-router';
 import { Bell, ChevronLeft, Clock, Layers, Search, Trash2 } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
+import { shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
@@ -129,8 +130,8 @@ function submitQuickSearch(): void {
       variant="soft"
       size="s"
       class="ws-shell-controls__palette-btn"
-      :label="`${t('nav.commandPalette')} (${t('workspace.shortcutHint')})`"
-      aria-keyshortcuts="Control+K Meta+K"
+      :label="`${t('nav.commandPalette')} (${shortcutLabel('spotlight')})`"
+      :aria-keyshortcuts="shortcutAria('spotlight')"
       data-testid="command-palette-trigger"
       @click="operations.commandPaletteOpen = true"
     />

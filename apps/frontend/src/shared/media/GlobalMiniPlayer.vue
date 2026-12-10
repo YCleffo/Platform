@@ -335,6 +335,6 @@ function inputValue(event: Event): number {
 
 .app-global-mini-player__video {
   aspect-ratio: 16 / 9;
-  background: var(--color-black);
+  background: var(--media-stage);
 }
 </style>

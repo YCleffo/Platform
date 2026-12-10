@@ -1,425 +1,187 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { LogIn, LogOut } from '@/shared/ui/icons';
-import { useAuthStore } from '@/core/auth/authStore';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import { lockScroll, unlockScroll } from '@/shared/composables/useScrollLock';
-import { useFocusTrap } from '@/shared/composables/useFocusTrap';
-import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
-import { useMobileMenuLinks } from './appNavigationLinks';
+import { ref, watch } from 'vue';
+import type { MenuGroup, MenuLink } from './appNavigationLinks';
 import { useShellPreferences } from './useShellPreferences';
-import AppMobileMenuAccount from './AppMobileMenuAccount.vue';
 import AppMobileMenuPreferences from './AppMobileMenuPreferences.vue';
 import AppMobileMenuSection from './AppMobileMenuSection.vue';
 
-const open = defineModel<boolean>({ default: false });
-
-const auth = useAuthStore();
-const adminAuth = useAdminAuthStore();
-const operations = useOperationsCenter();
-const route = useRoute();
-const router = useRouter();
-const { isDark, toggleTheme, localeLabel, toggleLocale } = useShellPreferences();
-const {
-  accountId,
-  detail,
-  accountInitials,
-  mainLinks,
-  workspaceLinks,
-  accountLinks,
-  personalLinks,
-} = useMobileMenuLinks();
-
-const panel = ref<HTMLElement | null>(null);
-const { activate, deactivate, isActive } = useFocusTrap(panel);
-let overlayActive = false;
-
-const currentRoute = computed(() => (typeof route.name === 'string' ? route.name : ''));
-const primaryRoute = computed(() => activeNavigationRoute(route));
-
-function close(): void {
-  open.value = false;
-}
-
-function activateOverlay(): void {
-  if (overlayActive) {
-    return;
-  }
-  overlayActive = true;
-  document.addEventListener('keydown', onKeydown);
-  lockScroll();
-  void nextTick(() => {
-    if (overlayActive) {
-      activate();
-    }
-  });
-}
-
-function deactivateOverlay(): void {
-  document.removeEventListener('keydown', onKeydown);
-  if (overlayActive) {
-    deactivate();
-    overlayActive = false;
-    unlockScroll();
-  }
-}
-
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && !event.defaultPrevented && isActive()) {
-    event.preventDefault();
-    close();
-  }
-}
-
-function openCommandPalette(): void {
-  close();
-  operations.commandPaletteOpen = true;
-}
-
-function openOperations(): void {
-  close();
-  operations.drawerOpen = true;
-}
-
-async function logout(): Promise<void> {
-  close();
-  try {
-    await auth.logout();
-  } finally {
-    await router.push({ name: 'login' });
-  }
-}
-
-function goLogin(): void {
-  close();
-  void router.push({ name: 'login' });
-}
-
-watch(open, (value) => {
-  if (value) {
-    activateOverlay();
-  } else {
-    deactivateOverlay();
-  }
-});
-
+const props = defineProps<{
+  open: boolean;
+  primaryLinks: MenuLink[];
+  activePrimaryRoute: string;
+  groups?: MenuGroup[];
+  showWorkspaceActions?: boolean;
+}>();
+const emit = defineEmits<{ select: []; command: []; operations: [] }>();
+const scroll = ref<HTMLElement | null>(null);
 watch(
-  () => route.fullPath,
-  () => {
-    if (open.value) {
-      close();
-    }
+  () => props.open,
+  (open) => {
+    if (open && scroll.value) scroll.value.scrollTop = 0;
   },
 );
-
-onBeforeUnmount(deactivateOverlay);
+const { isDark, toggleTheme, localeLabel, toggleLocale } = useShellPreferences();
+const close = () => emit('select');
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="mobile-menu">
-      <div
-        v-if="open"
-        class="mobile-menu"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="$t('nav.menuTitle')"
-        @click.self="close"
-      >
-        <div
-          ref="panel"
-          class="mobile-menu__panel"
-          tabindex="-1"
+  <div class="mobile-menu">
+    <div class="mobile-menu__heading">
+      <h2 class="mobile-menu__title">{{ $t('nav.menuTitle') }}</h2>
+    </div>
+    <div
+      ref="scroll"
+      class="mobile-menu__scroll"
+    >
+      <div class="mobile-menu__content">
+        <nav
+          v-if="primaryLinks.length"
+          :aria-label="$t('nav.primary')"
         >
-          <!-- Account Card (Authenticated) -->
-          <AppMobileMenuAccount
-            v-if="accountId !== null && detail !== null"
-            :account-id="accountId"
-            :name="detail.display_name"
-            :initials="accountInitials"
-            :role="detail.role"
-            :status="detail.status"
+          <AppMobileMenuSection
+            :links="primaryLinks"
+            :active-route="activePrimaryRoute"
             @select="close"
           />
-
-          <!-- Content Sections -->
-          <div class="mobile-menu__content">
-            <!-- Main Navigation -->
-            <nav
-              class="mobile-menu__section"
-              :aria-label="$t('nav.main')"
-            >
-              <p class="mobile-menu__section-title">{{ $t('nav.main') }}</p>
-              <AppMobileMenuSection
-                :links="mainLinks"
-                :active-route="primaryRoute"
-                @select="close"
-              />
-            </nav>
-
-            <!-- Workspace Navigation -->
-            <nav
-              v-if="workspaceLinks.length > 0"
-              class="mobile-menu__section"
-              :aria-label="$t('nav.workspace')"
-            >
-              <p class="mobile-menu__section-title">{{ $t('nav.workspace') }}</p>
-              <AppMobileMenuSection
-                :links="workspaceLinks"
-                :active-route="currentRoute"
-                @select="close"
-              />
-            </nav>
-
-            <!-- Account Navigation -->
-            <nav
-              v-if="accountLinks.length > 0"
-              class="mobile-menu__section"
-              :aria-label="$t('nav.account')"
-            >
-              <p class="mobile-menu__section-title">{{ $t('nav.account') }}</p>
-              <AppMobileMenuSection
-                :links="accountLinks"
-                :active-route="currentRoute"
-                @select="close"
-              />
-            </nav>
-
-            <!-- Personal Navigation -->
-            <nav
-              class="mobile-menu__section"
-              :aria-label="$t('nav.personal')"
-            >
-              <p class="mobile-menu__section-title">{{ $t('nav.personal') }}</p>
-              <AppMobileMenuSection
-                :links="personalLinks"
-                :active-route="currentRoute"
-                @select="close"
-              />
-            </nav>
-
-            <!-- Preferences -->
-            <AppMobileMenuPreferences
-              :is-dark="isDark"
-              :locale-label="localeLabel"
-              :show-workspace-actions="adminAuth.isAuthenticated"
-              @toggle-theme="toggleTheme"
-              @toggle-locale="toggleLocale"
-              @command-palette="openCommandPalette"
-              @operations="openOperations"
-            />
-          </div>
-
-          <!-- Footer Auth Button -->
-          <footer class="mobile-menu__footer">
-            <button
-              v-if="auth.isAuthenticated"
-              type="button"
-              class="mobile-menu__auth mobile-menu__auth--logout"
-              @click="logout"
-            >
-              <LogOut
-                :size="18"
-                aria-hidden="true"
-              />
-              <span>{{ $t('nav.logout') }}</span>
-            </button>
-            <button
-              v-else
-              type="button"
-              class="mobile-menu__auth mobile-menu__auth--login"
-              @click="goLogin"
-            >
-              <LogIn
-                :size="18"
-                aria-hidden="true"
-              />
-              <span>{{ $t('nav.login') }}</span>
-            </button>
-          </footer>
-        </div>
+        </nav>
+        <slot
+          name="account"
+          :close="close"
+        />
+        <nav
+          v-for="group in groups"
+          :key="group.key"
+          class="mobile-menu__section"
+          :aria-label="group.title"
+        >
+          <p class="mobile-menu__section-title">{{ group.title }}</p>
+          <AppMobileMenuSection
+            :links="group.links"
+            :active-route="group.activeRoute ?? activePrimaryRoute"
+            @select="close"
+          />
+        </nav>
+        <AppMobileMenuPreferences
+          class="mobile-menu__preference-dock"
+          :is-dark="isDark"
+          :locale-label="localeLabel"
+          :show-workspace-actions="!!showWorkspaceActions"
+          @toggle-theme="toggleTheme"
+          @toggle-locale="toggleLocale"
+          @command-palette="
+            close();
+            emit('command');
+          "
+          @operations="
+            close();
+            emit('operations');
+          "
+        />
       </div>
-    </Transition>
-  </Teleport>
+    </div>
+    <div
+      v-if="$slots.footer"
+      class="mobile-menu__footer"
+    >
+      <div class="mobile-menu__actions">
+        <slot
+          name="footer"
+          :close="close"
+        />
+      </div>
+    </div>
+  </div>
 </template>
 
 <style scoped>
 .mobile-menu {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  z-index: var(--z-shell-overlay);
-  display: flex;
-  justify-content: flex-end;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  isolation: isolate;
-  overflow: hidden;
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-control-duration) var(--motion-ease);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border-block-end: var(--control-stroke) solid var(--border);
+  background: var(--surface);
+  transition: var(--theme-transition);
 }
 
-.mobile-menu__panel {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 100%;
-  height: 100%;
-  background: var(--bg);
-  background-image:
-    radial-gradient(
-      ellipse at 90% 0%,
-      color-mix(in srgb, var(--accent) 10%, transparent) 0%,
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse at 10% 100%,
-      color-mix(in srgb, var(--accent) 6%, transparent) 0%,
-      transparent 60%
-    );
-  padding: var(--space-16) var(--pad-page-mobile-horizontal)
-    calc(env(safe-area-inset-bottom) + var(--space-16));
-  overflow-y: auto;
-  outline: none;
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.24);
-  transition:
-    var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-ease);
-}
-
-@media (min-width: 480px) {
-  .mobile-menu__panel {
-    max-width: 400px;
-    border-left: 1px solid var(--border);
-  }
-}
-
-.mobile-menu__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.mobile-menu__section-title {
-  padding: 0 var(--space-4);
-  margin: 0;
-  font-size: var(--type-body-caption-size);
-  font-weight: var(--type-body-caption-weight);
-  line-height: var(--type-body-caption-line);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
+.mobile-menu__scroll {
+  min-block-size: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-8);
+  padding-inline-start: max(var(--pad-page-mobile-horizontal), env(safe-area-inset-left));
+  padding-inline-end: max(var(--pad-page-mobile-horizontal), env(safe-area-inset-right));
 }
 
 .mobile-menu__content {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-12) 0;
-  width: 100%;
+  gap: clamp(var(--space-12), 3dvh, var(--space-24));
+  min-block-size: 100%;
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  padding-block-start: var(--space-4);
+  padding-block-end: var(--space-16);
+  min-width: 0;
+}
+
+.mobile-menu__heading {
+  inline-size: 100%;
+  max-inline-size: calc(40rem + 2 * var(--pad-page-mobile-horizontal));
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  min-block-size: var(--app-layout-header-height);
+  padding-block: calc(var(--space-8) + env(safe-area-inset-top)) var(--space-8);
+  padding-inline-start: max(var(--pad-page-mobile-horizontal), env(safe-area-inset-left));
+  padding-inline-end: calc(
+    var(--control-size-m) + var(--space-8) +
+      max(var(--pad-page-mobile-horizontal), env(safe-area-inset-right))
+  );
+}
+
+.mobile-menu__title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--type-display-size);
+  font-weight: var(--type-display-weight);
+  line-height: var(--type-display-line);
+  letter-spacing: var(--type-display-tracking);
+  transition: var(--theme-transition);
+}
+
+.mobile-menu__section {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.mobile-menu__section + .mobile-menu__section {
+  border-block-start: var(--control-stroke) solid var(--border);
+  padding-block-start: var(--space-8);
+}
+
+.mobile-menu__section-title {
+  margin: 0;
+  font-size: var(--type-body-caption-size);
+  font-weight: var(--type-body-caption-weight);
+  line-height: var(--type-body-caption-line);
+  letter-spacing: var(--type-body-caption-tracking);
+  color: var(--text-2);
+}
+
+.mobile-menu__preference-dock {
+  margin-block-start: auto;
 }
 
 .mobile-menu__footer {
-  margin-top: auto;
-  padding-top: var(--space-16);
-  border-top: 1px solid var(--border);
-}
-
-.mobile-menu__auth {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-8);
-  width: 100%;
-  min-height: 50px;
-  padding: var(--space-8) var(--space-16);
-  border-radius: var(--radius-card-s);
-  font-size: var(--type-body-medium-emphasis-size);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  line-height: var(--type-body-medium-emphasis-line);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  cursor: pointer;
-  transition:
-    var(--theme-transition),
-    background-color var(--motion-fast-duration) var(--motion-ease);
-}
-
-.mobile-menu__auth:active {
-  opacity: 0.85;
-}
-
-.mobile-menu__auth--logout {
+  border-block-start: var(--control-stroke) solid var(--border);
+  padding-block: var(--space-12);
+  padding-inline-start: max(var(--pad-page-mobile-horizontal), env(safe-area-inset-left));
+  padding-inline-end: max(var(--pad-page-mobile-horizontal), env(safe-area-inset-right));
   background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--danger-text);
+  transition: var(--theme-transition);
 }
 
-.mobile-menu__auth--logout:hover {
-  background: var(--danger-soft);
-  border-color: var(--danger);
-}
-
-.mobile-menu__auth--login {
-  background: var(--accent);
-  border: 1px solid transparent;
-  color: var(--on-accent);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 26%, transparent);
-}
-
-.mobile-menu__auth--login:hover {
-  background: var(--accent-hover);
-}
-
-/* Animations */
-.mobile-menu-enter-active {
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-control-duration) var(--motion-ease);
-}
-.mobile-menu-leave-active {
-  --motion-color-duration: var(--motion-leave-duration);
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-leave-duration) var(--motion-ease);
-}
-
-.mobile-menu-enter-active .mobile-menu__panel {
-  transition:
-    var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-ease);
-}
-.mobile-menu-leave-active .mobile-menu__panel {
-  --motion-color-duration: var(--motion-leave-duration);
-  transition:
-    var(--theme-transition),
-    transform var(--motion-leave-duration) var(--motion-ease);
-}
-
-.mobile-menu-enter-from,
-.mobile-menu-leave-to {
-  opacity: 0;
-}
-
-.mobile-menu-enter-from .mobile-menu__panel,
-.mobile-menu-leave-to .mobile-menu__panel {
-  transform: translateX(100%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mobile-menu-enter-active,
-  .mobile-menu-leave-active,
-  .mobile-menu-enter-active .mobile-menu__panel,
-  .mobile-menu-leave-active .mobile-menu__panel {
-    transition: none;
-  }
+.mobile-menu__actions {
+  max-inline-size: 40rem;
+  margin-inline: auto;
 }
 </style>

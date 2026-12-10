@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   border: none;
   background-color: var(--surface-2);
   color: var(--text-1);
@@ -377,7 +377,7 @@ onBeforeUnmount(() => {
   gap: var(--space-8);
   background: var(--card);
   border: 1px solid var(--accent);
-  border-radius: var(--radius-card-m, 12px);
+  border-radius: var(--radius-card-m);
   padding: var(--space-6) var(--space-12);
   box-shadow: var(--shadow-soft);
 }
@@ -385,7 +385,7 @@ onBeforeUnmount(() => {
 .app-audio-recorder__pulse {
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background-color: var(--danger-text);
   animation: pulse var(--motion-spinner-duration) var(--motion-linear) infinite alternate;
 }
@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   border: none;
   background: var(--surface-2);
   color: var(--text-1);
@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
   gap: var(--space-8);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card-m, 12px);
+  border-radius: var(--radius-card-m);
   padding: var(--space-6) var(--space-12);
 }
 
@@ -465,7 +465,7 @@ onBeforeUnmount(() => {
 
 .app-audio-recorder__action-btn {
   border: none;
-  border-radius: var(--radius-card-s, 4px);
+  border-radius: var(--radius-card-s);
   padding: var(--space-6) var(--space-10);
   font-size: var(--type-body-small-emphasis-size);
   line-height: var(--type-body-small-emphasis-line);

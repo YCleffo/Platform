@@ -19,6 +19,12 @@ const problems = [];
 const states = [];
 const fonts = new Set();
 page.on('pageerror', (error) => errors.push(`${new URL(page.url()).pathname}: ${error.message}`));
+page.on('console', (message) => {
+  if (/\[intlify\].*(?:Not found|Fall back|compilation)/i.test(message.text())) {
+    const error = `${new URL(page.url()).pathname}: ${message.text()}`;
+    if (!errors.includes(error)) errors.push(error);
+  }
+});
 page.on('request', (req) => {
   if (/\.(woff2?|ttf)(?:\?|$)/.test(req.url())) fonts.add(req.url());
 });
@@ -277,6 +283,32 @@ await context.route('**/api/**', async (route) => {
   if (path === `${educationGroupApi}/teachers`) return core(educationGroupTeachers);
   if (path === `${educationGroupApi}/programs`) return core({ items: [] });
   if (path === `${educationGroupApi}/progress`) return core({ programs: [] });
+  if (path === `${educationGroupApi}/links`)
+    return core({ items: [], limit: 50, offset: 0, nextOffset: null });
+  if (path === `${educationGroupApi}/attendance`)
+    return core({
+      items: [{
+        lesson: { ...educationLesson, status: 'completed' },
+        people: educationGroupRoster.map((person) => ({ ...person, status: 'present' })),
+      }],
+      limit: 50, offset: 0, nextOffset: null,
+    });
+  if (path === `${educationGroupApi}/journal`)
+    return core({
+      items: [{
+        ...educationLesson,
+        status: 'completed', report: null,
+        results: educationGroupRoster.map((person) => ({
+          studentId: person.id, name: person.name, status: 'mastered', attendance: 'present',
+          comment: 'Worked through a long example independently.',
+        })),
+      }],
+      limit: 50, offset: 0, nextOffset: null,
+    });
+  if (path === '/api/education/homework')
+    return core({ items: [], limit: 50, offset: 0, nextOffset: null, now });
+  if (path === '/api/education/homework/progress')
+    return core({ assigned: 0, completed: 0, pendingReview: 0, returned: 0, overdue: 0 });
   if (path === '/api/education/programs')
     return core({
       items: educationCatalogAvailable
@@ -510,8 +542,8 @@ async function inspect(label) {
       ['.edu-next__body h2', '--type-h3'],
       ['.edu-date,.edu-caption,.edu-status', '--type-body-caption'],
       ['.edu-subtle', '--type-body-small'],
-      ['.edu-button', '--type-button-s'],
-      ['.edu-journal__matrix th', '--type-table-header'],
+      ['.education-shell .app-button--s', '--type-button-s'],
+      ['.edu-journal-matrix thead th,.edu-attendance-matrix thead th', '--type-table-header'],
       ['.uchat__msg-sender', '--type-body-small-emphasis'],
       ['.app-bottom-nav__badge', '--type-overline-label'],
     ];
@@ -814,6 +846,34 @@ async function educationMatrix(label) {
   ];
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
+    if (label === `${educationGroupPath}/attendance`) {
+      const matrix = page.locator('.edu-attendance-matrix');
+      const picker = page.locator('#attendance-lesson');
+      await (width < 768 ? picker : matrix).waitFor();
+      assert.equal(await (width < 768 ? matrix : picker).count(), 0);
+      assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
+      const filter = page.locator('#attendance-student-search');
+      await filter.fill('Константинова');
+      if (width < 768) {
+        const matching = page.locator(`[data-row-key="${educationGroupRoster[1].id}"]`);
+        await matching.waitFor();
+        assert.equal(await page.locator('main [data-row-key]').count(), 1, 'Mobile attendance searches the loaded roster');
+        await matching.locator('button[data-context-key]').click();
+        assert.equal(await page.locator('[data-menu-id="present"][role="menuitemradio"]').getAttribute('aria-checked'), 'true');
+        await page.keyboard.press('Escape');
+      } else {
+        assert.equal(await matrix.locator('tbody tr').count(), 1, 'Desktop attendance searches the loaded roster');
+        assert.match(await matrix.locator('tbody tr').first().innerText(), /Константинова/);
+      }
+      await filter.fill('');
+    }
+    if (label === `${educationGroupPath}/journal?view=table`) {
+      const matrix = page.locator('.edu-journal-matrix');
+      const lessonResults = page.locator('main .app-data-table--mobile-list');
+      await (width < 768 ? lessonResults : matrix).waitFor();
+      assert.equal(await (width < 768 ? matrix : lessonResults).count(), 0);
+      assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
+    }
     for (const state of states) {
       await setAppearance(state.theme, state.language, state.appearance);
       for (const scale of [1, 1.4]) {
@@ -864,23 +924,26 @@ async function verifyCompactGroup() {
   });
   const roster = page.locator('[data-student-id]');
   const first = roster.first();
+  const firstRow = page.locator(`[data-row-key="${educationStudentId}"]`);
   const teacherOptions = page.getByRole('group', { name: 'Преподаватели группы' });
-  const rowActions = first.getByRole('button').and(first.locator('[aria-haspopup="menu"]'));
+  const rowActions = firstRow.getByRole('button').and(firstRow.locator('[aria-haspopup="menu"]'));
+  const groupAssignments = page.getByRole('button', { name: 'Программа и преподаватели', exact: true });
   for (const width of [393, 320]) {
     await page.setViewportSize({ width, height: 852 });
     await openStyleRoute(educationGroupPath, '[data-student-id]');
+    if (await groupAssignments.getAttribute('aria-expanded') !== 'true') await groupAssignments.click();
     await teacherOptions.waitFor();
     const programPicker = page.locator('#group-program');
     await programPicker.waitFor();
     assert.equal(await roster.count(), educationGroupRoster.length);
     assert.match(await programPicker.getAttribute('aria-describedby'), /\S/);
-    const actionBoxes = await first.getByRole('button').evaluateAll((buttons) =>
+    const actionBoxes = await rowActions.evaluateAll((buttons) =>
       buttons.map((button) => {
         const { height, y } = button.getBoundingClientRect();
         return { height, centerY: y + height / 2 };
       }),
     );
-    const name = first.getByRole('link', { name: 'Ученик 2', exact: true });
+    const name = first.and(page.getByRole('link', { name: 'Ученик 2', exact: true }));
     const nameBox = await name.boundingBox();
     const lineHeight = await name.evaluate((link) => parseFloat(getComputedStyle(link).lineHeight));
     assert.ok(nameBox.height <= lineHeight + 1, `Short name does not wrap at ${width}px`);
@@ -889,11 +952,14 @@ async function verifyCompactGroup() {
       assert.equal(box.height, 44, `Group row menu retains its touch target at ${width}px`);
       assert.ok(Math.abs(box.centerY - (nameBox.y + nameBox.height / 2)) < 2, `Short roster row stays on one line at ${width}px`);
     }
-    const teacherBoxes = await teacherOptions.locator('label').evaluateAll((labels) =>
-      labels.map((label) => label.getBoundingClientRect().y),
-    );
+    const teacherBoxes = await teacherOptions.locator('label').evaluateAll((labels) => labels.map((label) => {
+      const { top, bottom, height } = label.getBoundingClientRect();
+      return { top, bottom, height };
+    }));
     assert.equal(teacherBoxes.length, 2);
-    assert.ok(teacherBoxes[1] - teacherBoxes[0] <= 40, `Compact teacher rows at ${width}px`);
+    assert.ok(teacherBoxes.every(({ height }) => height >= 44), `Teacher row touch targets at ${width}px`);
+    const teacherGap = teacherBoxes[1].top - teacherBoxes[0].bottom;
+    assert.ok(teacherGap >= 0 && teacherGap <= 5, `Compact teacher row gap at ${width}px`);
     await inspect(`group card ru light coarse pointer ${width}px 100%`);
     await name.focus();
     await page.keyboard.press('Tab');
@@ -911,7 +977,7 @@ async function verifyCompactGroup() {
   await page.setViewportSize({ width: 280, height: 852 });
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
   await inspect('group card ru light coarse pointer 280px 140%');
-  assert.ok((await first.getByRole('link').boundingBox()).width >= 50, 'Name has room when actions wrap');
+  assert.ok((await first.boundingBox()).width >= 50, 'Name has room when actions wrap');
 
   // The shared Education read cache survives client navigation. Start a new document for the empty catalog.
   educationCatalogAvailable = false;
@@ -919,6 +985,7 @@ async function verifyCompactGroup() {
   await coreLogin();
   await setAppearance('light', 'ru', { fontScale: 1 });
   await openStyleRoute(educationGroupPath, '[data-student-id]');
+  if (await groupAssignments.getAttribute('aria-expanded') !== 'true') await groupAssignments.click();
   await page.getByText('Программа не назначена', { exact: true }).waitFor();
   assert.equal(await page.locator('#group-program').count(), 0);
   assert.equal(await page.locator('main a[href="/programs"]').count(), 1, 'An empty catalog has one clear entry point');
@@ -955,7 +1022,7 @@ async function verifyReferenceToday() {
   for (const width of [393, 320]) {
     await page.setViewportSize({ width, height: 852 });
     await openStyleRoute('/today', '.edu-next__actions a');
-    await page.locator('.edu-topbar--today').waitFor({ state: 'hidden' });
+    await page.locator('.education-shell .app-header').waitFor({ state: 'visible' });
     const { nav, active } = await verifyFloatingBottomNav('/today');
     const label = active.locator('.app-bottom-nav__label--visible');
     await label.waitFor();
@@ -977,7 +1044,7 @@ async function verifyReferenceToday() {
       return {
         scale: getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim(),
         headingWidth: heading.width,
-        weekTop: week.top,
+        weekTop: week.top - rect('#education-main').top,
         actionRows: new Set(actions.map((action) => action.getBoundingClientRect().top)).size,
         overflow: document.documentElement.scrollWidth - innerWidth,
       };
@@ -1027,7 +1094,12 @@ async function verifyNarrowCalendar() {
   await calendarTab.locator('.app-bottom-nav__icon').waitFor();
   assert.equal(await nav.locator('.app-bottom-nav__label--visible').count(), 0);
   await page.getByRole('tab', { name: 'Month', exact: true }).click();
-  await page.locator('.edu-month [data-day]').first().waitFor();
+  const agendaLesson = page.locator(`.edu-agenda a[href="/lessons/${educationLessonId}"]`);
+  await agendaLesson.waitFor();
+  assert.equal(await page.locator('.edu-month,.edu-time-grid').count(), 0, 'The compact month uses its usable agenda');
+  await page.getByRole('tab', { name: 'Week', exact: true }).click();
+  await agendaLesson.waitFor();
+  assert.equal(await page.locator('.edu-time-grid').count(), 0, 'The compact week uses its usable agenda');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1'));
   await page.setViewportSize({ width: 393, height: 900 });
@@ -1089,6 +1161,9 @@ const publicRoutes = [
   '/plans',
   '/plans/business',
   '/settings',
+  '/settings/appearance',
+  '/settings/shortcuts',
+  '/settings/navigation',
   '/__dev/components',
   '/does-not-exist',
   '/login',
@@ -1108,10 +1183,12 @@ const publicRoutes = [
 ];
 const educationRoutes = [
   ['/today', '.edu-next'],
-  ['/calendar', '.edu-time-grid'],
-  ['/people', '.edu-list'],
-  ['/people?tab=groups', '.edu-people-grid'],
+  ['/calendar', '.edu-time-grid,.edu-agenda'],
+  ['/people', `main .app-data-table a[href="/students/${educationStudentId}"]`],
+  ['/people?tab=groups', `main .app-data-table a[href="${educationGroupPath}"]`],
   [educationGroupPath, '[data-student-id]'],
+  [`${educationGroupPath}/attendance`, '#attendance-week'],
+  [`${educationGroupPath}/journal?view=table`, '#education-journal-student'],
   ['/more', 'main h1'],
   ['/notifications', 'main h1'],
   ['/attention', 'main h1'],
@@ -1265,7 +1342,7 @@ try {
     await page.goto(base + path, { waitUntil: 'networkidle' });
     await page.locator('main').waitFor();
     await matrix(path);
-    if (path === '/settings')
+    if (path === '/settings/appearance')
       await stableScreenshot(page, `${artifacts}/typography-public-settings.png`);
   }
   await page.setViewportSize({ width: 375, height: 812 });
@@ -1276,7 +1353,7 @@ try {
   );
   assert.ok(planOverflow <= 1, `plans mobile overflow: ${planOverflow}px`);
   const planFont = await page
-    .locator('.plans__feature')
+    .locator('.plans__table tbody th[scope="rowgroup"]')
     .first()
     .evaluate((element) => getComputedStyle(element).fontFamily);
   assert.match(planFont, /Inter/);

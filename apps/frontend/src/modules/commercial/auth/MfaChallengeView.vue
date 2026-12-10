@@ -7,8 +7,7 @@ import { ShieldCheck } from '@/shared/ui/icons';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useForm } from '@/shared/composables/useForm';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
+import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 
 const auth = useAuthStore();
@@ -168,10 +167,13 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <AppFormShell
+  <AppSignInForm
     :title="$t('auth.mfaTitle')"
     :error="message ?? crossError"
-    centered
+    :submit-label="$t('auth.mfaSubmit')"
+    :submitting="submitting && !isSuccess"
+    :disabled="isSuccess"
+    @submit="onSubmit"
   >
     <template #icon>
       <span
@@ -182,139 +184,105 @@ async function onSubmit(): Promise<void> {
         <ShieldCheck :size="28" />
       </span>
     </template>
-    <form
-      class="auth-form"
-      novalidate
-      @submit.prevent="onSubmit"
-    >
-      <!-- Authenticator Code 6-cell Input -->
-      <template v-if="mode === 'code'">
-        <div class="mfa-pin-wrapper">
-          <label
-            for="mfa-code"
-            class="mfa-pin__label"
-          >
-            {{ $t('auth.mfaCode') }}
-          </label>
+    <template #challenge>
+      <div
+        v-if="mode === 'code'"
+        class="mfa-pin-wrapper"
+      >
+        <label
+          for="mfa-code"
+          class="mfa-pin__label"
+        >
+          {{ $t('auth.mfaCode') }}
+        </label>
+        <div
+          class="mfa-pin"
+          :class="{
+            'mfa-pin--focused': isFocused,
+            'mfa-pin--error': Boolean(message ?? crossError),
+            'mfa-pin--shake': isShaking,
+            'mfa-pin--success': isSuccess,
+          }"
+          @click="focusCodeInput"
+        >
+          <input
+            id="mfa-code"
+            ref="codeInputRef"
+            v-model="form.values.code"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            autocomplete="one-time-code"
+            maxlength="6"
+            class="mfa-pin__input"
+            :aria-label="$t('auth.mfaCode')"
+            aria-describedby="mfa-code-hint"
+            :disabled="submitting || isSuccess"
+            @focus="isFocused = true"
+            @blur="isFocused = false"
+            @input="onCodeInput"
+          />
           <div
-            class="mfa-pin"
-            :class="{
-              'mfa-pin--focused': isFocused,
-              'mfa-pin--error': Boolean(message ?? crossError),
-              'mfa-pin--shake': isShaking,
-              'mfa-pin--success': isSuccess,
-            }"
-            @click="focusCodeInput"
+            class="mfa-pin__cells"
+            aria-hidden="true"
           >
-            <input
-              id="mfa-code"
-              ref="codeInputRef"
-              v-model="form.values.code"
-              type="text"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              autocomplete="one-time-code"
-              maxlength="6"
-              class="mfa-pin__input"
-              :aria-label="$t('auth.mfaCode')"
-              aria-describedby="mfa-code-hint"
-              :disabled="submitting || isSuccess"
-              @focus="isFocused = true"
-              @blur="isFocused = false"
-              @input="onCodeInput"
-            />
             <div
-              class="mfa-pin__cells"
-              aria-hidden="true"
+              v-for="idx in 6"
+              :key="idx"
+              class="mfa-pin__cell"
+              :class="{
+                'mfa-pin__cell--active': isFocused && activeCellIndex === idx - 1,
+                'mfa-pin__cell--filled': Boolean(digits[idx - 1]),
+              }"
             >
-              <div
-                v-for="idx in 6"
-                :key="idx"
-                class="mfa-pin__cell"
-                :class="{
-                  'mfa-pin__cell--active': isFocused && activeCellIndex === idx - 1,
-                  'mfa-pin__cell--filled': Boolean(digits[idx - 1]),
-                }"
-              >
-                <span class="mfa-pin__digit">{{ digits[idx - 1] || '' }}</span>
-                <span
-                  v-if="isFocused && activeCellIndex === idx - 1 && !digits[idx - 1]"
-                  class="mfa-pin__caret"
-                />
-              </div>
+              <span class="mfa-pin__digit">{{ digits[idx - 1] || '' }}</span>
+              <span
+                v-if="isFocused && activeCellIndex === idx - 1 && !digits[idx - 1]"
+                class="mfa-pin__caret"
+              />
             </div>
           </div>
-          <p id="mfa-code-hint">{{ $t('auth.mfaCodeIntro') }}</p>
         </div>
+        <p id="mfa-code-hint">{{ $t('auth.mfaCodeIntro') }}</p>
+      </div>
 
-        <AppButton
-          type="submit"
-          leading-icon="check"
-          :loading="submitting && !isSuccess"
-          :disabled="isSuccess"
-          block
-        >
-          {{ $t('auth.mfaSubmit') }}
-        </AppButton>
-
-        <p class="auth-form__aux">
-          <button
-            id="mfa-toggle-recovery"
-            type="button"
-            class="auth-link-button"
-            :disabled="submitting"
-            @click="switchToRecovery"
-          >
-            {{ $t('auth.mfaUseRecovery') }}
-          </button>
-        </p>
-      </template>
-
-      <!-- Recovery Code Input -->
-      <template v-else>
-        <AppInput
-          id="mfa-recovery"
-          v-model="form.values.recoveryCode"
-          :label="$t('auth.mfaRecoveryCode')"
-          :hint="$t('auth.mfaRecoveryIntro')"
-          autocomplete="off"
-          :disabled="submitting"
-          placeholder="••••••••••••"
-        />
-
-        <AppButton
-          leading-icon="check"
-          type="submit"
-          :loading="submitting"
-          block
-        >
-          {{ $t('auth.mfaSubmit') }}
-        </AppButton>
-
-        <p class="auth-form__aux">
-          <button
-            id="mfa-toggle-code"
-            type="button"
-            class="auth-link-button"
-            :disabled="submitting"
-            @click="switchToCode"
-          >
-            {{ $t('auth.mfaUseCode') }}
-          </button>
-        </p>
-      </template>
-    </form>
-  </AppFormShell>
+      <AppInput
+        v-else
+        id="mfa-recovery"
+        v-model="form.values.recoveryCode"
+        :label="$t('auth.mfaRecoveryCode')"
+        :hint="$t('auth.mfaRecoveryIntro')"
+        autocomplete="off"
+        :disabled="submitting"
+        placeholder="••••••••••••"
+      />
+    </template>
+    <template #footer>
+      <button
+        v-if="mode === 'code'"
+        id="mfa-toggle-recovery"
+        type="button"
+        class="auth-link-button"
+        :disabled="submitting"
+        @click="switchToRecovery"
+      >
+        {{ $t('auth.mfaUseRecovery') }}
+      </button>
+      <button
+        v-else
+        id="mfa-toggle-code"
+        type="button"
+        class="auth-link-button"
+        :disabled="submitting"
+        @click="switchToCode"
+      >
+        {{ $t('auth.mfaUseCode') }}
+      </button>
+    </template>
+  </AppSignInForm>
 </template>
 
 <style scoped>
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  text-align: left;
-}
-
 .mfa__icon {
   display: inline-flex;
   align-items: center;
@@ -494,17 +462,8 @@ async function onSubmit(): Promise<void> {
   width: 2px;
   height: 24px;
   background: var(--accent);
-  border-radius: 1px;
+  border-radius: var(--radius-detail-xs);
   animation: mfa-pin-caret var(--motion-caret-duration) var(--motion-pulse-ease) infinite;
-}
-
-.auth-form__aux {
-  font-size: var(--type-body-medium-emphasis-size);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  line-height: var(--type-body-medium-emphasis-line);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  text-align: center;
-  margin: 0;
 }
 
 .auth-link-button {

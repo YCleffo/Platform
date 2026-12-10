@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
 import { formatZonedTime } from '@/shared/formatting/calendar';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { useEducationI18n } from '@/modules/education/i18n';
 import { chatT } from '@/modules/chat/chatI18n';
 import { notificationTarget } from './notificationTarget';
@@ -21,9 +20,7 @@ import NotificationGroupList from './NotificationGroupList.vue';
 import { NOTIFICATION_CATEGORIES } from './notificationCategories';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
-import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
-import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import AppPage from '@/shared/ui/pages/AppPage.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -254,91 +251,77 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
-    class="unotif"
+  <AppPage
+    width="full"
+    compact
     data-testid="notifications-center"
+    :loading="loading && items.length === 0"
+    loading-variant="list"
+    :error="loadError || null"
+    :empty="
+      !items.length
+        ? parentStudentId
+          ? educationT('education.noNotifications')
+          : chatT('notifEmpty')
+        : null
+    "
+    @retry="refresh"
   >
-    <NotificationsHeader
+    <template
       v-if="showHeader"
-      :unread-count="unreadCount"
-      :heading-level="headingLevel"
-      :back-to="backTo"
-      :back-label="backLabel"
-      @mark-all-read="markAllRead"
-      @toggle-preferences="togglePrefs"
-    />
-
-    <PushStatusPanel
-      :state="effectiveState"
-      :changing="changingPush"
-      :has-subscription="Boolean(pushSubscriptionId)"
-      :devices="pushDevices"
-      :current-id="pushSubscriptionId"
-      @enable="enablePush"
-      @disable="disablePush"
-      @revoke="revokePushDevice"
-    />
-
-    <AppTabs
-      v-model="categoryFilter"
-      :items="categoryTabs"
-      :label="t('common.notifications')"
-      size="s"
-    />
-
-    <NotificationToolbar
-      v-model:grouped-view="groupedView"
-      v-model:unread-only="unreadOnly"
-      v-model:include-archived="includeArchived"
-      :items-count="items.length"
-      :all-selected="allSelected"
-      :selected-count="selectedIds.length"
-      :has-selected-read="hasSelectedRead"
-      :has-selected-archived="hasSelectedArchived"
-      :bulk-busy="bulkBusy"
-      @toggle-select-all="toggleSelectAll"
-      @bulk-read="bulkRead"
-      @mark-unread="markUnread"
-      @restore="restoreArchived"
-      @bulk-archive="bulkArchive"
-      @archive-read="archiveRead"
-    />
-
-    <NotificationPreferencesPanel
-      v-if="showPreferences"
-      :preferences="preferences"
-      :delivery-draft="deliveryDraft"
-      :loading="loadingPreferences"
-      :saving="savingPreferences"
-      :error-message="preferencesError"
-      @retry="loadPreferences"
-      @save-delivery="saveDelivery"
-      @update-delivery="updateDelivery"
-      @update-preference="savePref"
-    />
-
-    <AppSkeleton
-      v-if="loading && items.length === 0"
-      variant="list"
-      :rows="4"
-    />
-    <AppErrorState
-      v-if="loadError"
-      :message="loadError"
+      #header
     >
-      <AppButton
-        leading-icon="restart"
+      <NotificationsHeader
+        :unread-count="unreadCount"
+        :heading-level="headingLevel"
+        :back-to="backTo"
+        :back-label="backLabel"
+        @mark-all-read="markAllRead"
+        @toggle-preferences="togglePrefs"
+      />
+    </template>
+
+    <template #navigation>
+      <slot name="context" />
+      <AppTabs
+        v-model="categoryFilter"
+        :items="categoryTabs"
+        :label="t('common.notifications')"
         size="s"
-        variant="secondary"
-        @click="refresh"
-      >
-        {{ t('common.retry') }}
-      </AppButton>
-    </AppErrorState>
-    <AppEmptyState
-      v-if="!loading && !loadError && items.length === 0"
-      :title="parentStudentId ? educationT('education.noNotifications') : chatT('notifEmpty')"
-    />
+      />
+    </template>
+
+    <template #toolbar>
+      <NotificationToolbar
+        v-model:grouped-view="groupedView"
+        v-model:unread-only="unreadOnly"
+        v-model:include-archived="includeArchived"
+        :items-count="items.length"
+        :all-selected="allSelected"
+        :selected-count="selectedIds.length"
+        :has-selected-read="hasSelectedRead"
+        :has-selected-archived="hasSelectedArchived"
+        :bulk-busy="bulkBusy"
+        @toggle-select-all="toggleSelectAll"
+        @bulk-read="bulkRead"
+        @mark-unread="markUnread"
+        @restore="restoreArchived"
+        @bulk-archive="bulkArchive"
+        @archive-read="archiveRead"
+      />
+      <NotificationPreferencesPanel
+        v-if="showPreferences"
+        :preferences="preferences"
+        :delivery-draft="deliveryDraft"
+        :loading="loadingPreferences"
+        :saving="savingPreferences"
+        :error-message="preferencesError"
+        @retry="loadPreferences"
+        @save-delivery="saveDelivery"
+        @update-delivery="updateDelivery"
+        @update-preference="savePref"
+      />
+    </template>
 
     <NotificationGroupList
       :groups="displayedGroups"
@@ -352,27 +335,37 @@ onBeforeUnmount(() => {
       @mark-read="markRead"
     />
 
-    <AppPagination
-      :offset="offset"
-      :limit="pageSize"
-      :has-more="hasMore"
-      :loading="loading"
-      :label="t('common.notifications')"
-      @prev="previousPage"
-      @next="nextPage"
-      @update:offset="offset = $event"
-    />
-  </section>
+    <template #footer>
+      <div class="unotif__footer">
+        <AppPagination
+          :offset="offset"
+          :limit="pageSize"
+          :has-more="hasMore"
+          :loading="loading"
+          :label="t('common.notifications')"
+          @prev="previousPage"
+          @next="nextPage"
+          @update:offset="offset = $event"
+        />
+        <PushStatusPanel
+          :state="effectiveState"
+          :changing="changingPush"
+          :has-subscription="Boolean(pushSubscriptionId)"
+          :devices="pushDevices"
+          :current-id="pushSubscriptionId"
+          @enable="enablePush"
+          @disable="disablePush"
+          @revoke="revokePushDevice"
+        />
+      </div>
+    </template>
+  </AppPage>
 </template>
 
 <style scoped>
-.unotif {
-  display: flex;
-  flex-direction: column;
+.unotif__footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-12);
-  padding: var(--space-16);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
 }
 </style>

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
-import { defineComponent, h, nextTick } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import AppDialog from './AppDialog.vue';
 import { i18n } from '@/shared/i18n';
 
@@ -40,6 +40,27 @@ describe('AppDialog', () => {
       expect(document.body.style.overflow).toBe('');
       expect(document.activeElement).toBe(trigger);
     } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('does not dismiss or block a scripted download started by a dialog action', async () => {
+    const wrapper = mount(AppDialog, {
+      props: { modelValue: true, title: 'Download' },
+      attachTo: document.body,
+      global,
+    });
+    const link = document.createElement('a');
+    link.download = 'response.json';
+    document.body.appendChild(link);
+    try {
+      await flush();
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(false);
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    } finally {
+      link.remove();
       wrapper.unmount();
     }
   });
@@ -89,6 +110,75 @@ describe('AppDialog', () => {
       }
     } finally {
       outer.unmount();
+    }
+  });
+
+  it('asks before discarding an important editor and keeps the draft when the top layer is dismissed', async () => {
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          const open = ref(true);
+          const text = ref('');
+          return () =>
+            h(
+              AppDialog,
+              {
+                modelValue: open.value,
+                'onUpdate:modelValue': (next: boolean) => {
+                  open.value = next;
+                },
+                title: 'Editor',
+                confirmClose: Boolean(text.value),
+              },
+              {
+                default: () =>
+                  h('input', {
+                    id: 'draft',
+                    value: text.value,
+                    onInput: (event: Event) => {
+                      text.value = (event.target as HTMLInputElement).value;
+                    },
+                  }),
+              },
+            );
+        },
+      }),
+      { attachTo: document.body, global },
+    );
+    const clickOutside = () =>
+      document
+        .querySelector('.app-dialog')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    const liveDialogs = () => document.querySelectorAll('.app-dialog:not([inert])');
+    try {
+      await flush();
+      const draft = document.querySelector<HTMLInputElement>('#draft')!;
+      draft.value = 'Keep this draft';
+      draft.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      clickOutside();
+      await vi.dynamicImportSettled();
+      await flushPromises();
+      await flush();
+      expect(liveDialogs()).toHaveLength(2);
+      clickOutside();
+      await flush();
+      expect(liveDialogs()).toHaveLength(1);
+      expect(draft.value).toBe('Keep this draft');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      await vi.dynamicImportSettled();
+      await flushPromises();
+      await flush();
+      const discard = Array.from(liveDialogs()[1]!.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Discard changes',
+      );
+      expect(discard).toBeDefined();
+      discard!.click();
+      await flush();
+      expect(liveDialogs()).toHaveLength(0);
+    } finally {
+      wrapper.unmount();
     }
   });
 
@@ -148,7 +238,7 @@ describe('AppDialog', () => {
       expect(document.activeElement?.id).toBe('first-field');
       document
         .querySelector('.app-dialog')
-        ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       await flush();
       expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([false]);
     } finally {

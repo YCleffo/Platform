@@ -181,6 +181,8 @@ watch(
     <AppPageHeader
       class="config-head"
       :title="$t('admin.featureFlags')"
+      :help="canRead ? $t('configuration.flagHint') : undefined"
+      title-visually-hidden
       :heading-level="2"
       size="m"
     >
@@ -215,7 +217,6 @@ watch(
       {{ $t('configuration.noRead') }}
     </p>
     <template v-else>
-      <p class="config-note">{{ $t('configuration.flagHint') }}</p>
       <p
         v-if="saved"
         role="status"

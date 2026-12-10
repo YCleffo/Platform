@@ -10,7 +10,7 @@ try {
     stdio: 'inherit',
     shell: true,
   });
-  console.log('CHECK I18N OK — 100% RU/EN dictionary parity and Vue template coverage verified.');
+  console.log('CHECK I18N OK — RU/EN message parity, runtime resolution and Vue template copy checked.');
 } catch (error) {
   process.exit(error.status ?? 1);
 }

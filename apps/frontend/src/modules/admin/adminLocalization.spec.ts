@@ -36,21 +36,32 @@ describe('admin locale changes without remounting', () => {
     const i18n = translations();
     const wrapper = mount(AdminRbacView, { global: { plugins: [i18n] } });
     wrappers.push(wrapper);
-    const assign = wrapper.get('.admin-resource__head').findAll('button')[1]!.element;
+    const assign = wrapper.get('.admin-resource .app-page-header__actions').findAll('button')[1]!
+      .element;
     expect(wrapper.get('[role="tablist"]').text()).toContain(en.admin.permissions);
-    expect(wrapper.get('.admin-resource__head').text()).toContain(en.admin.assignRole);
+    expect(wrapper.get('.admin-resource .app-page-header__actions').text()).toContain(
+      en.admin.assignRole,
+    );
 
     i18n.global.locale.value = 'ru';
     await nextTick();
     expect(wrapper.get('[role="tablist"]').text()).toContain(ru.admin.permissions);
-    expect(wrapper.get('.admin-resource__head').text()).toContain(ru.admin.assignRole);
-    expect(wrapper.get('.admin-resource__head').text()).not.toContain(en.admin.assignRole);
-    expect(wrapper.get('.admin-resource__head').findAll('button')[1]!.element).toBe(assign);
-    expect(wrapper.find('.admin-resource__head p').exists()).toBe(false);
+    expect(wrapper.get('.admin-resource .app-page-header__actions').text()).toContain(
+      ru.admin.assignRole,
+    );
+    expect(wrapper.get('.admin-resource .app-page-header__actions').text()).not.toContain(
+      en.admin.assignRole,
+    );
+    expect(
+      wrapper.get('.admin-resource .app-page-header__actions').findAll('button')[1]!.element,
+    ).toBe(assign);
+    expect(wrapper.find('.admin-resource .app-page-header__actions p').exists()).toBe(false);
 
     i18n.global.locale.value = 'en';
     await nextTick();
-    expect(wrapper.get('.admin-resource__head').text()).toContain(en.admin.revokeRole);
+    expect(wrapper.get('.admin-resource .app-page-header__actions').text()).toContain(
+      en.admin.revokeRole,
+    );
   });
 
   it('updates settings tab titles and actions', async () => {

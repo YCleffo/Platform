@@ -44,32 +44,49 @@ const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
         class="cloud-drive__breadcrumbs"
         :aria-label="$t('drive.breadcrumbs')"
       >
-        <button
-          type="button"
-          class="cloud-drive__crumb"
-          :class="{ 'cloud-drive__crumb--active': !currentFolder }"
+        <span
+          v-if="!currentFolder"
+          aria-current="location"
+        >
+          {{ $t('drive.rootFolder') }}
+        </span>
+        <AppButton
+          v-else
+          size="s"
+          variant="ghost"
           @click="emit('openFolder', '')"
         >
           {{ $t('drive.rootFolder') }}
-        </button>
+        </AppButton>
         <template
           v-for="crumb in breadcrumbs"
           :key="crumb.path"
         >
-          <span class="cloud-drive__crumb-sep">/</span>
-          <button
-            type="button"
-            class="cloud-drive__crumb"
-            :class="{ 'cloud-drive__crumb--active': currentFolder === crumb.path }"
+          <span
+            class="cloud-drive__crumb-sep"
+            aria-hidden="true"
+          >
+            /
+          </span>
+          <span
+            v-if="currentFolder === crumb.path"
+            aria-current="location"
+          >
+            {{ crumb.name }}
+          </span>
+          <AppButton
+            v-else
+            size="s"
+            variant="ghost"
             @click="emit('openFolder', crumb.path)"
           >
             {{ crumb.name }}
-          </button>
+          </AppButton>
         </template>
       </nav>
     </template>
 
-    <template #actions>
+    <template #filters>
       <div class="cloud-drive__search">
         <AppSearchField
           id="drive-search-input"
@@ -85,6 +102,7 @@ const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
           v-model="kind"
           :label="$t('drive.filterAll')"
           :options="kindOptions"
+          size="s"
         />
       </div>
       <div class="cloud-drive__filter">
@@ -92,6 +110,7 @@ const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
           v-model="sort"
           :label="$t('drive.sortBy')"
           :options="sortOptions"
+          size="s"
         />
       </div>
       <AppButton
@@ -114,21 +133,13 @@ const sortOptions = computed<DropdownOption<DriveSortField>[]>(() => [
   gap: var(--space-4);
 }
 
-.cloud-drive__crumb {
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-control-s);
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  line-height: var(--type-body-small-line);
-}
-
-.cloud-drive__crumb--active {
+.cloud-drive__breadcrumbs [aria-current] {
   color: var(--text-1);
-  background: var(--surface-2);
+  font-size: var(--type-body-small-emphasis-size);
   font-weight: var(--type-body-small-emphasis-weight);
+  line-height: var(--type-body-small-emphasis-line);
+  overflow-wrap: anywhere;
 }
-
 .cloud-drive__crumb-sep {
   color: var(--text-2);
 }

@@ -18,6 +18,7 @@ const { data, loading, error, refresh } = useEducationResource(
   <AppCollectionPage
     class="edu-page-title"
     :title="t('education.materials')"
+    title-visually-hidden
     :loading="loading && !data"
     :error="error ? issue(error) : null"
     :empty="data && !data.items.length ? t('education.noMaterials') : null"

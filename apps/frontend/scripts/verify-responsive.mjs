@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { selectDropdown } from './e2e-support.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const viewports = [
@@ -22,7 +23,10 @@ const routes = [
   { path: '/', expected: '/', selector: '.catalog' },
   { path: '/plans', expected: '/plans', selector: '.plans' },
   { path: '/plans/business', expected: '/plans/business', selector: '.plan-detail' },
-  { path: '/settings', expected: '/settings', selector: '.appearance-view' },
+  { path: '/settings', expected: '/settings', selector: '.app-settings-page__directory' },
+  { path: '/settings/appearance', expected: '/settings/appearance', selector: '.appearance-view' },
+  { path: '/settings/shortcuts', expected: '/settings/shortcuts', selector: '#shortcut-spotlight' },
+  { path: '/settings/navigation', expected: '/settings/navigation', selector: '#settings-mobile-nav-label' },
   { path: '/__dev/components', expected: '/__dev/components', selector: '.components-view' },
   // Protected / challenge routes must redirect to /login when unauthenticated.
   { path: '/cabinet', expected: '/login', selector: 'form' },
@@ -246,18 +250,33 @@ async function verifyNavigation() {
           id: '018f0000-0000-7000-8000-000000000021', code: 'starter', version: 1, name: 'Starter',
           prices: [{ id: '018f0000-0000-7000-8000-000000000022', currency: 'RUB', amount_minor: 99000, billing_period: 'month' }],
           features: { seats: 3, analytics: false, sso: false, support: 'email' },
+        }, {
+          id: '018f0000-0000-7000-8000-000000000023', code: 'business', version: 1, name: 'Business',
+          prices: [{ id: '018f0000-0000-7000-8000-000000000024', currency: 'RUB', amount_minor: 129000, billing_period: 'month' }],
+          features: { seats: 20, analytics: true, support: 'priority' },
+        }, {
+          id: '018f0000-0000-7000-8000-000000000025', code: 'team', version: 1, name: 'Team',
+          prices: [{ id: '018f0000-0000-7000-8000-000000000026', currency: 'RUB', amount_minor: 249000, billing_period: 'month' }],
+          features: { seats: 50, analytics: true, support: 'priority' },
+        }, {
+          id: '018f0000-0000-7000-8000-000000000027', code: 'enterprise', version: 1, name: 'Enterprise',
+          prices: [{ id: '018f0000-0000-7000-8000-000000000028', currency: 'RUB', amount_minor: 499000, billing_period: 'month' }],
+          features: { seats: 100, analytics: true, sso: true, support: 'priority' },
         }],
       },
     }));
     await page.goto(`${BASE}/plans`, { waitUntil: 'domcontentloaded' });
-    const heading = page.locator('.plans__title');
+    const heading = page.getByRole('heading', { level: 1, name: 'Compare plans' });
     await heading.waitFor();
     const activeCatalog = page.locator('.app-bottom-nav:visible a[aria-current="page"][href="/"]');
     await activeCatalog.waitFor();
     const menuButton = page.getByRole('button', { name: 'Open menu', exact: true });
     await menuButton.click();
     const menu = page.getByRole('dialog', { name: 'Menu', exact: true });
-    await menu.getByRole('navigation', { name: 'Main' }).locator('a[href="/"][aria-current="page"]').waitFor();
+    await menu.waitFor();
+    if (await menu.getByRole('navigation', { name: 'Primary navigation' }).locator('a[href="/"], a[href="/settings"]').count() !== 2
+      || await page.locator('.app-bottom-nav[inert]').count() !== 1)
+      throw new Error('The mobile menu must expose primary destinations while the bottom bar is inactive');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
     if (!(await menuButton.evaluate((element) => element === document.activeElement))) {
@@ -270,23 +289,49 @@ async function verifyNavigation() {
 
     await page.locator('.app-bottom-nav a[href="/settings"]').tap();
     await page.waitForURL((url) => url.pathname === '/settings');
+    await page.getByRole('link', { name: 'Appearance', exact: true }).tap();
+    await page.waitForURL((url) => url.pathname === '/settings/appearance');
+    await page.locator('#appearance-sizing-controls > button').tap();
     const slider = page.locator('#appearance-font-scale');
     await slider.scrollIntoViewIfNeeded();
     const { x, y, width, height } = await slider.boundingBox();
     await swipe(x + width * .25, y + height / 2, x + width * .75);
-    if (new URL(page.url()).pathname !== '/settings') throw new Error('Slider drag changed section');
+    if (new URL(page.url()).pathname !== '/settings/appearance') throw new Error('Slider drag changed section');
 
     await page.goto(`${BASE}/plans`, { waitUntil: 'domcontentloaded' });
     await heading.waitFor();
-    const tableScroll = page.locator('.plans__table');
-    const caption = tableScroll.locator('thead');
-    await caption.scrollIntoViewIfNeeded();
-    const tableBounds = await tableScroll.boundingBox();
-    const captionBounds = await caption.boundingBox();
-    await swipe(tableBounds.x + tableBounds.width - 48, captionBounds.y + captionBounds.height / 2,
-      tableBounds.x + 48);
-    await page.waitForFunction(() => document.querySelector('.plans__table')?.scrollLeft > 0);
-    if (new URL(page.url()).pathname !== '/plans') throw new Error('Horizontal table drag changed section');
+    const comparison = page.locator('.plans__table');
+    await comparison.getByText('Business', { exact: true }).filter({ visible: true }).first().waitFor();
+    const columnsFit = await comparison.evaluate((element) =>
+      element.scrollWidth <= element.clientWidth + 1 &&
+      element.querySelectorAll('thead th').length === 2 &&
+      [...element.querySelectorAll('tbody tr:has(td)')].every((row) => row.cells.length === 2),
+    );
+    if (!columnsFit) throw new Error('Plan comparison did not fit two columns');
+    for (const width of [720, 767, 810]) {
+      await page.setViewportSize({ width, height: 852 });
+      if (!(await comparison.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)))
+        throw new Error(`Plan comparison has horizontal scrolling at ${width}px`);
+    }
+    await page.setViewportSize({ width: 393, height: 852 });
+    await selectDropdown(page, 'comparison-plan', '018f0000-0000-7000-8000-000000000023');
+    const chosenPlan = (url) => url.pathname === '/plans' && url.searchParams.get('plan') === 'business';
+    await page.waitForURL(chosenPlan);
+    if (await comparison.getByRole('link', { name: /^View details/ }).count())
+      throw new Error('The comparison still has an extra details link');
+    const chooseBusiness = comparison.locator('tfoot').getByRole('link', { name: 'Choose the Business plan', exact: true });
+    await chooseBusiness.click();
+    await page.waitForURL((url) => url.pathname === '/login' &&
+      url.searchParams.get('redirect') === '/plans/business?planPrice=018f0000-0000-7000-8000-000000000024');
+    await page.goBack();
+    await page.waitForURL(chosenPlan);
+    await chooseBusiness.waitFor();
+    if (!(await page.locator('#comparison-plan').innerText()).includes('Business'))
+      throw new Error('Plan choice was not restored after Back');
+    // Use a fresh history entry so the OS/browser edge gesture cannot navigate
+    // forward into the preceding purchase-intent scenario.
+    await page.goto(`${BASE}/plans`, { waitUntil: 'domcontentloaded' });
+    await heading.waitFor();
     await heading.scrollIntoViewIfNeeded();
     const title = await heading.boundingBox();
     const touchY = title.y + title.height / 2;

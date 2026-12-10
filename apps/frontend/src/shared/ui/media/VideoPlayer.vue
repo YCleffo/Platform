@@ -367,7 +367,7 @@ onBeforeUnmount(() => {
 .app-video-player {
   display: flex;
   flex-direction: column;
-  background: var(--color-black);
+  background: var(--media-stage);
   border-radius: var(--radius-card-m);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -392,7 +392,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   min-height: 180px;
   cursor: pointer;
-  background: var(--color-black);
+  background: var(--media-stage);
 }
 
 .app-video-player__video,
@@ -414,8 +414,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--color-black) 65%, transparent);
-  color: var(--color-white);
+  background: var(--media-control-scrim);
+  color: var(--media-control-text);
   padding: var(--space-16);
   text-align: center;
   font-size: var(--type-body-medium-size);
@@ -430,8 +430,8 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   padding: var(--space-6) var(--space-12);
   border-radius: var(--radius-badge-pill);
-  background: color-mix(in srgb, var(--color-black) 72%, transparent);
-  color: var(--color-white);
+  background: var(--media-control-scrim);
+  color: var(--media-control-text);
   font-size: var(--type-body-large-emphasis-size);
   line-height: var(--type-body-large-emphasis-line);
   font-weight: var(--type-body-large-emphasis-weight);
@@ -452,7 +452,7 @@ onBeforeUnmount(() => {
   background: var(--surface-2);
   color: var(--text-1);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-control-xs);
   padding: var(--space-4) var(--space-8);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);
@@ -487,8 +487,8 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 0;
   height: 4px;
-  background: color-mix(in srgb, var(--color-white) 25%, transparent);
-  border-radius: 2px;
+  background: var(--media-buffer-track);
+  border-radius: var(--radius-detail-s);
   pointer-events: none;
 }
 

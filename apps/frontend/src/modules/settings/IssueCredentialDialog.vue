@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import type { IssueCredentialInput } from './useServiceCredentials';
@@ -23,28 +24,12 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const availableScopes = [
-  { code: 'read:storage', label: 'Cloud Drive Read', desc: 'Read files and folder listings' },
-  {
-    code: 'manage:billing',
-    label: 'Billing Operations',
-    desc: 'Manage subscriptions, plans and invoices',
-  },
-  {
-    code: 'education:read',
-    label: 'Education Reader',
-    desc: 'Read course catalog, enrollments and progress',
-  },
-  {
-    code: 'entitlements.read',
-    label: 'Entitlements Read',
-    desc: 'Check customer license entitlements',
-  },
-  {
-    code: 'usage.write',
-    label: 'Usage Metering',
-    desc: 'Push real-time usage consumption metrics',
-  },
-];
+  { code: 'read:storage', key: 'storage' },
+  { code: 'manage:billing', key: 'billing' },
+  { code: 'education:read', key: 'education' },
+  { code: 'entitlements.read', key: 'entitlements' },
+  { code: 'usage.write', key: 'usage' },
+] as const;
 
 const form = ref({
   name: '',
@@ -57,12 +42,19 @@ function reset(): void {
 }
 
 function submit(): void {
-  if (!form.value.name.trim()) return;
+  if (props.busy || !form.value.name.trim() || !form.value.scopes.length) return;
   emit('submit', {
     name: form.value.name.trim(),
     scopes: [...form.value.scopes],
     expiresInDays: Number(form.value.expiresInDays) || undefined,
   });
+}
+
+function setScope(code: string, selected: boolean): void {
+  const scopes = new Set(form.value.scopes);
+  if (selected) scopes.add(code);
+  else scopes.delete(code);
+  form.value.scopes = [...scopes];
 }
 
 watch(
@@ -75,126 +67,59 @@ watch(
   <AppDialog
     v-model="open"
     :title="t('developer.createKey')"
+    :persistent="busy"
+    :confirm-close="
+      Boolean(form.name || form.scopes.length !== 1 || form.scopes[0] !== 'read:storage')
+    "
   >
-    <form
-      class="dev-settings__dialog-form"
-      @submit.prevent="submit"
-    >
-      <AppInput
-        id="dev-issue-key-name"
-        v-model="form.name"
-        :label="t('developer.keyName')"
-        :placeholder="t('developer.keyNameExample')"
-        required
-      />
+    <template #default="{ requestClose }">
+      <AppFormPage
+        width="full"
+        :submitting="busy"
+        :submit-disabled="!form.name.trim() || form.scopes.length === 0"
+        :submit-label="t('admin.create')"
+        @submit="submit"
+        @cancel="requestClose"
+      >
+        <AppInput
+          id="dev-issue-key-name"
+          v-model="form.name"
+          :label="t('developer.keyName')"
+          :placeholder="t('developer.keyNameExample')"
+          :disabled="busy"
+          required
+        />
 
-      <div class="dev-settings__scope-selector">
-        <label class="dev-settings__field-label">{{ t('developer.scopes') }}</label>
-        <div class="dev-settings__scope-list">
-          <label
+        <fieldset class="dev-settings__scope-list">
+          <legend>{{ t('developer.scopes') }}</legend>
+          <AppCheckbox
             v-for="scope in availableScopes"
+            :id="`dev-issue-scope-${scope.key}`"
             :key="scope.code"
-            class="dev-settings__scope-checkbox"
-          >
-            <input
-              v-model="form.scopes"
-              type="checkbox"
-              :value="scope.code"
-            />
-            <div class="dev-settings__scope-meta">
-              <span class="dev-settings__scope-title">
-                {{ scope.label }} (
-                <code>{{ scope.code }}</code>
-                )
-              </span>
-              <span class="dev-settings__scope-desc">{{ scope.desc }}</span>
-            </div>
-          </label>
-        </div>
-      </div>
-
-      <div class="dev-settings__form-actions">
-        <AppButton
-          variant="secondary"
-          @click="open = false"
-        >
-          {{ t('common.cancel') }}
-        </AppButton>
-        <AppButton
-          leading-icon="plus"
-          variant="primary"
-          type="submit"
-          :loading="busy"
-          :disabled="!form.name.trim() || form.scopes.length === 0"
-        >
-          {{ t('admin.create') }}
-        </AppButton>
-      </div>
-    </form>
+            :label="`${t(`developer.scopeOptions.${scope.key}Title`)} (${scope.code})`"
+            :description="t(`developer.scopeOptions.${scope.key}Description`)"
+            :model-value="form.scopes.includes(scope.code)"
+            :disabled="busy"
+            @update:model-value="setScope(scope.code, $event)"
+          />
+        </fieldset>
+      </AppFormPage>
+    </template>
   </AppDialog>
 </template>
 
 <style scoped>
-.dev-settings__dialog-form {
-  display: grid;
-  gap: var(--space-16);
-  padding: var(--space-16) 0;
-}
-
-.dev-settings__field-label {
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  color: var(--text-1);
-}
-
-.dev-settings__scope-selector {
-  display: grid;
-  gap: var(--space-8);
-}
-
 .dev-settings__scope-list {
   display: grid;
   gap: var(--space-8);
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
 }
 
-.dev-settings__scope-checkbox {
-  display: flex;
-  gap: var(--space-12);
-  align-items: flex-start;
-  padding: var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-s);
-  cursor: pointer;
-}
-
-.dev-settings__scope-checkbox input {
-  margin-top: var(--space-4);
-}
-
-.dev-settings__scope-meta {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.dev-settings__scope-title {
-  font-size: var(--type-body-small-emphasis-size);
-  line-height: var(--type-body-small-emphasis-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-}
-
-.dev-settings__scope-desc {
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
-  color: var(--text-2);
-}
-
-.dev-settings__form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-12);
-  margin-top: var(--space-8);
+.dev-settings__scope-list legend {
+  color: var(--text-1);
+  margin-block-end: var(--space-8);
 }
 </style>

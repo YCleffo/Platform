@@ -269,7 +269,7 @@ onMounted(async () => {
 .edu-results-workspace__error {
   margin: 0;
   padding: var(--space-12) var(--space-16);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control-s);
   background: var(--surface-2);
   border: 1px solid var(--danger);
   color: var(--danger-text);
@@ -293,7 +293,7 @@ onMounted(async () => {
   flex-direction: column;
   gap: var(--space-12);
   padding: var(--space-16);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-control-l);
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
@@ -317,7 +317,7 @@ onMounted(async () => {
   width: 100%;
   text-align: left;
   padding: var(--space-12);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control-s);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-1);
@@ -350,7 +350,7 @@ onMounted(async () => {
 
 .edu-results-workspace__main {
   padding: var(--space-20);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-control-l);
   background: var(--surface-2);
   border: 1px solid var(--border);
   min-height: 320px;

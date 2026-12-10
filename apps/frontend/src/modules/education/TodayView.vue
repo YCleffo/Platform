@@ -4,24 +4,11 @@ import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import { computed, ref, watch } from 'vue';
-import {
-  AppIcon,
-  Calendar,
-  ChevronRight,
-  Clock,
-  People,
-  Plus,
-  UserPlus,
-  Upload,
-  Message,
-} from '@/shared/ui/icons';
-import {
-  calendarWeek,
-  formatCalendarDate,
-  formatZonedTime,
-  monthKey,
-} from '@/shared/formatting/calendar';
+import { AppIcon, Calendar, ChevronRight, Clock } from '@/shared/ui/icons';
+import { formatCalendarDate, formatZonedTime, monthKey } from '@/shared/formatting/calendar';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { useEducationWorkspace } from './workspace';
 import { educationApi, type Lesson } from './api';
@@ -87,15 +74,13 @@ watch(
 );
 const resource = useEducationResource(
   async (org, signal) => {
-    const days = calendarWeek(selected.value);
-    const [schedule, timeline, next, attention, dashboard] = await Promise.all([
-      educationApi.schedule(org, days[0]!, days[6]!, signal),
+    const [timeline, next, attention, dashboard] = await Promise.all([
       educationApi.timeline(org, selected.value, signal),
       educationApi.next(org, signal),
       educationApi.attention(org, signal),
       workspaceApi.getDashboard(org).catch(() => null),
     ]);
-    return { schedule, timeline, next, attention, dashboard };
+    return { timeline, next, attention, dashboard };
   },
   [selected, () => workspace.header?.now.slice(0, 16)],
 );
@@ -132,12 +117,12 @@ const hasSecondary = computed(
 );
 
 const quick = [
-  { key: 'currentLesson', path: '/lessons/current', icon: ChevronRight, tone: 'primary' },
-  { key: 'createLesson', path: '/lessons/new', icon: Plus, tone: 'success' },
-  { key: 'createGroup', path: '/groups/new', icon: People, tone: 'warning' },
-  { key: 'addStudent', path: '/students/new', icon: UserPlus, tone: 'info' },
-  { key: 'uploadMaterials', path: '/materials/upload', icon: Upload, tone: 'warning' },
-  { key: 'writeMessage', path: '/messages/new', icon: Message, tone: 'primary' },
+  { key: 'currentLesson', path: '/lessons/current', icon: 'chevron-right' },
+  { key: 'createLesson', path: '/lessons/new', icon: 'plus' },
+  { key: 'createGroup', path: '/groups/new', icon: 'people' },
+  { key: 'addStudent', path: '/students/new', icon: 'user-plus' },
+  { key: 'uploadMaterials', path: '/materials/upload', icon: 'upload' },
+  { key: 'writeMessage', path: '/messages/new', icon: 'message' },
 ];
 function time(value: string): string {
   return formatZonedTime(value, locale.value, workspace.header!.timezone);
@@ -175,7 +160,7 @@ const dateLine = computed(() =>
   >
     <template #header>
       <AppPageHeader
-        class="edu-page-title edu-greeting"
+        class="edu-greeting"
         inline-actions
         :title="`${t(`education.${workspace.header!.greeting}`)}${workspace.header!.displayName ? `, ${workspace.header!.displayName}` : ''}!`"
       >
@@ -231,48 +216,6 @@ const dateLine = computed(() =>
       @retry="refresh"
     />
     <template v-if="data">
-      <AppCard
-        v-if="!data.next && !data.schedule.lessons.length"
-        class="edu-onboarding"
-        as="article"
-      >
-        <h2>{{ t('education.getStarted') }}</h2>
-        <p class="edu-subtle">{{ t('education.onboardingHint') }}</p>
-        <ol>
-          <li>
-            <RouterLink
-              to="/groups/new"
-              class="edu-link"
-            >
-              {{ t('education.createGroup') }}
-            </RouterLink>
-          </li>
-          <li>
-            <RouterLink
-              to="/students/new"
-              class="edu-link"
-            >
-              {{ t('education.addStudent') }}
-            </RouterLink>
-          </li>
-          <li>
-            <RouterLink
-              to="/programs"
-              class="edu-link"
-            >
-              {{ t('education.programs') }}
-            </RouterLink>
-          </li>
-          <li>
-            <RouterLink
-              to="/lessons/new"
-              class="edu-link"
-            >
-              {{ t('education.createLesson') }}
-            </RouterLink>
-          </li>
-        </ol>
-      </AppCard>
       <p
         v-if="loading"
         class="edu-subtle"
@@ -306,10 +249,7 @@ const dateLine = computed(() =>
                 {{ nextStartLabel }}
               </span>
             </div>
-            <RouterLink
-              :to="`/lessons/${data.next.id}`"
-              class="edu-next__body"
-            >
+            <div class="edu-next__body">
               <span
                 class="edu-monogram"
                 aria-hidden="true"
@@ -326,61 +266,41 @@ const dateLine = computed(() =>
                   <template v-if="data.next.location">· {{ data.next.location }}</template>
                 </p>
               </div>
-              <ChevronRight
-                :size="18"
-                aria-hidden="true"
-              />
-            </RouterLink>
+            </div>
             <div class="edu-next__actions">
               <AppButton
                 :to="`/lessons/${data.next.id}`"
                 class="edu-next__open"
                 variant="primary"
-                size="xs"
-                leading-icon="play"
+                size="s"
               >
                 {{ t('education.openLesson') }}
               </AppButton>
               <AppButton
                 :to="`/lessons/${data.next.id}/participants`"
-                variant="soft"
-                size="xs"
-                leading-icon="people"
+                variant="secondary"
+                size="s"
               >
                 {{ t('education.participants') }}
               </AppButton>
               <AppButton
                 :to="`/lessons/${data.next.id}/materials`"
-                variant="soft"
-                size="xs"
-                leading-icon="book"
+                variant="ghost"
+                size="s"
               >
                 {{ t('education.materials') }}
               </AppButton>
             </div>
           </AppCard>
-          <AppCard
-            v-else
-            class="edu-empty-next"
-            as="article"
+          <AppPageSection
+            :title="
+              selected === workspace.header!.date
+                ? t('education.today')
+                : formatCalendarDate(selected, locale, { day: 'numeric', month: 'long' })
+            "
+            padding="compact"
           >
-            <h2>{{ t('education.noNext') }}</h2>
-            <RouterLink
-              to="/lessons/new"
-              class="edu-link"
-            >
-              {{ t('education.createLesson') }}
-            </RouterLink>
-          </AppCard>
-          <section class="edu-timeline-section">
-            <div class="edu-section-title">
-              <h2>
-                {{
-                  selected === workspace.header!.date
-                    ? t('education.today')
-                    : formatCalendarDate(selected, locale, { day: 'numeric', month: 'long' })
-                }}
-              </h2>
+            <template #actions>
               <RouterLink
                 :to="`/calendar?date=${selected}`"
                 class="edu-link"
@@ -391,7 +311,7 @@ const dateLine = computed(() =>
                   aria-hidden="true"
                 />
               </RouterLink>
-            </div>
+            </template>
             <EducationState
               v-if="!data.timeline.items.length"
               :empty="t('education.emptyDay')"
@@ -444,31 +364,32 @@ const dateLine = computed(() =>
                 </RouterLink>
               </li>
             </ol>
-          </section>
-          <section class="edu-quick-section">
-            <h2>{{ t('education.quickActions') }}</h2>
-            <div class="edu-quick">
-              <RouterLink
-                v-for="item in quick"
-                :key="item.path"
-                :to="item.path"
-                class="edu-quick__action"
-                :data-action="item.key"
-              >
-                <span
-                  class="edu-quick__icon"
-                  :class="`edu-quick__icon--${item.tone}`"
+          </AppPageSection>
+          <AppPageSection
+            :title="t('education.quickActions')"
+            padding="compact"
+          >
+            <AppToolbar
+              class="edu-quick"
+              :label="t('education.quickActions')"
+              align="start"
+            >
+              <template #start>
+                <AppButton
+                  v-for="item in quick"
+                  :key="item.path"
+                  :to="item.path"
+                  class="edu-quick__action"
+                  :data-action="item.key"
+                  :leading-icon="item.icon"
+                  :variant="!data.next && item.key === 'createLesson' ? 'primary' : 'secondary'"
+                  size="s"
                 >
-                  <component
-                    :is="item.icon"
-                    :size="25"
-                    aria-hidden="true"
-                  />
-                </span>
-                <span>{{ t(`education.${item.key}`) }}</span>
-              </RouterLink>
-            </div>
-          </section>
+                  {{ t(`education.${item.key}`) }}
+                </AppButton>
+              </template>
+            </AppToolbar>
+          </AppPageSection>
           <section
             v-if="data.attention.items.length"
             class="edu-attention"

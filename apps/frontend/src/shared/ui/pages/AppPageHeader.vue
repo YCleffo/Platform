@@ -3,28 +3,33 @@ import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { AppIcon, ChevronLeft } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
 
 interface Props {
   title: string;
+  help?: string;
   icon?: string;
   backTo?: RouteLocationRaw;
   backLabel?: string;
   breadcrumbs?: readonly Breadcrumb[];
   headingLevel?: 1 | 2;
   titleClass?: string;
+  titleVisuallyHidden?: boolean;
   size?: 'm' | 'l';
   inlineActions?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  help: undefined,
   icon: undefined,
   backTo: undefined,
   backLabel: undefined,
   breadcrumbs: undefined,
   headingLevel: 1,
   titleClass: undefined,
+  titleVisuallyHidden: false,
   size: 'l',
   inlineActions: false,
 });
@@ -35,7 +40,22 @@ const { t } = useI18n();
 <template>
   <header
     class="app-page-header"
-    :class="[`app-page-header--${props.size}`, { 'app-page-header--inline': props.inlineActions }]"
+    :class="[
+      `app-page-header--${props.size}`,
+      {
+        'app-page-header--inline': props.inlineActions,
+        'visually-hidden':
+          props.titleVisuallyHidden &&
+          !props.help &&
+          !props.backTo &&
+          !props.breadcrumbs?.length &&
+          !$slots.actions &&
+          !$slots.menu &&
+          !$slots.status &&
+          !$slots.description &&
+          !$slots.meta,
+      },
+    ]"
   >
     <div
       v-if="props.breadcrumbs?.length || props.backTo"
@@ -48,6 +68,7 @@ const { t } = useI18n();
       <AppButton
         v-else-if="props.backTo"
         class="app-page-header__back"
+        data-page-back
         variant="ghost"
         size="s"
         :to="props.backTo"
@@ -59,10 +80,28 @@ const { t } = useI18n();
         {{ props.backLabel ?? t('common.back') }}
       </AppButton>
     </div>
-    <div class="app-page-header__main">
-      <div class="app-page-header__identity">
+    <div
+      class="app-page-header__main"
+      :class="{
+        'visually-hidden':
+          props.titleVisuallyHidden &&
+          !props.help &&
+          !$slots.status &&
+          !$slots.description &&
+          !$slots.meta &&
+          !$slots.actions &&
+          !$slots.menu,
+      }"
+    >
+      <div
+        class="app-page-header__identity"
+        :class="{
+          'visually-hidden':
+            props.titleVisuallyHidden && !$slots.status && !$slots.description && !$slots.meta,
+        }"
+      >
         <span
-          v-if="props.icon || $slots.icon"
+          v-if="!props.titleVisuallyHidden && (props.icon || $slots.icon)"
           class="app-page-header__icon"
         >
           <slot name="icon">
@@ -77,7 +116,11 @@ const { t } = useI18n();
           <div class="app-page-header__title-row">
             <component
               :is="`h${props.headingLevel}`"
-              :class="['app-page-header__title', props.titleClass]"
+              :class="[
+                'app-page-header__title',
+                props.titleClass,
+                { 'visually-hidden': props.titleVisuallyHidden },
+              ]"
             >
               {{ props.title }}
             </component>
@@ -89,6 +132,12 @@ const { t } = useI18n();
             </div>
           </div>
           <div
+            v-if="$slots.description"
+            class="app-page-header__description"
+          >
+            <slot name="description" />
+          </div>
+          <div
             v-if="$slots.meta"
             class="app-page-header__meta"
           >
@@ -97,11 +146,16 @@ const { t } = useI18n();
         </div>
       </div>
       <div
-        v-if="$slots.actions || $slots.menu"
+        v-if="$slots.actions || $slots.menu || props.help"
         class="app-page-header__actions"
       >
         <slot name="actions" />
         <slot name="menu" />
+        <AppHelpButton
+          v-if="props.help"
+          :text="props.help"
+          :context="props.title"
+        />
       </div>
     </div>
   </header>
@@ -111,7 +165,7 @@ const { t } = useI18n();
 .app-page-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-12);
+  gap: var(--space-8);
   min-width: 0;
 }
 
@@ -138,7 +192,7 @@ const { t } = useI18n();
 
 .app-page-header__identity {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-12);
   min-width: 0;
   flex: 1 1 280px;
@@ -165,9 +219,9 @@ const { t } = useI18n();
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: var(--control-h-l);
-  height: var(--control-h-l);
-  border-radius: var(--radius-control-m);
+  width: var(--control-h-s);
+  height: var(--control-h-s);
+  border-radius: var(--radius-control-s);
   background: var(--accent-soft);
   color: var(--accent-text);
   transition: var(--theme-transition);
@@ -177,6 +231,7 @@ const { t } = useI18n();
   display: grid;
   gap: var(--space-4);
   min-width: 0;
+  align-self: center;
 }
 
 .app-page-header__title-row {
@@ -219,7 +274,12 @@ const { t } = useI18n();
   align-items: center;
   gap: var(--space-4) var(--space-16);
   min-width: 0;
+}
+
+.app-page-header__meta,
+.app-page-header__description {
   color: var(--text-2);
+  overflow-wrap: anywhere;
   font-size: var(--type-body-small-size);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
@@ -234,21 +294,35 @@ const { t } = useI18n();
   gap: var(--space-8);
   min-width: 0;
   max-width: 100%;
+  margin-inline-start: auto;
 }
 
 @media (max-width: 767px) {
   .app-page-header__actions {
     width: 100%;
   }
+
+  .app-page-header--inline .app-page-header__main {
+    flex-wrap: wrap;
+  }
+
+  .app-page-header--inline .app-page-header__identity {
+    flex-basis: min(100%, 10rem);
+  }
+
+  .app-page-header--inline .app-page-header__actions {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
 }
 
 @media (min-width: 768px) {
   .app-page-header {
-    gap: var(--space-16);
+    gap: var(--space-12);
   }
 
   .app-page-header__main {
-    gap: var(--space-20);
+    gap: var(--space-16);
   }
 
   .app-page-header__actions {

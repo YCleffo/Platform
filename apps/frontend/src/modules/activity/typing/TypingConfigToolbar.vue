@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import { TEXT_LIMITS } from '@/shared/validation/textLimits';
 import { actT } from '../activityI18n';
 import type { TypingArenaConfig, TypingLanguage } from './typingEngine';
 
@@ -159,6 +160,7 @@ const emit = defineEmits<{
       v-model="customTextDraft"
       class="uact-arena__custom-input"
       rows="3"
+      :maxlength="TEXT_LIMITS.multiline"
       :placeholder="actT('typingCustomTextPlaceholder')"
     />
     <AppButton

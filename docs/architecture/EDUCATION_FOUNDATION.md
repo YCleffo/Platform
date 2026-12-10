@@ -16,6 +16,8 @@ Existing `owner_account_id` fields and foreign keys are retained for compatibili
 
 Only a group owner can change its teacher assignments, and only active members with an Education teacher assignment from that organization are eligible. Removing an assignment removes access to the group's API. Cross-owner group moves remain explicitly rejected by the existing ownership contract; no learning history is moved silently between owners.
 
+Related groups are navigation links, not delegated access. An actor with access to two groups in the same organization may link them even if they have different owners. Links never merge groups, expand permissions or copy student, schedule or curriculum records.
+
 `POST /students/new` checks `education.students.create`, active organization membership, teacher assignment and access to a mutable group. It calls Core `CreatePerson` and `OrganizationRepository.addMember`, then enrolls the new person within one transaction. It does not grant general Core administrator rights or create another identity system. Existing Core people can still be selected. Co-teachers use the same group-owned Education student records.
 
 The student cabinet authenticates through Core. Its own curriculum progress derives `studentId` from `studentScope`; the request cannot supply another student's identity. The shared shell header accepts a verified student scope and returns only that person's metadata. Student sign-in opens the student cabinet. Teacher and student mobile navigation reuse Platform `AppBottomNav`.

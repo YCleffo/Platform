@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
@@ -83,14 +83,15 @@ function mediaStart(): void {
       {{ chatT('forwardedBadge') }}
     </div>
 
-    <button
+    <AppButton
       v-if="message.replyTo"
-      type="button"
-      class="uchat__msg-quote uchat__msg-quote--link"
+      variant="ghost"
+      size="s"
+      block
       @click="emit('jump', message.replyTo.id)"
     >
       {{ message.replyTo.body || '...' }}
-    </button>
+    </AppButton>
 
     <div
       v-if="message.deletedAt"
@@ -141,13 +142,13 @@ function mediaStart(): void {
       v-if="message.reactions?.length"
       class="uchat__reactions"
     >
-      <button
+      <AppButton
         v-for="r in message.reactions"
         :key="r.emoji"
-        type="button"
-        class="uchat__reaction"
-        v-tooltip="true"
-        :aria-label="chatT(reactionAppearance(r.emoji).label) + ': ' + r.count"
+        variant="secondary"
+        size="s"
+        tooltip
+        :label="chatT(reactionAppearance(r.emoji).label) + ': ' + r.count"
         :aria-pressed="r.reacted"
         @click="emit('react', r.emoji)"
       >
@@ -156,7 +157,7 @@ function mediaStart(): void {
           :size="16"
         />
         {{ r.count }}
-      </button>
+      </AppButton>
     </div>
 
     <div class="uchat__msg-footer">

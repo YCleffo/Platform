@@ -390,6 +390,7 @@ function revokeOtherSessions(): void {
     />
     <AppDialog
       v-model="codesOpen"
+      confirm-close="sensitive"
       :title="$t('security.recoveryCodesTitle')"
       :description="$t('security.recoveryCodesDescription')"
     >

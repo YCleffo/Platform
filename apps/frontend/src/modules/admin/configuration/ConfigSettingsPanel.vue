@@ -165,6 +165,8 @@ watch(
     <AppPageHeader
       class="config-head"
       :title="moduleCode ? $t('configuration.moduleSettings') : $t('configuration.systemSettings')"
+      :help="canRead ? $t('configuration.settingHint') : undefined"
+      :title-visually-hidden="!moduleCode"
       :heading-level="2"
       size="m"
     >
@@ -199,7 +201,6 @@ watch(
       {{ $t('configuration.noRead') }}
     </p>
     <template v-else>
-      <p class="config-note">{{ $t('configuration.settingHint') }}</p>
       <p
         v-if="saved"
         role="status"

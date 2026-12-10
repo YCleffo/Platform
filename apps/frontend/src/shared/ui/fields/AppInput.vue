@@ -11,6 +11,9 @@ import {
 } from 'vue';
 import AppTemporalPicker from './AppTemporalPicker.vue';
 import type { TemporalMode } from '@/shared/formatting/temporal';
+import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
+import { defaultTextLimit } from '@/shared/validation/textLimits';
+import { useAppearance } from '@/app/appearance';
 
 defineOptions({ inheritAttrs: false });
 
@@ -28,6 +31,8 @@ interface Props {
   disabled?: boolean;
   size?: 's' | 'm' | 'l';
   multiline?: boolean;
+  ruled?: boolean;
+  maxlength?: number | string;
   rows?: number;
   autoGrow?: boolean;
   maxRows?: number;
@@ -47,6 +52,8 @@ const props = withDefaults(defineProps<Props>(), {
   disabled: false,
   size: 'm',
   multiline: false,
+  ruled: false,
+  maxlength: undefined,
   rows: 3,
   autoGrow: false,
   maxRows: 6,
@@ -55,8 +62,15 @@ const props = withDefaults(defineProps<Props>(), {
 
 const [model, modifiers] = defineModel<string | number>({ default: '' });
 const attrs = useAttrs();
+const { appearance } = useAppearance();
+const showRules = computed(() => props.multiline && props.ruled && appearance.noteRules);
+const textLimit = computed(() => props.maxlength ?? defaultTextLimit(props.type, props.multiline));
 const inputEl = ref<HTMLInputElement | null>(null);
 const textareaEl = ref<HTMLTextAreaElement | null>(null);
+const ruleMetric = ref<HTMLElement | null>(null);
+const ruleHeight = ref(0);
+const ruleCount = ref(0);
+const ruleOffset = ref(0);
 const picker = ref<InstanceType<typeof AppTemporalPicker> | null>(null);
 const focused = ref(false);
 const editText = ref('');
@@ -67,6 +81,32 @@ const temporal = computed<TemporalMode | null>(() =>
 );
 const controlEl = computed<HTMLInputElement | HTMLTextAreaElement | null>(() =>
   props.multiline ? textareaEl.value : inputEl.value,
+);
+
+function syncRules(): void {
+  if (ruleHeight.value && textareaEl.value) {
+    ruleOffset.value = -(textareaEl.value.scrollTop % ruleHeight.value);
+  }
+}
+
+watch(
+  [ruleMetric, textareaEl],
+  ([metric, textarea], _, cleanup) => {
+    if (!metric || !textarea) return;
+    const measure = () => {
+      ruleHeight.value = metric.getBoundingClientRect().height;
+      ruleCount.value = ruleHeight.value
+        ? Math.ceil(textarea.clientHeight / ruleHeight.value) + 1
+        : 0;
+      syncRules();
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(metric);
+    observer.observe(textarea);
+    cleanup(() => observer.disconnect());
+  },
+  { flush: 'post' },
 );
 
 function resizeTextarea(): void {
@@ -82,6 +122,12 @@ function resizeTextarea(): void {
   const nextHeight = Math.min(element.scrollHeight, maxHeight);
   if (nextHeight > 0) element.style.height = `${nextHeight}px`;
   element.style.overflowY = element.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+function temporalShortcut(event: KeyboardEvent): void {
+  if (!temporal.value || props.disabled || !matchesShortcut(event, 'datePicker')) return;
+  event.preventDefault();
+  picker.value?.show();
 }
 
 watch(
@@ -236,10 +282,34 @@ onBeforeUnmount(() => {
           'app-input__control--error': controlInvalid,
           'app-input__control--disabled': disabled,
           'app-input__control--multiline': multiline,
+          'app-input__control--ruled': showRules,
           'app-input__control--autogrow': multiline && autoGrow,
         },
       ]"
     >
+      <template v-if="showRules">
+        <span
+          ref="ruleMetric"
+          class="app-input__rule-metric"
+          aria-hidden="true"
+        />
+        <div
+          v-if="ruleCount"
+          class="app-input__rules"
+          aria-hidden="true"
+        >
+          <div
+            class="app-input__rules-grid"
+            :style="{ '--app-input-rule-offset': `${ruleOffset}px` }"
+          >
+            <span
+              v-for="rule in ruleCount"
+              :key="rule"
+              class="app-input__rule"
+            />
+          </div>
+        </div>
+      </template>
       <span
         v-if="$slots.leading"
         class="app-input__affix"
@@ -254,6 +324,7 @@ onBeforeUnmount(() => {
         v-model="inputModel"
         class="app-input__native"
         :type="temporal ? 'text' : type"
+        :maxlength="textLimit"
         :placeholder="placeholder ?? picker?.placeholder"
         :autocomplete="autocomplete"
         :inputmode="inputmode ?? (temporal ? 'numeric' : undefined)"
@@ -267,7 +338,10 @@ onBeforeUnmount(() => {
           focused = true;
         "
         @blur="focused = false"
-        @keydown.alt.down.prevent="picker?.show()"
+        :aria-keyshortcuts="
+          temporal ? shortcutAria('datePicker') : (attrs['aria-keyshortcuts'] as string | undefined)
+        "
+        @keydown="temporalShortcut"
       />
       <textarea
         v-else
@@ -278,6 +352,7 @@ onBeforeUnmount(() => {
         class="app-input__native app-input__native--multiline"
         :class="{ 'app-input__native--autogrow': autoGrow }"
         :rows="rows"
+        :maxlength="textLimit"
         :placeholder="placeholder"
         :autocomplete="autocomplete"
         :required="required"
@@ -285,6 +360,7 @@ onBeforeUnmount(() => {
         :aria-invalid="controlInvalid ? 'true' : 'false'"
         :aria-describedby="ariaDescribedBy"
         @input="resizeTextarea"
+        @scroll.passive="syncRules"
         @focus="focused = true"
         @blur="focused = false"
       />
@@ -330,6 +406,8 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   width: 100%;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .app-input__label {
@@ -353,7 +431,7 @@ onBeforeUnmount(() => {
   align-items: center;
   min-width: 0;
   gap: var(--gap-s);
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid var(--border-strong);
   border-radius: var(--radius-control-m);
   background: var(--surface);
   font-family: var(--type-body-large-family), var(--font-sans);
@@ -371,8 +449,9 @@ onBeforeUnmount(() => {
   line-height: var(--type-body-small-line);
   box-sizing: border-box;
   --app-input-padding-block: var(--pad-input-s-vertical);
-  min-height: var(--field-height-s);
-  padding-inline: var(--pad-input-s-horizontal);
+  --app-input-padding-inline: var(--pad-input-s-horizontal);
+  min-height: var(--control-size-s);
+  padding-inline: var(--app-input-padding-inline);
 }
 
 .app-input__control--m {
@@ -382,19 +461,25 @@ onBeforeUnmount(() => {
   line-height: var(--type-body-medium-line);
   box-sizing: border-box;
   --app-input-padding-block: var(--pad-input-m-vertical);
-  min-height: var(--field-height-m);
-  padding-inline: var(--pad-input-m-horizontal);
+  --app-input-padding-inline: var(--pad-input-m-horizontal);
+  min-height: var(--control-size-m);
+  padding-inline: var(--app-input-padding-inline);
 }
 
 .app-input__control--l {
   box-sizing: border-box;
   --app-input-padding-block: var(--pad-input-l-vertical);
-  min-height: var(--field-height-l);
-  padding-inline: var(--pad-input-l-horizontal);
+  --app-input-padding-inline: var(--pad-input-l-horizontal);
+  min-height: var(--control-size-l);
+  padding-inline: var(--app-input-padding-inline);
 }
 
 .app-input__control:not(.app-input__control--error):has(> .app-input__native:focus) {
   border-color: var(--focus-border);
+}
+
+.app-input__control:hover:not(.app-input__control--disabled, :focus-within) {
+  background: var(--surface-hover);
 }
 
 .app-input__control:has(> .app-input__native:focus-visible) {
@@ -415,6 +500,43 @@ onBeforeUnmount(() => {
 
 .app-input__control--autogrow {
   min-height: var(--control-h-l);
+}
+
+.app-input__control--ruled {
+  position: relative;
+}
+
+.app-input__rule-metric {
+  position: absolute;
+  block-size: 1lh;
+  inline-size: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.app-input__rules {
+  position: absolute;
+  inset-inline: var(--app-input-padding-inline);
+  inset-block-start: calc(var(--app-input-padding-block) + var(--space-2));
+  inline-size: calc(100% - var(--app-input-padding-inline) * 2);
+  block-size: calc(100% - (var(--app-input-padding-block) + var(--space-2)) * 2);
+  pointer-events: none;
+  overflow: clip;
+}
+
+.app-input__rules-grid {
+  --app-input-rule-offset: 0px;
+  display: grid;
+  grid-auto-rows: 1lh;
+  transform: translateY(var(--app-input-rule-offset));
+}
+
+.app-input__control--ruled > .app-input__native {
+  position: relative;
+}
+
+.app-input__rule {
+  border-block-end: var(--control-stroke) solid color-mix(in srgb, var(--border) 64%, transparent);
 }
 
 .app-input__native--multiline {
@@ -455,6 +577,11 @@ input.app-input__native {
   display: none;
 }
 
+.app-input__control:has(> .app-input__affix--trailing) > input[type='password']::-ms-reveal,
+.app-input__control:has(> .app-input__affix--trailing) > input[type='password']::-ms-clear {
+  display: none;
+}
+
 .app-input__native::placeholder {
   color: var(--text-3);
   transition: var(--theme-transition);
@@ -480,6 +607,7 @@ input.app-input__native {
 .app-input__affix {
   display: inline-flex;
   align-items: center;
+  margin-block: calc(-1 * var(--control-stroke));
   color: var(--text-3);
   transition: var(--theme-transition);
 }

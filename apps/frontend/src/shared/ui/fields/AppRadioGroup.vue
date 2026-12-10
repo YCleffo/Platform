@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import type { Component } from 'vue';
+import { computed, useId, type Component } from 'vue';
 
 export interface RadioOption {
   value: string;
   label: string;
+  id?: string;
+  description?: string;
   disabled?: boolean;
   icon?: Component;
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     name: string;
     label: string;
@@ -17,7 +19,7 @@ withDefaults(
     disabled?: boolean;
     hideLabel?: boolean;
     inline?: boolean;
-    variant?: 'standard' | 'cards';
+    variant?: 'standard' | 'cards' | 'segmented';
   }>(),
   {
     disabled: false,
@@ -31,6 +33,19 @@ const emit = defineEmits<{
   'update:modelValue': [value: string];
 }>();
 
+const uid = useId();
+const selectedIndex = computed(() =>
+  props.options.findIndex((option) => option.value === props.modelValue),
+);
+const segmentGeometry = computed(() => ({
+  '--app-radio-segment-count': props.options.length || 1,
+  '--app-radio-segment-index': Math.max(0, selectedIndex.value),
+}));
+
+function optionId(option: RadioOption, part: 'label' | 'description'): string {
+  return `${uid}-${encodeURIComponent(option.value)}-${part}`;
+}
+
 function change(event: Event): void {
   emit('update:modelValue', (event.target as HTMLInputElement).value);
 }
@@ -39,51 +54,83 @@ function change(event: Event): void {
 <template>
   <fieldset
     class="app-radio-group"
-    :class="{ 'app-radio-group--inline': inline, 'app-radio-group--cards': variant === 'cards' }"
+    :class="[`app-radio-group--${variant}`, { 'app-radio-group--inline': inline }]"
   >
     <legend :class="{ 'visually-hidden': hideLabel }">{{ label }}</legend>
-    <label
-      v-for="option in options"
-      :key="option.value"
-      class="app-radio"
-      :class="{ 'app-radio--disabled': disabled || option.disabled }"
+    <div
+      class="app-radio-group__options"
+      :style="variant === 'segmented' ? segmentGeometry : undefined"
     >
-      <input
-        type="radio"
-        :name="name"
-        :value="option.value"
-        :checked="modelValue === option.value"
-        :disabled="disabled || option.disabled"
-        @change="change"
-      />
       <span
-        v-if="variant === 'standard'"
-        class="app-radio__control"
+        v-if="variant === 'segmented'"
+        class="app-radio-group__indicator"
+        :class="{ 'app-radio-group__indicator--muted': selectedIndex < 0 }"
         aria-hidden="true"
       />
-      <component
-        v-if="option.icon"
-        :is="option.icon"
-        :size="20"
-        aria-hidden="true"
-      />
-      <span class="app-radio__label">{{ option.label }}</span>
-    </label>
+      <label
+        v-for="option in options"
+        :id="option.id"
+        :key="option.value"
+        class="app-radio"
+        :class="{ 'app-radio--disabled': disabled || option.disabled }"
+      >
+        <input
+          type="radio"
+          :name="name"
+          :value="option.value"
+          :checked="modelValue === option.value"
+          :disabled="disabled || option.disabled"
+          :aria-labelledby="optionId(option, 'label')"
+          :aria-describedby="option.description ? optionId(option, 'description') : undefined"
+          @change="change"
+        />
+        <span
+          v-if="variant === 'standard'"
+          class="app-radio__control"
+          aria-hidden="true"
+        />
+        <component
+          v-if="option.icon"
+          :is="option.icon"
+          :size="20"
+          aria-hidden="true"
+        />
+        <span class="app-radio__copy">
+          <span
+            :id="optionId(option, 'label')"
+            class="app-radio__label"
+          >
+            {{ option.label }}
+          </span>
+          <span
+            v-if="option.description"
+            :id="optionId(option, 'description')"
+            class="app-radio__description"
+          >
+            {{ option.description }}
+          </span>
+        </span>
+      </label>
+    </div>
   </fieldset>
 </template>
 
 <style scoped>
 .app-radio-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.app-radio-group--inline {
+.app-radio-group__options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.app-radio-group--inline .app-radio-group__options {
   flex-direction: row;
   flex-wrap: wrap;
   gap: var(--space-16);
@@ -100,10 +147,11 @@ function change(event: Event): void {
 }
 
 .app-radio {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-8);
-  min-height: var(--control-h-s);
+  min-height: var(--control-size-s);
   color: var(--text-1);
   font-size: var(--type-body-medium-size);
   line-height: var(--type-body-medium-line);
@@ -111,6 +159,25 @@ function change(event: Event): void {
   letter-spacing: var(--type-body-medium-tracking);
   cursor: pointer;
   transition: var(--theme-transition);
+}
+
+.app-radio__copy {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.app-radio__label,
+.app-radio__description {
+  overflow-wrap: anywhere;
+}
+
+.app-radio__description {
+  color: var(--text-2);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line);
+  font-weight: var(--type-body-small-weight);
+  letter-spacing: var(--type-body-small-tracking);
 }
 
 .app-radio input {
@@ -125,7 +192,7 @@ function change(event: Event): void {
   place-items: center;
   width: 18px;
   height: 18px;
-  border: 1.5px solid var(--border);
+  border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-circle);
   background: var(--surface);
   transition: var(--theme-transition);
@@ -154,11 +221,11 @@ function change(event: Event): void {
 }
 
 .app-radio input:focus-visible + .app-radio__control {
-  outline: 2px solid var(--focus-border);
+  outline: var(--focus-outline);
   outline-offset: 2px;
 }
 
-.app-radio:hover .app-radio__control {
+.app-radio:hover:not(.app-radio--disabled) .app-radio__control {
   border-color: var(--accent);
 }
 
@@ -167,7 +234,7 @@ function change(event: Event): void {
   cursor: not-allowed;
 }
 
-.app-radio-group--cards {
+.app-radio-group--cards .app-radio-group__options {
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
@@ -176,23 +243,30 @@ function change(event: Event): void {
   gap: var(--gap-s);
 }
 
-.app-radio-group--cards.app-radio-group--inline {
+.app-radio-group--cards.app-radio-group--inline .app-radio-group__options {
   display: flex;
 }
 
-.app-radio-group--cards legend {
+.app-radio-group--cards .app-radio-group__options:has(.app-radio__description) {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, calc(12rem * var(--ui-font-scale))), 1fr)
+  );
+}
+
+.app-radio-group:is(.app-radio-group--cards, .app-radio-group--segmented) legend {
   margin-bottom: var(--space-12);
   color: var(--text-1);
 }
 
-.app-radio-group--cards .app-radio {
+.app-radio-group:is(.app-radio-group--cards, .app-radio-group--segmented) .app-radio {
   position: relative;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
   min-height: var(--action-touch-min);
   padding: var(--space-12) var(--space-8);
-  border: 1px solid var(--border-strong);
+  border: var(--control-stroke) solid transparent;
   border-radius: var(--radius-control-m);
   color: var(--text-2);
   text-align: center;
@@ -201,12 +275,15 @@ function change(event: Event): void {
   font-weight: var(--type-body-small-weight);
   letter-spacing: var(--type-body-small-tracking);
 }
+.app-radio-group--cards .app-radio {
+  border-color: var(--border-strong);
+}
 
 .app-radio-group--cards.app-radio-group--inline .app-radio {
   flex: 1 1 max-content;
 }
 
-.app-radio-group--cards .app-radio input {
+.app-radio-group:is(.app-radio-group--cards, .app-radio-group--segmented) .app-radio input {
   inset: 0;
   width: 100%;
   height: 100%;
@@ -222,14 +299,82 @@ function change(event: Event): void {
   transition: var(--theme-transition);
 }
 
-.app-radio-group--cards .app-radio:has(:focus-visible) {
+.app-radio-group--cards .app-radio:not(.app-radio--disabled, :has(input:checked)):hover {
+  background: var(--surface-hover);
+}
+
+.app-radio-group:is(.app-radio-group--cards, .app-radio-group--segmented)
+  .app-radio:has(:focus-visible) {
   outline: var(--focus-outline);
   outline-offset: var(--focus-inset);
 }
 
-@media (pointer: coarse) {
-  .app-radio {
-    min-height: 44px;
-  }
+.app-radio-group--segmented .app-radio-group__options {
+  --app-radio-segment-count: 1;
+  --app-radio-segment-index: 0;
+  --app-radio-segment-width: calc((100% - var(--space-8)) / var(--app-radio-segment-count));
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--app-radio-segment-count), minmax(0, 1fr));
+  gap: 0;
+  padding: var(--space-4);
+  border: var(--control-stroke) solid var(--border);
+  border-radius: var(--radius-control-m);
+  background: var(--surface-2);
+  transition: var(--theme-transition);
+}
+
+.app-radio-group--segmented .app-radio {
+  min-height: var(--control-size-m);
+  padding: var(--space-8) var(--space-4);
+}
+
+.app-radio-group--segmented .app-radio:has(input:checked) {
+  color: var(--accent-text);
+}
+
+.app-radio-group--segmented .app-radio:hover:not(.app-radio--disabled, :has(input:checked)) {
+  color: var(--text-1);
+}
+
+.app-radio-group__indicator {
+  --app-radio-segment-direction: 1;
+  position: absolute;
+  z-index: -1;
+  inset-block: var(--space-4);
+  inset-inline-start: var(--space-4);
+  inline-size: var(--app-radio-segment-width);
+  transform: translate3d(
+    calc(var(--app-radio-segment-index) * var(--app-radio-segment-direction) * 100%),
+    0,
+    0
+  );
+  pointer-events: none;
+  border-radius: var(--radius-control-m);
+  color: transparent;
+  transition:
+    var(--theme-transition),
+    transform var(--motion-control-duration) var(--motion-segment-ease),
+    opacity var(--motion-fast-duration) var(--motion-ease);
+}
+
+/* Switching a palette can repaint the fill without changing the moving layer's geometry. */
+.app-radio-group__indicator::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--control-stroke) solid var(--accent);
+  border-radius: inherit;
+  background: var(--accent-soft);
+  transition: var(--theme-transition);
+}
+
+.app-radio-group__indicator:dir(rtl) {
+  --app-radio-segment-direction: -1;
+}
+
+.app-radio-group__indicator--muted {
+  opacity: 0;
 }
 </style>

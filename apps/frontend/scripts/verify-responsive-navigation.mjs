@@ -73,7 +73,10 @@ async function verifySmallScreenScaleAndLabels() {
   await page.setViewportSize({ width: 500, height: 680 });
   await scale('1');
   await label.waitFor();
-  assert.ok(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await page.waitForFunction(() => {
+    const label = document.querySelector('.app-bottom-nav a[href="/settings"] .app-bottom-nav__label');
+    return label && label.clientWidth > 0 && label.scrollWidth <= label.clientWidth + 1;
+  });
   await scale(override);
 }
 
@@ -119,9 +122,216 @@ async function verifyRouteMotion() {
       });
       assert.equal(measurement.maxOverflow, 0, `Navigation causes horizontal overflow at ${width}px`);
       if (!expectsMotion) assert.equal(measurement.classChanges, 0, 'Reduced motion must skip the route transition');
+
+      const menuTrigger = motionPage.locator('.app-layout__menu-button');
+      await menuTrigger.tap();
+      const menuLayer = motionPage.getByRole('dialog');
+      await menuLayer.waitFor();
+      if (!expectsMotion) {
+        assert.equal(await menuLayer.evaluate(el => el.getAnimations({ subtree: true }).length), 0,
+          'Reduced motion must skip the mobile menu transition');
+      }
     } finally {
       await motionContext.close();
     }
+  }
+}
+
+async function verifyBarScrub() {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`${base}/`);
+  const current = page.locator('.app-bottom-nav a[aria-current="page"][href="/"]');
+  const settings = page.locator('.app-bottom-nav a[href="/settings"]');
+  const label = settings.locator('.app-bottom-nav__label');
+  await current.locator('.app-bottom-nav__label--visible').waitFor();
+  const start = await current.boundingBox();
+  const target = await settings.boundingBox();
+  const x = start.x + start.width / 2;
+  const y = start.y + start.height / 2;
+  const client = await context.newCDPSession(page);
+  const startTouch = () => client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  const moveTouch = (position) => client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: position, y }] });
+  try {
+    await startTouch();
+    await moveTouch(x + 24);
+    await page.waitForFunction(() => parseFloat(document.querySelector('.app-layout__page').style.getPropertyValue('--page-scrub-offset')) < 0);
+    assert.equal(new URL(page.url()).pathname, '/', 'The outgoing page follows the touch before navigation');
+    await client.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await page.waitForFunction(() => document.querySelector('.app-layout__page').style.getPropertyValue('--page-scrub-offset') === '0px');
+    assert.equal(new URL(page.url()).pathname, '/', 'A cancelled swipe restores the same route');
+    await label.evaluate((element) => {
+      const nav = element.closest('nav');
+      window.navLabelWidths = [];
+      nav.addEventListener('pointerup', () => {
+        const startTime = performance.now();
+        const sample = () => {
+          window.navLabelWidths.push(element.getBoundingClientRect().width);
+          if (performance.now() - startTime < 650) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }, { once: true });
+    });
+    await startTouch();
+    for (let step = 1; step <= 5; step++) {
+      await moveTouch(x + (target.x + target.width / 2 - x) * step / 5);
+    }
+    await page.locator('.app-layout__page-preview').getByText('Настройки').waitFor();
+    assert.equal(new URL(page.url()).pathname, '/');
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForURL(`${base}/settings`);
+    await settings.locator('.app-bottom-nav__label--visible').waitFor();
+    await page.waitForFunction(() => {
+      const a = document.querySelector('.app-bottom-nav__link--active');
+      const pill = document.querySelector('.app-bottom-nav__pill');
+      const label = a?.querySelector('.app-bottom-nav__label');
+      const text = label?.querySelector('.app-bottom-nav__label-text');
+      if (!a || !pill || !label || !text) return false;
+      const bounds = a.getBoundingClientRect();
+      const capsule = pill.getBoundingClientRect();
+      return Math.abs(bounds.left - capsule.left) < 1 && Math.abs(bounds.width - capsule.width) < 1
+        && Math.abs(label.getBoundingClientRect().width - text.getBoundingClientRect().width) < 1;
+    });
+    const maximum = (await label.boundingBox()).width;
+    assert.ok((await page.evaluate(() => window.navLabelWidths)).some(width => width > 1 && width < maximum - 1),
+      'The label animates through intermediate widths instead of popping in');
+    const gaps = await settings.evaluate(link => {
+      const nav = link.closest('.app-bottom-nav');
+      const pill = nav.querySelector('.app-bottom-nav__pill').getBoundingClientRect();
+      const outer = nav.getBoundingClientRect();
+      return [pill.top - outer.top, outer.bottom - pill.bottom, outer.right - pill.right];
+    });
+    assert.ok(Math.max(...gaps) - Math.min(...gaps) < 1, 'The outermost capsule has equal vertical and side insets');
+  } finally {
+    await client.detach();
+  }
+}
+
+async function verifySignInPresentation() {
+  const signInContext = await browser.newContext({ viewport: { width: 920, height: 960 } });
+  await mockDefaultBranding(signInContext);
+  await signInContext.addInitScript(() => {
+    localStorage.setItem('platform.locale', 'ru');
+    localStorage.setItem('platform.theme', 'dark');
+    localStorage.setItem('platform.appearance.v1', JSON.stringify({
+      fontScale: 1.4,
+      palettePresetId: 'mt_9009',
+      colorMode: 'custom',
+      accentColor: '#7FA480',
+      backgroundColor: '#EEEBE2',
+    }));
+  });
+  const signIn = await signInContext.newPage();
+  const routes = [
+    ['/login', 'login-password'],
+    ['/admin/login', 'admin-password'],
+    ['/drive', 'admin-password'],
+    ['/operator', 'operator-password'],
+  ];
+  try {
+    await signIn.goto(`${base}/login`);
+    await signIn.locator('#login-email').waitFor();
+    const hasEducation = await signIn.evaluate(() =>
+      document.querySelector('#app').__vue_app__.config.globalProperties.$router.hasRoute('education-login'));
+    if (hasEducation) routes.push(['/education/login', 'education-password']);
+    for (const [path, id] of routes) {
+      await signIn.goto(`${base}${path}`);
+      const form = signIn.locator('.app-sign-in form');
+      const password = form.locator(`#${id}`);
+      await password.waitFor();
+      assert.equal(await form.count(), 1, path);
+      assert.equal(await signIn.locator('html').getAttribute('data-color-mode'), 'custom');
+      if (path === '/drive') {
+        assert.equal(new URL(signIn.url()).searchParams.get('redirect'), '/drive');
+        assert.equal(await signIn.getByRole('heading', { name: 'Вход в Диск', exact: true }).count(), 1);
+      }
+      for (const width of [920, 320]) {
+        await signIn.setViewportSize({ width, height: 980 });
+        await signIn.waitForFunction(() => {
+          const card = document.querySelector('.app-auth-frame__card');
+          const main = card.closest('main');
+          const a = card.getBoundingClientRect();
+          const b = main.getBoundingClientRect();
+          const style = getComputedStyle(main);
+          const top = b.top + parseFloat(style.paddingTop);
+          const bottom = b.bottom - parseFloat(style.paddingBottom);
+          return document.documentElement.scrollWidth <= innerWidth + 1 &&
+            (a.height > bottom - top || Math.abs((a.top + a.bottom - top - bottom) / 2) < 3);
+        });
+      }
+      const eye = form.getByRole('button', { name: 'Показать пароль', exact: true });
+      await eye.hover();
+      assert.equal(await signIn.getByRole('tooltip', { name: 'Показать пароль' }).count(), 0, path);
+      assert.equal(await eye.getAttribute('aria-describedby'), null, path);
+      await eye.focus();
+      await eye.press('Enter');
+      assert.equal(await password.getAttribute('type'), 'text', path);
+      await form.getByRole('button', { name: 'Скрыть пароль', exact: true }).press('Enter');
+      assert.equal(await password.getAttribute('type'), 'password', path);
+      const submit = form.locator('button[type="submit"]');
+      await submit.hover();
+      assert.ok(await submit.evaluate((el) => getComputedStyle(el).transitionDuration.split(',').every(time => parseFloat(time) === 0)), path);
+      if (path === '/admin/login' || path === '/drive') {
+        const alternatives = form.getByRole('button', { name: 'Другие способы входа', exact: true });
+        assert.equal(await alternatives.getAttribute('aria-expanded'), 'false');
+        await alternatives.press('Enter');
+        await form.getByRole('button', { name: 'Войти с ключом доступа', exact: true }).waitFor();
+      }
+    }
+  } finally {
+    await signInContext.close();
+  }
+}
+
+async function verifyOperatorShell() {
+  const operator = await context.newPage();
+  const operatorErrors = [];
+  operator.on('pageerror', (error) => operatorErrors.push(error.message));
+  let revoked = false;
+  await operator.route('**/api/control/**', (request) => {
+    const path = new URL(request.request().url()).pathname;
+    if (path === '/api/control/auth/login') {
+      return request.fulfill({ json: { access_token: 'operator', refresh_token: 'operator-refresh' } });
+    }
+    if (path === '/api/control/operator/me') {
+      return request.fulfill({
+        json: { user: { id: '1', email: 'operator@example.test' }, privacy: false, finance: false, catalog: true },
+      });
+    }
+    if (path === '/api/control/operator/catalog/plans') return request.fulfill({ json: { plans: [] } });
+    if (path === '/api/control/auth/logout') {
+      revoked = request.request().headers().authorization === 'Bearer operator';
+      return request.fulfill({ status: 204 });
+    }
+    return request.fulfill({ status: 404, json: { error: { code: 'resource_not_found' } } });
+  });
+  try {
+    await operator.goto(`${base}/operator`);
+    const nav = operator.locator('.app-bottom-nav');
+    const catalog = nav.locator('a[href="/operator/catalog"]');
+    assert.equal(await catalog.count(), 0, 'catalog shortcut requires an operator session');
+    await operator.locator('#operator-email').fill('operator@example.test');
+    await operator.locator('#operator-password').fill('test-fixture-only');
+    await operator.locator('.app-sign-in button[type="submit"]').click();
+    await catalog.waitFor();
+    const pinnedHeader = await operator.locator('.app-header').elementHandle();
+    const pinnedNav = await nav.elementHandle();
+    await catalog.tap();
+    await operator.waitForURL(`${base}/operator/catalog`);
+    await operator.locator('.catalog-editor').waitFor();
+    assert.equal(await catalog.getAttribute('aria-current'), 'page');
+    assert.equal(await pinnedHeader.evaluate((node) => node === document.querySelector('.app-header')), true);
+    assert.equal(await pinnedNav.evaluate((node) => node === document.querySelector('.app-bottom-nav')), true);
+
+    await operator.getByRole('button', { name: 'Открыть меню', exact: true }).click();
+    const menu = operator.getByRole('dialog', { name: 'Меню', exact: true });
+    await menu.locator('.mobile-menu__footer button').click();
+    await operator.waitForURL(`${base}/operator`);
+    await operator.locator('#operator-email').waitFor();
+    assert.equal(await catalog.count(), 0);
+    assert.equal(revoked, true);
+    assert.deepEqual(operatorErrors, []);
+  } finally {
+    await operator.close();
   }
 }
 
@@ -129,12 +339,22 @@ try {
   await verifySkipLink('/login', 'auth-main');
   await verifySkipLink('/settings', 'main-content');
   await verifySkipLink('/nonexistent-route-for-ux-fixture', 'main-content');
-  assert.equal(
-    await page.locator('.app-layout__mobile-title [aria-current="page"]').innerText(),
-    await page.getByRole('heading', { level: 1 }).innerText(),
-  );
+  assert.equal(await page.locator('main').getByRole('heading', { level: 1 }).count(), 1);
+  assert.equal(await page.locator('.app-header .app-breadcrumbs').count(), 0);
+  await page.goto(`${base}/plans`, { waitUntil: 'domcontentloaded' });
+  const plansHeading = page.locator('main').getByRole('heading', { level: 1 });
+  await plansHeading.waitFor();
+  assert.equal(await plansHeading.count(), 1);
+  assert.equal(await page.locator('.app-header .app-breadcrumbs').count(), 0);
+  assert.equal(await page.locator('main .app-page-header__navigation a[href="/"]').isVisible(), true);
+  assert.equal(await page.locator('.app-bottom-nav a[href="/"]').getAttribute('aria-current'), 'page');
   await page.goto(`${base}/settings`, { waitUntil: 'domcontentloaded' });
   await page.locator('main#main-content').waitFor();
+  await page.locator('.app-settings-page__directory').waitFor();
+  assert.equal(await page.locator('[data-app-scroll]').evaluate(scroller => {
+    const css = getComputedStyle(scroller);
+    return css.paddingBlockEnd === css.paddingBlockStart && !scroller.hasAttribute('data-scroll-overflow');
+  }), true, 'Short pages do not reserve space for scroll clearance');
   await verifySmallScreenScaleAndLabels();
 
   for (const [width, height] of [
@@ -172,26 +392,46 @@ try {
   }
   assert.equal(targets.filter((target) => target.current === 'page').length, 1);
 
-  const mobileTitle = page.locator('.app-layout__mobile-title');
-  assert.equal(
-    (await mobileTitle.locator('.app-breadcrumbs__current').innerText()).trim(),
-    'Настройки',
-  );
-  assert.equal(await mobileTitle.locator('.app-breadcrumbs__overflow').count(), 0);
+  assert.equal(await page.locator('main').getByRole('heading', { level: 1 }).count(), 1);
+  assert.equal(await page.locator('.app-header .app-breadcrumbs').count(), 0);
+  assert.equal(await bottomNav.locator('a[href="/settings"]').getAttribute('aria-current'), 'page');
 
   assert.equal(await page.locator('.app-layout__nav').isVisible(), false);
   const menuButton = page.locator('.app-layout__menu-button');
   assert.equal(await menuButton.isVisible(), true);
 
-  await menuButton.click();
+  await page.locator('[data-settings-section-link="settings-appearance"]').tap();
+  await page.waitForURL(`${base}/settings/appearance`);
+  await page.locator('.appearance-view').waitFor();
+  await page.locator('[data-app-scroll][data-scroll-overflow]').waitFor();
+  assert.equal(await page.locator('[data-app-scroll]').evaluate(scroller => {
+    const css = getComputedStyle(scroller);
+    return parseFloat(css.paddingBlockEnd) > parseFloat(css.paddingBlockStart);
+  }), true, 'Long pages reserve clearance above mobile navigation');
+  await page.waitForFunction(() => !document.querySelector('[data-app-page-transition]'));
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+  const positionBeforeMenu = await page.locator('[data-app-scroll]').evaluate((scroller) => {
+    scroller.scrollTop = 200;
+    return scroller.scrollTop;
+  });
+  assert.ok(positionBeforeMenu > 0);
+  await menuButton.tap();
   const menu = page.getByRole('dialog');
   await menu.waitFor();
+  await page.waitForFunction(() => document.querySelector('.app-header').getBoundingClientRect().bottom >= innerHeight - 1);
   assert.equal(await menu.evaluate((element) => {
-    const header = document.querySelector('.app-header').getBoundingClientRect();
-    const hit = document.elementFromPoint(header.left + header.width / 2, header.top + header.height / 2);
-    return element.contains(hit);
-  }), true, 'the open drawer must cover the sticky header');
+    const header = element.querySelector('.app-header').getBoundingClientRect();
+    const panel = element.querySelector('.app-layout__mobile-menu').getBoundingClientRect();
+    const site = document.querySelector('[data-app-scroll]');
+    const bottomNav = document.querySelector('.app-bottom-nav');
+    return Math.abs(panel.top) < 1 && Math.abs(panel.bottom - header.top) < 1
+      && Math.abs(header.bottom - innerHeight) < 1 && Math.abs(panel.right - innerWidth) < 1
+      && site.inert && site.getBoundingClientRect().top >= innerHeight - 1
+      && bottomNav.inert && bottomNav.getBoundingClientRect().top >= innerHeight;
+  }), true, 'Only the menu and the original header should remain in the viewport');
+  await noHorizontalOverflow();
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'hidden');
+  assert.equal(await page.locator('[data-app-scroll]').evaluate(scroll => getComputedStyle(scroll).overflowY), 'hidden');
   assert.equal(
     await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
     true,
@@ -207,26 +447,63 @@ try {
   }
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => Math.abs(document.querySelector('.app-header').getBoundingClientRect().top) < 1);
+  assert.equal(await page.locator('[data-app-scroll]').evaluate((scroller) => scroller.scrollTop), positionBeforeMenu);
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'visible');
+  assert.equal(await page.locator('[data-app-scroll]').evaluate(scroll => getComputedStyle(scroll).overflowY), 'auto');
   assert.equal(
     await menuButton.evaluate((element) => element === document.activeElement),
     true,
     'focus was not restored to the menu button',
   );
 
+  await menuButton.tap();
+  await menu.waitFor();
+  await menu.getByRole('button', { name: 'Тёмная тема' }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  assert.equal(await menu.isVisible(), true, 'theme changes must preserve the menu');
+  await menu.getByRole('button', { name: /^Язык RU/ }).click();
+  await menu.getByRole('button', { name: /^Language EN/ }).waitFor();
+  await menu.getByRole('button', { name: /^Language EN/ }).click();
+  await menu.getByRole('button', { name: 'Светлая тема' }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.waitForFunction(() => {
+    const header = document.querySelector('.app-header')?.getBoundingClientRect();
+    const menu = document.querySelector('.app-layout__mobile-menu')?.getBoundingClientRect();
+    const footer = document.querySelector('.mobile-menu__footer')?.getBoundingClientRect();
+    const scroll = document.querySelector('.mobile-menu__scroll');
+    return header && menu && footer && scroll && Math.abs(menu.bottom - header.top) < 1
+      && Math.abs(header.bottom - innerHeight) < 1 && footer.bottom <= menu.bottom
+      && scroll.scrollHeight > scroll.clientHeight;
+  });
+  await noHorizontalOverflow();
+  await menu.getByRole('button', { name: 'Закрыть', exact: true }).tap();
+  await menu.waitFor({ state: 'detached' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
+
   await menuButton.click();
   await menu.waitFor();
-  await menu.locator('.mobile-menu__link[href="/"]').click();
-  await page.waitForURL(`${base}/`);
+  assert.equal(await menu.getByRole('link', { name: 'Тарифы', exact: true }).count(), 1);
+  assert.equal(await menu.getByRole('link', { name: 'Настройки', exact: true }).getAttribute('aria-current'), 'page');
+  await menu.getByRole('button', { name: 'Войти', exact: true }).click();
+  await page.waitForURL(`${base}/login`);
   await menu.waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'visible');
   assert.equal(
-    await page.evaluate(() => document.activeElement?.tagName),
-    'MAIN',
+    await page.evaluate(() => document.activeElement?.id),
+    'auth-main',
     'route focus did not move to the page content',
   );
+  await page.goto(`${base}/settings`);
+  await page.locator('.app-bottom-nav a[href="/"]').click();
+  await page.waitForURL(`${base}/`);
 
+  await menuButton.click();
+  await menu.waitFor();
   await page.setViewportSize({ width: 768, height: 900 });
+  await menu.waitFor({ state: 'detached' });
   await page.waitForTimeout(300);
   await noHorizontalOverflow();
   assert.equal(await page.locator('.app-bottom-nav').isVisible(), false);
@@ -239,24 +516,65 @@ try {
   assert.equal(await page.locator('.app-bottom-nav').isVisible(), true);
   assert.equal(await page.locator('.app-layout__menu-button').isVisible(), true);
 
-  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.setViewportSize({ width: 390, height: 768 });
   await page.goto(`${base}/__dev/components`, { waitUntil: 'domcontentloaded' });
-  await page.locator('main#main-content').waitFor();
-  await page.waitForTimeout(400);
-  await page.evaluate(() => window.scrollTo(0, 420));
-  assert.ok((await page.evaluate(() => window.scrollY)) > 0, 'page did not scroll');
-  await page.locator('header nav a[href="/settings"]').click();
+  await page.locator('#demo-time').waitFor();
+  const scroller = page.locator('[data-app-scroll]');
+  await scroller.evaluate((element) => { element.scrollTop = 420; });
+  const initialScroll = await scroller.evaluate((element) => element.scrollTop);
+  assert.ok(initialScroll > 0, 'inner page did not scroll');
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'document scrolled instead of the inner page');
+  await page.evaluate(() => {
+    const nav = document.querySelector('.app-bottom-nav');
+    const header = document.querySelector('.app-header');
+    if (!nav || !header || nav.parentElement !== document.body) throw new Error('Navigation is not pinned outside the scroll container');
+    const trace = { frames: [], stableMount: true, done: false };
+    window.__platformNavTrace = trace;
+    const started = performance.now();
+    const read = () => {
+      const a = nav.getBoundingClientRect();
+      const b = header.getBoundingClientRect();
+      trace.frames.push([a.x, a.y, a.width, a.height, b.x, b.y, b.width, b.height]);
+      trace.stableMount &&= nav === document.querySelector('.app-bottom-nav');
+      if (performance.now() - started < 850) requestAnimationFrame(read);
+      else trace.done = true;
+    };
+    read();
+  });
+  await page.locator('.app-bottom-nav a[href="/settings"]').click();
   await page.waitForURL(`${base}/settings`);
-  await page.waitForTimeout(500);
-  assert.equal(await page.evaluate(() => window.scrollY), 0, 'new route did not reset scroll');
+  await page.locator('.app-settings-page__directory').waitFor();
+  await page.waitForFunction(() => window.__platformNavTrace.done);
+  assert.equal(await scroller.evaluate((element) => element.scrollTop), 0, 'new route did not reset inner scroll');
+  const trace = await page.evaluate(() => window.__platformNavTrace);
+  assert.ok(trace.stableMount && trace.frames.length > 5);
+  const firstFrame = trace.frames[0];
+  assert.ok(trace.frames.every((frame) => frame.every((value, index) => Math.abs(value - firstFrame[index]) < 1)),
+    'Navigation moved during the route transition');
+  await scroller.evaluate((element, target) => {
+    window.__platformScrollBackTrace = [];
+    const started = performance.now();
+    const record = () => {
+      window.__platformScrollBackTrace.push(element.scrollTop);
+      if (Math.abs(element.scrollTop - target) > 1 && performance.now() - started < 3000)
+        requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
+  }, initialScroll);
   await page.goBack();
   await page.waitForURL(`${base}/__dev/components`);
-  await page.waitForTimeout(900);
+  await page.waitForFunction((expected) => Math.abs(document.querySelector('[data-app-scroll]').scrollTop - expected) < 1, initialScroll);
   assert.ok(
-    (await page.evaluate(() => window.scrollY)) > 0,
-    'back navigation did not restore the saved scroll position',
+    (await scroller.evaluate((element) => element.scrollTop)) === initialScroll,
+    'Back did not restore the inner scroll position',
   );
+  assert.ok(await page.evaluate(target =>
+    window.__platformScrollBackTrace.some(top => top > 2 && top < target - 2), initialScroll,
+  ), 'Back jumps instead of smoothly restoring the saved vertical position');
 
+  await verifyBarScrub();
+  await verifySignInPresentation();
+  await verifyOperatorShell();
   assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);
   await verifyRouteMotion();
   console.log('RESPONSIVE NAVIGATION CHECKS PASSED');

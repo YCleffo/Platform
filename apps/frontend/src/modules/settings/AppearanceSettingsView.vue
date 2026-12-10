@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   DEFAULT_APPEARANCE,
@@ -7,16 +7,17 @@ import {
   type AppearancePreset,
   type Density,
 } from '@/app/appearance';
+import { resetLocale, setLocale, useLocalePreference } from '@/shared/i18n';
 import { useTheme } from '@/app/theme';
-import { setLocale } from '@/shared/i18n';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
 import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppearanceThemeSection from './AppearanceThemeSection.vue';
 import AppearanceColorSection from './AppearanceColorSection.vue';
 import AppearanceMotionSection from './AppearanceMotionSection.vue';
-import AppearancePreview from './AppearancePreview.vue';
 
 const { t, locale } = useI18n();
 const {
@@ -27,8 +28,31 @@ const {
   activePreset,
   beginEdit,
   endEdit,
+  isDefault,
+  hasPaletteColorOverrides,
+  resetPalette,
+  applyPalettePreset,
+  previewPalettePreset,
+  resetAppearance,
 } = useAppearance();
-const { resolved } = useTheme();
+
+const { theme, setTheme } = useTheme();
+const { isDeviceLocale } = useLocalePreference();
+const controls = ref<HTMLElement>();
+onBeforeUnmount(() => previewPalettePreset());
+const confirmReset = ref(false);
+const showResetAll = computed(
+  () => !isDefault.value || theme.value !== 'system' || !isDeviceLocale.value,
+);
+
+async function resetAll(): Promise<void> {
+  confirmReset.value = false;
+  resetAppearance();
+  setTheme('system');
+  resetLocale();
+  await nextTick();
+  controls.value?.querySelector<HTMLButtonElement>('#appearance-language')?.focus();
+}
 const densities: Density[] = ['compact', 'comfortable', 'spacious'];
 const densityOptions = computed(() =>
   densities.map((density) => ({ value: density, label: t(`appearance.density_${density}`) })),
@@ -38,62 +62,91 @@ function selectDensity(value: string): void {
   if (density) updateAppearance({ density });
 }
 const presets: AppearancePreset[] = ['default', 'compact', 'reading'];
-const advancedOpen = ref(true);
-const numeric = [
-  { key: 'fontScale', id: 'font-scale', min: 0.9, max: 1.4, step: 0.05, unit: '%' },
-  { key: 'spacingScale', id: 'spacing-scale', min: 0.75, max: 1.25, step: 0.05, unit: '%' },
-  { key: 'buttonPaddingX', id: 'button-x', min: 8, max: 32, step: 1, unit: 'px' },
-  { key: 'buttonPaddingY', id: 'button-y', min: 6, max: 16, step: 1, unit: 'px' },
-  { key: 'radiusScale', id: 'radius-scale', min: 0, max: 1.5, step: 0.1, unit: '%' },
+const presetOptions = computed(() =>
+  presets.map((value) => ({
+    id: `appearance-preset-${value}`,
+    value,
+    label: t(`appearance.preset_${value}`),
+  })),
+);
+function selectPreset(value: string): void {
+  const preset = presets.find((option) => option === value);
+  if (preset) applyPreset(preset);
+}
+const sizingGroups = [
+  {
+    id: 'appearance-sizing-controls',
+    label: 'appearance.sizingControls',
+    ranges: [
+      { key: 'fontScale', id: 'font-scale', min: 0.9, max: 1.4, step: 0.05, unit: '%' },
+      { key: 'radiusScale', id: 'radius-scale', min: 0, max: 1.5, step: 0.1, unit: '%' },
+    ],
+  },
+  {
+    id: 'appearance-advanced',
+    label: 'appearance.advanced',
+    ranges: [
+      { key: 'spacingScale', id: 'spacing-scale', min: 0.75, max: 1.25, step: 0.05, unit: '%' },
+      { key: 'buttonPaddingX', id: 'button-x', min: 8, max: 32, step: 1, unit: 'px' },
+      { key: 'buttonPaddingY', id: 'button-y', min: 6, max: 16, step: 1, unit: 'px' },
+    ],
+  },
 ] as const;
 </script>
 
 <template>
-  <div class="appearance-view">
-    <div class="appearance-view__controls">
-      <AppearanceThemeSection
-        :locale="locale"
-        @update:locale="setLocale"
-      />
+  <div
+    ref="controls"
+    class="appearance-view"
+  >
+    <AppearanceThemeSection
+      :locale="locale"
+      @update:locale="setLocale"
+    />
 
-      <AppearanceColorSection
-        :appearance="appearance"
-        :resolved-theme="resolved"
-        @update="updateAppearance"
-      />
+    <AppearanceColorSection
+      :appearance="appearance"
+      :show-reset="hasPaletteColorOverrides"
+      @update="updateAppearance"
+      @palette-preset="applyPalettePreset"
+      @palette-preview="previewPalettePreset"
+      @reset="resetPalette"
+      @begin-edit="beginEdit"
+      @end-edit="endEdit"
+    />
 
-      <AppSettingsSection :title="$t('appearance.sizes')">
-        <h3 class="appearance-view__presets-title">{{ $t('appearance.presets') }}</h3>
-        <p class="appearance-view__note">{{ $t('appearance.presetsHint') }}</p>
-        <div
-          class="appearance-view__presets"
-          role="group"
-          :aria-label="$t('appearance.presets')"
-        >
-          <button
-            v-for="preset in presets"
-            :id="`appearance-preset-${preset}`"
-            :key="preset"
-            type="button"
-            class="appearance-preset"
-            :aria-pressed="activePreset === preset"
-            @click="applyPreset(preset)"
-          >
-            <strong>{{ $t(`appearance.preset_${preset}`) }}</strong>
-            <span>{{ $t(`appearance.preset_${preset}_hint`) }}</span>
-          </button>
-        </div>
-        <AppRadioGroup
-          class="appearance-view__density"
-          name="appearance-density"
-          variant="cards"
-          :label="$t('appearance.density')"
-          :model-value="appearance.density"
-          :options="densityOptions"
-          @update:model-value="selectDensity"
-        />
+    <AppSettingsSection
+      :title="$t('appearance.sizes')"
+      :help="$t('appearance.presetsHint')"
+    >
+      <AppRadioGroup
+        class="appearance-view__sizing-choice"
+        name="appearance-preset"
+        variant="segmented"
+        hide-label
+        :label="$t('appearance.presets')"
+        :model-value="activePreset ?? ''"
+        :options="presetOptions"
+        @update:model-value="selectPreset"
+      />
+      <AppRadioGroup
+        class="appearance-view__sizing-choice"
+        name="appearance-density"
+        variant="segmented"
+        :label="$t('appearance.density')"
+        :model-value="appearance.density"
+        :options="densityOptions"
+        @update:model-value="selectDensity"
+      />
+      <AppDisclosure
+        v-for="group in sizingGroups"
+        :id="group.id"
+        :key="group.id"
+        :label="$t(group.label)"
+        divided
+      >
         <AppRange
-          v-for="control in numeric.slice(0, 1)"
+          v-for="control in group.ranges"
           :id="`appearance-${control.id}`"
           :key="control.key"
           :model-value="appearance[control.key]"
@@ -108,141 +161,46 @@ const numeric = [
           @start="beginEdit"
           @end="endEdit"
         />
-        <AppDisclosure
-          id="appearance-advanced"
-          v-model="advancedOpen"
-          class="appearance-view__advanced"
-          :label="$t('appearance.advanced')"
-        >
-          <AppRange
-            v-for="control in numeric.slice(1)"
-            :id="`appearance-${control.id}`"
-            :key="control.key"
-            :model-value="appearance[control.key]"
-            :label="$t(`appearance.${control.key}`)"
-            :min="control.min"
-            :max="control.max"
-            :step="control.step"
-            :default-value="DEFAULT_APPEARANCE[control.key]"
-            :multiplier="control.unit === '%' ? 100 : 1"
-            :suffix="control.unit === '%' ? '%' : ` ${$t('appearance.pixels')}`"
-            @update:model-value="updateAppearance({ [control.key]: $event })"
-            @start="beginEdit"
-            @end="endEdit"
-          />
-        </AppDisclosure>
-      </AppSettingsSection>
+      </AppDisclosure>
+    </AppSettingsSection>
 
-      <AppearanceMotionSection
-        :appearance="appearance"
-        :system-reduced="systemReduced"
-        @update="updateAppearance"
-        @begin-edit="beginEdit"
-        @end-edit="endEdit"
-      />
-    </div>
-
-    <AppearancePreview :density="appearance.density" />
+    <AppearanceMotionSection
+      :appearance="appearance"
+      :system-reduced="systemReduced"
+      @update="updateAppearance"
+      @begin-edit="beginEdit"
+      @end-edit="endEdit"
+    />
+    <AppButton
+      id="appearance-reset-all"
+      :class="{ 'layout-hidden': !showResetAll }"
+      :aria-hidden="!showResetAll || undefined"
+      :disabled="!showResetAll"
+      variant="secondary"
+      leading-icon="restart"
+      block
+      @click="confirmReset = true"
+    >
+      {{ $t('appearance.resetAll') }}
+    </AppButton>
+    <AppConfirmDialog
+      v-model="confirmReset"
+      :title="$t('appearance.resetAllConfirmTitle')"
+      :description="$t('appearance.resetAllConfirmHint')"
+      :confirm-label="$t('appearance.resetAllConfirm')"
+      @confirm="resetAll"
+    />
   </div>
 </template>
 
 <style scoped>
 .appearance-view {
   display: grid;
-  gap: var(--space-24);
-  align-items: start;
-  min-width: 0;
-}
-.appearance-view__controls {
-  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-20);
   min-width: 0;
 }
-.appearance-view__advanced {
-  border-top: 1px solid var(--border);
-  padding-top: var(--space-12);
-  transition: var(--theme-transition);
-}
-.appearance-view__advanced summary {
-  cursor: pointer;
-  color: var(--accent-text);
-  font-size: var(--type-body-medium-emphasis-size);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  padding: var(--space-8) 0;
-  transition: var(--theme-transition);
-}
-.appearance-view__presets-title {
-  font-size: var(--type-body-medium-emphasis-size);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  margin-bottom: var(--space-8);
-}
-.appearance-view__presets {
-  display: grid;
-  gap: var(--gap-s);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
-  margin: var(--space-16) 0 var(--space-24);
-}
-.appearance-preset {
-  display: grid;
-  gap: var(--space-6);
-  align-content: start;
-  padding: var(--space-12);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control-m);
-  text-align: left;
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-.appearance-preset strong {
-  font-size: var(--type-body-medium-emphasis-size);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  overflow-wrap: anywhere;
-}
-.appearance-preset span {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-.appearance-preset:hover {
-  background: var(--surface-hover);
-  transition: var(--theme-transition);
-}
-.appearance-preset[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  transition: var(--theme-transition);
-}
-.appearance-preset[aria-pressed='true'] strong {
-  color: var(--accent-text);
-  transition: var(--theme-transition);
-}
-.appearance-view__density {
-  margin-block-end: var(--space-20);
-}
-.appearance-view__note {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-2);
-  transition: var(--theme-transition);
-}
-@media (min-width: 1024px) {
-  .appearance-view {
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.65fr);
-  }
-  .appearance-view__preview {
-    position: sticky;
-    top: calc(var(--control-h-l) + var(--space-24));
-  }
+.appearance-view__sizing-choice {
+  margin-bottom: var(--space-12);
 }
 </style>

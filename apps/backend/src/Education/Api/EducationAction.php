@@ -48,6 +48,7 @@ final readonly class EducationAction
             $permission = match ($operation) {
                 'groups', 'group', 'group_students', 'students', 'candidates', 'create_group', 'update_group',
                 'archive_group', 'enroll_student', 'remove_group_student', 'transfer_student',
+                'group_links', 'link_group', 'unlink_group', 'group_scheduled_lessons', 'group_attendance',
                 'group_journal', 'student', 'student_attendance', 'student_results', 'student_progress',
                 'invite_student', 'revoke_student_account' => 'education.people.manage',
                 'create_lesson', 'update_lesson', 'complete_lesson', 'cancel_lesson', 'create_event',
@@ -108,8 +109,8 @@ final readonly class EducationAction
                 }
                 return $responses->success($education->upload($scope, $upload, $lessonId, $purpose === 'avatar'))->withStatus(201);
             }
-            $studentId = $route->getArgument('studentId');
-            $result = $education->write($operation, $scope, $body, $id, is_string($studentId) ? $studentId : null, $identity);
+            $relatedId = $route->getArgument(in_array($operation, ['link_group', 'unlink_group'], true) ? 'groupId' : 'studentId');
+            $result = $education->write($operation, $scope, $body, $id, is_string($relatedId) ? $relatedId : null, $identity);
             return $responses->success($result)->withStatus(in_array(
                 $operation,
                 ['create_group', 'enroll_student', 'create_lesson', 'create_event',

@@ -89,13 +89,93 @@ final readonly class EducationRosterService
     }
 
     /**
+     * @param array<array-key,mixed> $query
+     * @return array<string,mixed>
+     */
+    public function groups(Scope $scope, int $offset, array $query): array
+    {
+        $active = $query['activeOnly'] ?? '0';
+        if (!in_array($active, ['0', '1'], true)) {
+            throw new EducationError(422, 'invalid_input');
+        }
+        $sameOwnerAs = isset($query['sameOwnerAs']) ? Input::uuid($query['sameOwnerAs']) : null;
+        $studentId = isset($query['studentId']) ? Input::uuid($query['studentId']) : null;
+        if ($sameOwnerAs !== null) {
+            $this->lessons->group($scope, $sameOwnerAs);
+        }
+        if ($studentId !== null) {
+            $this->students->assertStudent($scope, $studentId);
+        }
+        $rows = $this->store->groups($scope, $offset, [
+            'activeOnly' => $active === '1',
+            'q' => EducationPage::optionalText($query['q'] ?? null, 160),
+            'id' => isset($query['id']) ? Input::uuid($query['id']) : null,
+            'excludeId' => isset($query['excludeId']) ? Input::uuid($query['excludeId']) : null,
+            'sameOwnerAs' => $sameOwnerAs,
+            'studentId' => $studentId,
+        ]);
+        return EducationPage::resourcePage($this->access, $scope, $rows, $offset, 'group');
+    }
+
+    /** @return array<string,mixed> */
+    public function groupLinks(Scope $scope, string $id, int $offset): array
+    {
+        $this->lessons->group($scope, $id);
+        $items = [];
+        $skipped = 0;
+        // Offsets and the lookahead count visible neighbors only, including privacy restrictions.
+        for ($start = 0; count($items) < 51; $start += 51) {
+            $rows = $this->store->groupLinks($scope, $id, $start);
+            foreach ($rows as $row) {
+                if (!$this->access->resourceAllowed($scope->personId, 'group', (string) $row['id'])) {
+                    continue;
+                }
+                if ($skipped < $offset) {
+                    $skipped++;
+                } else {
+                    $items[] = $row;
+                    if (count($items) === 51) {
+                        break;
+                    }
+                }
+            }
+            if (count($rows) < 51) {
+                break;
+            }
+        }
+        return EducationPage::page($items, $offset);
+    }
+
+    /**
+     * @param array<array-key,mixed> $input
+     * @return array{updated:true}
+     */
+    public function setGroupLink(Scope $scope, string $id, string $target, array $input, bool $linked): array
+    {
+        Input::only($input, []);
+        if ($id === $target) {
+            throw new EducationError(422, 'same_group');
+        }
+        $this->lessons->group($scope, $id);
+        $this->lessons->group($scope, $target);
+        $pair = [$id, $target];
+        sort($pair, SORT_STRING);
+        $this->store->setGroupLink($scope, $pair[0], $pair[1], $linked);
+        return ['updated' => true];
+    }
+
+    /**
      * @param array<array-key,mixed> $input
      * @return array<string,mixed>
      */
     public function createGroup(Scope $scope, array $input): array
     {
-        Input::only($input, ['name']);
-        return $this->store->createGroup($scope, Input::text($input['name'] ?? null, 160));
+        Input::only($input, ['name', 'id']);
+        return $this->store->createGroup(
+            $scope,
+            self::groupName($input['name'] ?? null),
+            array_key_exists('id', $input) ? Input::uuid($input['id']) : null,
+        );
     }
 
     /**
@@ -106,7 +186,13 @@ final readonly class EducationRosterService
     {
         Input::only($input, ['name']);
         $this->lessons->assertGroupMutable($this->lessons->group($scope, $id));
-        return $this->store->updateGroup($scope, $id, Input::text($input['name'] ?? null, 160));
+        return $this->store->updateGroup($scope, $id, self::groupName($input['name'] ?? null));
+    }
+
+    private static function groupName(mixed $name): string
+    {
+        $trimmed = is_string($name) ? preg_replace('/^\s+|\s+$/u', '', $name) : null;
+        return Input::text($trimmed, 160);
     }
 
     /** @return array<string,mixed> */
@@ -122,21 +208,27 @@ final readonly class EducationRosterService
      */
     public function enrollStudent(Scope $scope, array $input): array
     {
-        Input::only($input, ['personId', 'groupId']);
-        $person = Input::uuid($input['personId'] ?? null);
+        Input::only($input, ['personId', 'groupId', 'studentId']);
+        if (array_key_exists('personId', $input) === array_key_exists('studentId', $input)) {
+            throw new EducationError(422, 'invalid_input');
+        }
+        $student = array_key_exists('studentId', $input) ? Input::uuid($input['studentId']) : null;
+        $person = $student === null
+            ? Input::uuid($input['personId'] ?? null)
+            : (string) $this->students->assertStudent($scope, $student)['personId'];
         $group = Input::uuid($input['groupId'] ?? null);
         $this->lessons->assertGroupMutable($this->lessons->group($scope, $group));
         if (!$this->access->member($person, $scope->organizationId)) {
             throw new EducationError(403, 'person_outside_organization');
         }
-        return $this->store->enrollStudent($scope, $person, $group);
+        return $this->store->enrollStudent($scope, $person, $group, $this->clock, $student);
     }
 
     /** @return array<string,mixed> */
     public function removeGroupStudent(Scope $scope, string $groupId, string $studentId): array
     {
         $this->lessons->assertGroupMutable($this->lessons->group($scope, $groupId));
-        $this->store->removeGroupStudent($scope, $groupId, $studentId);
+        $this->store->removeGroupStudent($scope, $groupId, $studentId, $this->clock);
         return ['updated' => true];
     }
 
@@ -153,7 +245,7 @@ final readonly class EducationRosterService
         }
         $this->lessons->assertGroupMutable($this->lessons->group($scope, $groupId));
         $this->lessons->assertGroupMutable($this->lessons->group($scope, $target));
-        $this->store->transferStudent($scope, $groupId, $target, $studentId);
+        $this->store->transferStudent($scope, $groupId, $target, $studentId, $this->clock);
         return ['updated' => true];
     }
 

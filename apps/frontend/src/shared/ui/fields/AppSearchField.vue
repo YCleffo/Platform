@@ -11,12 +11,14 @@ withDefaults(
     label: string;
     modelValue: string;
     placeholder?: string;
+    showLabel?: boolean;
     size?: 's' | 'm' | 'l';
     disabled?: boolean;
     loading?: boolean;
   }>(),
   {
     placeholder: undefined,
+    showLabel: false,
     disabled: false,
     loading: false,
   },
@@ -48,11 +50,11 @@ function clear(): void {
     :id="id"
     :model-value="modelValue"
     :label="label"
-    :placeholder="placeholder ?? label"
+    :placeholder="placeholder ?? (showLabel ? undefined : label)"
     type="search"
     :size="size"
     :disabled="disabled"
-    hide-label
+    :hide-label="!showLabel"
     @update:model-value="onInput"
     @keydown.enter="emit('submit')"
   >

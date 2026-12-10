@@ -32,11 +32,13 @@ interface ActivityDomainPolicyInterface
         array $activityRow,
     ): bool;
 
+    /** Creating assignments runs in the insert transaction so the domain can lock mutable targets. */
     public function canAssignTarget(
         AuthenticatedIdentity $identity,
         string $organizationId,
         string $targetType,
         string $targetId,
+        bool $creating = false,
     ): bool;
 
     /**

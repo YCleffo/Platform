@@ -8,6 +8,7 @@ import { notificationsApi } from '@/shared/api/notificationsApi';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import NotificationsCenterView from './NotificationsCenterView.vue';
 import { notificationTarget } from './notificationTarget';
 
@@ -61,29 +62,26 @@ watch(
 </script>
 
 <template>
-  <AppPage
-    class="unotif-page"
-    width="wide"
-  >
-    <template #toolbar>
-      <AppDropdown
-        v-if="canUse && operations.organizations.length > 1"
-        v-model="activeOrg"
-        :label="$t('workspace.organizationLabel')"
-        :options="operations.organizations.map((org) => ({ value: org.id, label: org.name }))"
-      />
-    </template>
-
+  <AppPage width="wide">
     <NotificationsCenterView
       v-if="activeOrg && personId && canUse"
       :organization-id="activeOrg"
       :person-id="personId"
       :heading-level="1"
-    />
-    <AppEmptyState
-      v-else
-      :title="$t('nav.notifications')"
-      :description="$t('workspace.notificationsNoScope')"
-    />
+    >
+      <template #context>
+        <AppDropdown
+          v-if="operations.organizations.length > 1"
+          v-model="activeOrg"
+          :label="$t('workspace.organizationLabel')"
+          :options="operations.organizations.map((org) => ({ value: org.id, label: org.name }))"
+          show-label
+        />
+      </template>
+    </NotificationsCenterView>
+    <template v-else>
+      <AppPageHeader :title="$t('nav.notifications')" />
+      <AppEmptyState :title="$t('workspace.notificationsNoScope')" />
+    </template>
   </AppPage>
 </template>

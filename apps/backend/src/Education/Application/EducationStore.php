@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Core\Time\Application\ClockInterface;
+
 /** The module owns these records; all SQL belongs to its infrastructure adapter. */
 interface EducationStore
 {
@@ -11,12 +13,18 @@ interface EducationStore
     public function teacherOrganizations(string $accountId, string $personId): array;
     public function teacherExists(Scope $scope): bool;
     public function grantTeacher(string $organizationId, string $accountId, string $personId): void;
-    /** @return list<array<string,mixed>> */
-    public function groups(Scope $scope, int $offset): array;
+    /**
+     * @param array{activeOnly?:bool,q?:?string,id?:?string,excludeId?:?string,sameOwnerAs?:?string,studentId?:?string} $filters
+     * @return list<array<string,mixed>>
+     */
+    public function groups(Scope $scope, int $offset, array $filters = []): array;
     /** @return array<string,mixed>|null */
-    public function group(Scope $scope, string $id): ?array;
+    public function group(Scope $scope, string $id, bool $lock = false): ?array;
+    /** @return list<array<string,mixed>> */
+    public function groupLinks(Scope $scope, string $id, int $offset): array;
+    public function setGroupLink(Scope $scope, string $first, string $second, bool $linked): void;
     /** @return array<string,mixed> */
-    public function createGroup(Scope $scope, string $name): array;
+    public function createGroup(Scope $scope, string $name, ?string $id = null): array;
     /** @return array<string,mixed> */
     public function updateGroup(Scope $scope, string $id, string $name): array;
     /** @return array<string,mixed> */
@@ -26,9 +34,13 @@ interface EducationStore
     /** @return list<array<string,mixed>> */
     public function students(Scope $scope, int $offset): array;
     /** @return array<string,mixed> */
-    public function enrollStudent(Scope $scope, string $personId, string $groupId): array;
-    public function removeGroupStudent(Scope $scope, string $groupId, string $studentId): void;
-    public function transferStudent(Scope $scope, string $sourceGroupId, string $targetGroupId, string $studentId): void;
+    public function enrollStudent(Scope $scope, string $personId, string $groupId, ClockInterface $clock, ?string $expectedStudentId = null): array;
+    public function removeGroupStudent(Scope $scope, string $groupId, string $studentId, ClockInterface $clock): void;
+    public function transferStudent(Scope $scope, string $sourceGroupId, string $targetGroupId, string $studentId, ClockInterface $clock): void;
+    /** @return list<array<string,mixed>> */
+    public function groupScheduledLessons(Scope $scope, string $groupId, int $offset): array;
+    /** @return list<array<string,mixed>> */
+    public function groupAttendanceLessons(Scope $scope, string $groupId, string $start, string $end, int $offset): array;
     /** @return list<array<string,mixed>> */
     public function lessons(Scope $scope, string $from, string $to): array;
     /** @return array<string,mixed>|null */
@@ -49,9 +61,12 @@ interface EducationStore
     public function completeLesson(Scope $scope, string $id, string $now): array;
     /** @return array<string,mixed> */
     public function cancelLesson(Scope $scope, string $id): array;
-    /** @return list<array<string,mixed>> */
-    public function participants(Scope $scope, string $lessonId): array;
-    public function markAttendance(Scope $scope, string $lessonId, string $studentId, string $status): void;
+    /**
+     * @param list<string> $lessonIds
+     * @return list<array<string,mixed>>
+     */
+    public function attendanceParticipants(Scope $scope, array $lessonIds, ?string $studentId = null): array;
+    public function markAttendance(Scope $scope, string $lessonId, string $studentId, string $status, ClockInterface $clock): void;
     /** @return list<array<string,mixed>> */
     public function events(Scope $scope, string $from, string $to): array;
     /**
@@ -91,7 +106,16 @@ interface EducationStore
     /** @return list<array<string,mixed>> */
     public function lessonResultRevisions(Scope $scope, string $lessonId, string $studentId): array;
     /** @return list<array<string,mixed>> */
-    public function journal(Scope $scope, string $groupId, string $from, string $to, ?string $studentId, int $offset): array;
+    public function journal(
+        Scope $scope,
+        string $groupId,
+        string $from,
+        string $to,
+        ?string $studentId,
+        int $offset,
+        ?string $programId = null,
+        ?string $resultStatus = null,
+    ): array;
     /**
      * @param list<string> $lessonIds
      * @return list<array<string,mixed>>

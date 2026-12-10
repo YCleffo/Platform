@@ -1,24 +1,69 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { TEXT_LIMITS } from '@/shared/validation/textLimits';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppSortableList from '@/shared/ui/fields/AppSortableList.vue';
+import AppDataTable, {
+  type AppDataTableColumn,
+  type AppDataTableSort,
+} from '@/shared/ui/data/AppDataTable.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import { tableRowCommand } from '@/shared/ui/data/tableCommands';
+import { useTableRowClipboard } from '@/shared/ui/data/useTableRowClipboard';
+import { shortcutLabel } from '@/shared/navigation/shortcuts';
+import { useToast } from '@/shared/composables/useToast';
 import { AppIcon, LayoutGrid, Pencil, Settings } from '@/shared/ui/icons';
 import type { DropdownOption, MenuItem } from '@/shared/ui/menus/types';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const toast = useToast();
+const demoGrid = useTemplateRef<HTMLDivElement>('demoGrid');
+
+watch(
+  demoGrid,
+  (grid, _previous, cleanup) => {
+    if (!grid) return;
+    const cards = Array.from(grid.children) as HTMLElement[];
+
+    const pack = () => {
+      const style = getComputedStyle(grid);
+      const row = parseFloat(style.getPropertyValue('--demo-row-size'));
+      const gap = parseFloat(style.columnGap);
+      // Let CSS place cards in source order. Only their vertical spans need measuring.
+      const spans = cards.map((card) =>
+        Math.ceil((card.getBoundingClientRect().height + gap) / row),
+      );
+      cards.forEach((card, index) => {
+        const span = `span ${spans[index]}`;
+        if (card.style.gridRowEnd !== span) card.style.gridRowEnd = span;
+      });
+    };
+
+    pack();
+    grid.classList.add('components-view__grid--packed');
+    const observer = new ResizeObserver(pack);
+    cards.forEach((card) => observer.observe(card, { box: 'border-box' }));
+    cleanup(() => observer.disconnect());
+  },
+  { flush: 'post' },
+);
+
 const single = ref('ru');
 const searchable = ref('en');
 const multiple = ref<string[]>(['ru']);
@@ -38,9 +83,17 @@ const allExamples = computed({
 });
 const someExamples = computed(() => selectedExamples.value.some(Boolean) && !allExamples.value);
 const switchExample = ref(true);
-const formName = ref('Changed');
+const editedFormName = ref<string>();
+const formName = computed({
+  get: () => editedFormName.value ?? t('controls.formExampleName'),
+  set: (value: string) => (editedFormName.value = value),
+});
 const formUpdates = ref(true);
-const notes = ref('Notes stay in the shared field shell.');
+const editedNotes = ref<string>();
+const notes = computed({
+  get: () => editedNotes.value ?? t('controls.notesExample'),
+  set: (value: string) => (editedNotes.value = value),
+});
 const sortableItems = ref(['Русский', 'English', 'Deutsch', 'Español', 'Français', '日本語']);
 const languages = [
   { value: 'ru', label: 'Русский' },
@@ -50,6 +103,98 @@ const languages = [
   { value: 'fr', label: 'Français' },
   { value: 'ja', label: '日本語' },
 ];
+const tableSort = ref<AppDataTableSort | null>(null);
+const tableFilter = ref('all');
+const tableLanguages = ref(languages.slice(0, 3).map((row) => ({ ...row, id: row.value })));
+type TableLanguage = (typeof tableLanguages.value)[number];
+const tableEditOpen = ref(false);
+const tableDeleteOpen = ref(false);
+const tableDraft = ref<TableLanguage>({ id: '', label: '', value: '' });
+const rowToDelete = ref<TableLanguage | null>(null);
+let nextDemoRow = 0;
+const rowClipboard = useTableRowClipboard({
+  rows: tableLanguages,
+  key: (row) => row.id,
+  snapshot: (row) => ({ ...row }),
+  clone: (row) => ({ ...row, id: `new-language-${++nextDemoRow}` }),
+});
+const tableFilters = computed(() => [
+  { value: 'all', label: t('controls.adaptiveTableAllLanguages') },
+  ...tableLanguages.value.map(({ id, label }) => ({ value: id, label })),
+]);
+const tableColumns = computed<AppDataTableColumn<TableLanguage>[]>(() => [
+  { key: 'label', label: t('menus.language'), sortable: true, mobile: 'primary' },
+  { key: 'value', label: t('configuration.code'), mobile: 'secondary' },
+]);
+const tableRows = computed(() => {
+  const rows = tableLanguages.value.filter(
+    (row) => tableFilter.value === 'all' || row.id === tableFilter.value,
+  );
+  if (!tableSort.value) return rows;
+  const direction = tableSort.value.direction === 'asc' ? 1 : -1;
+  return rows.sort((a, b) => a.label.localeCompare(b.label, locale.value) * direction);
+});
+const canSaveTableRow = computed(() =>
+  Boolean(tableDraft.value.label.trim() && tableDraft.value.value.trim()),
+);
+
+function editTableRow(row: TableLanguage): void {
+  tableDraft.value = { ...row };
+  tableEditOpen.value = true;
+}
+
+function saveTableRow(): void {
+  if (!canSaveTableRow.value) return;
+  const { id, label, value } = tableDraft.value;
+  tableLanguages.value = tableLanguages.value.map((row) =>
+    row.id === id ? { id, label: label.trim(), value: value.trim() } : row,
+  );
+  tableEditOpen.value = false;
+}
+
+function askToDeleteTableRow(row: TableLanguage): void {
+  rowToDelete.value = row;
+  tableDeleteOpen.value = true;
+}
+
+function demoTableMenu(row: TableLanguage): readonly MenuItem[] {
+  return [
+    tableRowCommand('edit', t),
+    tableRowCommand('duplicate', t),
+    { id: 'clipboard-divider', kind: 'separator', label: '' },
+    tableRowCommand('copy', t),
+    tableRowCommand('cut', t),
+    tableRowCommand('paste', t, !rowClipboard.canPaste(row)),
+    { id: 'delete-divider', kind: 'separator', label: '' },
+    tableRowCommand('delete', t),
+  ];
+}
+
+function runDemoTableCommand(item: MenuItem, row: TableLanguage): void {
+  if (item.id === 'edit') editTableRow(row);
+  if (item.id === 'delete') askToDeleteTableRow(row);
+  if (item.id === 'copy' || item.id === 'cut') {
+    rowClipboard[item.id](row);
+    toast.success(t(item.id === 'copy' ? 'dataTable.rowCopied' : 'dataTable.rowCut'));
+  }
+  if (
+    (item.id === 'duplicate' && rowClipboard.duplicate(row)) ||
+    (item.id === 'paste' && rowClipboard.paste(row))
+  ) {
+    tableSort.value = null;
+    tableFilter.value = 'all';
+  }
+}
+
+async function deleteTableRow(): Promise<void> {
+  if (!rowToDelete.value) return;
+  const { id } = rowToDelete.value;
+  tableLanguages.value = tableLanguages.value.filter((row) => row.id !== id);
+  if (tableFilter.value === id) tableFilter.value = 'all';
+  tableDeleteOpen.value = false;
+  await nextTick();
+  document.getElementById('demo-table-filter')?.focus({ preventScroll: true });
+}
 const options = computed<DropdownOption[]>(() => [
   ...languages,
   { value: 'disabled', label: t('menus.unavailable'), disabled: true },
@@ -98,69 +243,157 @@ const contextItems = computed<MenuItem[]>(() => [
   <div class="components-view">
     <AppPageHeader
       :title="$t('menus.demoTitle')"
+      title-visually-hidden
       size="m"
     />
-    <div class="components-view__grid">
-      <AppCard class="components-view__temporal">
-        <h2>{{ $t('picker.example') }}</h2>
-        <p>{{ $t('picker.hint') }}</p>
+    <AppPageSection
+      :title="$t('controls.adaptiveTable')"
+      :help="$t('controls.adaptiveTableHint')"
+    >
+      <AppDataTable
+        id="demo-adaptive-list"
+        v-model:sort="tableSort"
+        :columns="tableColumns"
+        :rows="tableRows"
+        :label="$t('controls.adaptiveTable')"
+        :empty="$t('controls.adaptiveTableEmpty')"
+        :row-menu="demoTableMenu"
+        local-search
+        @row-command="runDemoTableCommand"
+        row-key="id"
+        mobile-layout="accordion"
+        compact
+        framed
+      >
+        <template #filters>
+          <AppDropdown
+            id="demo-table-filter"
+            v-model="tableFilter"
+            :options="tableFilters"
+            :label="$t('menus.language')"
+            show-label
+          />
+        </template>
+      </AppDataTable>
+    </AppPageSection>
+    <AppDialog
+      v-model="tableEditOpen"
+      :title="$t('controls.adaptiveTableEditTitle')"
+      size="s"
+    >
+      <form
+        id="demo-table-edit-form"
+        class="components-view__dialog-fields"
+        @submit.prevent="saveTableRow"
+      >
         <AppInput
-          id="demo-date"
-          v-model="dateExample"
-          type="date"
-          :label="$t('picker.date')"
-          min="1900-01-01"
-          max="2126-12-31"
+          id="demo-table-edit-name"
+          v-model="tableDraft.label"
+          :label="$t('menus.language')"
+          maxlength="64"
+          required
+          autofocus
         />
         <AppInput
-          id="demo-time"
-          v-model="timeExample"
-          type="time"
-          :label="$t('picker.time')"
+          id="demo-table-edit-code"
+          v-model="tableDraft.value"
+          :label="$t('configuration.code')"
+          maxlength="20"
+          required
         />
-        <AppInput
-          id="demo-datetime"
-          v-model="dateTimeExample"
-          type="datetime-local"
-          :label="$t('picker.dateTime')"
-        />
-        <AppInput
-          id="demo-disabled-date"
-          model-value="2026-11-05"
-          type="date"
-          :label="$t('picker.disabled')"
-          disabled
-        />
-        <AppInput
-          id="demo-bounded-date"
-          model-value="2026-11-05"
-          type="date"
-          :label="$t('picker.date')"
-          min="2026-11-03"
-          max="2026-11-06"
-        />
-        <AppInput
-          id="demo-readonly-date"
-          model-value="2026-11-05"
-          type="date"
-          :label="$t('picker.date')"
-          readonly
-        />
-        <AppBreadcrumbs
-          id="demo-breadcrumbs"
-          :items="[
-            { label: $t('nav.settings'), to: { name: 'settings' } },
-            { label: $t('navigation.components'), to: { name: 'dev-components' } },
-            { label: $t('picker.example') },
-          ]"
-        />
-        <AppDisclosure :label="$t('picker.disclosure')">
-          <p>{{ $t('picker.disclosureHint') }}</p>
-        </AppDisclosure>
-      </AppCard>
-      <AppCard>
-        <h2>{{ $t('controls.checkboxes') }}</h2>
-        <p>{{ $t('controls.checkboxHint') }}</p>
+      </form>
+      <template #footer="{ requestClose }">
+        <AppButton
+          variant="secondary"
+          @click="requestClose"
+        >
+          {{ $t('common.cancel') }}
+        </AppButton>
+        <AppButton
+          form="demo-table-edit-form"
+          type="submit"
+          :disabled="!canSaveTableRow"
+        >
+          {{ $t('common.save') }}
+        </AppButton>
+      </template>
+    </AppDialog>
+    <AppConfirmDialog
+      v-model="tableDeleteOpen"
+      :title="$t('controls.adaptiveTableDeleteRow', { name: rowToDelete?.label ?? '' })"
+      :confirm-label="$t('controls.adaptiveTableDeleteAction')"
+      danger
+      @confirm="deleteTableRow"
+    />
+    <div
+      ref="demoGrid"
+      class="components-view__grid"
+    >
+      <AppSettingsSection
+        class="components-view__temporal"
+        :title="$t('picker.example')"
+        :help="$t('picker.hint')"
+      >
+        <div class="components-view__temporal-fields">
+          <AppInput
+            id="demo-date"
+            v-model="dateExample"
+            type="date"
+            :label="$t('picker.date')"
+            min="1900-01-01"
+            max="2126-12-31"
+          />
+          <AppInput
+            id="demo-time"
+            v-model="timeExample"
+            type="time"
+            :label="$t('picker.time')"
+          />
+          <AppInput
+            id="demo-datetime"
+            v-model="dateTimeExample"
+            type="datetime-local"
+            :label="$t('picker.dateTime')"
+          />
+          <AppInput
+            id="demo-disabled-date"
+            model-value="2026-11-05"
+            type="date"
+            :label="$t('picker.disabled')"
+            disabled
+          />
+          <AppInput
+            id="demo-bounded-date"
+            model-value="2026-11-05"
+            type="date"
+            :label="$t('picker.date')"
+            min="2026-11-03"
+            max="2026-11-06"
+          />
+          <AppInput
+            id="demo-readonly-date"
+            model-value="2026-11-05"
+            type="date"
+            :label="$t('picker.date')"
+            readonly
+          />
+          <AppBreadcrumbs
+            id="demo-breadcrumbs"
+            :items="[
+              { label: $t('nav.settings'), to: { name: 'settings' } },
+              { label: $t('navigation.components'), to: { name: 'dev-components' } },
+              { label: $t('picker.example') },
+            ]"
+          />
+          <AppDisclosure :label="$t('picker.disclosure')">
+            <p>{{ $t('picker.disclosureHint') }}</p>
+          </AppDisclosure>
+        </div>
+      </AppSettingsSection>
+      <AppPageSection
+        :title="$t('controls.checkboxes')"
+        :help="$t('controls.checkboxHint')"
+      >
         <div class="components-view__check-group">
           <AppCheckbox
             id="demo-check-all"
@@ -187,15 +420,15 @@ const contextItems = computed<MenuItem[]>(() => [
           :label="$t('controls.unavailable')"
           disabled
         />
-      </AppCard>
-      <AppCard>
-        <h2>{{ $t('controls.switches') }}</h2>
-        <p>{{ $t('controls.switchHint') }}</p>
+      </AppPageSection>
+      <AppPageSection
+        :title="$t('controls.switches')"
+        :help="$t('controls.switchHint')"
+      >
         <AppSwitch
           id="demo-switch"
           v-model="switchExample"
           :label="$t('controls.switchExample')"
-          :description="$t('controls.switchDescription')"
         />
         <AppSwitch
           id="demo-switch-disabled"
@@ -203,18 +436,25 @@ const contextItems = computed<MenuItem[]>(() => [
           :label="$t('controls.unavailable')"
           disabled
         />
-      </AppCard>
-      <AppCard>
-        <h2>{{ $t('controls.sortable') }}</h2>
-        <p>{{ $t('controls.sortableHint') }}</p>
+      </AppPageSection>
+      <AppPageSection
+        :title="$t('controls.sortable')"
+        :help="
+          $t('controls.sortableHint', {
+            up: shortcutLabel('sortUp'),
+            down: shortcutLabel('sortDown'),
+          })
+        "
+      >
         <AppSortableList
           id="demo-sortable"
           v-model="sortableItems"
         />
-      </AppCard>
-      <AppCard>
-        <h2>{{ $t('controls.nativeForm') }}</h2>
-        <p>{{ $t('controls.nativeFormHint') }}</p>
+      </AppPageSection>
+      <AppPageSection
+        :title="$t('controls.nativeForm')"
+        :help="$t('controls.nativeFormHint')"
+      >
         <form
           id="demo-native-form"
           class="components-view__form"
@@ -223,6 +463,7 @@ const contextItems = computed<MenuItem[]>(() => [
             id="demo-form-name"
             v-model="formName"
             :label="$t('controls.formName')"
+            :maxlength="TEXT_LIMITS.name"
             name="username"
           />
           <AppSwitch
@@ -236,62 +477,79 @@ const contextItems = computed<MenuItem[]>(() => [
             class="components-view__hint"
             for="demo-form-name demo-form-updates"
           >
-            {{ $t('controls.formState') }}: {{ formName || '—' }} · {{ formUpdates ? 'on' : 'off' }}
+            {{
+              $t('controls.formState', {
+                name: formName || '—',
+                updates: $t(formUpdates ? 'common.enabled' : 'common.disabled'),
+              })
+            }}
           </output>
-          <div class="components-view__form-actions">
-            <AppButton
-              id="demo-form-reset"
-              type="reset"
-              variant="secondary"
-            >
-              {{ $t('controls.resetForm') }}
-            </AppButton>
-          </div>
+          <AppButton
+            id="demo-form-reset"
+            type="reset"
+            variant="secondary"
+            block
+          >
+            {{ $t('controls.resetForm') }}
+          </AppButton>
         </form>
-      </AppCard>
-      <AppCard
+      </AppPageSection>
+      <AppPageSection
         id="demo-article-card"
         as="article"
+        :title="$t('controls.actions')"
+        :help="`${$t('controls.actionHint')} ${$t('controls.badgeHint')} ${$t('controls.multilineHint')}`"
       >
-        <h2>{{ $t('controls.actions') }}</h2>
-        <p>{{ $t('controls.actionHint') }}</p>
         <div class="components-view__actions">
-          <AppButton id="demo-primary-button">{{ $t('controls.primaryAction') }}</AppButton>
+          <AppButton
+            id="demo-primary-button"
+            class="components-view__action"
+          >
+            {{ $t('controls.primaryAction') }}
+          </AppButton>
           <AppButton
             id="demo-soft-button"
+            class="components-view__action"
             variant="soft"
           >
             {{ $t('controls.softAction') }}
           </AppButton>
           <AppButton
             id="demo-secondary-button"
+            class="components-view__action"
             variant="secondary"
           >
             {{ $t('controls.secondaryAction') }}
           </AppButton>
           <AppButton
             id="demo-ghost-button"
+            class="components-view__action"
             variant="ghost"
           >
             {{ $t('controls.ghostAction') }}
           </AppButton>
           <AppButton
             id="demo-danger-button"
+            class="components-view__action"
             variant="danger"
           >
             {{ $t('controls.dangerAction') }}
           </AppButton>
           <AppButton
             id="demo-xs-button"
+            class="components-view__action"
             variant="soft"
             size="xs"
           >
             {{ $t('controls.compactAction') }}
           </AppButton>
+        </div>
+        <div class="components-view__linked-actions">
           <AppButton
             id="demo-link-button"
             :to="{ name: 'settings' }"
             variant="soft"
+            block
           >
             {{ $t('controls.linkAction') }}
           </AppButton>
@@ -307,9 +565,11 @@ const contextItems = computed<MenuItem[]>(() => [
             />
           </AppIconButton>
         </div>
-        <h2>{{ $t('controls.badges') }}</h2>
-        <p>{{ $t('controls.badgeHint') }}</p>
-        <div class="components-view__actions">
+        <div
+          class="components-view__actions"
+          role="group"
+          :aria-label="$t('controls.badges')"
+        >
           <AppBadge variant="primary">{{ $t('controls.primaryAction') }}</AppBadge>
           <AppBadge variant="neutral">{{ $t('controls.ghostAction') }}</AppBadge>
           <AppBadge variant="success">{{ $t('controls.secondaryAction') }}</AppBadge>
@@ -321,26 +581,25 @@ const contextItems = computed<MenuItem[]>(() => [
           id="demo-multiline"
           v-model="notes"
           :label="$t('controls.multiline')"
-          :hint="$t('controls.multilineHint')"
+          :maxlength="TEXT_LIMITS.note"
           multiline
+          ruled
           :rows="3"
         />
-      </AppCard>
-    </div>
-    <div class="components-view__grid">
+      </AppPageSection>
       <AppCard>
-        <label for="demo-single">{{ $t('menus.simple') }}</label>
         <AppDropdown
           id="demo-single"
+          show-label
           v-model="single"
           :label="$t('menus.simple')"
           :options="options"
         />
       </AppCard>
       <AppCard>
-        <label for="demo-search">{{ $t('menus.searchable') }}</label>
         <AppDropdown
           id="demo-search"
+          show-label
           v-model="searchable"
           :label="$t('menus.searchable')"
           :options="options"
@@ -349,9 +608,9 @@ const contextItems = computed<MenuItem[]>(() => [
         />
       </AppCard>
       <AppCard>
-        <label for="demo-multiple">{{ $t('menus.multiple') }}</label>
         <AppDropdown
           id="demo-multiple"
+          show-label
           v-model="multiple"
           :label="$t('menus.multiple')"
           :options="options"
@@ -361,9 +620,9 @@ const contextItems = computed<MenuItem[]>(() => [
         />
       </AppCard>
       <AppCard>
-        <label for="demo-hierarchy">{{ $t('menus.hierarchy') }}</label>
         <AppDropdown
           id="demo-hierarchy"
+          show-label
           v-model="hierarchy"
           :label="$t('menus.hierarchy')"
           :options="tree"
@@ -375,31 +634,41 @@ const contextItems = computed<MenuItem[]>(() => [
           </template>
         </AppDropdown>
       </AppCard>
-    </div>
-    <AppContextMenu
-      :items="contextItems"
-      :label="$t('menus.context')"
-      @select="message = $t('menus.contextDone')"
-    >
-      <div
+      <AppContextMenu
         id="demo-context"
+        as="section"
         class="components-view__context"
         tabindex="0"
-        role="region"
         :aria-label="$t('menus.context')"
+        :items="contextItems"
+        :label="$t('menus.context')"
+        @select="message = $t('menus.contextDone')"
       >
-        <h2>{{ $t('menus.context') }}</h2>
-        <p>{{ $t('menus.contextHint') }}</p>
-        <p role="status">{{ message }}</p>
-      </div>
-    </AppContextMenu>
-    <AppButton
-      id="demo-dialog-open"
-      variant="secondary"
-      @click="dialog = true"
-    >
-      {{ $t('menus.dialog') }}
-    </AppButton>
+        <div class="components-view__context-heading">
+          <h2>{{ $t('menus.context') }}</h2>
+          <AppHelpButton
+            :text="$t('menus.contextHint', { shortcut: shortcutLabel('contextMenu') })"
+            :context="$t('menus.context')"
+          />
+        </div>
+        <p
+          v-if="message"
+          role="status"
+        >
+          {{ message }}
+        </p>
+      </AppContextMenu>
+      <AppCard>
+        <AppButton
+          id="demo-dialog-open"
+          variant="secondary"
+          block
+          @click="dialog = true"
+        >
+          {{ $t('menus.dialog') }}
+        </AppButton>
+      </AppCard>
+    </div>
     <AppDialog
       v-model="dialog"
       :title="$t('menus.dialogTitle')"
@@ -440,6 +709,11 @@ const contextItems = computed<MenuItem[]>(() => [
   letter-spacing: var(--type-h3-tracking);
   line-height: var(--type-h3-line);
 }
+.components-view__temporal-fields {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
 .components-view__check-group {
   position: relative;
   display: grid;
@@ -449,7 +723,7 @@ const contextItems = computed<MenuItem[]>(() => [
 .components-view__check-group::before {
   content: '';
   position: absolute;
-  inset-block-start: calc(var(--control-h-l) / 2 + 14px * var(--ui-density-scale, 1));
+  inset-block-start: calc(var(--control-size-l) / 2 + var(--space-12));
   inset-block-end: 0;
   inset-inline-start: 0;
   width: 1px;
@@ -469,31 +743,49 @@ const contextItems = computed<MenuItem[]>(() => [
   transition: var(--theme-transition);
 }
 .components-view__grid {
+  --demo-columns: 5;
+  --demo-gap: var(--space-20);
+  --demo-row-size: 4px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: var(--space-20);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      min(
+        100%,
+        max(272px, calc((100% - (var(--demo-columns) - 1) * var(--demo-gap)) / var(--demo-columns)))
+      ),
+      1fr
+    )
+  );
+  align-items: start;
+  gap: var(--demo-gap);
   min-width: 0;
 }
-.components-view__grid .app-card {
-  display: grid;
-  align-content: start;
-  gap: var(--space-12);
-  min-width: 0;
-}
-.components-view__grid label {
-  font-size: var(--type-body-medium-emphasis-size);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
+.components-view__grid--packed {
+  grid-auto-rows: var(--demo-row-size);
+  row-gap: 0;
+  /* A span includes the gap after its card, except at the end of the grid. */
+  margin-block-end: calc(-1 * var(--demo-gap));
 }
 .components-view__context {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-card-m);
   background: var(--surface);
-  padding: var(--space-24);
+  padding: var(--pad-card-default);
   display: grid;
   gap: var(--space-12);
   transition: var(--theme-transition);
+}
+.components-view__context-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+@media (max-width: 767px) {
+  .components-view__context {
+    padding: var(--pad-card-compact);
+  }
 }
 .components-view__hint {
   font-size: var(--type-body-small-size);
@@ -502,10 +794,13 @@ const contextItems = computed<MenuItem[]>(() => [
   line-height: var(--type-body-small-line);
   padding: var(--space-8);
   color: var(--text-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
   transition: var(--theme-transition);
 }
 .components-view__form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-16);
   min-width: 0;
 }
@@ -515,8 +810,13 @@ const contextItems = computed<MenuItem[]>(() => [
   align-items: center;
   gap: var(--space-8);
 }
-.components-view__form-actions {
-  display: flex;
-  justify-content: flex-end;
+.components-view__action {
+  flex: 1 1 8em;
+}
+.components-view__linked-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8);
 }
 </style>

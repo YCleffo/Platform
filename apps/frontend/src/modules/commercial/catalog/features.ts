@@ -2,7 +2,7 @@ export interface PlanFeatureEntry {
   code: string;
   label: string;
   kind: 'included' | 'value';
-  value: string;
+  value: string | number;
 }
 
 function humanizeFeature(code: string): string {
@@ -21,8 +21,9 @@ export function planFeatureEntries(features: Record<string, unknown>): PlanFeatu
       entries.push({ code, label: humanizeFeature(code), kind: 'included', value: '' });
       continue;
     }
-    const text = typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
-    entries.push({ code, label: humanizeFeature(code), kind: 'value', value: text });
+    if (typeof value === 'number' || (typeof value === 'string' && value.trim())) {
+      entries.push({ code, label: humanizeFeature(code), kind: 'value', value });
+    }
   }
   return entries;
 }

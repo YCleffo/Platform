@@ -135,6 +135,7 @@ async function reconcile(): Promise<void> {
       <AppPageHeader
         class="edu-page-title"
         :title="data?.assignment.title ?? t('education.myHomework')"
+        :heading-level="2"
         :back-to="'/student/homework'"
       />
     </template>

@@ -30,6 +30,7 @@ const solarLinear = {
   confetti: 'ui/confetti',
   copy: 'ui/copy',
   download: 'arrows-action/download',
+  earth: 'astronomy/earth',
   'exit-fullscreen': 'video/quit-full-screen',
   'external-link': 'arrows/square-arrow-right-up',
   eye: 'security/eye',
@@ -73,6 +74,7 @@ const solarLinear = {
   record: 'video/record',
   reorder: 'ui/reorder',
   reply: 'arrows-action/reply',
+  'question-circle': 'ui/question-circle',
   restart: 'arrows/restart',
   scissors: 'ui/scissors',
   search: 'search/magnifier',
@@ -137,16 +139,42 @@ if (process.argv.includes('--check')) {
   if (readFileSync(target, 'utf8') !== output)
     throw new Error('SVG sprite is stale; run npm run generate:icons');
   const sourceRoot = join(root, 'src');
+  const runtimeFiles = [
+    'index.html',
+    ...readdirSync(sourceRoot, { recursive: true })
+      .filter((file) => /\.(vue|css|ts|html|json)$/.test(file) && !/\.(spec|test)\.ts$/.test(file))
+      .map((file) => `src/${file.split(sep).join('/')}`),
+    ...readdirSync(join(root, 'public'), { recursive: true })
+      .filter((file) => /\.(js|css|html|webmanifest)$/.test(file))
+      .map((file) => `public/${file.split(sep).join('/')}`),
+  ];
+  const runtimeSources = runtimeFiles.map((file) => ({ file, data: readFileSync(join(root, file), 'utf8') }));
   const emoji = /[\p{Extended_Pictographic}\p{Emoji_Presentation}]|\uFE0F|\u20E3/u;
-  const emojiFiles = readdirSync(sourceRoot, { recursive: true })
-    .filter((file) => /\.(vue|css|ts|html|json)$/.test(file) && !/\.(spec|test)\.ts$/.test(file))
-    .filter((file) => emoji.test(readFileSync(join(sourceRoot, file), 'utf8')));
+  const emojiFiles = runtimeSources.filter(({ data }) => emoji.test(data)).map(({ file }) => file);
   if (emojiFiles.length > 0) {
-    throw new Error(
-      `Use Solar Linear icons instead of emoji in:\n${emojiFiles.map((file) => file.split(sep).join('/')).join('\n')}`,
-    );
+    throw new Error(`Use Solar Linear icons instead of emoji in:\n${emojiFiles.join('\n')}`);
   }
-  console.log(`PASS local SVG sprite: ${symbols.length} symbols`);
+  // These draw data (charts, QR modules or progress arcs), not interface icons.
+  const vectorRenderers = new Set([
+    'src/shared/ui/icons/AppIcon.vue',
+    'src/modules/activity/typing/TypingResults.vue',
+    'src/modules/education/ActivityTrendChart.vue',
+    'src/shared/ui/media/QrCode.vue',
+    'src/shared/ui/media/VideoNotePlayer.vue',
+    'src/shared/ui/media/VideoNoteRecorder.vue',
+  ]);
+  const standaloneSvg = runtimeSources.filter(({ file, data }) =>
+    /<svg\b/i.test(data) && !vectorRenderers.has(file),
+  );
+  if (standaloneSvg.length) {
+    throw new Error(`Render UI icons through the Solar sprite:\n${standaloneSvg.map(({ file }) => file).join('\n')}`);
+  }
+  const remoteAsset = /(?:url\(\s*['"]?|@import\s*['"]|\s(?:src|srcset|poster)\s*=\s*['"]|<(?:link|use)\s+[^>]*?\bhref\s*=\s*['"]|\b(?:importScripts|new\s+Worker)\(\s*['"]|\b(?:from|import)\s+['"])(?:https?:)?\/\//i;
+  const remoteSources = runtimeSources.filter(({ data }) => remoteAsset.test(data));
+  if (remoteSources.length) {
+    throw new Error(`Ship frontend assets locally:\n${remoteSources.map(({ file }) => file).join('\n')}`);
+  }
+  console.log(`PASS local SVG sprite: ${symbols.length} Solar Linear symbols, no remote asset references in frontend sources`);
 } else {
   writeFileSync(target, output);
   console.log(`Generated ${symbols.length} local SVG symbols`);

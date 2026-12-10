@@ -35,3 +35,15 @@ export function latestPlans(plans: Plan[]): Plan[] {
   }
   return [...latest.values()];
 }
+
+/** Pick at most two distinct current offers, keeping valid URL selections. */
+export function comparisonPair(plans: Plan[], firstCode: unknown, secondCode: unknown): Plan[] {
+  const first = plans.find((plan) => plan.code === firstCode) ?? plans[0];
+  if (!first) return [];
+  const alternatives = plans.filter((plan) => plan.code !== first.code);
+  const second =
+    alternatives.find((plan) => plan.code === secondCode) ??
+    alternatives.find((plan) => plan.code === 'scale') ??
+    alternatives[0];
+  return second ? [first, second] : [first];
+}

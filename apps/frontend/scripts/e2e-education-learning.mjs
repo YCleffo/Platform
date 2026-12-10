@@ -188,7 +188,11 @@ async function verifyHomework(teacher, student, parent, first) {
   assert.equal(journalReview?.resultStatus, 'mastered');
   assert.equal(journalReview?.comment, feedback);
   await navigateClientSide(teacherPage, `/groups/${groupId}/journal`);
-  await teacherPage.locator('.edu-journal__entry').getByRole('link', { name: title, exact: true }).waitFor();
+  const journalLesson = teacherPage.locator('section').filter({
+    has: teacherPage.getByRole('heading', { name: title, exact: true }),
+  });
+  await journalLesson.getByText('Проверенные домашние задания', { exact: true }).click();
+  await journalLesson.getByText(feedback, { exact: true }).waitFor();
 
   const reviewedNotice = await personalNotice(student, 'homework_reviewed');
   await student.api(`/${reviewedNotice.id}/read`, { resource: 'notifications', method: 'POST' });

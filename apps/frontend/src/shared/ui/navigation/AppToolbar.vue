@@ -2,11 +2,13 @@
 interface Props {
   label?: string;
   align?: 'start' | 'between';
+  equalFilters?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   label: undefined,
   align: 'between',
+  equalFilters: false,
 });
 </script>
 
@@ -14,6 +16,7 @@ const props = withDefaults(defineProps<Props>(), {
   <div
     class="app-toolbar"
     :class="`app-toolbar--${props.align}`"
+    :role="props.label ? 'group' : undefined"
     :aria-label="props.label"
   >
     <div
@@ -25,6 +28,7 @@ const props = withDefaults(defineProps<Props>(), {
     <div
       v-if="$slots.filters"
       class="app-toolbar__filters"
+      :class="{ 'app-toolbar__filters--equal': props.equalFilters }"
     >
       <slot name="filters" />
     </div>
@@ -71,16 +75,22 @@ const props = withDefaults(defineProps<Props>(), {
 
 .app-toolbar__filters {
   display: flex;
-  flex: 1 1 320px;
+  flex: 1 1 min(100%, 20rem);
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-12);
   min-width: 0;
 }
 
+.app-toolbar__filters--equal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
 .app-toolbar__summary {
   flex: 1 0 100%;
   min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-2);
   font-size: var(--type-body-small-size);
   letter-spacing: var(--type-body-small-tracking);
@@ -92,6 +102,8 @@ const props = withDefaults(defineProps<Props>(), {
 @media (max-width: 767px) {
   .app-toolbar__filters {
     flex-basis: 100%;
+    align-items: stretch;
+    gap: var(--space-8);
   }
 
   .app-toolbar__actions {

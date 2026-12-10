@@ -156,18 +156,19 @@ final readonly class ParentReadService
         $statusFilter = $completedOnly ? " AND l.status='completed'" : '';
         $rows = $this->all(
             "SELECT l.id::text,l.group_id::text AS \"groupId\",g.name AS \"groupName\",l.title,
-            l.starts_at::text AS \"startsAt\",l.ends_at::text AS \"endsAt\",l.location,l.status,
-            COALESCE(a.status,'pending') AS attendance,CASE WHEN l.status='completed' THEN COALESCE(r.status,'pending') ELSE 'pending' END AS \"resultStatus\",
+            l.starts_at::text AS \"startsAt\",l.ends_at::text AS \"endsAt\",l.status,
+            CASE WHEN gs.student_id IS NULL THEN '' ELSE l.location END AS location,
+            a.status AS attendance,CASE WHEN l.status='completed' THEN COALESCE(r.status,'pending') ELSE 'pending' END AS \"resultStatus\",
             CASE WHEN l.status='completed' THEN r.comment ELSE NULL END AS \"resultComment\",
             CASE WHEN l.status='completed' THEN report.topic ELSE NULL END AS topic,
             CASE WHEN l.status='completed' THEN report.summary ELSE NULL END AS summary
             FROM education.lessons l JOIN education.groups g ON g.id=l.group_id
-            LEFT JOIN education.attendance a ON a.lesson_id=l.id AND a.student_id=CAST(:student AS uuid) AND a.organization_id=l.organization_id
+            JOIN education.attendance a ON a.lesson_id=l.id AND a.student_id=CAST(:student AS uuid) AND a.organization_id=l.organization_id
+            LEFT JOIN education.group_students gs ON gs.group_id=l.group_id AND gs.student_id=a.student_id AND gs.organization_id=l.organization_id
             LEFT JOIN education.lesson_results r ON r.lesson_id=l.id AND r.student_id=CAST(:student AS uuid) AND r.organization_id=l.organization_id
             LEFT JOIN education.lesson_reports report ON report.lesson_id=l.id AND report.organization_id=l.organization_id
             WHERE l.organization_id=CAST(:org AS uuid) AND l.starts_at>=CAST(:start AS timestamptz) AND l.starts_at<CAST(:end AS timestamptz)
-            AND (a.student_id IS NOT NULL OR EXISTS(SELECT 1 FROM education.group_students gs WHERE gs.group_id=l.group_id
-                AND gs.organization_id=l.organization_id AND gs.student_id=CAST(:student AS uuid)))
+            AND (l.status='completed' OR gs.student_id IS NOT NULL)
             $statusFilter ORDER BY l.starts_at $direction,l.id $direction LIMIT :limit OFFSET :offset",
             [...self::params($scope),':start' => $start,':end' => $end,':offset' => $offset,':limit' => $limit],
         );

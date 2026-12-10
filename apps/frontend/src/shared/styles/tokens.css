@@ -24,7 +24,7 @@
   --color-text-muted: #98A2B3;
   --color-text-disabled: #C4CAD4;
   --color-border-default: #E4E8F0;
-  --color-border-strong: #CDD5E0;
+  --color-border-strong: #758298;
   --color-overlay-backdrop: #0B102073;
 
   /* Surface */
@@ -84,10 +84,10 @@
   --color-primary-glow: #2260FF2E;
 
   /* Effects (light) */
-  --shadow-soft: 0px 2px 8px 0px rgb(0 0 0 / calc(0.0784313725490196 * var(--ui-shadow-strength, 1)));
-  --shadow-card: 0px 4px 12px 0px rgb(0 0 0 / calc(0.10196078431372549 * var(--ui-shadow-strength, 1)));
-  --shadow-popover: 0px 8px 24px 0px rgb(0 0 0 / calc(0.1411764705882353 * var(--ui-shadow-strength, 1)));
-  --shadow-modal: 0px 24px 64px -12px rgb(0 0 0 / calc(0.23921568627450981 * var(--ui-shadow-strength, 1)));
+  --shadow-soft: 0px calc(2px * var(--ui-shadow-depth, 1)) calc(8px * var(--ui-shadow-depth, 1)) 0px rgb(0 0 0 / calc(0.0784313725490196 * var(--ui-shadow-strength, 1)));
+  --shadow-card: 0px calc(4px * var(--ui-shadow-depth, 1)) calc(12px * var(--ui-shadow-depth, 1)) 0px rgb(0 0 0 / calc(0.10196078431372549 * var(--ui-shadow-strength, 1)));
+  --shadow-popover: 0px calc(8px * var(--ui-shadow-depth, 1)) calc(24px * var(--ui-shadow-depth, 1)) 0px rgb(0 0 0 / calc(0.1411764705882353 * var(--ui-shadow-strength, 1)));
+  --shadow-modal: 0px calc(24px * var(--ui-shadow-depth, 1)) calc(64px * var(--ui-shadow-depth, 1)) calc(-12px * var(--ui-shadow-depth, 1)) rgb(0 0 0 / calc(0.23921568627450981 * var(--ui-shadow-strength, 1)));
   --shadow-focus-ring: 0px 0px 0px 1px #2260FF29;
 }
 
@@ -103,7 +103,7 @@
   --color-text-muted: #98A2B3;
   --color-text-disabled: #667085;
   --color-border-default: #273449;
-  --color-border-strong: #3B4A63;
+  --color-border-strong: #71819D;
   --color-focus-border: #8AA9FF;
   --color-overlay-backdrop: #00000099;
   --color-link: #8AA9FF;
@@ -136,10 +136,10 @@
   --color-info-text: #A5B4FC;
   --color-info-border: #818CF8;
 
-  --shadow-soft: 0px 2px 8px 0px rgb(0 0 0 / calc(0.2 * var(--ui-shadow-strength, 1)));
-  --shadow-card: 0px 6px 18px 0px rgb(0 0 0 / calc(0.3215686274509804 * var(--ui-shadow-strength, 1)));
-  --shadow-popover: 0px 10px 28px 0px rgb(0 0 0 / calc(0.4 * var(--ui-shadow-strength, 1)));
-  --shadow-modal: 0px 28px 72px -12px rgb(0 0 0 / calc(0.5019607843137255 * var(--ui-shadow-strength, 1)));
+  --shadow-soft: 0px calc(2px * var(--ui-shadow-depth, 1)) calc(8px * var(--ui-shadow-depth, 1)) 0px rgb(0 0 0 / calc(0.2 * var(--ui-shadow-strength, 1)));
+  --shadow-card: 0px calc(6px * var(--ui-shadow-depth, 1)) calc(18px * var(--ui-shadow-depth, 1)) 0px rgb(0 0 0 / calc(0.3215686274509804 * var(--ui-shadow-strength, 1)));
+  --shadow-popover: 0px calc(10px * var(--ui-shadow-depth, 1)) calc(28px * var(--ui-shadow-depth, 1)) 0px rgb(0 0 0 / calc(0.4 * var(--ui-shadow-strength, 1)));
+  --shadow-modal: 0px calc(28px * var(--ui-shadow-depth, 1)) calc(72px * var(--ui-shadow-depth, 1)) calc(-12px * var(--ui-shadow-depth, 1)) rgb(0 0 0 / calc(0.5019607843137255 * var(--ui-shadow-strength, 1)));
   --shadow-focus-ring: 0px 0px 0px 1px #5B86FF33;
 }
 
@@ -176,12 +176,12 @@
   --pad-button-m-horizontal: calc(var(--ui-button-padding-x, 16px) * 1 * var(--ui-density-scale, 1));
   --pad-button-l-vertical: calc(var(--ui-button-padding-y, 10px) * 1.2 * var(--ui-density-scale, 1));
   --pad-button-l-horizontal: calc(var(--ui-button-padding-x, 16px) * 1.25 * var(--ui-density-scale, 1));
-  --pad-input-s-vertical: calc(8px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
+  --pad-input-s-vertical: calc(6px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
   --pad-input-s-horizontal: calc(12px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
   --pad-input-m-vertical: calc(10px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
-  --pad-input-m-horizontal: calc(12px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
+  --pad-input-m-horizontal: calc(16px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
   --pad-input-l-vertical: calc(12px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
-  --pad-input-l-horizontal: calc(16px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
+  --pad-input-l-horizontal: calc(20px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
   --pad-badge-compact-vertical: calc(4px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
   --pad-badge-compact-horizontal: calc(8px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
   --pad-badge-default-vertical: calc(6px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
@@ -197,9 +197,12 @@
   --pad-page-desktop: calc(32px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));
 
   /* Radius */
+  --radius-control-xs: calc(6px * var(--ui-radius-scale, 1));
   --radius-control-s: calc(8px * var(--ui-radius-scale, 1));
   --radius-control-m: calc(10px * var(--ui-radius-scale, 1));
   --radius-control-l: calc(12px * var(--ui-radius-scale, 1));
+  --radius-detail-xs: calc(1px * var(--ui-radius-scale, 1));
+  --radius-detail-s: calc(2px * var(--ui-radius-scale, 1));
   --radius-badge-square: calc(10px * var(--ui-radius-scale, 1));
   --radius-badge-module-tile: calc(16px * var(--ui-radius-scale, 1));
   --radius-badge-pill: calc(999px * var(--ui-radius-scale, 1));
@@ -214,7 +217,7 @@
 
   /* Control height + icon size */
   --control-h-s: calc(32px * var(--ui-density-scale, 1));
-  --control-h-m: calc(40px * var(--ui-density-scale, 1));
+  --control-h-m: calc(44px * var(--ui-density-scale, 1));
   --control-h-l: calc(48px * var(--ui-density-scale, 1));
   --icon-xs: 14px;
   --icon-s: 16px;
@@ -292,8 +295,8 @@
   --type-button-s-weight: 500;
   --type-button-s-tracking: 0;
   --type-button-m-family: "Inter";
-  --type-button-m-size: calc(12px * var(--effective-font-scale, 1));
-  --type-button-m-line: calc(16px * var(--effective-font-scale, 1));
+  --type-button-m-size: calc(13px * var(--effective-font-scale, 1));
+  --type-button-m-line: calc(18px * var(--effective-font-scale, 1));
   --type-button-m-weight: 500;
   --type-button-m-tracking: 0;
   --type-button-l-family: "Inter";
@@ -412,12 +415,12 @@
     --type-button-s-tracking: 0;
     --type-button-m-family: "Inter";
     --type-button-m-size: calc(13px * var(--effective-font-scale, 1));
-    --type-button-m-line: calc(18px * var(--effective-font-scale, 1));
+    --type-button-m-line: calc(19px * var(--effective-font-scale, 1));
     --type-button-m-weight: 500;
     --type-button-m-tracking: 0;
     --type-button-l-family: "Inter";
-    --type-button-l-size: calc(15px * var(--effective-font-scale, 1));
-    --type-button-l-line: calc(22px * var(--effective-font-scale, 1));
+    --type-button-l-size: calc(14px * var(--effective-font-scale, 1));
+    --type-button-l-line: calc(20px * var(--effective-font-scale, 1));
     --type-button-l-weight: 500;
     --type-button-l-tracking: 0;
     --type-table-text-family: "Inter";

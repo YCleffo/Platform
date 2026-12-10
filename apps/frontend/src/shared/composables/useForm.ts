@@ -1,4 +1,4 @@
-import { reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import { runRules, type Rule } from '@/shared/validation/rules';
 
 export interface FieldSpec {
@@ -50,6 +50,7 @@ export function useForm<T extends Record<string, string>>(config: FormConfig<T>)
 
   return {
     values: values as T,
+    isDirty: computed(() => keys.some((key) => values[key as string] !== config.initial[key])),
     errors: errors as Record<keyof T, string | null>,
     validate,
     validateField,

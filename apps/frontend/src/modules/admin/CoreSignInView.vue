@@ -16,7 +16,7 @@ import {
 import { i18n } from '@/shared/i18n';
 import { passkeyAvailability } from '@/shared/webauthn';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
+import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import './auth/core-auth.css';
@@ -24,6 +24,41 @@ import './auth/core-auth.css';
 const auth = useAdminAuthStore();
 const router = useRouter();
 const route = useRoute();
+const props = withDefaults(
+  defineProps<{
+    title?: string;
+    fieldPrefix?: 'admin' | 'education';
+    additionalMethods?: boolean;
+    onSignedIn?: () => Promise<void>;
+  }>(),
+  {
+    title: undefined,
+    fieldPrefix: 'admin',
+    additionalMethods: true,
+    onSignedIn: undefined,
+  },
+);
+const education = props.fieldPrefix === 'education';
+const fieldIds = {
+  email: education ? 'education-email' : 'admin-identifier',
+  password: `${props.fieldPrefix}-password`,
+  current: `${props.fieldPrefix}-current-password`,
+  newPassword: `${props.fieldPrefix}-new-password`,
+  confirmation: education ? 'education-password-repeat' : 'admin-password-confirmation',
+  totp: education ? 'education-code' : 'admin-totp',
+  recovery: education ? 'education-code' : 'admin-recovery',
+};
+const destination = computed(() => safeCoreAdminRedirect(route.query.redirect, router));
+const title = computed(() => {
+  if (step.value === 'mfa_required') return i18n.global.t('admin.mfaTitle');
+  if (step.value === 'password_change_required') return i18n.global.t('coreAuth.changeTitle');
+  return (
+    props.title ??
+    i18n.global.t(
+      router.resolve(destination.value).name === 'drive' ? 'auth.signInDrive' : 'admin.loginTitle',
+    )
+  );
+});
 const step = ref<'login' | 'mfa_required' | 'password_change_required'>('login');
 const mode = ref<'totp' | 'recovery'>('totp');
 const code = ref('');
@@ -47,6 +82,7 @@ const providerAction = useAsyncAction(async () => {
 });
 const selectedProvider = ref<CoreExternalProvider | null>(null);
 onMounted(async () => {
+  if (!props.additionalMethods) return;
   try {
     const values = await coreAdminAuth.providers(providerController.signal);
     if (active) providers.value = values;
@@ -62,16 +98,16 @@ async function signInWith(provider: CoreExternalProvider): Promise<void> {
 const login = useForm({
   initial: { identifier: '', password: '' },
   fields: {
-    identifier: { id: 'admin-identifier', rules: [email] },
-    password: { id: 'admin-password', rules: [required] },
+    identifier: { id: fieldIds.email, rules: [email] },
+    password: { id: fieldIds.password, rules: [required] },
   },
 });
 const change = useForm({
   initial: { current: '', password: '', confirmation: '' },
   fields: {
-    current: { id: 'admin-current-password', rules: [required] },
-    password: { id: 'admin-new-password', rules: [corePassword] },
-    confirmation: { id: 'admin-password-confirmation', rules: [required] },
+    current: { id: fieldIds.current, rules: [required] },
+    password: { id: fieldIds.newPassword, rules: [corePassword] },
+    confirmation: { id: fieldIds.confirmation, rules: [required] },
   },
 });
 
@@ -90,7 +126,8 @@ const { submitting, message, error, run, clearError } = useAsyncAction(async () 
     login.values.password = '';
   }
   if (active && auth.isAuthenticated) {
-    await router.replace(safeCoreAdminRedirect(route.query.redirect, router));
+    if (props.onSignedIn) await props.onSignedIn();
+    else await router.replace(destination.value);
   }
 });
 
@@ -147,12 +184,12 @@ async function onSubmit(): Promise<void> {
     if (!change.validate()) return;
     if (change.values.password !== change.values.confirmation) {
       change.errors.confirmation = 'validation.passwordMismatch';
-      document.getElementById('admin-password-confirmation')?.focus();
+      document.getElementById(fieldIds.confirmation)?.focus();
       return;
     }
     if (change.values.password === change.values.current) {
       change.errors.password = 'coreAuth.passwordDifferent';
-      document.getElementById('admin-new-password')?.focus();
+      document.getElementById(fieldIds.newPassword)?.focus();
       return;
     }
   }
@@ -166,7 +203,7 @@ async function onSubmit(): Promise<void> {
           ? null
           : 'validation.required';
     if (mfaError.value) {
-      document.getElementById(mode.value === 'totp' ? 'admin-totp' : 'admin-recovery')?.focus();
+      document.getElementById(mode.value === 'totp' ? fieldIds.totp : fieldIds.recovery)?.focus();
       return;
     }
   }
@@ -180,93 +217,79 @@ async function signInWithPasskey(): Promise<void> {
 </script>
 
 <template>
-  <AppFormShell
-    :title="
-      $t(
-        step === 'mfa_required'
-          ? 'admin.mfaTitle'
-          : step === 'password_change_required'
-            ? 'coreAuth.changeTitle'
-            : 'admin.loginTitle',
-      )
-    "
+  <AppSignInForm
+    v-model:email="login.values.identifier"
+    v-model:password="login.values.password"
+    :title="title"
+    :context="step === 'login' && !education ? $t('admin.loginSubtitle') : undefined"
     :error="visibleError"
+    :email-id="step === 'login' ? fieldIds.email : undefined"
+    :password-id="step === 'login' ? fieldIds.password : undefined"
+    :email-error="login.errors.identifier ? $t(login.errors.identifier) : undefined"
+    :password-error="login.errors.password ? $t(login.errors.password) : undefined"
+    :submit-label="
+      step === 'mfa_required'
+        ? $t('admin.verify')
+        : step === 'password_change_required'
+          ? $t('coreAuth.changeSubmit')
+          : undefined
+    "
+    :submitting="submitting && loginMethod !== 'passkey'"
+    :disabled="(submitting && loginMethod === 'passkey') || providerAction.submitting.value"
+    @submit="onSubmit"
   >
-    <form
-      class="core-auth-form"
-      novalidate
-      @submit.prevent="onSubmit"
+    <template
+      v-if="step === 'login' && additionalMethods"
+      #alternatives
     >
-      <template v-if="step === 'login'">
-        <AppButton
-          leading-icon="login"
-          variant="secondary"
-          block
-          :loading="submitting && loginMethod === 'passkey'"
-          :disabled="
-            submitting || providerAction.submitting.value || passkeySupport !== 'available'
-          "
-          @click="signInWithPasskey"
-        >
-          {{ $t('coreCredentials.signIn') }}
-        </AppButton>
-        <p
-          v-if="passkeySupport !== 'available'"
-          class="core-auth-hint"
-        >
-          {{ $t(`coreCredentials.${passkeySupport}`) }}
-        </p>
-        <AppButton
-          v-if="submitting && loginMethod === 'passkey'"
-          variant="secondary"
-          @click="restart"
-        >
-          {{ $t('common.cancel') }}
-        </AppButton>
-        <AppButton
-          v-for="provider in providers"
-          :key="provider"
-          variant="secondary"
-          block
-          :loading="providerAction.submitting.value && selectedProvider === provider"
-          :disabled="submitting || providerAction.submitting.value"
-          @click="signInWith(provider)"
-        >
-          {{
-            $t('coreAuth.continueWith', { provider: provider === 'google' ? 'Google' : 'Telegram' })
-          }}
-        </AppButton>
-        <p
-          v-if="providerAction.message.value"
-          class="core-auth-notice"
-          role="alert"
-        >
-          {{ providerAction.message.value }}
-        </p>
-        <AppInput
-          id="admin-identifier"
-          :hint="$t('admin.loginSubtitle')"
-          v-model="login.values.identifier"
-          :label="$t('admin.email')"
-          type="email"
-          autocomplete="username"
-          :error="login.errors.identifier ? $t(login.errors.identifier) : undefined"
-          :disabled="submitting"
-          required
-        />
+      <AppButton
+        leading-icon="login"
+        variant="secondary"
+        block
+        :loading="submitting && loginMethod === 'passkey'"
+        :disabled="submitting || providerAction.submitting.value || passkeySupport !== 'available'"
+        @click="signInWithPasskey"
+      >
+        {{ $t('coreCredentials.signIn') }}
+      </AppButton>
+      <p
+        v-if="passkeySupport !== 'available'"
+        class="core-auth-hint"
+      >
+        {{ $t(`coreCredentials.${passkeySupport}`) }}
+      </p>
+      <AppButton
+        v-if="submitting && loginMethod === 'passkey'"
+        variant="secondary"
+        @click="restart"
+      >
+        {{ $t('common.cancel') }}
+      </AppButton>
+      <AppButton
+        v-for="provider in providers"
+        :key="provider"
+        variant="secondary"
+        block
+        :loading="providerAction.submitting.value && selectedProvider === provider"
+        :disabled="submitting || providerAction.submitting.value"
+        @click="signInWith(provider)"
+      >
+        {{
+          $t('coreAuth.continueWith', { provider: provider === 'google' ? 'Google' : 'Telegram' })
+        }}
+      </AppButton>
+      <p
+        v-if="providerAction.message.value"
+        class="core-auth-notice"
+        role="alert"
+      >
+        {{ providerAction.message.value }}
+      </p>
+    </template>
+    <template #challenge>
+      <template v-if="step === 'password_change_required'">
         <AppPasswordInput
-          id="admin-password"
-          v-model="login.values.password"
-          :label="$t('admin.password')"
-          autocomplete="current-password"
-          :error="login.errors.password ? $t(login.errors.password) : undefined"
-          :disabled="submitting"
-          required
-        />
-      </template>
-      <template v-else-if="step === 'password_change_required'">
-        <AppPasswordInput
-          id="admin-current-password"
+          :id="fieldIds.current"
           v-model="change.values.current"
           :label="$t('coreAuth.currentPassword')"
           autocomplete="current-password"
@@ -275,7 +298,7 @@ async function signInWithPasskey(): Promise<void> {
           required
         />
         <AppPasswordInput
-          id="admin-new-password"
+          :id="fieldIds.newPassword"
           v-model="change.values.password"
           :label="$t('auth.newPassword')"
           autocomplete="new-password"
@@ -285,7 +308,7 @@ async function signInWithPasskey(): Promise<void> {
           required
         />
         <AppPasswordInput
-          id="admin-password-confirmation"
+          :id="fieldIds.confirmation"
           v-model="change.values.confirmation"
           :label="$t('auth.confirmPassword')"
           autocomplete="new-password"
@@ -319,7 +342,7 @@ async function signInWithPasskey(): Promise<void> {
         </div>
         <AppInput
           v-if="mode === 'totp'"
-          id="admin-totp"
+          :id="fieldIds.totp"
           v-model="code"
           :label="$t('admin.totpCode')"
           inputmode="numeric"
@@ -331,7 +354,7 @@ async function signInWithPasskey(): Promise<void> {
         />
         <AppInput
           v-else
-          id="admin-recovery"
+          :id="fieldIds.recovery"
           v-model="recoveryCode"
           :label="$t('admin.recoveryCode')"
           autocomplete="off"
@@ -340,31 +363,21 @@ async function signInWithPasskey(): Promise<void> {
           required
         />
       </template>
-      <AppButton
-        leading-icon="check"
-        type="submit"
-        block
-        :loading="submitting"
-      >
-        {{
-          $t(
-            step === 'login'
-              ? 'admin.signIn'
-              : step === 'mfa_required'
-                ? 'admin.verify'
-                : 'coreAuth.changeSubmit',
-          )
-        }}
-      </AppButton>
+    </template>
+    <template #footer>
       <AppButton
         v-if="step !== 'login'"
         variant="ghost"
+        block
         :disabled="submitting"
         @click="restart"
       >
         {{ $t('coreAuth.restartLogin') }}
       </AppButton>
-      <p class="core-auth-links">
+      <p
+        v-else
+        class="core-auth-links"
+      >
         <RouterLink :to="{ name: 'core-password-reset-request' }">
           {{ $t('coreAuth.passwordRequestTitle') }}
         </RouterLink>
@@ -373,8 +386,8 @@ async function signInWithPasskey(): Promise<void> {
         </RouterLink>
         <RouterLink :to="{ name: 'catalog' }">{{ $t('admin.backToSite') }}</RouterLink>
       </p>
-    </form>
-  </AppFormShell>
+    </template>
+  </AppSignInForm>
 </template>
 
 <style scoped>

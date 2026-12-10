@@ -58,6 +58,7 @@ function chooseTab(key: string): void {
   <AppSettingsPage
     class="config-page"
     :title="t('admin.settings')"
+    title-visually-hidden
     :active="tab"
     :items="tabs"
     :label="t('admin.settings')"

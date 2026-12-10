@@ -444,7 +444,7 @@ async function regrade(): Promise<void> {
 .uact-result-panel__notice {
   margin: 0;
   padding: var(--space-12) var(--space-16);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control-s);
   background: var(--surface-2);
   border: 1px solid var(--border);
   font-size: var(--type-body-large-size);
@@ -464,7 +464,7 @@ async function regrade(): Promise<void> {
 
 .uact-stat-card {
   padding: var(--space-12) var(--space-16);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control-s);
   background: var(--surface-2);
   border: 1px solid var(--border);
   display: flex;
@@ -493,7 +493,7 @@ async function regrade(): Promise<void> {
 
 .uact-breakdown-item {
   padding: var(--space-16);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control-s);
   background: var(--surface);
   border: 1px solid var(--border);
   display: flex;
@@ -561,7 +561,7 @@ async function regrade(): Promise<void> {
 
 .uact-result-panel__grader {
   padding: var(--space-16);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control-s);
   background: var(--surface-2);
   border: 1px solid var(--border);
   display: flex;
@@ -608,7 +608,7 @@ async function regrade(): Promise<void> {
   font-weight: var(--type-body-medium-weight);
   line-height: var(--type-body-medium-line);
   padding: var(--space-6) var(--space-10);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-control-xs);
   background: var(--surface-2);
 }
 

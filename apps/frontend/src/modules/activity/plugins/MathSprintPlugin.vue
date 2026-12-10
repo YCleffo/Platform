@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { actT } from '../activityI18n';
 
 const props = defineProps<{
@@ -23,6 +24,7 @@ const answers = ref<Record<string, string>>({
   ...((props.initialAnswers as Record<string, string>) ?? {}),
 });
 const startedAt = Date.now();
+const answerId = useId();
 
 watch(
   answers,
@@ -48,12 +50,14 @@ function finish(): void {
       :key="item.id"
       class="uact-math__row"
     >
-      <strong>{{ idx + 1 }}. {{ item.prompt }} =</strong>
-      <input
-        v-model="answers[item.id]"
+      <label :for="`${answerId}-${idx}`">{{ idx + 1 }}. {{ item.prompt }} =</label>
+      <AppInput
+        :id="`${answerId}-${idx}`"
+        :model-value="answers[item.id] ?? ''"
         class="uact-math__input"
         type="number"
         :disabled="readonly"
+        @update:model-value="answers[item.id] = String($event)"
       />
     </div>
     <AppButton
@@ -83,11 +87,6 @@ function finish(): void {
   border: 1px solid var(--border);
 }
 .uact-math__input {
-  width: 140px;
-  padding: var(--space-6) var(--space-10);
-  border-radius: var(--radius-control-s);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-1);
+  inline-size: min(40%, 12ch);
 }
 </style>

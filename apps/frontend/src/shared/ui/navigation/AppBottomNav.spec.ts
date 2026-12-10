@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { Building2, LayoutGrid } from '@/shared/ui/icons';
-import AppBottomNav from './AppBottomNav.vue';
+import AppBottomNav, { type BottomNavItem } from './AppBottomNav.vue';
 import { i18n } from '@/shared/i18n';
 
 describe('AppBottomNav', () => {
@@ -88,20 +88,30 @@ describe('AppBottomNav', () => {
       })),
     });
     await router.push('/cabinet');
-    const wrapper = mount(AppBottomNav, { props: { items }, global: { plugins: [router, i18n] } });
+    const wrapper = mount(AppBottomNav, {
+      props: {
+        items,
+        onScrubEnd: async (destination: BottomNavItem | null, done: () => void) => {
+          if (destination) await router.push({ name: destination.routeName });
+          done();
+        },
+      },
+      global: { plugins: [router, i18n] },
+    });
     const nav = wrapper.get('nav');
     const list = wrapper.get('.app-bottom-nav__list').element;
-    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 52));
-    wrapper.findAll('a').forEach((link, i) => {
-      vi.spyOn(link.element, 'getBoundingClientRect').mockReturnValue(
-        new DOMRect(i * 100, 0, 100, 52),
-      );
-    });
+    vi.spyOn(list, 'clientWidth', 'get').mockReturnValue(300);
+    Object.defineProperty(nav.element, 'setPointerCapture', { value: vi.fn() });
     window.dispatchEvent(new Event('resize'));
     const drag = async (x: number) => {
-      await nav.trigger('mousedown', { button: 0, clientX: 150 });
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: x }));
-      window.dispatchEvent(new MouseEvent('mouseup'));
+      const pointer = { button: 0, pointerId: 1, isPrimary: true, clientY: 30 };
+      await wrapper
+        .get('[aria-current="page"]')
+        .trigger('pointerdown', { ...pointer, clientX: 150 });
+      await nav.trigger('pointermove', { ...pointer, clientX: x });
+      expect(wrapper.emitted('scrub')?.at(-1)?.[0]).toMatchObject({ progress: expect.any(Number) });
+      expect(router.currentRoute.value.name).toBe('cabinet');
+      await nav.trigger('pointerup', { ...pointer, clientX: x });
       await flushPromises();
     };
     try {
@@ -113,8 +123,12 @@ describe('AppBottomNav', () => {
       await catalog.trigger('click', { detail: 1 });
       await flushPromises();
       expect(router.currentRoute.value.name).toBe('settings');
-      await catalog.trigger('mousedown', { button: 0, clientX: 40 });
-      window.dispatchEvent(new MouseEvent('mouseup'));
+      await catalog.trigger('pointerdown', {
+        button: 0,
+        pointerId: 2,
+        isPrimary: true,
+        clientX: 40,
+      });
       await catalog.trigger('click', { detail: 1 });
       await flushPromises();
       expect(router.currentRoute.value.name).toBe('catalog');

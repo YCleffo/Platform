@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { launchBrowser } from './e2e-support.mjs';
+import { launchBrowser, selectDropdown } from './e2e-support.mjs';
 import { revision } from './frontend07-evidence.mjs';
 import { browserEvidence } from '../../../scripts/ci/frontend09-provenance.mjs';
 
@@ -187,14 +187,17 @@ try {
     const redirect = `${detail}?planPrice=${encodeURIComponent(plan.prices[0].id)}`;
     for (const [id, source, start, selector] of [
       ['commercial-card-cta', 'src/modules/commercial/catalog/PlanCard.vue:92', '/', `.plan:has(a.plan__details[href="${detail}"]) a.plan__cta`],
-      ['commercial-comparison-cta', 'src/modules/commercial/catalog/PlanComparisonView.vue:129', '/plans', '.plans__cta'],
+      ['commercial-comparison-cta', 'src/modules/commercial/catalog/PlanComparisonView.vue', '/plans', '.plans__cta'],
       ['commercial-detail-cta', 'src/modules/commercial/catalog/PlanDetailView.vue:93', detail, '.plan-detail__cta'],
     ]) {
       const loginDestination = `/login?redirect=${encodeURIComponent(redirect)}`;
       await scenario({ id, source, scenario: `Priced plan CTA from ${start}`, start, destination: loginDestination, mode: 'isolated-commercial-public-read' }, async (page) => {
+        if (id === 'commercial-comparison-cta') await selectDropdown(page, 'comparison-plan', plan.id);
         const button = page.locator(selector).filter({ visible: true }).and(
           page.locator(`a[href*="${plan.prices[0].id}"]`),
         );
+        await button.waitFor();
+        const selectedStart = currentPath(page);
         await button.click();
         await page.waitForURL((target) =>
           target.pathname === '/login' && target.searchParams.get('redirect') === redirect, { timeout: 8000 });
@@ -202,7 +205,7 @@ try {
         assert.equal(url.pathname, '/login');
         assert.equal(url.searchParams.get('redirect'), redirect);
         const destination = currentPath(page);
-        await verifyHistory(page, start, destination);
+        await verifyHistory(page, selectedStart, destination);
         return { action: 'Activate priced plan CTA', history: true, reload: true, session: 'public', planCode: plan.code, priceMatchesCatalog: true };
       });
     }

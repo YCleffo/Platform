@@ -23,7 +23,7 @@ function mountEditor(type: AssessmentQuestion['type'], answerKey: AssessmentQues
   const question = questions.value[0]!;
   const wrapper = mount(AssessmentAnswerOptionsEditor, {
     props: { question, isReadOnly: false, actions: useAssessmentQuestions(questions, ref(false)) },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n], stubs: { Teleport: true } },
   });
   return { question, wrapper };
 }
@@ -32,15 +32,17 @@ describe('AssessmentAnswerOptionsEditor', () => {
   it('reads and writes the correct option id for a single-choice answer', async () => {
     const { question, wrapper } = mountEditor('single_choice', 'first');
     try {
-      const [first, second] = wrapper.findAll<HTMLInputElement>('input[type="radio"]');
-      expect(first?.element.checked).toBe(true);
-      expect(second?.element.checked).toBe(false);
-      await second!.setValue(true);
+      const trigger = wrapper.get('#asm-correct-question');
+      expect(trigger.text()).toContain('First answer');
+      await trigger.trigger('click');
+      expect(wrapper.get('[data-menu-id="first"]').attributes('aria-checked')).toBe('true');
+      expect(wrapper.get('[data-menu-id="second"]').attributes('aria-checked')).toBe('false');
+      await wrapper.get('[data-menu-id="second"]').trigger('click');
       expect(question.answerKey).toBe('second');
+      expect(trigger.text()).toContain('Second answer');
       question.answerKey = 'first';
       await nextTick();
-      expect(first?.element.checked).toBe(true);
-      expect(second?.element.checked).toBe(false);
+      expect(trigger.text()).toContain('First answer');
     } finally {
       wrapper.unmount();
     }

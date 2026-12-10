@@ -110,75 +110,78 @@ async function submit(): Promise<void> {
     v-model="open"
     :title="$t('security.changePassword')"
     :persistent="submitting"
+    :confirm-close="Boolean(form.current || form.password || form.confirmation)"
     size="s"
   >
-    <form
-      class="password-change"
-      novalidate
-      @submit.prevent="next"
-    >
-      <p class="password-change__progress">{{ stepLabel }}</p>
-
-      <AppPasswordInput
-        v-if="step === 1"
-        id="password-step-current"
-        v-model="form.current"
-        :label="$t('security.currentPassword')"
-        :error="error.current ? $t(error.current) : undefined"
-        autocomplete="current-password"
-        required
-      />
-      <AppPasswordInput
-        v-else-if="step === 2"
-        id="password-step-new"
-        v-model="form.password"
-        :label="$t('security.newPassword')"
-        :error="error.password ? $t(error.password) : undefined"
-        autocomplete="new-password"
-        required
-      />
-      <AppPasswordInput
-        v-else
-        id="password-step-confirm"
-        v-model="form.confirmation"
-        :label="$t('security.confirmPassword')"
-        :error="error.confirmation ? $t(error.confirmation) : undefined"
-        autocomplete="new-password"
-        required
-      />
-
-      <p
-        v-if="serverError"
-        class="password-change__error"
-        role="alert"
+    <template #default="{ requestClose }">
+      <form
+        class="password-change"
+        novalidate
+        @submit.prevent="next"
       >
-        {{ serverError }}
-      </p>
+        <p class="password-change__progress">{{ stepLabel }}</p>
 
-      <div class="password-change__actions">
-        <AppButton
-          type="button"
-          variant="secondary"
-          :disabled="submitting"
-          @click="back"
-        >
-          {{ step === 1 ? $t('common.cancel') : $t('security.passwordBack') }}
-        </AppButton>
-        <AppButton
-          leading-icon="check"
-          type="submit"
-          :loading="submitting"
-        >
-          {{ step === 3 ? $t('security.changePassword') : $t('security.passwordNext') }}
-        </AppButton>
-      </div>
-    </form>
+        <AppPasswordInput
+          v-if="step === 1"
+          id="password-step-current"
+          v-model="form.current"
+          :label="$t('security.currentPassword')"
+          :error="error.current ? $t(error.current) : undefined"
+          autocomplete="current-password"
+          required
+        />
+        <AppPasswordInput
+          v-else-if="step === 2"
+          id="password-step-new"
+          v-model="form.password"
+          :label="$t('security.newPassword')"
+          :error="error.password ? $t(error.password) : undefined"
+          autocomplete="new-password"
+          required
+        />
+        <AppPasswordInput
+          v-else
+          id="password-step-confirm"
+          v-model="form.confirmation"
+          :label="$t('security.confirmPassword')"
+          :error="error.confirmation ? $t(error.confirmation) : undefined"
+          autocomplete="new-password"
+          required
+        />
 
-    <ReauthenticateDialog
-      v-model="reauthOpen"
-      @authenticated="sensitive.resume"
-      @cancelled="sensitive.cancel"
-    />
+        <p
+          v-if="serverError"
+          class="password-change__error"
+          role="alert"
+        >
+          {{ serverError }}
+        </p>
+
+        <div class="password-change__actions">
+          <AppButton
+            type="button"
+            variant="secondary"
+            :disabled="submitting"
+            @click="step === 1 ? requestClose() : back()"
+          >
+            {{ step === 1 ? $t('common.cancel') : $t('security.passwordBack') }}
+          </AppButton>
+          <AppButton
+            leading-icon="check"
+            type="submit"
+            :loading="submitting"
+          >
+            {{ step === 3 ? $t('security.changePassword') : $t('security.passwordNext') }}
+          </AppButton>
+        </div>
+      </form>
+
+      <ReauthenticateDialog
+        v-model="reauthOpen"
+        @authenticated="sensitive.resume"
+        @cancelled="sensitive.cancel"
+      />
+    </template>
   </AppDialog>
 </template>
 

@@ -1,85 +1,194 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue';
-import { useHorizontalOverflow } from '@/shared/composables/useHorizontalOverflow';
-import GroupNavigation from './GroupNavigation.vue';
-
-const tableOverflows = useHorizontalOverflow(useTemplateRef<HTMLElement>('tableRegion'));
-import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import { computed, ref, watch } from 'vue';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import AppTable from '@/shared/ui/data/AppTable.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import { computed, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
+import { matchesTableSearch, tableSearchTerms } from '@/shared/ui/data/tableSearch';
+import type { MenuItem } from '@/shared/ui/menus/types';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import {
   addCalendarDays,
   calendarWeek,
   formatCalendarDate,
+  formatZonedTime,
   isoToZonedDateTime,
 } from '@/shared/formatting/calendar';
-import { educationApi, type Participant } from './api';
+import { educationApi, type Lesson, type Participant } from './api';
+import { validDate } from '@/shared/formatting/temporal';
 import { useEducationWorkspace } from './workspace';
-import { useEducationResource, useEducationMutation } from './resources';
+import { useEducationResource } from './resources';
 import { useEducationI18n } from './i18n';
-import { lessonStarted } from './status';
+import { attendanceStatuses, attendanceStatusKey, useAttendanceMarking } from './attendance';
 import EducationState from './EducationState.vue';
-import EducationActionError from './EducationActionError.vue';
-import AppPage from '@/shared/ui/pages/AppPage.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import EducationAttendanceCell from './EducationAttendanceCell.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 const route = useRoute();
+const router = useRouter();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const attendanceOptions = computed(() => [
-  { value: 'pending', label: t('education.pending') },
-  { value: 'present', label: t('education.present') },
-  { value: 'absent', label: t('education.absentStatus') },
-]);
+const compact = useMediaQuery('(max-width: 767px)');
 const id = computed(() => String(route.params.id));
-const selected = ref(workspace.header!.date);
-const week = computed(() => calendarWeek(selected.value));
+function routeDate(): string {
+  return typeof route.query.date === 'string' && validDate(route.query.date)
+    ? route.query.date
+    : workspace.header!.date;
+}
+const selected = ref(routeDate());
+const selectedLesson = ref('');
+const studentSearch = ref('');
+const terms = computed(() => tableSearchTerms(studentSearch.value, locale.value));
+watch(
+  () => route.query.date,
+  () => {
+    selected.value = routeDate();
+  },
+);
+watch(selected, (value) => {
+  if (validDate(value) && value !== routeDate()) {
+    void router.replace({ query: { ...route.query, date: value } });
+  }
+});
+const week = computed(() =>
+  calendarWeek(validDate(selected.value) ? selected.value : workspace.header!.date),
+);
+const offset = ref(0);
+const scopeKey = computed(() => `${id.value}:${week.value[0]}:${offset.value}`);
+watch(
+  [id, () => week.value[0]],
+  () => {
+    offset.value = 0;
+  },
+  { flush: 'sync' },
+);
+watch(
+  [id, () => workspace.revision],
+  () => {
+    selectedLesson.value = '';
+    studentSearch.value = '';
+  },
+  { flush: 'sync' },
+);
 const weekRange = computed(
   () =>
     `${formatCalendarDate(week.value[0]!, locale.value, { dateStyle: 'medium' })} – ${formatCalendarDate(week.value[6]!, locale.value, { dateStyle: 'medium' })}`,
 );
 function moveWeek(days: number): void {
-  selected.value = addCalendarDays(selected.value, days);
+  selected.value = addCalendarDays(week.value[0]!, days);
 }
 function resetWeek(): void {
   selected.value = workspace.header!.date;
 }
-const { data, loading, error, refresh } = useEducationResource(
+const {
+  data: response,
+  loading,
+  error,
+  refresh,
+} = useEducationResource(
   async (org, signal) => {
-    const [group, schedule] = await Promise.all([
-      educationApi.group(org, id.value, signal),
-      educationApi.schedule(org, week.value[0]!, week.value[6]!, signal),
-    ]);
-    const lessons = await Promise.all(
-      schedule.lessons
-        .filter((lesson) => lesson.groupId === id.value)
-        .map(async (lesson) => ({
-          lesson,
-          participants: (await educationApi.participants(org, lesson.id, signal)).items,
-        })),
+    const currentId = id.value;
+    const key = scopeKey.value;
+    const page = await educationApi.groupAttendance(
+      org,
+      currentId,
+      week.value[0]!,
+      week.value[6]!,
+      offset.value,
+      signal,
     );
-    return {
-      group,
-      lessons: lessons.sort((a, b) => a.lesson.startsAt.localeCompare(b.lesson.startsAt)),
-    };
+    return { key, page };
   },
-  [id, week],
+  [scopeKey],
 );
+const data = computed(() => (response.value?.key === scopeKey.value ? response.value : null));
 const roster = computed(() =>
   [
     ...new Map(
-      (data.value?.lessons ?? []).flatMap((column) =>
-        column.participants.map((p) => [p.id, { id: p.id, name: p.name }] as const),
+      (data.value?.page.items ?? []).flatMap((column) =>
+        column.people.map((p) => [p.id, { id: p.id, name: p.name }] as const),
       ),
     ).values(),
-  ].sort((a, b) => a.name.localeCompare(b.name)),
+  ].sort((a, b) => a.name.localeCompare(b.name, locale.value) || a.id.localeCompare(b.id)),
 );
-const mutation = useEducationMutation();
-const { busy, error: actionError, uncertain } = mutation;
+const people = computed(
+  () =>
+    new Map(
+      data.value?.page.items.map(
+        (column) =>
+          [column.lesson.id, new Map(column.people.map((person) => [person.id, person]))] as const,
+      ) ?? [],
+    ),
+);
+const lessonOptions = computed(() =>
+  (data.value?.page.items ?? []).map(({ lesson }) => ({
+    value: lesson.id,
+    label: `${date(lesson.startsAt)} · ${lessonTime(lesson.startsAt)} · ${lesson.title}`,
+  })),
+);
+function lessonDay(lesson: Lesson): string {
+  return isoToZonedDateTime(lesson.startsAt, workspace.header!.timezone).slice(0, 10);
+}
+const selectedColumn = computed(() => {
+  const entries = data.value?.page.items ?? [];
+  return (
+    entries.find(
+      (entry) =>
+        entry.lesson.id === selectedLesson.value && lessonDay(entry.lesson) === selected.value,
+    ) ?? entries.find((entry) => lessonDay(entry.lesson) === selected.value)
+  );
+});
+function selectLesson(value: string | string[]): void {
+  const column = data.value?.page.items.find((entry) => entry.lesson.id === value);
+  if (!column) return;
+  selectedLesson.value = column.lesson.id;
+  selected.value = lessonDay(column.lesson);
+}
+const compactRoster = computed(() =>
+  [...(selectedColumn.value?.people ?? [])].sort(
+    (a, b) => a.name.localeCompare(b.name, locale.value) || a.id.localeCompare(b.id),
+  ),
+);
+const matchesStudent = (person: { name: string }) =>
+  matchesTableSearch(terms.value, [person.name], locale.value);
+const matchingRoster = computed(() => roster.value.filter(matchesStudent));
+const matchingCompactRoster = computed(() => compactRoster.value.filter(matchesStudent));
+const compactColumns = computed<AppDataTableColumn<Participant>[]>(() => [
+  { key: 'name', label: t('education.students'), mobile: 'primary' },
+  { key: 'status', label: t('education.attendance'), showMobileLabel: false },
+]);
+function update(lessonId: string, studentId: string, participant: Participant | undefined): void {
+  const current = data.value;
+  if (!current) return;
+  response.value = {
+    ...current,
+    page: {
+      ...current.page,
+      items: current.page.items.map((column) =>
+        column.lesson.id === lessonId
+          ? {
+              ...column,
+              people: column.people.flatMap((person) =>
+                person.id !== studentId ? [person] : participant ? [participant] : [],
+              ),
+            }
+          : column,
+      ),
+    },
+  };
+}
+const marking = useAttendanceMarking(
+  () => scopeKey.value,
+  () => data.value?.page.items.map((entry) => entry.lesson) ?? [],
+  update,
+);
 function date(instant: string): string {
   return formatCalendarDate(
     isoToZonedDateTime(instant, workspace.header!.timezone).slice(0, 10),
@@ -87,72 +196,39 @@ function date(instant: string): string {
     { day: 'numeric', month: 'short' },
   );
 }
-function status(lessonId: string, studentId: string): Participant['status'] | undefined {
-  return data.value?.lessons
-    .find((c) => c.lesson.id === lessonId)
-    ?.participants.find((p) => p.id === studentId)?.status;
+function lessonTime(instant: string): string {
+  return formatZonedTime(instant, locale.value, workspace.header!.timezone);
 }
-async function save(lessonId: string, studentId: string, value: string): Promise<void> {
-  if (busy.value || uncertain.value || !data.value) return;
-  const previous = status(lessonId, studentId);
-  if (!previous) return;
-  const snapshot = data.value;
-  const patch = (next: Participant['status']) => {
-    if (data.value)
-      data.value = {
-        ...data.value,
-        lessons: data.value.lessons.map((c) =>
-          c.lesson.id === lessonId
-            ? {
-                ...c,
-                participants: c.participants.map((p) =>
-                  p.id === studentId ? { ...p, status: next } : p,
-                ),
-              }
-            : c,
-        ),
-      };
-  };
-  patch(value as Participant['status']);
-  await mutation.run(
-    () => educationApi.attendance(workspace.organizationId, lessonId, studentId, value),
-    () => refresh(),
-  );
-  if (actionError.value && data.value?.group.id === snapshot.group.id) patch(previous);
+function mark(lessonId: string, studentId: string, value?: string): void {
+  const lesson = data.value?.page.items.find((entry) => entry.lesson.id === lessonId)?.lesson;
+  const person = people.value.get(lessonId)?.get(studentId);
+  if (lesson && person) {
+    if (value === undefined) void marking.reconcile(lesson, person);
+    else void marking.save(lesson, person, value);
+  }
 }
-async function reconcile(): Promise<void> {
-  await refresh();
-  if (!error.value) {
-    uncertain.value = false;
-    actionError.value = null;
+function attendanceRowMenu(person: Participant): readonly MenuItem[] {
+  const lesson = selectedColumn.value?.lesson;
+  if (!lesson || !person.status || marking.reason(lesson)) return [];
+  const state = marking.cell(lesson.id, person.id);
+  return attendanceStatuses.map((status) => ({
+    id: status,
+    label: t(attendanceStatusKey(status)),
+    checkType: 'radio',
+    checked: (state?.pending ?? person.status) === status,
+    disabled: state?.busy || state?.uncertain,
+  }));
+}
+function markFromRow(item: MenuItem, person: Participant): void {
+  const lesson = selectedColumn.value?.lesson;
+  if (lesson && attendanceStatuses.some((status) => status === item.id)) {
+    mark(lesson.id, person.id, item.id);
   }
 }
 </script>
 <template>
-  <AppPage width="full">
-    <template #header>
-      <AppPageHeader
-        class="edu-page-title"
-        :title="`${data?.group.name ?? t('education.attendance')} · ${t('education.attendance')}`"
-        :back-to="`/groups/${id}`"
-      >
-        <template #actions>
-          <AppButton
-            :to="`/groups/${id}/journal`"
-            variant="soft"
-          >
-            {{ t('education.openJournal') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
-    </template>
-    <template #navigation>
-      <GroupNavigation
-        :group-id="id"
-        active="attendance"
-      />
-    </template>
-    <AppToolbar>
+  <AppPageSection padding="compact">
+    <AppToolbar :label="t('education.attendance')">
       <template #filters>
         <div class="edu-week-nav">
           <AppIconButton
@@ -169,7 +245,7 @@ async function reconcile(): Promise<void> {
             id="attendance-week"
             v-model="selected"
             type="date"
-            :label="t('education.week')"
+            :label="compact ? t('education.date') : t('education.week')"
           />
           <AppIconButton
             :label="t('education.nextWeek')"
@@ -182,134 +258,199 @@ async function reconcile(): Promise<void> {
             />
           </AppIconButton>
         </div>
+        <AppDropdown
+          v-if="compact && lessonOptions.length"
+          id="attendance-lesson"
+          :model-value="selectedColumn?.lesson.id ?? ''"
+          :label="t('education.attendanceLesson')"
+          :options="lessonOptions"
+          show-label
+          @update:model-value="selectLesson"
+        />
+        <AppSearchField
+          id="attendance-student-search"
+          v-model="studentSearch"
+          :label="t('education.students')"
+          :placeholder="$t('dataTable.search')"
+          :disabled="!data?.page.items.length"
+        />
+      </template>
+      <template
+        v-if="!compact"
+        #actions
+      >
         <AppButton
           type="button"
-          variant="soft"
+          variant="secondary"
           @click="resetWeek"
         >
           {{ t('education.currentWeek') }}
         </AppButton>
       </template>
-      <template #summary>
-        <p class="edu-filter-summary">{{ weekRange }}</p>
-      </template>
     </AppToolbar>
     <EducationState
       :loading="loading && !data"
       :error="error"
-      variant="table"
+      :variant="compact ? 'list' : 'table'"
       @retry="refresh"
     />
-    <EducationActionError
-      :error="actionError"
-      :uncertain="uncertain"
-      @retry="reconcile"
+    <EducationState
+      v-if="data && !data.page.items.length"
+      :empty="t('education.noAttendanceLessons')"
     />
     <EducationState
-      v-if="data && !data.lessons.length"
-      :empty="t('education.noJournalPeriod')"
-    />
-    <EducationState
-      v-else-if="data && data.lessons.length && !roster.length"
+      v-else-if="data && !compact && data.page.items.length && !roster.length"
       :empty="t('education.noGroupStudents')"
     />
-    <template v-if="data?.lessons.length && roster.length">
-      <div
-        ref="tableRegion"
-        class="edu-attendance-scroll edu-table-wrap"
-        role="region"
-        :tabindex="tableOverflows ? 0 : undefined"
-        :aria-label="t('education.attendance')"
+    <template v-if="compact && data?.page.items.length">
+      <AppDataTable
+        v-if="selectedColumn"
+        :columns="compactColumns"
+        :rows="matchingCompactRoster"
+        row-key="id"
+        :label="t('education.attendance')"
+        :empty="t('education.noParticipants')"
+        :search-active="terms.length > 0"
+        :search-empty="$t('menus.noResults')"
+        :row-menu="attendanceRowMenu"
+        @row-command="markFromRow"
+        @clear-search="studentSearch = ''"
+        mobile-layout="list"
+        framed
       >
-        <table class="edu-table edu-attendance-table">
-          <caption class="edu-sr-only">{{ t('education.attendance') }} · {{ weekRange }}</caption>
-          <thead>
-            <tr>
-              <th
-                scope="col"
-                class="edu-table__sticky"
-              >
-                {{ t('education.students') }}
-              </th>
-              <th
-                v-for="column in data.lessons"
-                :key="column.lesson.id"
-                scope="col"
-              >
-                <RouterLink
-                  :to="`/lessons/${column.lesson.id}/participants`"
-                  class="edu-link"
-                >
-                  {{ date(column.lesson.startsAt) }}
-                </RouterLink>
-                <p>{{ column.lesson.title }}</p>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="student in roster"
-              :key="student.id"
-            >
-              <th
-                scope="row"
-                class="edu-table__sticky"
-              >
-                <RouterLink
-                  :to="`/students/${student.id}`"
-                  class="edu-link"
-                >
-                  {{ student.name }}
-                </RouterLink>
-              </th>
-              <td
-                v-for="column in data.lessons"
-                :key="column.lesson.id"
-              >
-                <AppDropdown
-                  v-if="status(column.lesson.id, student.id)"
-                  :id="`attendance-${column.lesson.id}-${student.id}`"
-                  :label="`${student.name} · ${date(column.lesson.startsAt)} · ${column.lesson.title}`"
-                  :model-value="status(column.lesson.id, student.id) ?? 'pending'"
-                  :options="attendanceOptions"
-                  :disabled="
-                    busy ||
-                    uncertain ||
-                    column.lesson.status === 'cancelled' ||
-                    !lessonStarted(column.lesson, workspace.header!.now)
-                  "
-                  size="s"
-                  @update:model-value="save(column.lesson.id, student.id, String($event))"
-                />
-                <template v-else>
-                  <span aria-hidden="true">—</span>
-                  <span class="visually-hidden">{{ t('education.noParticipation') }}</span>
-                </template>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p
-        v-if="tableOverflows"
-        class="edu-table-scroll-hint"
-      >
-        {{ t('education.tableScrollHint') }}
-      </p>
+        <template #cell-name="{ row }">
+          <RouterLink
+            :to="`/students/${row.id}`"
+            class="edu-link"
+          >
+            {{ row.name }}
+          </RouterLink>
+        </template>
+        <template #cell-status="{ row }">
+          <EducationAttendanceCell
+            :id="`attendance-${selectedColumn.lesson.id}-${row.id}`"
+            :label="`${row.name} · ${t('education.attendance')}`"
+            :status="row.status"
+            :reason="marking.reason(selectedColumn.lesson)"
+            :state="marking.cell(selectedColumn.lesson.id, row.id)"
+            @change="mark(selectedColumn.lesson.id, row.id, $event)"
+            @reconcile="mark(selectedColumn.lesson.id, row.id)"
+          />
+        </template>
+      </AppDataTable>
+      <EducationState
+        v-else
+        :empty="t('education.noLessons')"
+      />
     </template>
-  </AppPage>
+    <AppEmptyState
+      v-else-if="!compact && data?.page.items.length && roster.length && !matchingRoster.length"
+      :title="$t('menus.noResults')"
+    >
+      <AppButton
+        variant="secondary"
+        @click="studentSearch = ''"
+      >
+        {{ $t('common.clear') }}
+      </AppButton>
+    </AppEmptyState>
+    <AppTable
+      v-else-if="!compact && data?.page.items.length && matchingRoster.length"
+      class="edu-attendance-matrix"
+      :label="t('education.attendance')"
+      max-height="min(65dvh, 42rem)"
+      sticky-header
+      sticky-first-column
+      framed
+    >
+      <caption class="edu-sr-only">{{ t('education.attendance') }} · {{ weekRange }}</caption>
+      <thead>
+        <tr>
+          <th
+            scope="col"
+            class="edu-attendance-matrix__person"
+          >
+            {{ t('education.students') }}
+          </th>
+          <th
+            v-for="column in data.page.items"
+            :key="column.lesson.id"
+            scope="col"
+          >
+            <RouterLink
+              :to="`/lessons/${column.lesson.id}/participants`"
+              class="edu-link"
+            >
+              {{ date(column.lesson.startsAt) }} · {{ lessonTime(column.lesson.startsAt) }}
+            </RouterLink>
+            <p>{{ column.lesson.title }}</p>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="student in matchingRoster"
+          :key="student.id"
+        >
+          <th
+            scope="row"
+            class="edu-attendance-matrix__person"
+          >
+            <RouterLink
+              :to="`/students/${student.id}`"
+              class="edu-link"
+            >
+              {{ student.name }}
+            </RouterLink>
+          </th>
+          <td
+            v-for="column in data.page.items"
+            :key="column.lesson.id"
+          >
+            <EducationAttendanceCell
+              :id="`attendance-${column.lesson.id}-${student.id}`"
+              :label="`${student.name} · ${date(column.lesson.startsAt)} · ${lessonTime(column.lesson.startsAt)} · ${column.lesson.title}`"
+              :status="people.get(column.lesson.id)?.get(student.id)?.status"
+              :reason="marking.reason(column.lesson)"
+              :state="marking.cell(column.lesson.id, student.id)"
+              @change="mark(column.lesson.id, student.id, $event)"
+              @reconcile="mark(column.lesson.id, student.id)"
+            />
+          </td>
+        </tr>
+      </tbody>
+    </AppTable>
+    <AppPagination
+      v-if="data"
+      mode="offset"
+      :label="t('education.attendance')"
+      :offset="offset"
+      :limit="data.page.limit"
+      :has-more="data.page.nextOffset !== null"
+      @prev="offset = Math.max(0, offset - data.page.limit)"
+      @next="offset = data.page.nextOffset ?? offset"
+    />
+  </AppPageSection>
 </template>
 <style scoped>
-.edu-attendance-table :is(th, td) {
-  min-width: 180px;
+.edu-attendance-matrix :is(th, td):not(.edu-attendance-matrix__person) {
+  min-inline-size: 11.25rem;
+  max-inline-size: 18rem;
 }
 
-.edu-attendance-table tbody th {
-  min-width: 220px;
-  max-width: 280px;
-}
-
-.edu-attendance-table thead th {
+.edu-attendance-matrix thead th,
+.edu-attendance-matrix__person {
   vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.edu-attendance-matrix__person {
+  min-inline-size: 11.25rem;
+  max-inline-size: 16rem;
+}
+
+.edu-attendance-matrix p {
+  margin: 0;
 }
 </style>

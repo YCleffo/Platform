@@ -9,11 +9,8 @@ defineProps<{
   icon: Component;
   active?: boolean;
   collapsed?: boolean;
-  touch?: boolean;
   resizing?: boolean;
 }>();
-
-defineEmits<{ select: [] }>();
 </script>
 
 <template>
@@ -22,7 +19,6 @@ defineEmits<{ select: [] }>();
     class="admin-navigation-item"
     :class="{
       'admin-navigation-item--collapsed': collapsed,
-      'admin-navigation-item--touch': touch,
       'admin-navigation-item--resizing': resizing,
     }"
     :to="{ name }"
@@ -30,7 +26,6 @@ defineEmits<{ select: [] }>();
     :aria-label="collapsed ? label : undefined"
     active-class=""
     exact-active-class=""
-    @click="$emit('select')"
   >
     <component
       :is="icon"
@@ -52,7 +47,7 @@ defineEmits<{ select: [] }>();
   min-width: 0;
   align-items: center;
   gap: var(--space-8);
-  min-height: var(--control-h-m);
+  min-height: var(--control-size-m);
   padding: var(--space-6) var(--space-8);
   border-radius: var(--radius-control-s);
   color: var(--text-2);
@@ -102,10 +97,6 @@ defineEmits<{ select: [] }>();
 
 .admin-navigation-item--collapsed .admin-navigation-item__label {
   max-width: 0;
-}
-
-.admin-navigation-item--touch {
-  min-height: max(var(--control-h-m), var(--action-touch-min));
 }
 
 .admin-navigation-item--resizing {

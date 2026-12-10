@@ -2,6 +2,7 @@
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { RouterLink } from 'vue-router';
 import { ChevronLeft, ChevronRight, ShieldCheck } from '@/shared/ui/icons';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AdminNavigationList from './AdminNavigationList.vue';
 import type { AdminSection } from './adminNavigation';
 
@@ -66,11 +67,12 @@ function onResizeRight(): void {
           <small>{{ $t('admin.brandSubtitle') }}</small>
         </span>
       </RouterLink>
-      <button
-        v-tooltip="true"
-        type="button"
+      <AppIconButton
         class="admin__collapse"
-        :aria-label="collapsed ? $t('admin.expandSidebar') : $t('admin.collapseSidebar')"
+        variant="secondary"
+        size="s"
+        round
+        :label="collapsed ? $t('admin.expandSidebar') : $t('admin.collapseSidebar')"
         :aria-expanded="!collapsed"
         @click="onToggle"
       >
@@ -84,7 +86,7 @@ function onResizeRight(): void {
           :size="18"
           aria-hidden="true"
         />
-      </button>
+      </AppIconButton>
     </div>
 
     <div
@@ -188,25 +190,10 @@ function onResizeRight(): void {
 }
 .admin__collapse {
   position: absolute;
-  top: var(--space-20);
-  right: -14px;
+  inset-block-start: var(--space-20);
+  inset-inline-end: 0;
+  transform: translateX(50%);
   z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--text-2);
-  box-shadow: var(--shadow-soft);
-  transition: var(--theme-transition);
-}
-.admin__collapse:hover {
-  border-color: var(--accent);
-  color: var(--text-1);
 }
 .admin__sidebar--collapsed .admin__brand-copy {
   max-width: 0;
@@ -231,7 +218,7 @@ function onResizeRight(): void {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-control-m);
   background: var(--accent);
   color: var(--on-accent);
   flex: 0 0 auto;
@@ -254,8 +241,7 @@ function onResizeRight(): void {
 }
 @media (prefers-reduced-motion: reduce) {
   .admin__sidebar,
-  .admin__brand-copy,
-  .admin__collapse {
+  .admin__brand-copy {
     transition: none;
   }
 }

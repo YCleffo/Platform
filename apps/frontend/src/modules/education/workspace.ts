@@ -16,6 +16,12 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
   const headerError = ref<unknown>(null);
   let contextController: AbortController | null = null;
   let headerController: AbortController | null = null;
+  let headerReceivedAt = 0;
+
+  function estimatedNow(): number {
+    if (!header.value) return Number.NaN;
+    return Date.parse(header.value.now) + Math.max(0, performance.now() - headerReceivedAt);
+  }
 
   function cancelRequests(): void {
     contextController?.abort();
@@ -67,6 +73,7 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
         epoch !== coreAdminSession.epoch()
       )
         return;
+      headerReceivedAt = performance.now();
       header.value = result;
       applyContextLocale(result.locale);
     } catch (caught) {
@@ -124,5 +131,6 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
     chooseOrganization,
     loadContext,
     refreshHeader,
+    estimatedNow,
   };
 });

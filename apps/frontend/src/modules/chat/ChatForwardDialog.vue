@@ -22,15 +22,15 @@ const emit = defineEmits<{
     size="s"
   >
     <div class="uchat__contact-list">
-      <button
+      <AppButton
         v-for="room in rooms"
         :key="room.id"
-        type="button"
-        class="uchat__room-btn"
+        variant="ghost"
+        block
         @click="emit('forward', room.id)"
       >
         {{ room.peerName || room.title }}
-      </button>
+      </AppButton>
     </div>
     <template #footer>
       <AppButton

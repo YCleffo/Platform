@@ -59,14 +59,14 @@ final class Input
      * @param non-empty-string $timezone
      * @return array{0:string,1:string} Exclusive end; calendar arithmetic preserves DST boundaries.
      */
-    public static function range(string $from, string $to, string $timezone): array
+    public static function range(string $from, string $to, string $timezone, int $maximumDays = 30): array
     {
         self::date($from);
         self::date($to);
         $zone = new DateTimeZone($timezone);
         $start = new DateTimeImmutable($from . ' 00:00:00', $zone);
         $last = new DateTimeImmutable($to . ' 00:00:00', $zone);
-        if ($last < $start || $start->diff($last)->days > 30) {
+        if ($last < $start || $start->diff($last)->days > $maximumDays) {
             throw new EducationError(422, 'invalid_range');
         }
         return [$start->format(DATE_ATOM), $last->modify('+1 day')->format(DATE_ATOM)];

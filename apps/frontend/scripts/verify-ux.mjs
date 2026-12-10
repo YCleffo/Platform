@@ -83,9 +83,9 @@ try {
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  await page.goto(`${base}/settings`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/settings/appearance`, { waitUntil: 'networkidle' });
   check(
-    (await page.locator('#appearance-preset-default').getAttribute('aria-pressed')) === 'true',
+    await page.locator('#appearance-preset-default input[type=radio]').isChecked(),
     'Default preset should be selected initially',
   );
   await page.locator('#appearance-preset-reading').click();
@@ -98,6 +98,7 @@ try {
     (await page.locator('#appearance-font-scale').inputValue()) === '1',
     'Default preset failed',
   );
+  await page.locator('#appearance-sizing-controls > button').click();
   await page.getByRole('button', { name: 'Increase Font size', exact: true }).click();
   check(
     (await page.locator('#appearance-font-scale').inputValue()) === '1.05',
@@ -121,9 +122,10 @@ try {
   );
   const advancedTrigger = page.locator('#appearance-advanced .app-disclosure__trigger');
   check(
-    (await advancedTrigger.getAttribute('aria-expanded')) === 'true',
-    'Advanced appearance should be expanded initially',
+    (await advancedTrigger.getAttribute('aria-expanded')) === 'false',
+    'Advanced appearance should be collapsed initially',
   );
+  await advancedTrigger.click();
   await page
     .getByRole('button', { name: 'Increase Button horizontal padding', exact: true })
     .click();
@@ -145,6 +147,7 @@ try {
   await shot(page, 'ux-settings-desktop-dark', true);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForFunction(() => document.documentElement.dataset.motion === 'reduced');
+  await page.locator('#appearance-motion-controls > button').click();
   check(
     await page.locator('#appearance-speed').isDisabled(),
     'Live system motion preference was ignored',
@@ -210,10 +213,10 @@ try {
   for (let index = 0; index < 30; index++) {
     const start = performance.now();
     await page.locator('#demo-search').click();
-    await page.getByRole('searchbox').fill(`test-${index}`);
+    await page.locator('.app-menu').getByRole('searchbox').fill(`test-${index}`);
     await page.getByRole('button', { name: 'Clear search', exact: true }).click();
     check(
-      await page.getByRole('searchbox').evaluate((el) => el === document.activeElement),
+      await page.locator('.app-menu').getByRole('searchbox').evaluate((el) => el === document.activeElement),
       'Clear search lost keyboard focus',
     );
     await page.keyboard.press('Escape');
@@ -240,7 +243,7 @@ try {
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await page.goto(`${base}/settings`, { waitUntil: 'networkidle' });
+  await page.goto(`${base}/settings/appearance`, { waitUntil: 'networkidle' });
   await selectDropdown(page, 'appearance-language', 'ru');
   await page.setViewportSize({ width: 393, height: 852 });
   await page.evaluate(() => scrollTo(0, 0));
@@ -250,8 +253,10 @@ try {
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-theme-changing'));
   await page.evaluate(() => scrollTo(0, 0));
   await shot(page, 'ux-settings-mobile-ru-dark');
+  await page.locator('#appearance-sizing-controls > button').click();
   await page.locator('#appearance-font-scale').scrollIntoViewIfNeeded();
   await shot(page, 'ux-settings-mobile-ranges');
+  await advancedTrigger.click();
   await page.locator('#appearance-button-x').scrollIntoViewIfNeeded();
   await overflow(page);
   await shot(page, 'ux-settings-mobile-advanced');

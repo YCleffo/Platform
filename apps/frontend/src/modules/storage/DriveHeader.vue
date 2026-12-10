@@ -7,14 +7,15 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import type { DriveViewMode } from './driveModel';
 
 const viewMode = defineModel<DriveViewMode>('viewMode', { required: true });
+defineProps<{ fileCount: number; sizeText: string }>();
 const emit = defineEmits<{ newFolder: [] }>();
 </script>
 
 <template>
-  <AppPageHeader
-    class="cloud-drive__header"
-    :title="$t('drive.title')"
-  >
+  <AppPageHeader :title="$t('drive.title')">
+    <template #meta>
+      <span>{{ $t('drive.storageSpace') }} ? {{ fileCount }} ? {{ sizeText }}</span>
+    </template>
     <template #actions>
       <div
         class="cloud-drive__view-switch"

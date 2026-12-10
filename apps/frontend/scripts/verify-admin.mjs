@@ -1,11 +1,13 @@
 // Read-only UI regression with HTTP fixtures; this does not test server authorization.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { launchBrowser } from './e2e-support.mjs';
 
+const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
-mkdirSync('screenshots', { recursive: true });
+mkdirSync(artifacts, { recursive: true });
 const browser = await launchBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 await context.addInitScript(() => {
@@ -23,6 +25,8 @@ const diagnosticApiCalls = [];
 const healthRequests = [];
 const role = {
   id: 'role-a', code: 'core.admin', name: 'Administrator', isSystem: true, isProtected: true,
+  description: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  permissions: ['core.organizations.read'],
 };
 const person = {
   id: 'person-a', displayName: 'Fixture Person A', givenName: 'Fixture', familyName: 'Person',
@@ -62,6 +66,11 @@ await context.route('**/api/**', async route => {
   } else if (path === '/api/core/roles') {
     if (holdRefresh) await new Promise(resolve => { releaseRefresh = resolve; });
     data = { items: [role], pagination: { total: 1, limit: 25, offset: 0 } };
+  } else if (path === '/api/core/permissions') {
+    data = { items: [{
+      id: 'permission-a', code: 'core.organizations.read', name: 'Read organizations',
+      description: 'Read the directory', module: 'core',
+    }] };
   } else if (path === '/api/core/roles/role-a') {
     data = role;
   } else if (path === '/api/core/persons') {
@@ -79,7 +88,7 @@ async function navigate(path) {
 }
 
 function buttonGeometry() {
-  return page.locator('.admin-resource__head .admin-resource__actions button').evaluateAll(elements =>
+  return page.locator('.admin-resource .app-page-header__actions button').evaluateAll(elements =>
     elements.map(element => {
       const rect = element.getBoundingClientRect();
       return [rect.x, rect.y, rect.width, rect.height];
@@ -105,6 +114,20 @@ try {
     }
   }
 
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Menu', exact: true }).locator('a[href="/admin/rbac"]').click();
+  await page.waitForURL((url) => url.pathname === '/admin/rbac');
+  await page.getByRole('tab', { name: 'Permission matrix', exact: true }).click();
+  const permission = page.getByRole('checkbox', { name: 'Administrator: Read organizations' });
+  assert.equal(await permission.isVisible(), true);
+  assert.equal(await permission.isDisabled(), true);
+  const matrix = page.getByRole('heading', { name: 'Role & Permission Matrix', exact: true });
+  assert.equal(await matrix.isVisible(), true);
+  assert.equal(await page.locator('.rbac-matrix table').count(), 0);
+  await page.locator('#rbac-permission-search').fill('does not exist');
+  await permission.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
   await page.setViewportSize({ width: 393, height: 900 });
   await navigate('/admin/superadmin');
   const superadmin = page.locator('.superadmin');
@@ -129,23 +152,25 @@ try {
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await navigate('/admin/rbac');
-  const actions = page.locator('.admin-resource__head .admin-resource__actions');
-  const labels = await actions.innerText();
+  const actionButtons = page.locator('.admin-resource .app-page-header__actions button');
+  const actionLabels = () => actionButtons.evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute('aria-label') || button.textContent.trim()));
+  const labels = await actionLabels();
   await page.getByTestId('shell-locale-toggle').click();
-  const russianLabels = await actions.innerText();
+  const russianLabels = await actionLabels();
   await page.getByTestId('shell-locale-toggle').click();
 
   const before = await buttonGeometry();
   holdRefresh = true;
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await page.waitForFunction(() =>
-    document.querySelector('.admin-resource__head button[aria-busy="true"]') !== null);
+    document.querySelector('.admin-resource .app-page-header__actions button[aria-busy="true"]') !== null);
   const pending = await buttonGeometry();
   holdRefresh = false;
   releaseRefresh?.();
   await page.waitForFunction(() =>
-    document.querySelector('.admin-resource__head button[aria-busy="true"]') === null);
-  await page.screenshot({ path: 'screenshots/audit-rbac-desktop.png', animations: 'disabled' });
+    document.querySelector('.admin-resource .app-page-header__actions button[aria-busy="true"]') === null);
+  await page.screenshot({ path: join(artifacts, 'audit-rbac-desktop.png'), animations: 'disabled' });
 
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
   await page.getByRole('dialog').waitFor();
@@ -154,7 +179,7 @@ try {
     return rect && Math.abs(rect.y) < 1 && Math.abs(rect.height - innerHeight) < 1;
   });
   const modal = await page.getByRole('dialog').boundingBox();
-  await page.screenshot({ path: 'screenshots/audit-json-response.png', animations: 'disabled' });
+  await page.screenshot({ path: join(artifacts, 'audit-json-response.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Create', exact: true }).click();
@@ -171,7 +196,7 @@ try {
       targets: item.nodes.map(node => ({ selector: node.target, html: node.html })),
     })),
   };
-  writeFileSync('screenshots/admin-interface.json', JSON.stringify(result, null, 2));
+  writeFileSync(join(artifacts, 'admin-interface.json'), JSON.stringify(result, null, 2));
   const failures = [];
   if (states.some(state => state.overflow)) failures.push('Horizontal overflow in admin pages');
   if (errors.length) failures.push(...errors);

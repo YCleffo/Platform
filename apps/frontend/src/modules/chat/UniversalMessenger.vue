@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { chatApi, type ChatContact, type ChatMember, type ChatMessage } from './chatApi';
 import { chatT } from './chatI18n';
 import { isRoomMuted } from './chatLabels';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppMenu from '@/shared/ui/menus/AppMenu.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import ChatConversationList from './ChatConversationList.vue';
 import ChatMessageItem from './ChatMessageItem.vue';
 import ChatComposer from './ChatComposer.vue';
@@ -35,12 +37,14 @@ const props = withDefaults(
     contextType?: string;
     contextId?: string;
     timezone?: string;
+    headingLevel?: 1 | 2;
   }>(),
   {
     initialRoomId: '',
     contextType: '',
     contextId: '',
     timezone: 'UTC',
+    headingLevel: 2,
   },
 );
 
@@ -202,6 +206,11 @@ const messageMenu = useChatMessageMenu({
 closeMessageMenu = messageMenu.closeMessageMenu;
 
 const activeRoom = session.activeRoom;
+const mobile = useMediaQuery('(max-width: 767px)');
+const roomRegionLabel = useId();
+const showRoomPageHeading = computed(
+  () => props.headingLevel === 1 && mobile.value && !!activeRoomId.value,
+);
 const newBelowLabel = computed(() =>
   timeline.newBelowCount.value > 0
     ? `${timeline.newBelowCount.value} ${chatT('newMessages')}`
@@ -518,6 +527,7 @@ onBeforeUnmount(() => {
     :style="{ '--uchat-keyboard-offset': keyboardOffset + 'px' }"
   >
     <ChatConversationList
+      :heading-level="showRoomPageHeading ? 2 : headingLevel"
       :rooms="rooms"
       :active-room-id="activeRoomId"
       :rooms-loading="roomsLoading"
@@ -544,11 +554,29 @@ onBeforeUnmount(() => {
       @retry-rooms="roomList.loadRooms"
     />
 
-    <main
+    <section
       class="uchat__main"
+      :aria-labelledby="roomRegionLabel"
       @touchstart.passive="onRoomTouchStart"
       @touchend.passive="onRoomTouchEnd"
     >
+      <span
+        :id="roomRegionLabel"
+        class="visually-hidden"
+      >
+        {{
+          activeRoom
+            ? activeRoom.roomType === 'direct'
+              ? activeRoom.peerName || activeRoom.title
+              : activeRoom.title
+            : chatT('title')
+        }}
+      </span>
+      <AppPageHeader
+        v-if="showRoomPageHeading && !activeRoom"
+        :title="chatT('title')"
+        size="m"
+      />
       <p
         v-if="errorBanner"
         class="uchat__error"
@@ -558,6 +586,7 @@ onBeforeUnmount(() => {
       </p>
       <template v-if="activeRoom">
         <ChatRoomHeader
+          :heading-level="showRoomPageHeading ? 1 : 2"
           :room="activeRoom"
           :typing-text="composer.activeTypingText.value"
           :ws-status="wsStatus"
@@ -703,7 +732,7 @@ onBeforeUnmount(() => {
       >
         {{ chatT('selectRoomHint') }}
       </div>
-    </main>
+    </section>
 
     <ChatNewChatDialog
       v-model="isNewChatOpen"

@@ -1,142 +1,224 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { MediaAsset } from '@/shared/api/mediaApi';
-import { ArrowUp, FolderOpen } from '@/shared/ui/icons';
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import AppTable from '@/shared/ui/data/AppTable.vue';
-import type { DriveFolder } from './driveModel';
-import DriveFileRow from './DriveFileRow.vue';
+import { formatFileSize } from '@/shared/formatting/fileSize';
+import { AppIcon } from '@/shared/ui/icons';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import {
+  getAssetFolder,
+  isPreviewProcessing,
+  didPreviewFail,
+  isReady,
+  kindIconName,
+  kindLabelKey,
+  type DriveFolder,
+} from './driveModel';
 
-defineProps<{
+type DriveRow =
+  | { type: 'up'; key: 'up' }
+  | { type: 'folder'; key: string; folder: DriveFolder }
+  | { type: 'asset'; key: string; asset: MediaAsset };
+
+const props = defineProps<{
   folders: DriveFolder[];
   assets: MediaAsset[];
   currentFolder: string;
   selectedIds: string[];
-  allVisibleSelected: boolean;
 }>();
 
 const emit = defineEmits<{
   openFolder: [path: string];
   goUp: [];
-  toggleSelectAll: [selected: boolean];
-  toggleSelect: [id: string, selected: boolean];
+  updateSelection: [ids: string[]];
   preview: [asset: MediaAsset];
   download: [asset: MediaAsset];
   menu: [asset: MediaAsset, event: MouseEvent];
 }>();
+const { t, locale } = useI18n();
+
+const rows = computed<DriveRow[]>(() => [
+  ...(props.currentFolder ? [{ type: 'up', key: 'up' } as const] : []),
+  ...props.folders.map(
+    (folder) => ({ type: 'folder', key: `folder-${folder.path}`, folder }) as const,
+  ),
+  ...props.assets.map((asset) => ({ type: 'asset', key: asset.id, asset }) as const),
+]);
+const columns = computed<AppDataTableColumn<DriveRow>[]>(() => [
+  { key: 'name', label: t('drive.fileName'), mobile: 'primary' },
+  {
+    key: 'kind',
+    label: t('drive.fileType'),
+    value: (row) => (row.type === 'asset' ? t(kindLabelKey(row.asset.kind)) : ''),
+    emptyText: ' ',
+    mobile: 'hidden',
+  },
+  {
+    key: 'updatedAt',
+    label: t('drive.lastModified'),
+    value: (row) => (row.type === 'asset' ? (row.asset.updatedAt ?? row.asset.createdAt) : null),
+    format: 'datetime',
+    emptyText: ' ',
+    mobile: 'hidden',
+  },
+]);
+
+function rowAttrs(row: DriveRow): Record<string, unknown> {
+  if (row.type !== 'asset') return {};
+  return {
+    'data-testid': 'drive-file-row',
+    onContextmenu: (event: MouseEvent) => {
+      event.preventDefault();
+      emit('menu', row.asset, event);
+    },
+  };
+}
+
+function updateSelection(keys: (string | number)[]): void {
+  const visible = new Set(props.assets.map((asset) => asset.id));
+  emit('updateSelection', [
+    ...props.selectedIds.filter((key) => !visible.has(key)),
+    ...keys.map(String).filter((key) => visible.has(key)),
+  ]);
+}
 </script>
 
 <template>
-  <AppTable
-    class="cloud-drive__table"
-    :label="$t('drive.title')"
+  <AppDataTable
+    :label="t('drive.title')"
+    :rows="rows"
+    :columns="columns"
+    row-key="key"
+    :row-attrs="rowAttrs"
+    :row-selectable="(row) => row.type === 'asset'"
+    :row-selection-label="
+      (row) => (row.type === 'asset' ? `${t('common.select')} ${row.asset.originalName}` : '')
+    "
+    :selectable="assets.length > 0"
+    :selected="selectedIds"
+    :actions-label="t('admin.actions')"
+    mobile-layout="list"
+    compact
+    framed
+    @update:selected="updateSelection"
   >
-    <thead>
-      <tr>
-        <th class="cloud-drive__check-col">
-          <AppCheckbox
-            id="drive-select-all"
-            :label="$t('drive.fileName')"
-            hide-label
-            :model-value="allVisibleSelected"
-            @update:model-value="emit('toggleSelectAll', $event)"
-          />
-        </th>
-        <th>{{ $t('drive.fileName') }}</th>
-        <th class="cloud-drive__col-secondary">{{ $t('drive.fileSize') }}</th>
-        <th class="cloud-drive__col-secondary">{{ $t('drive.status') }}</th>
-        <th class="cloud-drive__col-secondary">{{ $t('drive.lastModified') }}</th>
-        <th class="cloud-drive__align-right">{{ $t('admin.actions') }}</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-if="currentFolder">
-        <td class="cloud-drive__check-col" />
-        <td class="cloud-drive__file-cell">
-          <button
-            v-tooltip="true"
-            type="button"
-            class="cloud-drive__folder-btn"
-            :aria-label="$t('drive.parentFolder')"
-            @click="emit('goUp')"
-          >
-            <ArrowUp :size="18" />
-          </button>
-        </td>
-        <td class="cloud-drive__col-secondary" />
-        <td class="cloud-drive__col-secondary" />
-        <td class="cloud-drive__col-secondary" />
-        <td />
-      </tr>
-      <tr
-        v-for="folder in folders"
-        :key="`folder-${folder.path}`"
-        class="cloud-drive__folder-row"
+    <template #cell-name="{ row }">
+      <AppButton
+        v-if="row.type === 'up'"
+        class="cloud-drive__folder-btn"
+        variant="ghost"
+        size="s"
+        leading-icon="arrow-up"
+        @click="emit('goUp')"
       >
-        <td class="cloud-drive__check-col" />
-        <td class="cloud-drive__file-cell">
-          <button
-            type="button"
-            class="cloud-drive__folder-btn"
-            @click="emit('openFolder', folder.path)"
+        {{ t('drive.parentFolder') }}
+      </AppButton>
+      <AppButton
+        v-else-if="row.type === 'folder'"
+        class="cloud-drive__folder-btn"
+        variant="ghost"
+        size="s"
+        leading-icon="folder-open"
+        @click="emit('openFolder', row.folder.path)"
+      >
+        {{ row.folder.name }}
+      </AppButton>
+      <div
+        v-else
+        class="drive-file-identity"
+      >
+        <AppIcon
+          :name="kindIconName(row.asset.kind)"
+          :size="20"
+        />
+        <div class="drive-file-identity__text">
+          <strong>{{ row.asset.originalName }}</strong>
+          <small>
+            {{ formatFileSize(row.asset.sizeBytes, locale) }}
+            <template v-if="getAssetFolder(row.asset) !== currentFolder">
+              ? {{ `/${getAssetFolder(row.asset)}` }}
+            </template>
+          </small>
+          <AppBadge
+            v-if="isPreviewProcessing(row.asset)"
+            variant="info"
+            size="s"
           >
-            <FolderOpen :size="18" />
-            {{ folder.name }}
-          </button>
-        </td>
-        <td class="cloud-drive__col-secondary" />
-        <td class="cloud-drive__col-secondary" />
-        <td class="cloud-drive__col-secondary" />
-        <td />
-      </tr>
-      <DriveFileRow
-        v-for="asset in assets"
-        :key="asset.id"
-        :asset="asset"
-        :selected="selectedIds.includes(asset.id)"
-        @toggle="(id, selected) => emit('toggleSelect', id, selected)"
-        @preview="(target) => emit('preview', target)"
-        @download="(target) => emit('download', target)"
-        @menu="(target, event) => emit('menu', target, event)"
-      />
-    </tbody>
-  </AppTable>
+            {{ t('drive.processing') }}
+          </AppBadge>
+          <AppBadge
+            v-else-if="didPreviewFail(row.asset)"
+            variant="warning"
+            size="s"
+          >
+            {{ t('drive.processingFailed') }}
+          </AppBadge>
+        </div>
+      </div>
+    </template>
+    <template #actions="{ row }">
+      <template v-if="row.type === 'asset'">
+        <AppIconButton
+          :label="t('media.preview')"
+          size="s"
+          :disabled="!isReady(row.asset)"
+          @click="emit('preview', row.asset)"
+        >
+          <AppIcon
+            name="eye"
+            :size="18"
+          />
+        </AppIconButton>
+        <AppIconButton
+          :label="t('drive.download')"
+          size="s"
+          :disabled="!isReady(row.asset)"
+          @click="emit('download', row.asset)"
+        >
+          <AppIcon
+            name="download"
+            :size="18"
+          />
+        </AppIconButton>
+        <AppIconButton
+          :label="t('admin.actions')"
+          size="s"
+          @click.stop="emit('menu', row.asset, $event)"
+        >
+          <AppIcon
+            name="more-horizontal"
+            :size="18"
+          />
+        </AppIconButton>
+      </template>
+    </template>
+  </AppDataTable>
 </template>
 
 <style scoped>
-.cloud-drive__check-col {
-  width: 36px;
-}
-
-.cloud-drive__folder-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  color: var(--text-1);
-  font-weight: var(--type-body-small-emphasis-weight);
-}
-
-.cloud-drive__file-cell {
+.drive-file-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
   min-width: 0;
 }
 
-.cloud-drive__align-right {
-  text-align: right;
+.drive-file-identity > svg {
+  flex: none;
 }
 
-@media (max-width: 767px) {
-  .cloud-drive__table th,
-  .cloud-drive__table td {
-    padding: var(--space-8);
-  }
-  .cloud-drive__check-col {
-    width: 48px;
-  }
-  .cloud-drive__align-right {
-    width: 84px;
-  }
-  .cloud-drive__col-secondary {
-    display: none;
-  }
+.drive-file-identity__text {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.drive-file-identity__text small {
+  color: var(--text-2);
 }
 </style>

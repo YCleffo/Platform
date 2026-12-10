@@ -38,7 +38,8 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   const comment = 'Самостоятельно построила таблицу и проверила формулы.';
   const submit = () => page.locator('form button[type=submit]').click();
 
-  await navigateClientSide(page, '/groups/new');
+  await navigateClientSide(page, '/people?tab=groups');
+  await page.locator('main a[href="/groups/new"]').first().click();
   await page.locator('#education-create-title').fill('Группа · зачисление и журнал');
   const [groupResponse] = await Promise.all([waitForWrite(page, 'POST', '/groups'), submit()]);
   const group = await saved(groupResponse);
@@ -170,13 +171,281 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   assert.equal(studentResult?.status, 'mastered');
   assert.equal(studentResult.comment, comment);
   await page.getByRole('link', { name: 'Журнал', exact: true }).click();
-  const journalEntry = page.locator('.edu-journal__entry').filter({ hasText: title });
-  await journalEntry.getByText(comment, { exact: true }).waitFor();
-  await journalEntry.getByText('Освоено', { exact: true }).waitFor();
+  const journalEntry = page.locator('section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  const resultDetail = journalEntry.getByRole('button', { name: new RegExp(`Результат · .*${givenName}`) });
+  await resultDetail.click();
+  const journalDetail = page.getByRole('dialog');
+  await journalDetail.getByText(comment, { exact: true }).waitFor();
+  await journalDetail.getByText('Освоено', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await resultDetail.evaluate((button) => button === document.activeElement));
   const journal = (await api(`${groupPath}/journal`)).items;
   const journalResult = journal
     .find(({ id }) => id === lesson.id)?.results.find(({ studentId }) => studentId === student.id);
   assert.equal(journalResult?.status, 'mastered');
   assert.equal(journalResult.comment, comment);
   console.log('Teacher enrollment, attendance, assessment, student card and journal verified.');
+  return { group, student, lesson, comment };
+}
+
+export async function verifyGroupLifecycle(teacher, first, { personId, openTeacher, openPortals, verifyRoles }) {
+  const { page, api, reopen } = teacher;
+  const sourcePath = `/groups/${first.group.id}`;
+  const firstLessonPath = `/lessons/${first.lesson.id}`;
+  const studentName = 'Мира';
+  async function write(method, path, action) {
+    try {
+      const [result] = await Promise.all([waitForWrite(page, method, path), action()]);
+      return saved(result);
+    } catch (cause) {
+      throw new Error(`${method} ${path} was not observed at ${new URL(page.url()).pathname}.`, { cause });
+    }
+  }
+  const submit = () => page.locator('main form button[type="submit"]').first().click();
+  const rows = async (groupId) => (await api(`/groups/${groupId}/students`)).items;
+  const attendance = async (lessonId, id) =>
+    (await api(`/lessons/${lessonId}/participants`)).items.find((person) => person.id === id)?.status;
+  async function groupSelect(id, group) {
+    const requests = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.ok() && url.pathname === '/api/education/groups' && url.searchParams.get('q') === group.name;
+    });
+    await page.locator(`#${id}-search`).fill(group.name);
+    await requests;
+    await selectDropdown(page, id, group.id);
+  }
+  function linkPanel(targetPage = page) {
+    return targetPage.locator('section').filter({
+      has: targetPage.getByRole('heading', { name: 'Связанные группы', exact: true }),
+    }).last();
+  }
+  async function groupAction(action) {
+    await page.getByRole('button', { name: 'Действия с группой' }).click();
+    await page.locator(`[data-menu-id="${action}"]`).click();
+  }
+  async function rosterAction(studentId, action) {
+    await page.locator(`[data-row-key="${studentId}"] button[aria-haspopup="menu"]`).click();
+    await page.locator(`[data-menu-id="${action}"]`).click();
+  }
+  await navigateClientSide(page, sourcePath);
+  const renamed = 'Кружок · первая группа';
+  await groupAction('rename');
+  await page.locator('#education-group-name').fill(renamed);
+  await write('PUT', sourcePath, () => page.locator('#education-group-name').press('Enter'));
+  await page.getByRole('heading', { level: 1, name: renamed }).waitFor();
+  assert.equal((await api(sourcePath)).name, renamed);
+
+  await navigateClientSide(page, '/people?tab=groups');
+  await page.locator('main a[href="/groups/new"]').first().click();
+  await page.locator('#education-create-title').fill('Кружок · вторая группа');
+  const second = await write('POST', '/groups', submit);
+  const targetPath = `/groups/${second.id}`;
+  assert.ok(!(await api('/groups')).items.some(({ id }) => id === second.id));
+  assert.equal((await api('/groups?q=' + encodeURIComponent(second.name))).items.length, 2);
+  await navigateClientSide(page, sourcePath);
+  await linkPanel().getByRole('button', { name: 'Связать группу', exact: true }).click();
+  await groupSelect('education-link-target', second);
+  await write('PUT', `${sourcePath}/links/${second.id}`, () =>
+    linkPanel().getByRole('button', { name: 'Связать группу', exact: true }).click());
+  await linkPanel().locator(`a[href="${targetPath}"]`).click();
+  await linkPanel().locator(`a[href="${sourcePath}"]`).waitFor();
+  await Promise.all([
+    api(`${targetPath}/links/${first.group.id}`, { method: 'PUT' }),
+    api(`${sourcePath}/links/${second.id}`, { method: 'PUT' }),
+  ]);
+  assert.deepEqual((await api(`${sourcePath}/links`)).items.map(({ id }) => id), [second.id]);
+
+  const beforeMatrix = [];
+  const observe = (request) => beforeMatrix.push(new URL(request.url()).pathname);
+  const zone = (await api('/today/header')).timezone;
+  const weekDate = wallTime(first.lesson.startsAt, zone).slice(0, 10);
+  await verifyRoles({ sourcePath, targetPath, first, weekDate });
+  await linkPanel().locator(`a[href="${sourcePath}"]`).click();
+  const apiAttendance = `/api/education${sourcePath}/attendance`;
+  page.on('request', observe);
+  await page.locator(`a[href="${sourcePath}/attendance"]`).first().click();
+  const weekInput = page.locator('#attendance-week');
+  await weekInput.waitFor();
+  const todayDate = wallTime((await api('/today/header')).now, zone).slice(0, 10);
+  if (weekDate !== todayDate) {
+    await weekInput.fill(weekDate);
+    await weekInput.press('Tab');
+  }
+  const firstCell = `attendance-${first.lesson.id}-${first.student.id}`;
+  await page.locator(`#${firstCell}`).waitFor();
+  page.off('request', observe);
+  const weekRequests = beforeMatrix.filter((path) => path === apiAttendance).length;
+  assert.ok(weekRequests >= 1 && weekRequests <= (weekDate === todayDate ? 1 : 2));
+  assert.ok(!beforeMatrix.some((path) => path === '/api/education/schedule' || path.endsWith('/participants')));
+  await page.setViewportSize({ width: 390, height: 852 });
+  await page.locator('#attendance-lesson').waitFor();
+  if (!(await page.locator(`#${firstCell}`).isVisible()))
+    await selectDropdown(page, 'attendance-lesson', first.lesson.id);
+  assert.equal(await page.locator('.edu-attendance-matrix').count(), 0);
+  assert.ok(await page.locator(`#${firstCell}`).isVisible());
+  for (const next of ['absent', 'pending', 'present']) {
+    try {
+      await write('PUT', `${firstLessonPath}/participants/${first.student.id}`, () =>
+        selectDropdown(page, firstCell, next));
+    } catch (cause) {
+      throw new Error(`Could not mark ${next} from the weekly mobile list; cell: ${await page.locator(`#${firstCell}`).textContent({ timeout: 1000 }).catch(() => '(unmounted)')}`, { cause });
+    }
+    assert.equal(await attendance(first.lesson.id, first.student.id), next);
+    await reopen();
+    await page.locator('#attendance-lesson').waitFor();
+    if (!(await page.locator(`#${firstCell}`).isVisible()))
+      await selectDropdown(page, 'attendance-lesson', first.lesson.id);
+    await page.locator(`#${firstCell}`).getByText({
+      absent: 'Отсутствует', pending: 'Не отмечено', present: 'Присутствует',
+    }[next], { exact: true }).waitFor();
+  }
+
+  const attendanceTrigger = page.locator(`#${firstCell}`);
+  const attendanceRow = attendanceTrigger.locator('xpath=ancestor::tr');
+  try {
+    await page.context().setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    await selectDropdown(page, firstCell, 'absent');
+    await attendanceRow.getByRole('alert').waitFor();
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await page.waitForFunction(() => navigator.onLine);
+  const reconcile = attendanceRow.getByRole('button', { name: 'Проверить список', exact: true });
+  if (await reconcile.isVisible()) await reconcile.click();
+  await attendanceTrigger.getByText('Присутствует', { exact: true }).waitFor();
+  assert.equal(await attendance(first.lesson.id, first.student.id), 'present');
+
+  // Lose only the browser response. The actual isolated API applies the write.
+  const participantPath = `${firstLessonPath}/participants/${first.student.id}`;
+  const exactWrite = `**/api/education${participantPath}`;
+  const readback = page.waitForResponse((response) =>
+    response.ok() &&
+    response.request().method() === 'GET' &&
+    new URL(response.url()).pathname === `/api/education${firstLessonPath}/participants`,
+  );
+  let sent = 0;
+  const dropAppliedResponse = async (route) => {
+    const response = await route.fetch();
+    assert.equal(response.status(), 200);
+    sent++;
+    await route.abort('failed');
+  };
+  await page.route(exactWrite, dropAppliedResponse);
+  try {
+    await selectDropdown(page, firstCell, 'absent');
+    await readback;
+    await attendanceTrigger.getByText('Отсутствует', { exact: true }).waitFor();
+    assert.equal(sent, 1);
+    assert.equal(await attendance(first.lesson.id, first.student.id), 'absent');
+  } finally {
+    await page.unroute(exactWrite, dropAppliedResponse);
+  }
+  await write('PUT', participantPath, () => selectDropdown(page, firstCell, 'present'));
+
+  const student = await api('/students', { method: 'POST', status: 201,
+    body: { personId, groupId: first.group.id } });
+  const cardPath = `/students/${student.id}`;
+  await navigateClientSide(page, cardPath);
+  await page.getByRole('link', { name: 'Добавить в другую группу', exact: true }).click();
+  await groupSelect('education-create-group', second);
+  const added = await write('POST', '/students', submit);
+  assert.equal(added.id, student.id);
+  assert.equal(added.personId, personId);
+  await page.waitForURL((url) => url.pathname === cardPath);
+  assert.deepEqual((await api(cardPath)).groups.map(({ id }) => id), [first.group.id, second.id]);
+  const header = await api('/today/header');
+  const now = Date.parse(header.now);
+  const schedule = (groupId, title, minutes, length) => api('/lessons', {
+    method: 'POST', status: 201, body: { groupId, title,
+      startsAt: new Date(now + minutes * 60_000).toISOString(),
+      endsAt: new Date(now + (minutes + length) * 60_000).toISOString(),
+    },
+  });
+  const historical = await schedule(first.group.id, 'История первой группы', -90, 30);
+  const historicalPath = `/lessons/${historical.id}`;
+  const futureA = await schedule(first.group.id, 'Будущее занятие первой группы', 180, 30);
+  const futureB = await schedule(second.id, 'Будущее занятие второй группы', 240, 30);
+  await navigateClientSide(page, `${historicalPath}/participants`);
+  await write('PUT', `${historicalPath}/participants/${student.id}`, () =>
+    selectDropdown(page, `education-attendance-${student.id}`, 'present'));
+  await api(`${historicalPath}/complete`, { method: 'POST', body: {} });
+  await navigateClientSide(page, `${historicalPath}/results`);
+  const comment = 'Исторический результат сохраняется после перевода';
+  await selectDropdown(page, `education-result-${student.id}`, 'mastered');
+  const resultRow = page.locator('[data-result-student]').filter({ hasText: studentName });
+  await resultRow.getByRole('textbox').fill(comment);
+  await write('PUT', `${historicalPath}/results/${student.id}`, () =>
+    resultRow.getByRole('button', { name: 'Сохранить результат' }).click());
+  const portals = await openPortals({ ...student, title: historical.title });
+
+  await navigateClientSide(page, sourcePath);
+  await groupAction('archive');
+  const archive = () => page.getByRole('dialog').getByRole('button', { name: 'Архивировать группу', exact: true }).click();
+  const [blocked] = await Promise.all([waitForWrite(page, 'POST', `${sourcePath}/archive`), archive()]);
+  assert.equal(blocked.status(), 409);
+  assert.equal((await blocked.json()).error.meta.educationCode, 'group_has_scheduled_lessons');
+  await page.getByRole('link', { name: futureA.title, exact: true }).waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+
+  await rosterAction(student.id, 'transfer');
+  await groupSelect('education-transfer-target', second);
+  await write('POST', `${sourcePath}/students/${student.id}/transfer`, () =>
+    page.getByRole('dialog').getByRole('button', { name: 'Перевести', exact: true }).click());
+  assert.ok(!(await rows(first.group.id)).some(({ id }) => id === student.id));
+  assert.equal((await rows(second.id)).filter(({ id }) => id === student.id).length, 1);
+  assert.equal(await attendance(futureA.id, student.id), undefined);
+  assert.equal(await attendance(futureB.id, student.id), 'pending');
+  assert.equal(await attendance(historical.id, student.id), 'present');
+
+  await navigateClientSide(page, targetPath);
+  await rosterAction(student.id, 'add');
+  await groupSelect('education-create-group', { ...first.group, name: renamed });
+  await write('POST', '/students', submit);
+  await navigateClientSide(page, sourcePath);
+  await rosterAction(student.id, 'remove');
+  await write('DELETE', `${sourcePath}/students/${student.id}`, () =>
+    page.getByRole('dialog').getByRole('button', { name: 'Исключить из группы', exact: true }).click());
+  assert.ok(!(await rows(first.group.id)).some(({ id }) => id === student.id));
+  assert.equal((await rows(second.id)).filter(({ id }) => id === student.id).length, 1);
+  await api(`/lessons/${futureA.id}/cancel`, { method: 'POST', body: {} });
+  await groupAction('archive');
+  await write('POST', `${sourcePath}/archive`, archive);
+  const fresh = await openTeacher(`${sourcePath}/journal`);
+  await fresh.page.locator('section').filter({
+    has: fresh.page.getByRole('heading', { name: historical.title, exact: true }),
+  }).getByRole('button', { name: new RegExp(`Результат · .*${studentName}`) }).click();
+  await fresh.page.getByRole('dialog').getByText(comment, { exact: true }).waitFor();
+  await fresh.page.keyboard.press('Escape');
+  const archived = await fresh.api(sourcePath);
+  assert.ok(archived.archivedAt);
+  assert.equal(archived.name, renamed);
+  assert.deepEqual((await fresh.api(`${sourcePath}/links`)).items.map(({ id }) => id), [second.id]);
+  await linkPanel(page).locator(`a[href="${targetPath}"]`).click();
+  await linkPanel(page).getByText('Архив', { exact: true }).waitFor();
+  await linkPanel(page).getByRole('button', { name: `Разорвать связь с группой «${renamed}»` }).click();
+  await write('DELETE', `${targetPath}/links/${first.group.id}`, () =>
+    page.getByRole('dialog').getByRole('button', { name: 'Разорвать связь', exact: true }).click());
+  assert.deepEqual((await fresh.api(`${sourcePath}/links`)).items, []);
+  assert.deepEqual((await fresh.api(`${targetPath}/links`)).items, []);
+  await portals.verify({ historical, futureA, futureB, comment, student });
+
+  await navigateClientSide(page, `${sourcePath}/attendance?date=${weekDate}`);
+  for (const width of [320, 360, 390, 1440]) {
+    await page.setViewportSize({ width, height: 852 });
+    if (width < 768) {
+      await page.locator('#attendance-lesson').waitFor();
+      assert.equal(await page.locator('.edu-attendance-matrix').count(), 0);
+    } else {
+      const header = page.locator('.edu-attendance-matrix table thead th').first();
+      await header.waitFor();
+      assert.equal(await header.evaluate((el) => getComputedStyle(el).position), 'sticky');
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      `Attendance page overflows at ${width}px`);
+    assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
+    assert.equal(await page.locator(`main a[aria-current="page"][href^="${sourcePath}/attendance"]`).count(), 1);
+    assert.doesNotMatch(await page.locator('main').innerText(), /прокрутите таблицу|scroll the table/i);
+  }
+  console.log('Groups A/B, bidirectional links, page 2 search, both attendance editors, transfer, exclusion, archived history and both cabinets verified.');
 }

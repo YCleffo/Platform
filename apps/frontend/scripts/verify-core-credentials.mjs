@@ -24,6 +24,7 @@ const identity = provider => ({ provider, displayName: 'Fixture account', email:
 const challenge = () => Buffer.from(randomUUID()).toString('base64url');
 await context.route('**/api/**', async route => {
   const request = route.request(); const url = new URL(request.url()); const path = url.pathname;
+  if (!path.startsWith('/api/')) return route.continue();
   const respond = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   const fail = (code, status = 409) => respond(status, { status: 'error', error: { code, message: 'Fixture error.' } });
   let data = {};
@@ -81,7 +82,12 @@ async function verifyNarrowBreadcrumbs(pathLabel, menuLabel) {
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
   assert.ok(await trigger.evaluate(element => document.activeElement === element), `${pathLabel}: focus returns to the overflow button`);
-  await header.getByTestId('shell-locale-toggle').click({ trial: true });
+  await header.getByRole('button', { name: /^(Open menu|Открыть меню)$/ }).click();
+  const shellMenu = page.getByRole('dialog', { name: /^(Menu|Меню)$/ });
+  await shellMenu.getByRole('button', { name: /^(Language|Язык) (EN|RU)\./ }).click({ trial: true });
+  await page.keyboard.press('Escape');
+  await shellMenu.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.querySelector('.app-layout__menu-track').getBoundingClientRect().height === 0);
 }
 
 async function inspect(label) {
@@ -136,8 +142,8 @@ try {
   }
   await stableScreenshot(page, 'screenshots/core-credentials-identities-desktop-ru.png');
   await page.setViewportSize({ width:393, height:1100 }); await navigateClientSide(page, '/admin/security/passkeys'); await page.getByRole('button', { name: 'Добавить ключ доступа', exact: true }).click(); await inspect('passkey create RU mobile 140%'); await stableScreenshot(page, 'screenshots/core-credentials-passkey-mobile.png'); await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click();
-  await page.getByTestId('shell-locale-toggle').click(); await page.setViewportSize({ width:1440, height:1100 }); recent = true; await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login'); recent = false;
-  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(); await page.locator('#admin-totp').fill('123456'); await page.locator('form button[type=submit]').click(); await page.waitForURL(url => url.pathname.startsWith('/admin') && url.pathname !== '/admin/login'); states.push('recent-auth redirect and passkey sign-in through MFA continuation');
+  await page.setViewportSize({ width:1440, height:1100 }); await page.getByTestId('shell-locale-toggle').click(); recent = true; await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login'); recent = false;
+  await page.getByRole('button', { name: 'Other sign-in methods', exact: true }).click(); await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(); await page.locator('#admin-totp').fill('123456'); await page.locator('form button[type=submit]').click(); await page.waitForURL(url => url.pathname.startsWith('/admin') && url.pathname !== '/admin/login'); states.push('recent-auth redirect and passkey sign-in through MFA continuation');
   assert.deepEqual(errors, []); writeFileSync('screenshots/core-credentials-ui-results.json', JSON.stringify({ passed:true, fixtureOnly:true, virtualAuthenticator:true, states }, null, 2)); console.log(JSON.stringify({ passed:true, fixtureOnly:true, states }));
 } catch (error) { await page.screenshot({ path:'screenshots/core-credentials-ui-failure.png' }).catch(()=>{}); throw error; }
 finally { await browser.close(); }

@@ -22,7 +22,7 @@ function chooseLanguage(value: string | string[]): void {
 
 <template>
   <AppSettingsSection :title="$t('appearance.colorLanguage')">
-    <ThemePreferenceField />
+    <ThemePreferenceField class="appearance-theme__choices" />
     <AppSettingsRow
       :label="$t('appearance.language')"
       label-for="appearance-language"
@@ -38,3 +38,9 @@ function chooseLanguage(value: string | string[]): void {
     </AppSettingsRow>
   </AppSettingsSection>
 </template>
+
+<style scoped>
+.appearance-theme__choices {
+  margin-bottom: var(--space-12);
+}
+</style>

@@ -214,7 +214,7 @@ async function auditWorkspace() {
   assert.equal(await input.getAttribute('aria-invalid'), 'true');
   const preferences = await context.newPage();
   try {
-    await preferences.goto(env.APP_URL + '/settings');
+    await preferences.goto(env.APP_URL + '/settings/appearance');
     await selectDropdown(preferences, 'appearance-language', 'ru');
     await preferences.getByRole('radio', { name: 'Светлая', exact: true }).check();
     await page.waitForFunction(() => document.documentElement.lang === 'ru' && document.documentElement.dataset.theme === 'light');

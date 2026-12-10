@@ -101,10 +101,21 @@ final readonly class EducationActivityDomainPolicy implements ActivityDomainPoli
         string $organizationId,
         string $targetType,
         string $targetId,
+        bool $creating = false,
     ): bool {
         $personId = $identity->personId ?? '';
         if ($personId === '') {
             return false;
+        }
+        if ($creating && $targetType === 'group') {
+            return $this->db->createCommand(
+                'SELECT g.id FROM education.groups g WHERE g.organization_id=CAST(:org AS uuid)
+                AND g.id=CAST(:target AS uuid) AND g.archived_at IS NULL
+                AND (CAST(:admin AS boolean) OR education.can_teach_group(g.organization_id,CAST(:actor AS uuid),g.id))
+                FOR SHARE OF g',
+                [':org' => $organizationId, ':target' => $targetId, ':actor' => $identity->accountId,
+                    ':admin' => $this->isOrgAdmin($identity->accountId)],
+            )->queryScalar() !== false;
         }
         if ($this->isOrgAdmin($identity->accountId)) {
             return $this->assignmentTargetExists($organizationId, $targetType, $targetId);

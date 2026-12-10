@@ -43,6 +43,7 @@ const active = computed(() => String(route.name ?? 'admin-security'));
   <AppSettingsPage
     class="core-security"
     :title="$t('admin.security')"
+    title-visually-hidden
     :active="active"
     :items="items"
     :label="$t('admin.security')"

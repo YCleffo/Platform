@@ -19,8 +19,8 @@ describe('ParentAnalyticsPanel', () => {
     const attendance: AttendanceTotals = {
       present: 18,
       absent: 2,
-      pending: 0,
-      total: 20,
+      pending: 4,
+      total: 24,
     };
 
     const wrapper = mount(ParentAnalyticsPanel, {
@@ -30,9 +30,10 @@ describe('ParentAnalyticsPanel', () => {
     expect(wrapper.find('.edu-parent-analytics__score-pill').text()).toBe('90%');
     expect(wrapper.text()).toContain('education.present: 18');
     expect(wrapper.text()).toContain('education.absentStatus: 2');
+    expect(wrapper.text()).toContain('education.pending: 4');
   });
 
-  it('calculates academic score average and renders trend dots for graded lessons', () => {
+  it('shows qualitative lesson results without treating the scale as numeric grades', () => {
     const results: ParentLesson[] = [
       {
         id: 'les-1',
@@ -58,18 +59,32 @@ describe('ParentAnalyticsPanel', () => {
         resultStatus: 'developing',
         resultComment: 'Хорошо усвоил материал',
       },
+      {
+        id: 'les-3',
+        groupId: 'grp-1',
+        groupName: 'Python 101',
+        title: 'Урок без результата',
+        startsAt: '2026-11-15T10:00:00Z',
+        endsAt: '2026-11-15T11:00:00Z',
+        location: 'Online',
+        status: 'completed',
+        resultStatus: 'pending',
+        resultComment: null,
+      },
     ];
 
     const wrapper = mount(ParentAnalyticsPanel, {
       props: { results },
     });
 
-    // Average of 5 and 4 = 4.5
-    expect(wrapper.get('.edu-parent-analytics__score-pill--academic').text()).toBe('4.5 / 5.0');
-    expect(
-      wrapper.get('.edu-parent-analytics__score-pill--academic use').attributes('href'),
-    ).toMatch(/#star$/);
-    expect(wrapper.findAll('.edu-parent-analytics__chart-dot').length).toBe(2);
+    expect(wrapper.findAll('.edu-list li').map((item) => item.text())).toEqual([
+      'education.masteredCount:1',
+      'education.developingCount:1',
+      'education.needsSupportCount:0',
+    ]);
+    expect(wrapper.findAll('.edu-parent-analytics__feedback-item')).toHaveLength(2);
+    expect(wrapper.text()).not.toContain('/ 5.0');
+    expect(wrapper.text()).not.toContain('Урок без результата');
     expect(wrapper.text()).toContain('«Отличная работа на занятии»');
   });
 

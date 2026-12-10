@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { computed } from 'vue';
 import { useEducationI18n } from '@/modules/education/i18n';
@@ -12,6 +13,12 @@ const { t } = useEducationI18n();
 const selectedOptions = computed(() =>
   Array.isArray(props.question.answerKey) ? props.question.answerKey : [],
 );
+const answerOptions = computed(() =>
+  (props.question.options ?? []).map((option, index) => ({
+    value: option.id,
+    label: option.label || `${t('education.quizOptionPlaceholder')} ${index + 1}`,
+  })),
+);
 </script>
 
 <template>
@@ -21,21 +28,8 @@ const selectedOptions = computed(() =>
       :key="opt.id"
       class="edu-q-option-row"
     >
-      <label
-        v-if="question.type === 'single_choice'"
-        class="edu-q-option-radio"
-      >
-        <input
-          v-model="question.answerKey"
-          type="radio"
-          :name="`ans-${question.id}`"
-          :value="opt.id"
-          :disabled="isReadOnly"
-        />
-        <span class="visually-hidden">{{ `${t('education.correctOption')} ${oi + 1}` }}</span>
-      </label>
       <AppCheckbox
-        v-else
+        v-if="question.type !== 'single_choice'"
         :id="`asm-correct-${question.id}-${opt.id}`"
         :label="`${t('education.correctOption')} ${oi + 1}`"
         :model-value="selectedOptions.includes(opt.id)"
@@ -70,6 +64,15 @@ const selectedOptions = computed(() =>
     >
       + {{ t('education.addOption') }}
     </AppButton>
+    <AppDropdown
+      v-if="question.type === 'single_choice'"
+      :id="`asm-correct-${question.id}`"
+      :label="t('education.correctOption')"
+      :model-value="typeof question.answerKey === 'string' ? question.answerKey : ''"
+      :options="answerOptions"
+      :disabled="isReadOnly"
+      @update:model-value="question.answerKey = String($event)"
+    />
   </div>
 </template>
 
@@ -84,12 +87,5 @@ const selectedOptions = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--space-8);
-}
-
-.edu-q-option-radio {
-  display: grid;
-  flex: 0 0 var(--action-touch-min);
-  min-height: var(--action-touch-min);
-  place-items: center;
 }
 </style>

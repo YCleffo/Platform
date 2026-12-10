@@ -2,28 +2,38 @@
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { matchesShortcut, shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 
+defineOptions({ inheritAttrs: false });
 const items = defineModel<string[]>({ default: () => [] });
 const { t } = useI18n();
 const list = ref<HTMLUListElement | null>(null);
 const handles = ref<HTMLButtonElement[]>([]);
 const dragIndex = ref<number | null>(null);
 const overIndex = ref<number | null>(null);
-const dragOffset = ref(0);
 const dragStep = ref(0);
+const ghost = ref<{ x: number; y: number; width: number; height: number }>();
 let pointerId: number | null = null;
 let dragRects: Array<{ top: number; height: number }> = [];
-let startY = 0;
+let pointerY = 0;
+let pointerInset = 0;
+let initialListTop = 0;
+let scrollFrame = 0;
+let previousUserSelect = '';
+let previousCursor = '';
+let scrollParents: HTMLElement[] = [];
+let lastFrame = 0;
 let activeHandle: HTMLButtonElement | null = null;
+let dragEvents: AbortController | undefined;
 
-function move(index: number, target: number): void {
+function move(index: number, target: number, preventScroll = false): void {
   if (target < 0 || target >= items.value.length || target === index) return;
   const next = [...items.value];
   const [moved] = next.splice(index, 1);
   if (moved === undefined) return;
   next.splice(target, 0, moved);
   items.value = next;
-  void nextTick(() => handles.value[target]?.focus());
+  void nextTick(() => handles.value[target]?.focus({ preventScroll }));
 }
 
 function elements(): HTMLElement[] {
@@ -31,9 +41,8 @@ function elements(): HTMLElement[] {
 }
 
 function targetIndex(pointerY: number): number {
-  const rows = elements();
-  let target = rows.length;
-  for (let index = 0; index < rows.length; index += 1) {
+  let target = dragRects.length;
+  for (let index = 0; index < dragRects.length; index += 1) {
     const rect = dragRects[index];
     if (rect !== undefined && pointerY < rect.top + rect.height / 2) {
       target = index;
@@ -41,7 +50,59 @@ function targetIndex(pointerY: number): number {
     }
   }
   if (dragIndex.value !== null && target > dragIndex.value) target -= 1;
-  return Math.max(0, Math.min(rows.length - 1, target));
+  return Math.max(0, Math.min(dragRects.length - 1, target));
+}
+
+function scrollContainers(node: HTMLElement | null): HTMLElement[] {
+  const containers: HTMLElement[] = [];
+  for (let el = node; el && el !== document.body; el = el.parentElement) {
+    if (/(auto|scroll|overlay)/.test(getComputedStyle(el).overflowY)) containers.push(el);
+  }
+  const page = document.scrollingElement;
+  if (page instanceof HTMLElement) containers.push(page);
+  return containers;
+}
+
+function updatePosition(): void {
+  if (!list.value) return;
+  const shift = list.value.getBoundingClientRect().top - list.value.scrollTop - initialListTop;
+  if (ghost.value) ghost.value.y = pointerY - pointerInset;
+  overIndex.value = targetIndex(pointerY - shift);
+}
+
+function autoScroll(time: number): void {
+  if (dragIndex.value === null) return;
+  const elapsed = lastFrame ? Math.min(32, time - lastFrame) : 16;
+  lastFrame = time;
+  const viewport = window.visualViewport;
+  const viewportTop = viewport?.offsetTop ?? 0;
+  const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+  for (const container of scrollParents) {
+    const isPage = container === document.scrollingElement;
+    if (isPage && getComputedStyle(document.body).overflowY === 'hidden') continue;
+    if (container.scrollHeight <= container.clientHeight + 1) continue;
+    const bounds = container.getBoundingClientRect();
+    const top = isPage ? viewportTop : Math.max(viewportTop, bounds.top);
+    const bottom = isPage ? viewportBottom : Math.min(viewportBottom, bounds.bottom);
+    const edge = Math.min(64, (bottom - top) / 3);
+    if (edge <= 0) continue;
+    const intensity =
+      pointerY < top + edge
+        ? -(top + edge - pointerY) / edge
+        : pointerY > bottom - edge
+          ? (pointerY - bottom + edge) / edge
+          : 0;
+    const speed = Math.sign(intensity) * Math.min(1, Math.abs(intensity)) ** 2;
+    if (!speed) continue;
+    const before = container.scrollTop;
+    container.scrollTo({
+      top: before + Math.sign(speed) * Math.max(1, Math.abs(speed) * elapsed * 0.85),
+      behavior: 'instant',
+    });
+    if (container.scrollTop !== before) break;
+  }
+  updatePosition();
+  scrollFrame = requestAnimationFrame(autoScroll);
 }
 
 function onPointerDown(index: number, event: PointerEvent): void {
@@ -63,61 +124,127 @@ function onPointerDown(index: number, event: PointerEvent): void {
       : Math.abs(nextRect.top - rowRect.top);
   dragIndex.value = index;
   overIndex.value = index;
-  dragOffset.value = 0;
-  startY = event.clientY;
+  pointerY = event.clientY;
+  const bounds = row.getBoundingClientRect();
+  pointerInset = pointerY - bounds.top;
+  ghost.value = { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height };
+  initialListTop = list.value ? list.value.getBoundingClientRect().top - list.value.scrollTop : 0;
+  scrollParents = scrollContainers(list.value);
+  previousUserSelect = document.body.style.userSelect;
+  previousCursor = document.body.style.cursor;
   activeHandle = handle;
   pointerId = event.pointerId;
-  handle.setPointerCapture(event.pointerId);
+  try {
+    handle.setPointerCapture?.(event.pointerId);
+  } catch {
+    // The OS or browser may have ended the gesture before capture was acquired.
+    finishDrag();
+    return;
+  }
   handle.focus({ preventScroll: true });
   document.body.style.userSelect = 'none';
   document.body.style.cursor = 'grabbing';
-  window.addEventListener('pointermove', onPointerMove, { passive: false });
-  window.addEventListener('pointerup', onPointerUp);
-  window.addEventListener('pointercancel', onPointerCancel);
+  dragEvents = new AbortController();
+  const { signal } = dragEvents;
+  window.addEventListener('pointermove', onPointerMove, { passive: false, capture: true, signal });
+  window.addEventListener('pointerover', cancelReleasedMouse, { capture: true, signal });
+  window.addEventListener('pointerup', onPointerUp, { capture: true, signal });
+  window.addEventListener('pointercancel', onPointerCancel, { capture: true, signal });
+  handle.addEventListener('lostpointercapture', onPointerCancel, { signal });
+  window.addEventListener('keydown', onDragKeydown, { capture: true, signal });
+  window.addEventListener(
+    'keyup',
+    (event) => {
+      if (event.key === 'PrintScreen') finishDrag();
+    },
+    { capture: true, signal },
+  );
+  window.addEventListener('blur', finishDrag, { signal });
+  window.addEventListener('pagehide', finishDrag, { signal });
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState !== 'visible') finishDrag();
+    },
+    { signal },
+  );
+  scrollFrame = requestAnimationFrame(autoScroll);
   event.preventDefault();
+}
+
+function cancelReleasedMouse(event: PointerEvent): void {
+  if (event.pointerId === pointerId && event.pointerType === 'mouse' && !(event.buttons & 1)) {
+    finishDrag();
+  }
 }
 
 function onPointerMove(event: PointerEvent): void {
   if (dragIndex.value === null || event.pointerId !== pointerId) return;
-  dragOffset.value = event.clientY - startY;
-  overIndex.value = targetIndex(event.clientY);
+  cancelReleasedMouse(event);
+  if (dragIndex.value === null) return;
+  pointerY = event.clientY;
+  updatePosition();
   event.preventDefault();
 }
 
 function onPointerUp(event: PointerEvent): void {
   if (event.pointerId !== pointerId || dragIndex.value === null) return;
+  pointerY = event.clientY;
+  updatePosition();
   const from = dragIndex.value;
   const to = overIndex.value ?? from;
   finishDrag();
-  if (from !== to) move(from, to);
+  if (from !== to) move(from, to, true);
 }
 
-function onPointerCancel(): void {
-  finishDrag();
+function onPointerCancel(event: PointerEvent): void {
+  if (event.pointerId === pointerId) finishDrag();
+}
+
+function onDragKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    finishDrag();
+  } else if (event.key === 'PrintScreen') {
+    finishDrag();
+  }
 }
 
 function finishDrag(): void {
-  if (pointerId !== null && activeHandle !== null) {
-    if (activeHandle.hasPointerCapture(pointerId)) activeHandle.releasePointerCapture(pointerId);
-    activeHandle = null;
-  }
+  if (pointerId === null) return;
+  const captured = pointerId;
+  const handle = activeHandle;
   pointerId = null;
+  activeHandle = null;
+  dragEvents?.abort();
+  dragEvents = undefined;
+  cancelAnimationFrame(scrollFrame);
+  lastFrame = 0;
+  scrollParents = [];
+  if (handle?.hasPointerCapture?.(captured)) handle.releasePointerCapture(captured);
   dragIndex.value = null;
   overIndex.value = null;
-  dragOffset.value = 0;
+  ghost.value = undefined;
   dragRects = [];
-  document.body.style.userSelect = '';
-  document.body.style.cursor = '';
-  window.removeEventListener('pointermove', onPointerMove);
-  window.removeEventListener('pointerup', onPointerUp);
-  window.removeEventListener('pointercancel', onPointerCancel);
+  document.body.style.userSelect = previousUserSelect;
+  document.body.style.cursor = previousCursor;
+}
+
+function handleKeys(index: number, event: KeyboardEvent): void {
+  const direction = matchesShortcut(event, 'sortUp')
+    ? -1
+    : matchesShortcut(event, 'sortDown')
+      ? 1
+      : 0;
+  if (!direction || dragIndex.value !== null) return;
+  event.preventDefault();
+  move(index, index + direction);
 }
 
 function itemStyle(index: number): Record<string, string> | undefined {
   if (dragIndex.value === null) return undefined;
-  if (index === dragIndex.value) {
-    return { transform: `translateY(${dragOffset.value}px)`, zIndex: '2' };
-  }
+  if (index === dragIndex.value) return undefined;
   if (overIndex.value === null) return undefined;
   const from = dragIndex.value;
   const to = overIndex.value;
@@ -140,7 +267,9 @@ onBeforeUnmount(finishDrag);
 <template>
   <ul
     ref="list"
+    v-bind="$attrs"
     class="sortable"
+    :class="{ 'sortable--dragging': ghost }"
   >
     <li
       v-for="(item, index) in items"
@@ -157,10 +286,16 @@ onBeforeUnmount(finishDrag);
         :ref="(element) => setHandle(element as Element | null, index)"
         type="button"
         class="sortable__handle"
-        :aria-label="t('sortable.move', { index: index + 1 })"
+        :aria-label="
+          t('sortable.move', {
+            index: index + 1,
+            up: shortcutLabel('sortUp'),
+            down: shortcutLabel('sortDown'),
+          })
+        "
+        :aria-keyshortcuts="`${shortcutAria('sortUp')} ${shortcutAria('sortDown')}`"
         @pointerdown="onPointerDown(index, $event)"
-        @keydown.alt.up.prevent="move(index, index - 1)"
-        @keydown.alt.down.prevent="move(index, index + 1)"
+        @keydown="handleKeys(index, $event)"
       >
         <span
           class="sortable__grip"
@@ -183,12 +318,42 @@ onBeforeUnmount(finishDrag);
       </span>
     </li>
   </ul>
+  <Teleport to="body">
+    <div
+      v-if="ghost && dragIndex !== null"
+      class="sortable__overlay"
+      aria-hidden="true"
+    >
+      <div
+        class="sortable__item sortable__ghost"
+        :style="{
+          left: `${ghost.x}px`,
+          top: `${ghost.y}px`,
+          width: `${ghost.width}px`,
+          height: `${ghost.height}px`,
+        }"
+      >
+        <span class="sortable__label">{{ items[dragIndex] }}</span>
+        <span class="sortable__index">{{ dragIndex + 1 }}</span>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .sortable {
   display: grid;
   gap: var(--space-4);
+}
+.sortable--dragging {
+  overflow: clip;
+}
+.sortable__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  overflow: clip;
+  pointer-events: none;
 }
 .sortable__item {
   position: relative;
@@ -203,16 +368,18 @@ onBeforeUnmount(finishDrag);
   color: var(--text-1);
   transition:
     var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-spring-ease);
+    transform var(--motion-control-duration) var(--motion-ease);
   will-change: transform;
 }
 .sortable__item--dragging {
-  z-index: 2;
+  opacity: 0;
+}
+.sortable__ghost {
+  position: absolute;
   opacity: 0.96;
   box-shadow: var(--shadow-popover);
   background: var(--card);
   transition: none;
-  cursor: grabbing;
 }
 .sortable__item--over {
   box-shadow: 0 2px 0 -1px var(--accent);
@@ -249,7 +416,7 @@ onBeforeUnmount(finishDrag);
 .sortable__grip span {
   width: 3px;
   height: 3px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: currentColor;
 }
 .sortable__label {

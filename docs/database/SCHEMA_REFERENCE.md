@@ -12,7 +12,7 @@ DBML служит представлением для диаграммы, а н�
 | `core` | 50 | 561 | 86 | 195 | 165 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
 | `commercial` | 63 | 628 | 100 | 274 | 181 | 53 |
-| `education` | 54 | 496 | 82 | 123 | 147 | 11 |
+| `education` | 55 | 499 | 84 | 124 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 4 | 65 | 6 | 18 | 20 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 34 | 0 |
@@ -3356,6 +3356,23 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `files_lesson_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (lesson_id, organization_id, owner_account_id) REFERENCES education.lessons(id, organization_id, owner_account_id)`.
 
 Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+
+## education.group_links
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `organization_id` | `uuid` | нет | — | — |
+| `first_group_id` | `uuid` | нет | — | — |
+| `second_group_id` | `uuid` | нет | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (organization_id, first_group_id, second_group_id)`.
+
+**Реальные внешние ключи:**
+
+- `group_links_first_group_id_organization_id_fkey`: `FOREIGN KEY (first_group_id, organization_id) REFERENCES education.groups(id, organization_id) ON DELETE CASCADE`.
+- `group_links_second_group_id_organization_id_fkey`: `FOREIGN KEY (second_group_id, organization_id) REFERENCES education.groups(id, organization_id) ON DELETE CASCADE`.
+
+Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
 
 ## education.group_programs
 

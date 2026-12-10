@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Clock, Command, Moon, Sun } from '@/shared/ui/icons';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 
 defineProps<{
   isDark: boolean;
@@ -16,157 +17,78 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="mobile-menu__section">
-    <p class="mobile-menu__section-title">{{ $t('nav.preferences') }}</p>
+  <section
+    class="mobile-menu__preferences"
+    :aria-label="$t('nav.preferences')"
+  >
     <div class="mobile-menu__quick">
-      <button
-        type="button"
-        class="mobile-menu__quick-button"
+      <AppButton
+        variant="secondary"
+        size="s"
+        align="start"
+        :leading-icon="isDark ? 'sun' : 'moon'"
+        block
         @click="emit('toggle-theme')"
       >
-        <span
-          class="mobile-menu__quick-icon"
-          aria-hidden="true"
-        >
-          <Sun
-            v-if="isDark"
-            :size="18"
-          />
-          <Moon
-            v-else
-            :size="18"
-          />
-        </span>
-        <span class="mobile-menu__quick-text">
-          {{ isDark ? $t('theme.light') : $t('theme.dark') }}
-        </span>
-      </button>
+        {{ isDark ? $t('theme.light') : $t('theme.dark') }}
+      </AppButton>
 
-      <button
-        type="button"
-        class="mobile-menu__quick-button"
+      <AppButton
+        variant="secondary"
+        size="s"
+        align="start"
+        leading-icon="earth"
+        :label="`${$t('theme.shortLocale')} ${localeLabel}. ${$t('theme.locale')}`"
+        block
         @click="emit('toggle-locale')"
       >
-        <span class="mobile-menu__locale-tag">{{ localeLabel }}</span>
-        <span class="mobile-menu__quick-text">{{ $t('theme.shortLocale') }}</span>
-      </button>
+        <span>{{ $t('theme.shortLocale') }}</span>
+        <AppBadge
+          class="mobile-menu__locale"
+          variant="primary"
+          size="s"
+        >
+          {{ localeLabel }}
+        </AppBadge>
+      </AppButton>
 
-      <button
+      <AppButton
         v-if="showWorkspaceActions"
-        type="button"
-        class="mobile-menu__quick-button"
-        :aria-label="$t('nav.commandPalette')"
+        leading-icon="command"
+        variant="secondary"
+        size="s"
+        align="start"
+        block
         @click="emit('command-palette')"
       >
-        <span
-          class="mobile-menu__quick-icon"
-          aria-hidden="true"
-        >
-          <Command :size="18" />
-        </span>
-        <span class="mobile-menu__quick-text">{{ $t('nav.commandPalette') }}</span>
-      </button>
+        {{ $t('nav.commandPalette') }}
+      </AppButton>
 
-      <button
+      <AppButton
         v-if="showWorkspaceActions"
-        type="button"
-        class="mobile-menu__quick-button"
-        :aria-label="$t('nav.operations')"
+        leading-icon="clock"
+        variant="secondary"
+        size="s"
+        align="start"
+        block
         @click="emit('operations')"
       >
-        <span
-          class="mobile-menu__quick-icon"
-          aria-hidden="true"
-        >
-          <Clock :size="18" />
-        </span>
-        <span class="mobile-menu__quick-text">{{ $t('nav.operations') }}</span>
-      </button>
+        {{ $t('nav.operations') }}
+      </AppButton>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.mobile-menu__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
+.mobile-menu__preferences {
+  min-width: 0;
 }
-
-.mobile-menu__section-title {
-  padding: 0 var(--space-4);
-  margin: 0;
-  font-size: var(--type-body-caption-size);
-  font-weight: var(--type-body-caption-weight);
-  line-height: var(--type-body-caption-line);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-
 .mobile-menu__quick {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-10);
-}
-
-.mobile-menu__quick-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   gap: var(--space-8);
-  min-height: 48px;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-s);
-  background: var(--surface);
-  color: var(--text-1);
-  font-size: var(--type-body-small-emphasis-size);
-  font-weight: var(--type-body-small-emphasis-weight);
-  line-height: var(--type-body-small-emphasis-line);
-  letter-spacing: var(--type-body-small-emphasis-tracking);
-  cursor: pointer;
-  box-shadow: var(--shadow-soft);
-  transition:
-    var(--theme-transition),
-    background-color var(--motion-fast-duration) var(--motion-ease),
-    border-color var(--motion-fast-duration) var(--motion-ease);
 }
 
-.mobile-menu__quick-button:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-}
-
-.mobile-menu__quick-button:active {
-  opacity: 0.85;
-}
-
-.mobile-menu__quick-text {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mobile-menu__quick-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-}
-
-.mobile-menu__locale-tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-2) var(--space-6);
-  border-radius: var(--radius-control-s);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-size: var(--type-body-caption-size);
-  font-weight: var(--type-body-caption-weight);
-  line-height: var(--type-body-caption-line);
-  letter-spacing: 0.04em;
+.mobile-menu__locale {
+  margin-inline-start: auto;
 }
 </style>

@@ -11,8 +11,11 @@ interface Props {
   touchTarget?: 'default' | 'compact';
   type?: 'button' | 'submit' | 'reset';
   loading?: boolean;
+  /** Render a supplied icon in the default slot, with the same geometry as a named icon. */
+  iconOnly?: boolean;
   disabled?: boolean;
   block?: boolean;
+  align?: 'start' | 'center';
   icon?: string;
   leadingIcon?: string;
   label?: string;
@@ -29,12 +32,15 @@ const props = withDefaults(defineProps<Props>(), {
   touchTarget: 'default',
   type: 'button',
   loading: false,
+  iconOnly: false,
   disabled: false,
   block: false,
+  align: 'center',
   to: undefined,
   href: undefined,
   target: undefined,
   rel: undefined,
+  tooltip: undefined,
 });
 
 const isDisabled = computed(() => props.disabled || props.loading);
@@ -64,7 +70,7 @@ function onClick(event: MouseEvent): void {
 <template>
   <component
     :is="rootTag"
-    v-tooltip="Boolean(icon) || tooltip"
+    v-tooltip="tooltip ?? (Boolean(icon) || iconOnly)"
     v-bind="rootAttrs"
     :type="isLink ? undefined : type"
     class="app-button"
@@ -73,7 +79,8 @@ function onClick(event: MouseEvent): void {
       `app-button--${size}`,
       {
         'app-button--block': block,
-        'app-button--icon': icon,
+        'app-button--start': align === 'start',
+        'app-button--icon': icon || iconOnly,
         'app-button--compact-touch': touchTarget === 'compact',
       },
     ]"
@@ -119,7 +126,7 @@ function onClick(event: MouseEvent): void {
   gap: var(--gap-s);
   width: fit-content;
   max-width: 100%;
-  border: 1px solid transparent;
+  border: var(--control-stroke) solid transparent;
   border-radius: var(--radius-control-m);
   cursor: pointer;
   user-select: none;
@@ -127,7 +134,8 @@ function onClick(event: MouseEvent): void {
   overflow-wrap: anywhere;
   text-align: center;
   text-decoration: none;
-  transition: var(--theme-transition);
+  /* Theme changes crossfade at the document level. Button states respond immediately. */
+  transition: none;
 }
 
 .app-button__content {
@@ -137,6 +145,16 @@ function onClick(event: MouseEvent): void {
   gap: inherit;
   min-width: 0;
   max-width: 100%;
+}
+
+.app-button--start {
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.app-button--start .app-button__content {
+  justify-content: flex-start;
+  flex: 1;
 }
 
 .app-button[aria-busy='true'] .app-button__content {
@@ -166,7 +184,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-button--s {
-  --app-button-height: var(--control-h-s);
+  --app-button-height: var(--control-size-s);
   min-height: var(--app-button-height);
   padding: var(--pad-button-s-vertical) var(--pad-button-s-horizontal);
   font-size: var(--type-button-s-size);
@@ -176,7 +194,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-button--m {
-  --app-button-height: var(--action-height-m);
+  --app-button-height: var(--control-size-m);
   min-height: var(--app-button-height);
   padding: var(--pad-button-m-vertical) var(--pad-button-m-horizontal);
   font-size: var(--type-button-m-size);
@@ -186,7 +204,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .app-button--l {
-  --app-button-height: var(--action-height-l);
+  --app-button-height: var(--control-size-l);
   min-height: var(--app-button-height);
   padding: var(--pad-button-l-vertical) var(--pad-button-l-horizontal);
   font-size: var(--type-button-l-size);
@@ -194,12 +212,7 @@ function onClick(event: MouseEvent): void {
   line-height: var(--type-button-l-line);
   font-weight: var(--type-button-l-weight);
 }
-@media (max-width: 767px) {
-  .app-button--m {
-    padding-inline: var(--pad-button-s-horizontal);
-  }
-}
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 767px) {
   .app-button {
     --app-button-touch-min: var(--action-touch-min);
     min-height: max(var(--app-button-height), var(--app-button-touch-min));
@@ -207,6 +220,10 @@ function onClick(event: MouseEvent): void {
 
   .app-button--compact-touch {
     --app-button-touch-min: var(--control-h-s);
+  }
+
+  .app-button--compact-touch.app-button--s {
+    --app-button-height: var(--control-h-s);
   }
 
   .app-button--icon {
@@ -233,68 +250,69 @@ function onClick(event: MouseEvent): void {
 .app-button--primary {
   background: var(--accent);
   color: var(--on-accent);
-  transition: var(--theme-transition);
 }
 
 .app-button--primary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent-hover);
-  transition: var(--theme-transition);
 }
 
 .app-button--primary:active:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent-pressed);
-  transition: var(--theme-transition);
 }
 
 .app-button--secondary {
   background: var(--surface);
   color: var(--text-1);
   border-color: var(--border-strong);
-  transition: var(--theme-transition);
 }
 
 .app-button--secondary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--surface-hover);
-  transition: var(--theme-transition);
 }
 
 .app-button--secondary:active:not(:disabled):not([aria-disabled='true']) {
   background: var(--surface-2);
-  transition: var(--theme-transition);
 }
 
 .app-button--soft {
   background: var(--accent-soft-2);
   color: var(--accent-text);
-  transition: var(--theme-transition);
 }
 
 .app-button--soft:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent-soft);
-  transition: var(--theme-transition);
+}
+
+.app-button--soft:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--accent-soft-2);
 }
 
 .app-button--ghost {
   background: transparent;
   color: var(--text-2);
-  transition: var(--theme-transition);
 }
 
 .app-button--ghost:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--surface-hover);
   color: var(--text-1);
-  transition: var(--theme-transition);
+}
+
+.app-button--ghost:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--surface-2);
+  color: var(--text-1);
 }
 
 .app-button--danger {
   background: var(--danger-solid);
   color: var(--on-danger);
-  transition: var(--theme-transition);
 }
 
 .app-button--danger:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--danger-solid-hover);
-  transition: var(--theme-transition);
+}
+
+.app-button--danger:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--danger-solid);
 }
 
 .app-button--soft[aria-pressed='true'],
@@ -305,7 +323,6 @@ function onClick(event: MouseEvent): void {
 .app-button--ghost[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--accent-text);
-  transition: var(--theme-transition);
 }
 
 .app-button:focus-visible {

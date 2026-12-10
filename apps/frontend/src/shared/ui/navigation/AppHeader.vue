@@ -8,6 +8,7 @@ withDefaults(defineProps<{ sticky?: boolean | 'desktop'; wrapActions?: boolean }
 <template>
   <header
     class="app-header"
+    :data-overlay-occluder="sticky ? '' : undefined"
     :class="{
       'app-header--sticky': sticky === true,
       'app-header--sticky-desktop': sticky === 'desktop',

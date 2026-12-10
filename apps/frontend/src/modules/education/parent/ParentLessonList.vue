@@ -1,75 +1,94 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import EducationStatusBadge from '@/modules/education/EducationStatusBadge.vue';
+import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import {
+  formatCalendarDate,
+  formatZonedTime,
+  isoToZonedDateTime,
+} from '@/shared/formatting/calendar';
 import { useEducationI18n } from '../i18n';
 import type { ParentLesson } from './api';
-import EducationState from '../EducationState.vue';
 const props = defineProps<{ items: ParentLesson[]; timezone: string; diary?: boolean }>();
 const { t, locale } = useEducationI18n();
-const when = (value: string) =>
-  new Intl.DateTimeFormat(locale.value, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: props.timezone,
-  }).format(new Date(value));
+const columns = computed<AppDataTableColumn<ParentLesson>[]>(() => [
+  { key: 'title', label: t('education.lesson'), mobile: 'primary' },
+  { key: 'status', label: t('workbench.fields.status') },
+  ...(props.diary ? [{ key: 'result', label: t('education.results') }] : []),
+]);
+function when(value: string): string {
+  const date = isoToZonedDateTime(value, props.timezone).slice(0, 10);
+  return `${formatCalendarDate(date, locale.value, { dateStyle: 'medium' })} · ${formatZonedTime(value, locale.value, props.timezone)}`;
+}
 const resultLabel = (value: string) =>
   t(
     `education.${value === 'pending' ? 'notAssessed' : value === 'needs_support' ? 'needsSupport' : value}`,
   );
 </script>
 <template>
-  <EducationState
-    v-if="!items.length"
+  <AppDataTable
+    :columns="columns"
+    :rows="items"
+    row-key="id"
+    :label="t(diary ? 'education.parentdiary' : 'education.parentschedule')"
     :empty="t('education.noLessons')"
-  />
-  <ul
-    v-else
-    class="edu-list"
+    mobile-layout="list"
+    compact
   >
-    <li
-      v-for="lesson in items"
-      :key="lesson.id"
-      class="edu-list__item"
-    >
-      <div>
-        <strong>{{ lesson.title }}</strong>
-        <p class="edu-subtle">{{ when(lesson.startsAt) }} · {{ lesson.groupName }}</p>
+    <template #cell-title="{ row }">
+      <div class="parent-lesson-content">
+        <strong>{{ row.title }}</strong>
+        <p class="edu-subtle">{{ when(row.startsAt) }} · {{ row.groupName }}</p>
         <p
-          v-if="lesson.location"
+          v-if="row.location"
           class="edu-subtle"
         >
-          {{ lesson.location }}
+          {{ row.location }}
         </p>
-        <p v-if="diary && lesson.topic">{{ lesson.topic }}</p>
-        <p v-if="diary && lesson.summary">{{ lesson.summary }}</p>
-        <p
-          v-if="diary && lesson.resultComment"
-          class="edu-message"
-        >
-          {{ lesson.resultComment }}
-        </p>
+        <p v-if="diary && row.topic">{{ row.topic }}</p>
+        <p v-if="diary && row.summary">{{ row.summary }}</p>
+      </div>
+    </template>
+    <template #cell-status="{ row }">
+      <EducationStatusBadge :status="row.status">
+        {{ t(`education.${row.status}`) }}
+      </EducationStatusBadge>
+    </template>
+    <template #cell-result="{ row }">
+      <div class="parent-lesson-content">
         <div
-          v-if="diary"
-          class="edu-form-actions"
+          v-if="row.attendance || row.resultStatus"
+          class="parent-lesson-statuses"
         >
           <EducationStatusBadge
-            v-if="lesson.attendance"
-            :status="lesson.attendance"
+            v-if="row.attendance"
+            :status="row.attendance"
           >
-            {{
-              t(`education.${lesson.attendance === 'absent' ? 'absentStatus' : lesson.attendance}`)
-            }}
+            {{ t(`education.${row.attendance === 'absent' ? 'absentStatus' : row.attendance}`) }}
           </EducationStatusBadge>
           <EducationStatusBadge
-            v-if="lesson.resultStatus"
-            :status="lesson.resultStatus"
+            v-if="row.resultStatus"
+            :status="row.resultStatus"
           >
-            {{ resultLabel(lesson.resultStatus) }}
+            {{ resultLabel(row.resultStatus) }}
           </EducationStatusBadge>
         </div>
+        <p v-if="row.resultComment">{{ row.resultComment }}</p>
       </div>
-      <EducationStatusBadge :status="lesson.status">
-        {{ t(`education.${lesson.status}`) }}
-      </EducationStatusBadge>
-    </li>
-  </ul>
+    </template>
+  </AppDataTable>
 </template>
+
+<style scoped>
+.parent-lesson-content {
+  display: grid;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.parent-lesson-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+</style>

@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { AppIcon } from '@/shared/ui/icons';
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { AppIcon, Archive, Bell, BellOff, Pin } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppMenu from '@/shared/ui/menus/AppMenu.vue';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import ChatMessageSearchResults from './ChatMessageSearchResults.vue';
 import type { ChatMessageSearchHit, ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
@@ -10,6 +15,7 @@ import { isRoomMuted, wsStatusLabel } from './chatLabels';
 
 const props = defineProps<{
   room: ChatRoomSummary;
+  headingLevel: 1 | 2;
   typingText: string;
   wsStatus: 'disconnected' | 'connecting' | 'connected';
   showMobileSearch: boolean;
@@ -37,8 +43,44 @@ const emit = defineEmits<{
   'update:searchQuery': [value: string];
 }>();
 
-function searchValue(value: string | number): void {
-  emit('update:searchQuery', value === undefined || value === null ? '' : String(value));
+const { t } = useI18n();
+const roomMenuOpen = ref(false);
+const roomMenuAnchor = ref<HTMLElement>();
+const roomActions = computed<MenuItem[]>(() => [
+  {
+    id: 'mute',
+    label: isRoomMuted(props.room) ? chatT('unmuteRoom') : chatT('muteRoom'),
+    icon: isRoomMuted(props.room) ? Bell : BellOff,
+  },
+  {
+    id: 'pin',
+    label: props.room.pinnedOrder === null ? chatT('pinRoom') : chatT('unpinRoom'),
+    icon: Pin,
+  },
+  {
+    id: 'archive',
+    label: props.room.archivedAt ? chatT('unarchiveRoom') : chatT('archiveRoom'),
+    icon: Archive,
+  },
+]);
+
+watch(
+  () => props.room.id,
+  () => {
+    roomMenuOpen.value = false;
+  },
+);
+
+function toggleRoomMenu(event: Event): void {
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  roomMenuAnchor.value = event.currentTarget;
+  roomMenuOpen.value = !roomMenuOpen.value;
+}
+
+function chooseRoomAction(item: MenuItem): void {
+  if (item.id === 'mute') emit('mute');
+  if (item.id === 'pin') emit('toggle-pin');
+  if (item.id === 'archive') emit('archive');
 }
 
 function jumpToPinned(): void {
@@ -52,106 +94,108 @@ function pinnedText(): string {
 </script>
 
 <template>
-  <header class="uchat__header">
-    <div>
-      <div class="uchat__room-name">
-        <AppIconButton
-          :label="chatT('backToChats')"
-          @click="emit('back')"
-          variant="secondary"
-          size="s"
-        >
-          <AppIcon
-            name="arrow-left"
-            :size="18"
+  <div class="uchat__header">
+    <AppIconButton
+      :label="chatT('backToChats')"
+      variant="ghost"
+      size="s"
+      @click="emit('back')"
+    >
+      <AppIcon
+        name="arrow-left"
+        :size="18"
+      />
+    </AppIconButton>
+    <AppPageHeader
+      class="uchat__header-copy"
+      :title="room.roomType === 'direct' ? room.peerName || room.title : room.title"
+      :heading-level="headingLevel"
+      size="m"
+      inline-actions
+    >
+      <template #meta>
+        <div class="uchat__header-meta">
+          <span v-if="typingText">{{ typingText }}</span>
+          <span v-else-if="room.roomType === 'direct' && room.peerPresence">
+            {{ room.peerPresence.status === 'online' ? chatT('online') : chatT('offline') }}
+          </span>
+          <span v-else>{{ room.memberCount }} {{ chatT('membersCount') }}</span>
+          <span class="uchat__ws-pill uchat__header-ws">
+            <span
+              class="uchat__dot"
+              :class="{
+                'uchat__dot--online': wsStatus === 'connected',
+                'uchat__dot--connecting': wsStatus === 'connecting',
+              }"
+            />
+            {{ wsStatusLabel(wsStatus) }}
+          </span>
+        </div>
+      </template>
+      <template #actions>
+        <div class="uchat__msg-actions">
+          <span class="uchat__mobile-only">
+            <AppIconButton
+              :label="chatT('search')"
+              :aria-pressed="showMobileSearch"
+              @click="emit('toggle-search')"
+              variant="secondary"
+              size="s"
+            >
+              <AppIcon
+                name="search"
+                :size="18"
+              />
+            </AppIconButton>
+          </span>
+          <AppIconButton
+            :label="chatT('membersTitle')"
+            @click="emit('open-members')"
+            variant="secondary"
+            size="s"
+          >
+            <AppIcon
+              name="people"
+              :size="18"
+            />
+          </AppIconButton>
+          <AppIconButton
+            :label="t('common.actions')"
+            aria-haspopup="menu"
+            :aria-expanded="roomMenuOpen"
+            variant="ghost"
+            size="s"
+            @click="toggleRoomMenu"
+            @keydown.down.prevent="!roomMenuOpen && toggleRoomMenu($event)"
+          >
+            <AppIcon
+              name="more-horizontal"
+              :size="18"
+            />
+          </AppIconButton>
+          <AppMenu
+            v-model="roomMenuOpen"
+            :anchor="roomMenuAnchor"
+            :label="t('common.actions')"
+            :items="roomActions"
+            close-on-anchor
+            @select="chooseRoomAction"
           />
-        </AppIconButton>
-        <strong>
-          {{ room.roomType === 'direct' ? room.peerName || room.title : room.title }}
-        </strong>
-      </div>
-      <div class="uchat__header-meta">
-        <span v-if="typingText">{{ typingText }}</span>
-        <span v-else-if="room.roomType === 'direct' && room.peerPresence">
-          {{ room.peerPresence.status === 'online' ? chatT('online') : chatT('offline') }}
-        </span>
-        <span v-else>{{ room.memberCount }} {{ chatT('membersCount') }}</span>
-        <span class="uchat__ws-pill uchat__header-ws">
-          <span
-            class="uchat__dot"
-            :class="{
-              'uchat__dot--online': wsStatus === 'connected',
-              'uchat__dot--connecting': wsStatus === 'connecting',
-            }"
-          />
-          {{ wsStatusLabel(wsStatus) }}
-        </span>
-      </div>
-    </div>
-    <div class="uchat__msg-actions">
-      <span class="uchat__mobile-only">
-        <AppIconButton
-          :label="chatT('search')"
-          :aria-pressed="showMobileSearch"
-          @click="emit('toggle-search')"
-          variant="secondary"
-          size="s"
-        >
-          <AppIcon
-            name="search"
-            :size="18"
-          />
-        </AppIconButton>
-      </span>
-      <AppIconButton
-        :label="chatT('membersTitle')"
-        @click="emit('open-members')"
-        variant="secondary"
-        size="s"
-      >
-        <AppIcon
-          name="people"
-          :size="18"
-        />
-      </AppIconButton>
-      <AppButton
-        type="button"
-        @click="emit('mute')"
-        variant="secondary"
-        size="s"
-      >
-        {{ isRoomMuted(room) ? chatT('unmuteRoom') : chatT('muteRoom') }}
-      </AppButton>
-      <AppButton
-        type="button"
-        @click="emit('toggle-pin')"
-        variant="secondary"
-        size="s"
-      >
-        {{ room.pinnedOrder !== null ? chatT('unpinRoom') : chatT('pinRoom') }}
-      </AppButton>
-      <AppButton
-        type="button"
-        @click="emit('archive')"
-        variant="secondary"
-        size="s"
-      >
-        {{ room.archivedAt ? chatT('unarchiveRoom') : chatT('archiveRoom') }}
-      </AppButton>
-    </div>
-  </header>
+        </div>
+      </template>
+    </AppPageHeader>
+  </div>
 
   <div
     v-if="showMobileSearch"
     class="uchat__mobile-search"
   >
-    <AppInput
+    <AppSearchField
       id="uchat-mobile-search"
       :model-value="searchQuery"
       :label="chatT('searchPlaceholder')"
-      hide-label
       :placeholder="chatT('searchPlaceholder')"
-      @update:model-value="searchValue"
+      @update:model-value="emit('update:searchQuery', $event)"
     />
     <ChatMessageSearchResults
       :items="searchResults"
@@ -169,14 +213,15 @@ function pinnedText(): string {
     v-if="pinnedMessage"
     class="uchat__pin-bar"
   >
-    <button
-      type="button"
+    <AppButton
+      variant="ghost"
+      size="s"
       class="uchat__pin-link"
       @click="jumpToPinned"
     >
       <strong>{{ chatT('pinnedLabel') }}</strong>
       {{ pinnedText() }}
-    </button>
+    </AppButton>
     <AppButton
       type="button"
       @click="emit('unpin')"

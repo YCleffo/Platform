@@ -173,14 +173,13 @@ watch(
 .app-tabs {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: var(--space-4);
   min-width: 0;
   max-width: 100%;
   padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-control-s) var(--radius-control-s) 0 0;
   transition: var(--theme-transition);
 }
 
@@ -206,7 +205,7 @@ watch(
 }
 
 .app-tabs--s .app-tabs__tab {
-  min-height: 30px;
+  min-height: var(--control-h-s);
   padding: var(--space-2) var(--space-10);
   font-size: var(--type-body-small-size);
   letter-spacing: var(--type-body-small-tracking);
@@ -226,6 +225,11 @@ watch(
 
 .app-tabs__tab--active {
   background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.app-tabs__tab:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--accent-soft-2);
   color: var(--accent-text);
 }
 
@@ -260,20 +264,19 @@ watch(
   flex-wrap: nowrap;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
 }
 
 .app-tabs--scrollable .app-tabs__tab {
   flex: 0 0 auto;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--action-touch-min);
+  min-height: var(--action-touch-min);
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 767px) {
   .app-tabs__tab,
   .app-tabs--s .app-tabs__tab {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--action-touch-min);
+    min-height: var(--action-touch-min);
   }
 }
 </style>

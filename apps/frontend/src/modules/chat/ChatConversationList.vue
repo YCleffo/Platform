@@ -12,6 +12,7 @@ import ChatMessageSearchResults from './ChatMessageSearchResults.vue';
 import { isRoomMuted, kindLabel, roomTypeLabel, wsStatusLabel } from './chatLabels';
 
 defineProps<{
+  headingLevel: 1 | 2;
   rooms: ChatRoomSummary[];
   activeRoomId: string;
   roomsLoading: boolean;
@@ -70,7 +71,7 @@ function roomPreview(room: ChatRoomSummary): string {
       class="uchat__sidebar-top"
       :title="chatT('title')"
       title-class="uchat__title"
-      :heading-level="2"
+      :heading-level="headingLevel"
       size="m"
     >
       <template #status>

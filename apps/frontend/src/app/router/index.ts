@@ -1,5 +1,5 @@
 import { nextTick } from 'vue';
-import { createRouter, createWebHistory, type RouterHistory } from 'vue-router';
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouterHistory } from 'vue-router';
 import AppLayout from '@/app/layouts/AppLayout.vue';
 import AuthLayout from '@/app/layouts/AuthLayout.vue';
 import { useAuthStore } from '@/core/auth/authStore';
@@ -7,6 +7,7 @@ import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { educationRoutes } from '@/modules/education/routes';
 import { safeCoreAdminRedirect } from '@/modules/admin/auth/externalRecovery';
 import { safeEducationRedirect } from '@/modules/education/contexts';
+import { appScrollContainer } from '@/shared/navigation/appScroll';
 
 const CatalogView = () => import('@/modules/commercial/catalog/CatalogView.vue');
 const PlanComparisonView = () => import('@/modules/commercial/catalog/PlanComparisonView.vue');
@@ -34,6 +35,8 @@ const PasswordResetConfirmView = () =>
 const NotFoundView = () => import('@/app/views/NotFoundView.vue');
 const SettingsLayout = () => import('@/modules/settings/SettingsLayout.vue');
 const AppearanceSettingsView = () => import('@/modules/settings/AppearanceSettingsView.vue');
+const ShortcutSettingsView = () => import('@/modules/settings/ShortcutSettingsView.vue');
+const NavigationSettingsView = () => import('@/modules/settings/NavigationSettingsView.vue');
 const ComponentsSettingsView = () => import('@/modules/settings/ComponentsSettingsView.vue');
 const PrivacySettingsView = () => import('@/modules/settings/PrivacySettingsView.vue');
 const DeveloperSettingsView = () => import('@/modules/settings/DeveloperSettingsView.vue');
@@ -56,13 +59,56 @@ function waitForScrollSpace(top: number): Promise<{ left: number; top: number }>
   });
 }
 
+function usesAppScroll(route: RouteLocationNormalized): boolean {
+  return route.meta.workspaceShell === true;
+}
+
+function restoreAppScroll(isCurrent: () => boolean, top: number, hash: string): void {
+  if (typeof window === 'undefined') return;
+  const deadline = Date.now() + 1000;
+  const check = (): void => {
+    if (!isCurrent()) return;
+    const scroll = appScrollContainer();
+    const settled = scroll && !scroll.querySelector('[data-app-page-transition]');
+    const timedOut = Date.now() >= deadline;
+    if (scroll && (settled || timedOut)) {
+      if (hash) {
+        const anchor = document.getElementById(hash.slice(1));
+        if (anchor && scroll.contains(anchor)) {
+          anchor.scrollIntoView({ block: 'start', behavior: 'instant' });
+          return;
+        }
+      } else if (scroll.scrollHeight - scroll.clientHeight >= top || timedOut) {
+        const restoring = top > 0 && document.documentElement.dataset.motion === 'full';
+        scroll.scrollTo({ top, behavior: restoring ? 'smooth' : 'instant' });
+        return;
+      }
+    }
+    if (!timedOut) window.requestAnimationFrame(check);
+  };
+  check();
+}
+
 export function createAppRouter(
   history: RouterHistory = createWebHistory(import.meta.env.BASE_URL),
   educationEnabled = import.meta.env.VITE_EDUCATION_ENABLED === '1',
 ) {
+  const contentPositions = new Map<number, number>();
+  let activeHistoryPosition: number | null = null;
+
   const router = createRouter({
     history,
     scrollBehavior(to, from, savedPosition) {
+      if (usesAppScroll(to)) {
+        const position = history.state.position;
+        const restored = savedPosition && typeof position === 'number'
+          ? contentPositions.get(position)
+          : undefined;
+        if (to.path !== from.path || to.hash || restored !== undefined) {
+          restoreAppScroll(() => router.currentRoute.value === to, restored ?? 0, to.hash);
+        }
+        return false;
+      }
       if (savedPosition) {
         return savedPosition.top > 0 ? waitForScrollSpace(savedPosition.top) : savedPosition;
       }
@@ -72,29 +118,31 @@ export function createAppRouter(
     },
     routes: [
       ...(educationEnabled ? educationRoutes : []),
-      ...(import.meta.env.DEV || import.meta.env.MODE === 'test'
-        ? [
-            {
-              path: '/__dev/components',
-              component: AppLayout,
-              children: [{ path: '', name: 'dev-components', component: ComponentsSettingsView }],
-            },
-          ]
-        : []),
       {
-        path: '/',
-        component: AppLayout,
+        path: '/operator',
+        component: () => import('@/modules/commercial/operator/OperatorLayout.vue'),
+        meta: { workspaceShell: true },
         children: [
           {
-            path: 'operator',
+            path: '',
             name: 'operator-console',
             component: () => import('@/modules/commercial/operator/OperatorConsole.vue'),
           },
           {
-            path: 'operator/catalog',
+            path: 'catalog',
             name: 'operator-catalog',
             component: () => import('@/modules/commercial/operator/OperatorCatalogView.vue'),
           },
+        ],
+      },
+      {
+        path: '/',
+        component: AppLayout,
+        meta: { workspaceShell: true },
+        children: [
+          ...(import.meta.env.DEV || import.meta.env.MODE === 'test'
+            ? [{ path: '__dev/components', name: 'dev-components', component: ComponentsSettingsView }]
+            : []),
           { path: '', name: 'catalog', component: CatalogView },
           {
             path: 'plans',
@@ -191,10 +239,13 @@ export function createAppRouter(
           },
           {
             path: 'settings',
+            name: 'settings',
             component: SettingsLayout,
             meta: { primaryNavigation: 'settings' },
             children: [
-              { path: '', name: 'settings', component: AppearanceSettingsView },
+              { path: 'appearance', name: 'settings-appearance', component: AppearanceSettingsView },
+              { path: 'shortcuts', name: 'settings-shortcuts', component: ShortcutSettingsView },
+              { path: 'navigation', name: 'settings-navigation', component: NavigationSettingsView },
               {
                 path: 'security',
                 name: 'security',
@@ -279,14 +330,14 @@ export function createAppRouter(
           {
             path: '',
             name: 'admin-login',
-            component: () => import('@/modules/admin/AdminLoginView.vue'),
+            component: () => import('@/modules/admin/CoreSignInView.vue'),
           },
         ],
       },
       {
         path: '/admin',
         component: () => import('@/modules/admin/AdminLayout.vue'),
-        meta: { requiresAdminAuth: true },
+        meta: { requiresAdminAuth: true, workspaceShell: true },
         children: [
           {
             path: '',
@@ -512,7 +563,11 @@ export function createAppRouter(
     ],
   });
 
-  router.beforeEach((to) => {
+  router.beforeEach((to, from) => {
+    if (activeHistoryPosition !== null && usesAppScroll(from)) {
+      const scroll = appScrollContainer();
+      if (scroll) contentPositions.set(activeHistoryPosition, scroll.scrollTop);
+    }
     const adminAuth = useAdminAuthStore();
     if (
       to.matched.some((record) => record.meta.requiresEducationAuth === true) &&
@@ -547,7 +602,10 @@ export function createAppRouter(
     return true;
   });
 
-  router.afterEach((to, from) => {
+  router.afterEach((to, from, failure) => {
+    if (failure) return;
+    const position = history.state.position;
+    activeHistoryPosition = typeof position === 'number' ? position : null;
     if (to.path === from.path || to.hash) return;
     void nextTick(() => {
       const focusMain = (): void => {

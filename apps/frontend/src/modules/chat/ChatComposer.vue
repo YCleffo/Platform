@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
+import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -67,8 +68,21 @@ function onDrop(event: DragEvent): void {
   onFilesSelected(files);
 }
 
+function onComposerKey(event: KeyboardEvent): void {
+  if (event.isComposing || event.defaultPrevented) return;
+  if (matchesShortcut(event, 'chatNewLine') && event.target instanceof HTMLTextAreaElement) {
+    event.preventDefault();
+    const input = event.target;
+    const caret = input.selectionStart + 1;
+    input.setRangeText('\n', input.selectionStart, input.selectionEnd, 'end');
+    onModelValue(input.value);
+    emit('input', input.value);
+    void nextTick(() => input.setSelectionRange(caret, caret));
+  }
+}
+
 function onEnter(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (event.isComposing || event.defaultPrevented) return;
   event.preventDefault();
   emit('send');
 }
@@ -182,6 +196,8 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
         @update:model-value="onModelValue"
         @input="onNativeInput"
         @paste="onPaste"
+        :aria-keyshortcuts="`Enter ${shortcutAria('chatNewLine')}`"
+        @keydown="onComposerKey"
         @keydown.enter.exact="onEnter"
       />
       <AppButton

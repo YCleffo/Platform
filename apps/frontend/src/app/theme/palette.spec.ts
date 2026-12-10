@@ -47,7 +47,7 @@ describe('palette WCAG contrast', () => {
         resolvedTheme: 'dark' as const,
       },
       {
-        colorMode: 'accent' as const,
+        colorMode: 'monochrome' as const,
         accentColor: '#E11D48',
         backgroundColor: '#F6F8FC',
         resolvedTheme: 'light' as const,
@@ -82,7 +82,7 @@ describe('palette WCAG contrast', () => {
   it('keeps dark surfaces and readable button states with very light user colors', () => {
     const root = document.createElement('html');
     const color = (key: string) => root.style.getPropertyValue(key);
-    for (const colorMode of ['accent', 'custom', 'monochrome'] as const) {
+    for (const colorMode of ['custom', 'monochrome'] as const) {
       for (const accentColor of ['#FFFFFF', '#FDE047', '#737373', '#000000']) {
         applyPaletteToRoot(root, {
           colorMode,
@@ -95,18 +95,16 @@ describe('palette WCAG contrast', () => {
           expect(relativeLuminance(color(key)), key).toBeLessThan(0.4);
           expect(contrastRatio(color('--on-accent'), color(key)), key).toBeGreaterThanOrEqual(4.5);
         }
-        if (colorMode !== 'accent') {
-          for (const key of [
-            '--bg',
-            '--surface',
-            '--surface-2',
-            '--surface-hover',
-            '--card',
-            '--overlay-surface',
-          ]) {
-            expect(relativeLuminance(color(key)), key).toBeLessThan(0.2);
-            expect(contrastRatio(color('--text-1'), color(key)), key).toBeGreaterThanOrEqual(4.5);
-          }
+        for (const key of [
+          '--bg',
+          '--surface',
+          '--surface-2',
+          '--surface-hover',
+          '--card',
+          '--overlay-surface',
+        ]) {
+          expect(relativeLuminance(color(key)), key).toBeLessThan(0.2);
+          expect(contrastRatio(color('--text-1'), color(key)), key).toBeGreaterThanOrEqual(4.5);
         }
       }
     }
@@ -120,27 +118,92 @@ describe('palette WCAG contrast', () => {
     expect(root.style.length).toBe(0);
   });
 
-  it('keeps monochrome background neutral while distinguishing green actions', () => {
-    const preset = PALETTE_PRESETS.find((entry) => entry.id === 'mono_forest')!;
+  it('colors every surface while keeping the tonal layers and text distinguishable', () => {
     const root = document.createElement('html');
+    const color = (token: string) => root.style.getPropertyValue(token);
+    const tokens = ['--bg', '--surface', '--card', '--surface-hover', '--overlay-surface'];
+    const amber = PALETTE_PRESETS.find(({ id }) => id === 'amber_warm')!;
+    const emerald = PALETTE_PRESETS.find(({ id }) => id === 'emerald_fresh')!;
     for (const resolvedTheme of ['light', 'dark'] as const) {
-      applyPaletteToRoot(root, {
-        colorMode: preset.mode,
-        backgroundColor: '#F6F8FC',
-        accentColor: preset.accent,
-        resolvedTheme,
+      function apply({ mode, accent }: typeof amber) {
+        applyPaletteToRoot(root, {
+          colorMode: mode,
+          accentColor: accent,
+          backgroundColor: '#FFFFFF',
+          resolvedTheme,
+        });
+        return tokens.map(color);
+      }
+      const amberSurfaces = apply(amber);
+      const emeraldSurfaces = apply(emerald);
+      expect(new Set(amberSurfaces).size).toBe(tokens.length);
+      expect(new Set(emeraldSurfaces).size).toBe(tokens.length);
+      for (const [index, surface] of emeraldSurfaces.entries()) {
+        const channels = (hex: string) =>
+          hex
+            .slice(1)
+            .match(/../g)!
+            .map((x) => parseInt(x, 16));
+        const [ar, ag, ab] = channels(amberSurfaces[index]!);
+        const [er, eg, eb] = channels(surface);
+        expect(ar! - ab!, tokens[index]).toBeGreaterThan(8);
+        expect(ar!).toBeGreaterThan(ag!);
+        expect(eg! - er!, tokens[index]).toBeGreaterThan(5);
+        expect(eg!).toBeGreaterThan(eb!);
+        expect(contrastRatio(color('--text-1'), surface)).toBeGreaterThanOrEqual(7);
+        expect(contrastRatio(color('--text-2'), surface)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(color('--border-strong'), surface)).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it('keeps the imported color pairs readable in both theme modes', () => {
+    const root = document.createElement('html');
+    const token = (key: string) => root.style.getPropertyValue(key);
+    for (const preset of PALETTE_PRESETS.filter((item) => item.background)) {
+      for (const resolvedTheme of ['light', 'dark'] as const) {
+        applyPaletteToRoot(root, {
+          colorMode: preset.mode,
+          accentColor: preset.accent,
+          backgroundColor: preset.background!,
+          resolvedTheme,
+        });
+        for (const key of ['--bg', '--card', '--overlay-surface']) {
+          expect(
+            contrastRatio(token('--text-1'), token(key)),
+            `${preset.id} ${resolvedTheme} ${key}`,
+          ).toBeGreaterThanOrEqual(7);
+          expect(
+            contrastRatio(token('--focus-border'), token(key)),
+            `${preset.id} ${resolvedTheme} ${key}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+        expect(contrastRatio(token('--accent'), token('--on-accent'))).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('adjusts separation between the background and cards without lowering readability', () => {
+    const root = document.createElement('html');
+    const value = (key: string) => root.style.getPropertyValue(key);
+    for (const resolvedTheme of ['light', 'dark'] as const) {
+      const samples = [0, 50, 100].map((surfaceContrast) => {
+        applyPaletteToRoot(root, {
+          colorMode: 'monochrome',
+          accentColor: '#6D28D9',
+          backgroundColor: '#FFFFFF',
+          resolvedTheme,
+          surfaceContrast,
+        });
+        for (const surface of ['--bg', '--card', '--surface', '--overlay-surface']) {
+          expect(contrastRatio(value('--text-1'), value(surface))).toBeGreaterThanOrEqual(7);
+          expect(contrastRatio(value('--text-2'), value(surface))).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(value('--focus-border'), value(surface))).toBeGreaterThanOrEqual(3);
+        }
+        return contrastRatio(value('--bg'), value('--card'));
       });
-      const color = (token: string) => root.style.getPropertyValue(token);
-      const background = color('--bg');
-      const channels = background
-        .slice(1)
-        .match(/../g)!
-        .map((part) => parseInt(part, 16));
-      expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(10);
-      expect(contrastRatio(color('--accent-text'), color('--surface'))).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(color('--focus-border'), color('--surface-2'))).toBeGreaterThanOrEqual(
-        3,
-      );
+      expect(samples[0]).toBeLessThan(samples[1]!);
+      expect(samples[1]).toBeLessThan(samples[2]!);
     }
   });
 

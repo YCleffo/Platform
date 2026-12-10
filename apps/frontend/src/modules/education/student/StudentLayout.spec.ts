@@ -44,7 +44,7 @@ describe('student layout context', () => {
     const wrapper = mount(StudentLayout, {
       global: {
         plugins: [createPinia(), i18n],
-        stubs: { RouterLink: true, RouterView: true, EducationState: true, AppBottomNav: true },
+        stubs: { RouterLink: true, RouterView: true, EducationState: true, AppWorkspaceShell: { template: '<main><slot /></main>' } },
       },
     });
     await flushPromises();
@@ -78,7 +78,7 @@ describe('student layout context', () => {
     const wrapper = mount(StudentLayout, {
       global: {
         plugins: [createPinia(), i18n],
-        stubs: { RouterLink: true, RouterView: true, EducationState: true, AppBottomNav: true },
+        stubs: { RouterLink: true, RouterView: true, EducationState: true, AppWorkspaceShell: { template: '<main><slot /></main>' } },
       },
     });
     try {

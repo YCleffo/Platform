@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
-import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
+import { useRoute, type RouteLocationRaw } from 'vue-router';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 
@@ -12,287 +12,184 @@ export interface BottomNavItem {
   to?: RouteLocationRaw;
   badge?: number;
 }
+export interface NavigationScrub {
+  item: BottomNavItem;
+  /** Positive moves to the next destination; absolute value is measured in tabs. */
+  progress: number;
+}
 
 const props = defineProps<{
   items: BottomNavItem[];
   activeRouteName?: string;
+  blockOffset?: string;
+  hideActiveLabel?: boolean;
+  hidden?: boolean;
 }>();
-
+const emit = defineEmits<{
+  scrub: [value: NavigationScrub];
+  'scrub-end': [destination: BottomNavItem | null, done: () => void];
+}>();
 const route = useRoute();
-const router = useRouter();
 const active = computed(() => props.activeRouteName ?? activeNavigationRoute(route));
-
-const sanitizedItems = computed(() =>
-  props.items.map((item) => ({
-    label: item.label,
-    routeName: item.routeName,
-    to: item.to ?? { name: item.routeName },
-    badge: Math.min(item.badge ?? 0, 99),
-    icon: markRaw(toRaw(item.icon)),
-  })),
+const activeIndex = computed(() =>
+  props.items.findIndex((item) => item.routeName === active.value),
 );
 
-const listRef = ref<HTMLElement | null>(null);
-const linkRefs = new Map<string, HTMLElement>();
+const list = ref<HTMLElement | null>(null);
+const links = new Map<string, HTMLElement>();
+const metrics = ref({
+  width: 0,
+  min: 44,
+  links: {} as Record<string, { label: number; minimum: number }>,
+});
 let resizeObserver: ResizeObserver | undefined;
-const fittedLabel = ref<{ routeName: string; width: number } | null>(null);
 
-function observeLink(el: HTMLElement, action: 'observe' | 'unobserve'): void {
-  resizeObserver?.[action](el);
+function measure(): void {
+  const host = list.value;
+  if (!host?.clientWidth) return;
+  const measured: typeof metrics.value.links = {};
+  let min = 44;
+  for (const [name, link] of links) {
+    const label = link.querySelector('.app-bottom-nav__label-text');
+    const icon = link.querySelector('.app-bottom-nav__icon');
+    if (!label || !icon || !link.parentElement) continue;
+    const style = getComputedStyle(link);
+    min = parseFloat(getComputedStyle(link.parentElement).minWidth) || min;
+    const width = Math.ceil(label.getBoundingClientRect().width);
+    measured[name] = {
+      label: width,
+      minimum:
+        width +
+        icon.getBoundingClientRect().width +
+        parseFloat(style.paddingLeft) +
+        parseFloat(style.paddingRight),
+    };
+  }
+  metrics.value = { width: host.clientWidth, min, links: measured };
+}
+function observe(el: HTMLElement, action: 'observe' | 'unobserve'): void {
   const text = el.querySelector('.app-bottom-nav__label-text');
   if (text) resizeObserver?.[action](text);
 }
-
-function setLinkRef(routeName: string, el: unknown): void {
-  const previous = linkRefs.get(routeName);
-  if (el && typeof el === 'object') {
-    const domEl =
-      '$el' in el && el.$el instanceof HTMLElement ? el.$el : el instanceof HTMLElement ? el : null;
-    if (domEl) {
-      if (domEl === previous) return;
-      if (previous) observeLink(previous, 'unobserve');
-      linkRefs.set(routeName, domEl);
-      observeLink(domEl, 'observe');
-      return;
-    }
-  }
-  if (previous) observeLink(previous, 'unobserve');
-  linkRefs.delete(routeName);
+function setLink(name: string, element: unknown): void {
+  const next = (element as { $el?: unknown } | null)?.$el ?? element;
+  const previous = links.get(name);
+  if (previous === next) return;
+  if (previous) observe(previous, 'unobserve');
+  if (next instanceof HTMLElement) {
+    links.set(name, next);
+    observe(next, 'observe');
+  } else links.delete(name);
 }
 
-const currentIndex = computed(() =>
-  sanitizedItems.value.findIndex((item) => item.routeName === active.value),
-);
+const geometry = computed(() => {
+  const { width, min, links: measurements } = metrics.value;
+  const count = Math.max(1, props.items.length);
+  const measured = measurements[active.value];
+  const available = Math.max(0, width - count * min);
+  const requested = Math.min(available, measured?.label ?? 0);
+  const label =
+    !props.hideActiveLabel &&
+    measured &&
+    (width - requested) / count + requested >= measured.minimum
+      ? measured.label
+      : 0;
+  const extra = label ? requested : 0;
+  const normal = Math.max(min, (width - extra) / count);
+  return {
+    label,
+    tabs: props.items.map((_, i) => ({
+      left: i * normal + (activeIndex.value >= 0 && i > activeIndex.value ? extra : 0),
+      width: normal + (i === activeIndex.value ? extra : 0),
+    })),
+  };
+});
 
-const dragOffset = ref(0);
-const isDraggingPill = ref(false);
-const pillLeft = ref(0);
-const pillWidth = ref(0);
-const pillReady = ref(false);
-
-function updatePill(): void {
-  const target = linkRefs.get(active.value);
-  const container = listRef.value;
-  if (!target || !container) {
-    pillReady.value = false;
-    return;
-  }
-  const targetRect = target.getBoundingClientRect();
-  const containerRect = container.getBoundingClientRect();
-  if (targetRect.width > 0) {
-    pillLeft.value = targetRect.left - containerRect.left;
-    pillWidth.value = targetRect.width;
-    pillReady.value = true;
-  } else pillReady.value = false;
-}
-
-function updateGeometry(): void {
-  const link = linkRefs.get(active.value);
-  const list = listRef.value;
-  const item = link?.parentElement;
-  const icon = link?.querySelector('.app-bottom-nav__icon');
-  const label = link?.querySelector('.app-bottom-nav__label-text');
-  let width = 0;
-  if (list?.clientWidth && link && item && icon && label) {
-    const minimum = parseFloat(getComputedStyle(item).minWidth);
-    const style = getComputedStyle(link);
-    const fullWidth = Math.ceil(
-      icon.getBoundingClientRect().width +
-        label.getBoundingClientRect().width +
-        parseFloat(style.paddingLeft) +
-        parseFloat(style.paddingRight),
-    );
-    if (list.clientWidth >= fullWidth + (sanitizedItems.value.length - 1) * minimum)
-      width = fullWidth;
-  }
-  const previous = fittedLabel.value;
-  if (width > 0) {
-    if (previous?.routeName !== active.value || previous.width !== width) {
-      fittedLabel.value = { routeName: active.value, width };
-      void nextTick(updatePill);
-    }
-  } else if (previous) {
-    fittedLabel.value = null;
-    void nextTick(updatePill);
-  }
-  updatePill();
-}
-
-function findTargetTab(offset: number): BottomNavItem | null {
-  const container = listRef.value;
-  if (!container || sanitizedItems.value.length === 0) return null;
-  const containerRect = container.getBoundingClientRect();
-  const currentPillCenter = pillLeft.value + offset + pillWidth.value / 2;
-
-  let closestItem: BottomNavItem | null = null;
-  let minDistance = Infinity;
-
-  sanitizedItems.value.forEach((item) => {
-    const el = linkRefs.get(item.routeName);
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const itemCenter = rect.left - containerRect.left + rect.width / 2;
-    const dist = Math.abs(currentPillCenter - itemCenter);
-    if (dist < minDistance) {
-      minDistance = dist;
-      closestItem = item;
-    }
-  });
-
-  const curIdx = currentIndex.value;
-  if (closestItem && (closestItem as BottomNavItem).routeName === active.value) {
-    if (offset > 35 && curIdx < sanitizedItems.value.length - 1) {
-      return sanitizedItems.value[curIdx + 1] ?? closestItem;
-    }
-    if (offset < -35 && curIdx > 0) {
-      return sanitizedItems.value[curIdx - 1] ?? closestItem;
-    }
-  }
-
-  return closestItem;
-}
-
+const dragged = ref<{ left: number; width: number }>();
+const released = ref<{ left: number; width: number }>();
+const dragging = computed(() => dragged.value !== undefined);
+const pillStyle = computed(() => {
+  const tab = dragged.value ?? released.value ?? geometry.value.tabs[activeIndex.value];
+  return tab && metrics.value.width
+    ? { transform: `translateX(${tab.left}px)`, width: `${tab.width}px`, opacity: 1 }
+    : { opacity: 0 };
+});
+let gesture:
+  | { id: number; x: number; y: number; index: number; progress: number; centers: number[] }
+  | undefined;
 let suppressClickUntil = 0;
 
-function resetDrag(): void {
-  dragOffset.value = 0;
-  isDraggingPill.value = false;
-}
-
-function finishDrag(offset: number): void {
-  const container = listRef.value;
-  const maxLeft = container
-    ? Math.max(0, container.getBoundingClientRect().width - pillWidth.value)
-    : 400;
-  const releaseLeft = Math.max(0, Math.min(maxLeft, pillLeft.value + offset));
-
-  const target = findTargetTab(offset);
-  pillLeft.value = releaseLeft;
-  resetDrag();
-  suppressClickUntil = performance.now() + 300;
-
-  if (target && target.routeName !== active.value) {
-    void router.push(target.to ?? { name: target.routeName }).then(() => nextTick(updatePill));
-  } else {
-    void nextTick(() => {
-      updatePill();
-    });
-  }
-}
-
-let touchStartX = 0;
-let touchStartY = 0;
-let isTouching = false;
-let touchMoved = false;
-let touchId: number | undefined;
-
-function onTouchStart(event: TouchEvent): void {
-  const touch = event.touches[0];
-  if (!touch || event.touches.length !== 1) {
-    onTouchCancel();
+function pointerDown(event: PointerEvent): void {
+  if (event.isPrimary && event.button === 0) suppressClickUntil = 0;
+  if (
+    gesture ||
+    !event.isPrimary ||
+    event.button !== 0 ||
+    props.items.length < 2 ||
+    !(event.target instanceof Element) ||
+    !event.target.closest('a[aria-current="page"]')
+  )
     return;
-  }
+  gesture = {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    index: activeIndex.value,
+    progress: 0,
+    centers: geometry.value.tabs.map((tab) => tab.left + tab.width / 2),
+  };
   suppressClickUntil = 0;
-  touchStartX = touch.clientX;
-  touchStartY = touch.clientY;
-  touchId = touch.identifier;
-  isTouching = true;
-  touchMoved = false;
-  dragOffset.value = 0;
 }
 
-function onTouchMove(event: TouchEvent): void {
-  if (!isTouching) return;
-  const touch = event.touches[0];
-  if (!touch || event.touches.length !== 1 || touch.identifier !== touchId) {
-    onTouchCancel();
-    return;
-  }
-  const dx = touch.clientX - touchStartX;
-  const dy = touch.clientY - touchStartY;
-
-  if (!touchMoved) {
+function pointerMove(event: PointerEvent): void {
+  const state = gesture;
+  if (!state || event.pointerId !== state.id) return;
+  const dx = event.clientX - state.x;
+  const dy = event.clientY - state.y;
+  if (!dragging.value) {
     if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
-      onTouchCancel();
+      gesture = undefined;
       return;
     }
-    if (Math.abs(dx) > 8) {
-      touchMoved = true;
-      isDraggingPill.value = true;
-    }
+    if (Math.abs(dx) < 8) return;
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
   }
-
-  if (touchMoved) {
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-    dragOffset.value = dx;
-  }
+  if (event.cancelable) event.preventDefault();
+  const { centers, index } = state;
+  const last = centers.length - 1;
+  const center = Math.max(centers[0]!, Math.min(centers[last]!, centers[index]! + dx));
+  const upper = centers.findIndex((value) => value > center);
+  const low = upper === -1 ? last : Math.max(0, upper - 1);
+  const high = Math.min(last, low + 1);
+  const fraction = low === high ? 0 : (center - centers[low]!) / (centers[high]! - centers[low]!);
+  state.progress = low + fraction - index;
+  const tabs = geometry.value.tabs;
+  const width = tabs[low]!.width + fraction * (tabs[high]!.width - tabs[low]!.width);
+  dragged.value = {
+    left: Math.max(0, Math.min(metrics.value.width - width, center - width / 2)),
+    width,
+  };
+  const previewStep = Math.sign(state.progress) * Math.max(1, Math.round(Math.abs(state.progress)));
+  const item = props.items[Math.min(last, Math.max(0, index + previewStep))];
+  if (item) emit('scrub', { progress: state.progress, item });
 }
 
-function onTouchCancel(): void {
-  isTouching = false;
-  touchId = undefined;
-  touchMoved = false;
-  resetDrag();
-}
-
-function onTouchEnd(event: TouchEvent): void {
-  if (!isTouching || event.changedTouches[0]?.identifier !== touchId) return;
-  isTouching = false;
-  touchId = undefined;
-  if (touchMoved) finishDrag(dragOffset.value);
-  else resetDrag();
-}
-
-let mouseStartX = 0;
-let mouseStartY = 0;
-let isMouseDown = false;
-let mouseMoved = false;
-
-function onMouseDown(event: MouseEvent): void {
-  if (event.button !== 0) return;
-  suppressClickUntil = 0;
-  mouseStartX = event.clientX;
-  mouseStartY = event.clientY;
-  isMouseDown = true;
-  mouseMoved = false;
-  dragOffset.value = 0;
-
-  if (typeof window !== 'undefined') {
-    window.addEventListener('mousemove', onWindowMouseMove);
-    window.addEventListener('mouseup', onWindowMouseUp);
-  }
-}
-
-function onWindowMouseMove(event: MouseEvent): void {
-  if (!isMouseDown) return;
-  const dx = event.clientX - mouseStartX;
-  const dy = event.clientY - mouseStartY;
-
-  if (!mouseMoved) {
-    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
-      mouseMoved = true;
-      isDraggingPill.value = true;
-    }
-  }
-
-  if (mouseMoved) {
-    dragOffset.value = dx;
-  }
-}
-
-function onWindowMouseUp(): void {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('mousemove', onWindowMouseMove);
-    window.removeEventListener('mouseup', onWindowMouseUp);
-  }
-
-  if (!isMouseDown) return;
-  isMouseDown = false;
-
-  if (mouseMoved) finishDrag(dragOffset.value);
-  else resetDrag();
+function finish(cancel = false): void {
+  const state = gesture;
+  gesture = undefined;
+  if (!dragging.value || !state) return;
+  if (!cancel) suppressClickUntil = performance.now() + 300;
+  const step =
+    Math.abs(state.progress) >= 0.35
+      ? Math.sign(state.progress) * Math.max(1, Math.round(Math.abs(state.progress)))
+      : 0;
+  const destination = !cancel && step ? (props.items[state.index + step] ?? null) : null;
+  const end = destination ? dragged.value : undefined;
+  released.value = end;
+  dragged.value = undefined;
+  emit('scrub-end', destination, () => {
+    if (released.value === end) released.value = undefined;
+  });
 }
 
 function onLinkClick(event: MouseEvent): void {
@@ -303,94 +200,80 @@ function onLinkClick(event: MouseEvent): void {
   }
 }
 
-onMounted(() => {
-  void nextTick(() => {
-    updateGeometry();
-    if (typeof ResizeObserver !== 'undefined' && listRef.value) {
-      resizeObserver = new ResizeObserver(updateGeometry);
-      resizeObserver.observe(listRef.value);
-      for (const el of linkRefs.values()) {
-        observeLink(el, 'observe');
-      }
-    }
-  });
-  if (typeof window !== 'undefined') {
-    window.addEventListener('resize', updateGeometry);
-  }
-});
+function endPointer(event: PointerEvent, cancel: boolean): void {
+  if (event.pointerId === gesture?.id) finish(cancel);
+}
 
+function lostCapture(event: PointerEvent): void {
+  // Implicit touch capture starts on the link. When the bar takes over, the
+  // link's loss of capture bubbles and must not cancel the ongoing gesture.
+  if (event.target === event.currentTarget) endPointer(event, true);
+}
+
+watch([() => route.fullPath, () => props.hidden, () => props.blockOffset], () => finish(true));
+watch(
+  () => props.items,
+  () => nextTick(measure),
+  { flush: 'post' },
+);
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && list.value) {
+    resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(list.value);
+    for (const el of links.values()) observe(el, 'observe');
+  }
+  void nextTick(measure);
+  window.addEventListener('resize', measure);
+});
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', updateGeometry);
-    window.removeEventListener('mousemove', onWindowMouseMove);
-    window.removeEventListener('mouseup', onWindowMouseUp);
-  }
-});
-
-watch([active, sanitizedItems], updateGeometry, { flush: 'post' });
-
-const pillStyle = computed(() => {
-  if (!pillReady.value) {
-    return { opacity: 0 };
-  }
-  let currentLeft = pillLeft.value;
-  if (isDraggingPill.value) {
-    const container = listRef.value;
-    const maxLeft = container
-      ? Math.max(0, container.getBoundingClientRect().width - pillWidth.value)
-      : 400;
-    currentLeft = Math.max(0, Math.min(maxLeft, pillLeft.value + dragOffset.value));
-  }
-  return {
-    transform: `translateX(${currentLeft}px)`,
-    width: `${pillWidth.value}px`,
-    opacity: 1,
-  };
+  window.removeEventListener('resize', measure);
 });
 </script>
 
 <template>
   <nav
     class="app-bottom-nav"
-    :class="{ 'app-bottom-nav--dragging': isDraggingPill }"
+    data-overlay-occluder
+    :class="{ 'app-bottom-nav--dragging': dragging, 'app-bottom-nav--hidden': hidden }"
+    :style="{ translate: blockOffset ? `0 ${blockOffset}` : '0 0' }"
     :aria-label="$t('nav.primary')"
-    @touchstart="onTouchStart"
-    @touchmove="onTouchMove"
-    @touchend="onTouchEnd"
-    @touchcancel="onTouchCancel"
-    @mousedown="onMouseDown"
+    @pointerdown="pointerDown"
+    @pointermove="pointerMove"
+    @pointerup="endPointer($event, false)"
+    @pointerleave="!dragging && endPointer($event, true)"
+    @pointercancel="endPointer($event, true)"
+    @lostpointercapture="lostCapture"
   >
     <div class="app-bottom-nav__inner">
       <ul
-        ref="listRef"
+        ref="list"
         class="app-bottom-nav__list"
       >
-        <!-- The animated sliding pill / tablet indicator -->
         <li
           class="app-bottom-nav__pill"
-          :class="{ 'app-bottom-nav__pill--dragging': isDraggingPill }"
+          :class="{ 'app-bottom-nav__pill--dragging': dragging }"
           :style="pillStyle"
           aria-hidden="true"
         />
-
         <li
-          v-for="item in sanitizedItems"
+          v-for="(item, index) in items"
           :key="item.routeName"
           class="app-bottom-nav__item"
-          :style="
-            fittedLabel?.routeName === item.routeName
-              ? { flexBasis: `${fittedLabel.width}px` }
-              : undefined
-          "
+          :style="{
+            '--tab-width': metrics.width
+              ? `${geometry.tabs[index]?.width ?? 44}px`
+              : `${100 / items.length}%`,
+            '--label-width': `${geometry.label}px`,
+          }"
         >
           <RouterLink
-            :ref="(el) => setLinkRef(item.routeName, el)"
+            :ref="(element) => setLink(item.routeName, element)"
             v-tooltip="true"
             class="app-bottom-nav__link"
             :class="{ 'app-bottom-nav__link--active': active === item.routeName }"
-            :to="item.to"
-            :aria-label="item.badge > 0 ? `${item.label} ${item.badge}` : item.label"
+            :to="item.to ?? { name: item.routeName }"
+            :aria-label="item.badge ? `${item.label} ${Math.min(item.badge, 99)}` : item.label"
             :aria-current="active === item.routeName ? 'page' : undefined"
             :draggable="false"
             active-class=""
@@ -401,7 +284,7 @@ const pillStyle = computed(() => {
             <span
               class="app-bottom-nav__label"
               :class="{
-                'app-bottom-nav__label--visible': fittedLabel?.routeName === item.routeName,
+                'app-bottom-nav__label--visible': index === activeIndex && geometry.label > 0,
               }"
               aria-hidden="true"
             >
@@ -412,14 +295,14 @@ const pillStyle = computed(() => {
               aria-hidden="true"
             >
               <component
-                :is="markRaw(item.icon)"
+                :is="markRaw(toRaw(item.icon))"
                 :size="22"
               />
               <span
-                v-if="item.badge > 0"
+                v-if="item.badge && item.badge > 0"
                 class="app-bottom-nav__badge"
               >
-                {{ item.badge }}
+                {{ Math.min(item.badge, 99) }}
               </span>
             </span>
           </RouterLink>
@@ -431,6 +314,8 @@ const pillStyle = computed(() => {
 
 <style scoped>
 .app-bottom-nav {
+  --tab-width: var(--action-touch-min);
+  --label-width: 0px;
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
@@ -440,19 +325,19 @@ const pillStyle = computed(() => {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-badge-pill);
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.12),
-    var(--shadow-popover);
+  box-shadow: var(--shadow-popover);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-6);
   pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
   touch-action: pan-y;
   cursor: grab;
-  transition: var(--theme-transition);
+  transition:
+    var(--theme-transition),
+    translate var(--motion-control-duration) var(--motion-ease);
 }
 
 .app-bottom-nav--dragging {
@@ -464,14 +349,13 @@ const pillStyle = computed(() => {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 52px;
+  height: max(var(--action-touch-min), var(--control-size-s));
 }
 
 .app-bottom-nav__list {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-around;
   width: 100%;
   height: 100%;
   list-style: none;
@@ -481,10 +365,9 @@ const pillStyle = computed(() => {
 
 .app-bottom-nav__pill {
   position: absolute;
-  top: 50%;
+  top: 0;
   left: 0;
-  height: 42px;
-  margin-top: -21px;
+  height: 100%;
   border-radius: var(--radius-badge-pill);
   background: var(--accent-soft);
   border: 1px solid var(--border);
@@ -506,7 +389,10 @@ const pillStyle = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 1 1 0;
+  flex: 0 0 var(--tab-width);
+  transition:
+    var(--theme-transition),
+    flex-basis var(--motion-control-duration) var(--motion-ease);
   min-width: var(--action-touch-min);
   height: 100%;
   cursor: pointer;
@@ -577,14 +463,25 @@ const pillStyle = computed(() => {
 .app-bottom-nav__label {
   display: inline-flex;
   order: 1;
-  width: 0;
+  inline-size: 0;
+  min-inline-size: 0;
   visibility: hidden;
-  overflow: hidden;
+  overflow: clip;
+  transition:
+    var(--theme-transition),
+    inline-size var(--motion-control-duration) var(--motion-ease),
+    visibility var(--motion-control-duration) var(--motion-ease);
 }
 
 .app-bottom-nav__label-text {
   flex: none;
   padding-inline-start: var(--space-6);
+  translate: -100% 0;
+  opacity: 0;
+  transition:
+    var(--theme-transition),
+    translate var(--motion-control-duration) var(--motion-ease),
+    opacity var(--motion-control-duration) var(--motion-ease);
   white-space: nowrap;
   font-size: var(--type-body-small-emphasis-size);
   font-weight: var(--type-body-small-emphasis-weight);
@@ -594,14 +491,17 @@ const pillStyle = computed(() => {
 }
 
 .app-bottom-nav__label--visible {
-  width: auto;
+  inline-size: var(--label-width);
   visibility: visible;
 }
 
-@media (min-width: 768px) {
-  .app-bottom-nav {
-    display: none;
-  }
+.app-bottom-nav__label--visible .app-bottom-nav__label-text {
+  translate: 0 0;
+  opacity: 1;
+}
+
+.app-bottom-nav--hidden {
+  display: none;
 }
 
 @media (max-width: 420px) {

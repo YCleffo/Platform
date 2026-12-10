@@ -101,8 +101,8 @@
     },
     "Education": {
       "FULL": 0,
-      "PARTIAL": 118,
-      "MISSING": 7,
+      "PARTIAL": 122,
+      "MISSING": 8,
       "NOT_UI_REQUIRED": 8,
       "ALTERNATIVE_VERIFIED": 0,
       "INTERNAL": 0,
@@ -122,10 +122,10 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 535,
-    "hasContract": 473,
-    "hasClient": 465,
-    "hasRoutedConsumer": 428
+    "registered": 540,
+    "hasContract": 478,
+    "hasClient": 469,
+    "hasRoutedConsumer": 432
   },
   "provenance": null,
   "undocumentedCore": [
@@ -4624,6 +4624,24 @@
           "routes": [
             "operator-catalog"
           ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/AttendanceView.vue",
+          "line": 153,
+          "routes": [
+            "education-group-attendance"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/LessonView.vue",
+          "line": 180,
+          "routes": [
+            "education-current-lesson",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
+            "education-participants"
+          ]
         }
       ],
       "coverage": "PARTIAL",
@@ -8027,6 +8045,24 @@
           "routes": [
             "operator-catalog"
           ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/AttendanceView.vue",
+          "line": 153,
+          "routes": [
+            "education-group-attendance"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/LessonView.vue",
+          "line": 180,
+          "routes": [
+            "education-current-lesson",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
+            "education-participants"
+          ]
         }
       ],
       "coverage": "PARTIAL",
@@ -10240,14 +10276,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -10677,7 +10724,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 164,
+          "line": 173,
           "routes": [
             "education-assessments"
           ]
@@ -11135,14 +11182,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -11238,14 +11296,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -18382,7 +18451,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 135,
+          "line": 143,
           "routes": [
             "education-assessments"
           ]
@@ -19032,14 +19101,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -19133,14 +19213,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -19972,14 +20063,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -20074,14 +20176,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -20170,14 +20283,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -20502,14 +20626,25 @@
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
             "education-group",
             "education-group-activities",
             "education-group-attendance",
             "education-group-journal",
             "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
             "education-login",
             "education-parent-activate",
+            "education-participants",
+            "education-student",
             "education-student-homework",
+            "education-upload-material",
             "operator-console",
             "settings",
             "settings-developer",
@@ -26347,7 +26482,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 190,
+          "line": 199,
           "routes": [
             "education-assessments"
           ]
@@ -29440,7 +29575,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1055,
+          "line": 1139,
           "action": "deleteFile",
           "owner": "educationApi"
         }
@@ -29493,6 +29628,70 @@
     },
     {
       "plane": "Education",
+      "endpoint": "DELETE /api/education/groups/{id}/links/{groupId}",
+      "backend": {
+        "name": "education/unlink_group",
+        "action": "App\\Education\\Api\\EducationAction",
+        "operation": "unlink_group",
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication",
+          "Operation-specific Education policy and organization/relationship scope"
+        ],
+        "permissions": [
+          "education.people.manage"
+        ],
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "audience": "Teacher",
+      "contracts": [
+        {
+          "file": "education.yaml",
+          "path": "/groups/{id}/links/{groupId}",
+          "operationId": "education_unlink_group",
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [],
+      "ui": [],
+      "coverage": "MISSING",
+      "reason": "No matching client call in the static scan; dynamic paths and intentional workflow alternatives require review.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/frontend/scripts/education-contract.test.mjs",
+          "scope": "Route parity for Education and transfer route definitions"
+        }
+      ],
+      "priority": {
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": false,
+        "routedUiConsumerExists": false,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
+      "evidence": []
+    },
+    {
+      "plane": "Education",
       "endpoint": "DELETE /api/education/groups/{id}/students/{studentId}",
       "backend": {
         "name": "education/remove_group_student",
@@ -29527,7 +29726,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 991,
+          "line": 1073,
           "action": "removeGroupStudent",
           "owner": "educationApi"
         }
@@ -29535,7 +29734,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 245,
+          "line": 286,
           "routes": [
             "education-group"
           ]
@@ -29556,8 +29755,8 @@
         }
       ],
       "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
@@ -29570,7 +29769,9 @@
         "persistentBackendResultVerified": "NOT_VERIFIED",
         "securityBoundaryVerified": "NOT_VERIFIED"
       },
-      "expectedScenarios": [],
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
       "evidence": []
     },
     {
@@ -29770,7 +29971,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 955,
+          "line": 1028,
           "action": "activityAssignments",
           "owner": "educationApi"
         }
@@ -29852,7 +30053,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 818,
+          "line": 843,
           "action": "attention",
           "owner": "educationApi"
         }
@@ -29936,7 +30137,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 790,
+          "line": 814,
           "action": "context",
           "owner": "educationApi"
         }
@@ -29965,7 +30166,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/workspace.ts",
-          "line": 100,
+          "line": 107,
           "routes": [
             "/education",
             "/parent",
@@ -30375,7 +30576,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 846,
+          "line": 909,
           "action": "files",
           "owner": "educationApi"
         }
@@ -30383,7 +30584,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 61,
+          "line": 63,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -30530,7 +30731,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1057,
+          "line": 1141,
           "action": "download",
           "owner": "educationApi"
         }
@@ -30635,20 +30836,27 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 836,
+          "line": 868,
           "action": "groups",
           "owner": "educationApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 67,
+          "file": "apps/frontend/src/modules/education/EducationGroupPicker.vue",
+          "line": 63,
           "routes": [
+            "education-assessments",
             "education-create-event",
             "education-create-group",
             "education-create-lesson",
+            "education-edit-lesson",
             "education-enroll-student",
+            "education-group",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
+            "education-student-homework",
             "education-upload-material"
           ]
         },
@@ -30660,47 +30868,10 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 45,
-          "routes": [
-            "education-group"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/LessonEditView.vue",
-          "line": 24,
-          "routes": [
-            "education-edit-lesson"
-          ]
-        },
-        {
           "file": "apps/frontend/src/modules/education/PeopleView.vue",
           "line": 31,
           "routes": [
             "education-people"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 117,
-          "routes": [
-            "education-assessments"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 125,
-          "routes": [
-            "education-homework-create",
-            "education-homework-detail"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 77,
-          "routes": [
-            "education-homework",
-            "education-student-homework"
           ]
         }
       ],
@@ -30714,8 +30885,8 @@
         }
       ],
       "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
@@ -30728,7 +30899,9 @@
         "persistentBackendResultVerified": "NOT_VERIFIED",
         "securityBoundaryVerified": "NOT_VERIFIED"
       },
-      "expectedScenarios": [],
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
       "evidence": []
     },
     {
@@ -30767,7 +30940,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 838,
+          "line": 871,
           "action": "group",
           "owner": "educationApi"
         }
@@ -30775,14 +30948,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 54,
+          "line": 83,
           "routes": [
             "education-group-attendance"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 69,
+          "line": 139,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -30800,23 +30973,16 @@
         },
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 43,
+          "line": 45,
           "routes": [
             "education-group"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 56,
+          "line": 53,
           "routes": [
             "education-group-journal"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/LessonEditView.vue",
-          "line": 27,
-          "routes": [
-            "education-edit-lesson"
           ]
         }
       ],
@@ -30970,13 +31136,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 976,
+          "line": 1049,
           "action": "groupActivityResults",
           "owner": "educationApi"
         },
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 976,
+          "line": 1049,
           "action": "groupActivityResults",
           "owner": "educationApi"
         }
@@ -31019,6 +31185,85 @@
     },
     {
       "plane": "Education",
+      "endpoint": "GET /api/education/groups/{id}/attendance",
+      "backend": {
+        "name": "education/group_attendance",
+        "action": "App\\Education\\Api\\EducationAction",
+        "operation": "group_attendance",
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication",
+          "Operation-specific Education policy and organization/relationship scope"
+        ],
+        "permissions": [
+          "education.people.manage"
+        ],
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "audience": "Teacher",
+      "contracts": [
+        {
+          "file": "education.yaml",
+          "path": "/groups/{id}/attendance",
+          "operationId": "education_group_attendance",
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/education/api.ts",
+          "line": 889,
+          "action": "groupAttendance",
+          "owner": "educationApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/education/AttendanceView.vue",
+          "line": 84,
+          "routes": [
+            "education-group-attendance"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/frontend/scripts/education-contract.test.mjs",
+          "scope": "Route parity for Education and transfer route definitions"
+        }
+      ],
+      "priority": {
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
+      "evidence": []
+    },
+    {
+      "plane": "Education",
       "endpoint": "GET /api/education/groups/{id}/journal",
       "backend": {
         "name": "education/group_journal",
@@ -31053,7 +31298,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 893,
+          "line": 966,
           "action": "journal",
           "owner": "educationApi"
         }
@@ -31061,7 +31306,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 58,
+          "line": 55,
           "routes": [
             "education-group-journal"
           ]
@@ -31091,6 +31336,85 @@
         "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "FULL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
+      "evidence": []
+    },
+    {
+      "plane": "Education",
+      "endpoint": "GET /api/education/groups/{id}/links",
+      "backend": {
+        "name": "education/group_links",
+        "action": "App\\Education\\Api\\EducationAction",
+        "operation": "group_links",
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication",
+          "Operation-specific Education policy and organization/relationship scope"
+        ],
+        "permissions": [
+          "education.people.manage"
+        ],
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "audience": "Teacher",
+      "contracts": [
+        {
+          "file": "education.yaml",
+          "path": "/groups/{id}/links",
+          "operationId": "education_group_links",
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/education/api.ts",
+          "line": 873,
+          "action": "groupLinks",
+          "owner": "educationApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/education/GroupLinksPanel.vue",
+          "line": 23,
+          "routes": [
+            "education-group"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/frontend/scripts/education-contract.test.mjs",
+          "scope": "Route parity for Education and transfer route definitions"
+        }
+      ],
+      "priority": {
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
+      },
+      "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
         "contractDocumented": true,
@@ -31142,7 +31466,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 760,
+          "line": 784,
           "action": "groupPrograms",
           "owner": "educationApi"
         }
@@ -31150,7 +31474,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 80,
+          "line": 98,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -31167,8 +31491,15 @@
           ]
         },
         {
+          "file": "apps/frontend/src/modules/education/JournalView.vue",
+          "line": 56,
+          "routes": [
+            "education-group-journal"
+          ]
+        },
+        {
           "file": "apps/frontend/src/modules/education/LessonEditView.vue",
-          "line": 65,
+          "line": 75,
           "routes": [
             "education-edit-lesson"
           ]
@@ -31247,7 +31578,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 775,
+          "line": 799,
           "action": "groupProgress",
           "owner": "educationApi"
         }
@@ -31290,6 +31621,85 @@
     },
     {
       "plane": "Education",
+      "endpoint": "GET /api/education/groups/{id}/scheduled-lessons",
+      "backend": {
+        "name": "education/group_scheduled_lessons",
+        "action": "App\\Education\\Api\\EducationAction",
+        "operation": "group_scheduled_lessons",
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication",
+          "Operation-specific Education policy and organization/relationship scope"
+        ],
+        "permissions": [
+          "education.people.manage"
+        ],
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "audience": "Teacher",
+      "contracts": [
+        {
+          "file": "education.yaml",
+          "path": "/groups/{id}/scheduled-lessons",
+          "operationId": "education_group_scheduled_lessons",
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/education/api.ts",
+          "line": 875,
+          "action": "groupScheduledLessons",
+          "owner": "educationApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/education/GroupView.vue",
+          "line": 80,
+          "routes": [
+            "education-group"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/frontend/scripts/education-contract.test.mjs",
+          "scope": "Route parity for Education and transfer route definitions"
+        }
+      ],
+      "priority": {
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
+      "evidence": []
+    },
+    {
+      "plane": "Education",
       "endpoint": "GET /api/education/groups/{id}/students",
       "backend": {
         "name": "education/group_students",
@@ -31324,7 +31734,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 840,
+          "line": 903,
           "action": "groupStudents",
           "owner": "educationApi"
         }
@@ -31339,21 +31749,21 @@
         },
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 44,
+          "line": 46,
           "routes": [
             "education-group"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 57,
+          "line": 54,
           "routes": [
             "education-group-journal"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 127,
+          "line": 128,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -31428,7 +31838,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 777,
+          "line": 801,
           "action": "groupTeachers",
           "owner": "educationApi"
         }
@@ -32200,7 +32610,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 853,
+          "line": 916,
           "action": "lesson",
           "owner": "educationApi"
         }
@@ -32208,14 +32618,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonEditView.vue",
-          "line": 23,
+          "line": 25,
           "routes": [
             "education-edit-lesson"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 48,
+          "line": 50,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32226,7 +32636,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 56,
+          "line": 57,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -32311,7 +32721,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 846,
+          "line": 909,
           "action": "files",
           "owner": "educationApi"
         }
@@ -32319,7 +32729,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 61,
+          "line": 63,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32404,24 +32814,29 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 855,
+          "line": 918,
           "action": "participants",
           "owner": "educationApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 62,
+          "file": "apps/frontend/src/modules/education/LessonView.vue",
+          "line": 55,
           "routes": [
-            "education-group-attendance"
+            "education-current-lesson",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
+            "education-participants"
           ]
         },
         {
-          "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 53,
+          "file": "apps/frontend/src/modules/education/attendance.ts",
+          "line": 87,
           "routes": [
             "education-current-lesson",
+            "education-group-attendance",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
@@ -32492,7 +32907,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 863,
+          "line": 927,
           "action": "lessonResults",
           "owner": "educationApi"
         }
@@ -32500,7 +32915,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 57,
+          "line": 59,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32578,7 +32993,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 816,
+          "line": 841,
           "action": "current",
           "owner": "educationApi"
         }
@@ -32586,7 +33001,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 47,
+          "line": 49,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -32659,7 +33074,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 814,
+          "line": 839,
           "action": "next",
           "owner": "educationApi"
         }
@@ -33331,7 +33746,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 844,
+          "line": 907,
           "action": "candidates",
           "owner": "educationApi"
         }
@@ -33339,7 +33754,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 71,
+          "line": 89,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -33412,7 +33827,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 792,
+          "line": 817,
           "action": "profile",
           "owner": "educationApi"
         }
@@ -33481,7 +33896,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 703,
+          "line": 727,
           "action": "programs",
           "owner": "educationApi"
         }
@@ -33582,7 +33997,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 705,
+          "line": 729,
           "action": "program",
           "owner": "educationApi"
         }
@@ -33665,19 +34080,12 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 794,
+          "line": 819,
           "action": "schedule",
           "owner": "educationApi"
         }
       ],
       "ui": [
-        {
-          "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 55,
-          "routes": [
-            "education-group-attendance"
-          ]
-        },
         {
           "file": "apps/frontend/src/modules/education/CalendarView.vue",
           "line": 93,
@@ -33701,7 +34109,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 129,
+          "line": 130,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -34236,7 +34644,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 903,
+          "line": 976,
           "action": "myCurriculumProgress",
           "owner": "educationApi"
         }
@@ -34983,7 +35391,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 842,
+          "line": 905,
           "action": "students",
           "owner": "educationApi"
         }
@@ -35005,7 +35413,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 118,
+          "line": 87,
           "routes": [
             "education-assessments"
           ]
@@ -35026,7 +35434,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 128,
+          "line": 129,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -35034,7 +35442,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkListView.vue",
-          "line": 78,
+          "line": 76,
           "routes": [
             "education-homework",
             "education-student-homework"
@@ -35104,15 +35512,33 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 905,
+          "line": 978,
           "action": "student",
           "owner": "educationApi"
         }
       ],
       "ui": [
         {
+          "file": "apps/frontend/src/modules/education/CreateView.vue",
+          "line": 49,
+          "routes": [
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-enroll-student",
+            "education-upload-material"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/GroupView.vue",
+          "line": 331,
+          "routes": [
+            "education-group"
+          ]
+        },
+        {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 42,
+          "line": 49,
           "routes": [
             "education-student"
           ]
@@ -35188,7 +35614,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 914,
+          "line": 987,
           "action": "studentAttendance",
           "owner": "educationApi"
         }
@@ -35196,7 +35622,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 45,
+          "line": 52,
           "routes": [
             "education-student"
           ]
@@ -35270,7 +35696,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 901,
+          "line": 974,
           "action": "studentCurriculumProgress",
           "owner": "educationApi"
         }
@@ -35348,7 +35774,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 931,
+          "line": 1004,
           "action": "studentProgress",
           "owner": "educationApi"
         }
@@ -35356,7 +35782,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 55,
+          "line": 62,
           "routes": [
             "education-student"
           ]
@@ -35430,7 +35856,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 924,
+          "line": 997,
           "action": "studentResults",
           "owner": "educationApi"
         }
@@ -35438,7 +35864,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 43,
+          "line": 50,
           "routes": [
             "education-student"
           ]
@@ -35654,7 +36080,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 801,
+          "line": 826,
           "action": "timeline",
           "owner": "educationApi"
         }
@@ -35734,7 +36160,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 791,
+          "line": 816,
           "action": "header",
           "owner": "educationApi"
         }
@@ -35742,7 +36168,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/workspace.ts",
-          "line": 63,
+          "line": 69,
           "routes": [
             "/education",
             "/parent",
@@ -35890,7 +36316,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 961,
+          "line": 1034,
           "action": "assignActivity",
           "owner": "educationApi"
         }
@@ -35972,7 +36398,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 741,
+          "line": 765,
           "action": "createCurriculumLesson",
           "owner": "educationApi"
         }
@@ -36055,7 +36481,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1031,
+          "line": 1115,
           "action": "createEvent",
           "owner": "educationApi"
         }
@@ -36063,7 +36489,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 198,
+          "line": 235,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -36141,7 +36567,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1044,
+          "line": 1128,
           "action": "upload",
           "owner": "educationApi"
         }
@@ -36149,7 +36575,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 206,
+          "line": 243,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -36465,7 +36891,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 985,
+          "line": 1059,
           "action": "createGroup",
           "owner": "educationApi"
         }
@@ -36473,7 +36899,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 177,
+          "line": 211,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -36498,8 +36924,8 @@
         }
       ],
       "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "FULL",
       "evidenceStages": {
@@ -36512,7 +36938,9 @@
         "persistentBackendResultVerified": "NOT_VERIFIED",
         "securityBoundaryVerified": "NOT_VERIFIED"
       },
-      "expectedScenarios": [],
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
       "evidence": []
     },
     {
@@ -36551,7 +36979,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 989,
+          "line": 1063,
           "action": "archiveGroup",
           "owner": "educationApi"
         }
@@ -36559,7 +36987,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 212,
+          "line": 227,
           "routes": [
             "education-group"
           ]
@@ -36580,8 +37008,8 @@
         }
       ],
       "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "FULL",
       "evidenceStages": {
@@ -36594,7 +37022,9 @@
         "persistentBackendResultVerified": "NOT_VERIFIED",
         "securityBoundaryVerified": "NOT_VERIFIED"
       },
-      "expectedScenarios": [],
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
       "evidence": []
     },
     {
@@ -36633,7 +37063,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 768,
+          "line": 792,
           "action": "assignProgram",
           "owner": "educationApi"
         }
@@ -36715,7 +37145,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 993,
+          "line": 1075,
           "action": "transferStudent",
           "owner": "educationApi"
         }
@@ -36723,7 +37153,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 260,
+          "line": 304,
           "routes": [
             "education-group"
           ]
@@ -36744,8 +37174,8 @@
         }
       ],
       "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
@@ -36758,7 +37188,9 @@
         "persistentBackendResultVerified": "NOT_VERIFIED",
         "securityBoundaryVerified": "NOT_VERIFIED"
       },
-      "expectedScenarios": [],
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
       "evidence": []
     },
     {
@@ -36816,7 +37248,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 215,
+          "line": 216,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -37490,7 +37922,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1011,
+          "line": 1095,
           "action": "createLesson",
           "owner": "educationApi"
         }
@@ -37498,7 +37930,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 189,
+          "line": 226,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -37581,7 +38013,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1027,
+          "line": 1111,
           "action": "cancelLesson",
           "owner": "educationApi"
         }
@@ -37589,7 +38021,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 147,
+          "line": 164,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -37662,7 +38094,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1025,
+          "line": 1109,
           "action": "completeLesson",
           "owner": "educationApi"
         }
@@ -37670,7 +38102,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 146,
+          "line": 163,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -37897,7 +38329,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 707,
+          "line": 731,
           "action": "createProgram",
           "owner": "educationApi"
         }
@@ -37979,7 +38411,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 718,
+          "line": 742,
           "action": "createCurriculumModule",
           "owner": "educationApi"
         }
@@ -38060,7 +38492,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 684,
+          "line": 708,
           "action": "activateStudent",
           "owner": "educationApi"
         }
@@ -38636,15 +39068,32 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1000,
+          "line": 1082,
           "action": "enroll",
+          "owner": "educationApi"
+        },
+        {
+          "file": "apps/frontend/src/modules/education/api.ts",
+          "line": 1084,
+          "action": "enrollStudent",
           "owner": "educationApi"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 187,
+          "line": 224,
+          "routes": [
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-enroll-student",
+            "education-upload-material"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/CreateView.vue",
+          "line": 215,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -38664,8 +39113,8 @@
         }
       ],
       "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
@@ -38678,7 +39127,9 @@
         "persistentBackendResultVerified": "NOT_VERIFIED",
         "securityBoundaryVerified": "NOT_VERIFIED"
       },
-      "expectedScenarios": [],
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
       "evidence": []
     },
     {
@@ -38717,7 +39168,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 938,
+          "line": 1011,
           "action": "inviteStudent",
           "owner": "educationApi"
         }
@@ -38725,7 +39176,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 86,
+          "line": 104,
           "routes": [
             "education-student"
           ]
@@ -38799,7 +39250,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 947,
+          "line": 1020,
           "action": "revokeStudentAccount",
           "owner": "educationApi"
         }
@@ -38807,7 +39258,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/StudentView.vue",
-          "line": 94,
+          "line": 112,
           "routes": [
             "education-student"
           ]
@@ -39255,7 +39706,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 789,
+          "line": 813,
           "action": "createStudent",
           "owner": "educationApi"
         }
@@ -39263,7 +39714,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 180,
+          "line": 217,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -39338,7 +39789,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 673,
+          "line": 697,
           "action": "revokeActivityAttempt",
           "owner": "educationApi"
         }
@@ -39415,7 +39866,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 752,
+          "line": 776,
           "action": "updateCurriculumLesson",
           "owner": "educationApi"
         }
@@ -39493,7 +39944,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 729,
+          "line": 753,
           "action": "updateCurriculumModule",
           "owner": "educationApi"
         }
@@ -39571,7 +40022,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 987,
+          "line": 1061,
           "action": "updateGroup",
           "owner": "educationApi"
         }
@@ -39579,7 +40030,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupView.vue",
-          "line": 202,
+          "line": 216,
           "routes": [
             "education-group"
           ]
@@ -39605,8 +40056,8 @@
         }
       ],
       "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "FULL",
       "evidenceStages": {
@@ -39619,7 +40070,88 @@
         "persistentBackendResultVerified": "NOT_VERIFIED",
         "securityBoundaryVerified": "NOT_VERIFIED"
       },
-      "expectedScenarios": [],
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
+      "evidence": []
+    },
+    {
+      "plane": "Education",
+      "endpoint": "PUT /api/education/groups/{id}/links/{groupId}",
+      "backend": {
+        "name": "education/link_group",
+        "action": "App\\Education\\Api\\EducationAction",
+        "operation": "link_group",
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication",
+          "Operation-specific Education policy and organization/relationship scope"
+        ],
+        "permissions": [
+          "education.people.manage"
+        ],
+        "source": "apps/backend/src/Education/Api/EducationAction.php"
+      },
+      "audience": "Teacher",
+      "contracts": [
+        {
+          "file": "education.yaml",
+          "path": "/groups/{id}/links/{groupId}",
+          "operationId": "education_link_group",
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/education/api.ts",
+          "line": 1065,
+          "action": "setGroupLink",
+          "owner": "educationApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/education/GroupLinksPanel.vue",
+          "line": 52,
+          "routes": [
+            "education-group"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/frontend/scripts/education-contract.test.mjs",
+          "scope": "Route parity for Education and transfer route definitions"
+        }
+      ],
+      "priority": {
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
       "evidence": []
     },
     {
@@ -39658,7 +40190,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 779,
+          "line": 803,
           "action": "assignTeachers",
           "owner": "educationApi"
         }
@@ -39759,7 +40291,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkForm.vue",
-          "line": 211,
+          "line": 212,
           "routes": [
             "education-homework-create",
             "education-homework-detail"
@@ -39823,7 +40355,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1023,
+          "line": 1107,
           "action": "updateLesson",
           "owner": "educationApi"
         }
@@ -39831,7 +40363,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonEditView.vue",
-          "line": 115,
+          "line": 120,
           "routes": [
             "education-edit-lesson"
           ]
@@ -39910,24 +40442,18 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1033,
+          "line": 1117,
           "action": "attendance",
           "owner": "educationApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/AttendanceView.vue",
-          "line": 118,
-          "routes": [
-            "education-group-attendance"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 181,
+          "file": "apps/frontend/src/modules/education/attendance.ts",
+          "line": 102,
           "routes": [
             "education-current-lesson",
+            "education-group-attendance",
             "education-lesson",
             "education-lesson-materials",
             "education-lesson-results",
@@ -39950,8 +40476,8 @@
         }
       ],
       "priority": {
-        "level": "P1",
-        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+        "level": "P0",
+        "reason": "Required workflow transition, identity boundary or risk of loss of confirmed or pending data."
       },
       "previousCoverage": "FULL",
       "evidenceStages": {
@@ -39964,7 +40490,9 @@
         "persistentBackendResultVerified": "NOT_VERIFIED",
         "securityBoundaryVerified": "NOT_VERIFIED"
       },
-      "expectedScenarios": [],
+      "expectedScenarios": [
+        "teacher-enrollment-journal"
+      ],
       "evidence": []
     },
     {
@@ -40003,7 +40531,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 868,
+          "line": 932,
           "action": "saveLessonReport",
           "owner": "educationApi"
         }
@@ -40011,7 +40539,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 245,
+          "line": 229,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -40089,7 +40617,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 875,
+          "line": 939,
           "action": "saveLessonResult",
           "owner": "educationApi"
         }
@@ -40097,7 +40625,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonView.vue",
-          "line": 264,
+          "line": 249,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -40177,7 +40705,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 1041,
+          "line": 1125,
           "action": "saveProfile",
           "owner": "educationApi"
         }
@@ -40259,7 +40787,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 712,
+          "line": 736,
           "action": "updateProgram",
           "owner": "educationApi"
         }

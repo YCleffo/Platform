@@ -1,49 +1,49 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { RouterLink } from 'vue-router';
+import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Check } from '@/shared/ui/icons';
-import type { Plan, PlanPrice } from '@/shared/types';
-import { formatMoney } from '@/shared/formatting/money';
+import { useRoute, useRouter } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
-import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
-import type { AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
-import { comparisonRows, latestPlans } from './comparison';
-import type { PlanComparisonRow } from './comparison';
+import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppTable from '@/shared/ui/data/AppTable.vue';
+import { comparisonPair, comparisonRows, latestPlans } from './comparison';
 import { usePlanCatalog } from './usePlanCatalog';
 import { usePlanTarget } from './planTarget';
+import PlanFeatureValue from './PlanFeatureValue.vue';
+import PlanPrices from './PlanPrices.vue';
 
 const { plans, loading, errorMessage, load } = usePlanCatalog();
 const target = usePlanTarget();
-const { t, locale } = useI18n();
+const { t, te } = useI18n();
+const route = useRoute();
+const router = useRouter();
+const uid = useId();
 
-const comparedPlans = computed(() => latestPlans(plans.value));
-const rows = computed(() => comparisonRows(comparedPlans.value));
+const offers = computed(() => latestPlans(plans.value));
+const pair = computed(() => comparisonPair(offers.value, route.query.plan, route.query.compare));
+const planOptions = computed(() =>
+  offers.value.map((plan) => ({ value: plan.id, label: plan.name })),
+);
+const rows = computed(() =>
+  comparisonRows(pair.value).map((row) => {
+    const key = `planFeatures.${row.code}`;
+    return { ...row, label: te(key) ? t(key) : row.label };
+  }),
+);
 
-const columns = computed<AppDataTableColumn<PlanComparisonRow>[]>(() => [
-  { key: 'feature', label: t('plans.feature') },
-  ...comparedPlans.value.map((plan, index) => ({
-    key: `plan-${plan.id}`,
-    label: plan.name,
-    value: (row: PlanComparisonRow) => row.values[index] ?? null,
-  })),
-]);
-
-const rowKey = (row: PlanComparisonRow): string => row.code;
-
-function periodLabel(period: string): string {
-  const key = `catalog.period_${period}`;
-  const translated = t(key);
-  return translated === key ? period : translated;
-}
-
-function priceText(price: PlanPrice): string {
-  return `${formatMoney(price.amount_minor, price.currency, locale.value)} / ${periodLabel(price.billing_period)}`;
-}
-
-function detailTarget(plan: Plan) {
-  return { name: 'plan-detail', params: { code: plan.code } };
+function selectPlan(column: number, value: string | string[]): void {
+  const chosen = offers.value.find((item) => item.id === value);
+  const current = pair.value[column];
+  if (!chosen || chosen.id === current?.id) return;
+  const otherColumn = 1 - column;
+  const other = pair.value[otherColumn];
+  const replacement = chosen.id === other?.id ? current : other;
+  const first = column === 0 ? chosen : replacement;
+  const second = column === 1 ? chosen : replacement;
+  void router.replace({
+    query: { ...route.query, plan: first?.code, compare: second?.code },
+    hash: route.hash,
+  });
 }
 </script>
 
@@ -51,183 +51,134 @@ function detailTarget(plan: Plan) {
   <AppCollectionPage
     class="plans"
     :title="$t('plans.compareTitle')"
-    width="wide"
-    title-class="plans__title"
+    width="standard"
+    :back-to="{ name: 'catalog' }"
+    :back-label="$t('plans.backToCatalog')"
     :loading="loading"
     :error="errorMessage"
-    :empty="comparedPlans.length === 0 ? $t('catalog.noPlans') : null"
+    :empty="offers.length === 0 ? $t('catalog.noPlans') : null"
     :show-pagination="false"
     @retry="load"
   >
-    <template #header-actions>
-      <AppButton
-        variant="secondary"
-        :to="{ name: 'catalog' }"
+    <template #toolbar>
+      <div
+        v-if="pair.length"
+        class="plans__pickers"
+        role="group"
+        :aria-label="$t('plans.compareTitle')"
       >
-        {{ $t('plans.backToCatalog') }}
-      </AppButton>
+        <AppDropdown
+          v-for="(plan, index) in pair"
+          :id="index === 0 ? 'comparison-plan' : 'comparison-second-plan'"
+          :key="index"
+          :label="$t(index === 0 ? 'plans.firstPlan' : 'plans.secondPlan')"
+          :model-value="plan.id"
+          :options="planOptions"
+          show-label
+          @update:model-value="selectPlan(index, $event)"
+        />
+      </div>
     </template>
 
-    <AppDataTable
-      :columns="columns"
-      :rows="rows"
-      :row-key="rowKey"
-      table-class="plans__table"
+    <AppTable
+      v-if="pair.length"
+      class="plans__table"
       :label="$t('plans.compareTitle')"
-      framed
-      sticky-header
-      min-width="760px"
+      :focusable="false"
+      fixed
+      inner-rules
+      compact
     >
-      <template #cell-feature="{ row }">
-        <span class="plans__feature">{{ row.label }}</span>
-      </template>
-
-      <template
-        v-for="plan in comparedPlans"
-        :key="`header-${plan.id}`"
-        #[`header-plan-${plan.id}`]
-      >
-        <div class="plans__plan-head">
-          <div class="plans__plan-name">{{ plan.name }}</div>
-          <div class="plans__plan-meta">v{{ plan.version }} · {{ plan.code }}</div>
-          <ul
-            v-if="plan.prices.length > 0"
-            class="plans__prices"
+      <thead>
+        <tr>
+          <th
+            v-for="(plan, index) in pair"
+            :id="`${uid}-plan-${index}`"
+            :key="plan.id"
+            scope="col"
           >
-            <li
-              v-for="price in plan.prices"
-              :key="price.id"
+            {{ plan.name }}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th
+            :id="`${uid}-prices`"
+            :colspan="pair.length"
+            scope="rowgroup"
+          >
+            {{ $t('plans.prices') }}
+          </th>
+        </tr>
+        <tr>
+          <td
+            v-for="(plan, index) in pair"
+            :key="plan.id"
+            :headers="`${uid}-plan-${index} ${uid}-prices`"
+          >
+            <PlanPrices
+              v-if="plan.prices.length"
+              :prices="plan.prices"
+            />
+            <span v-else>—</span>
+          </td>
+        </tr>
+      </tbody>
+      <tbody
+        v-for="(row, index) in rows"
+        :key="row.code"
+      >
+        <tr>
+          <th
+            :id="`${uid}-feature-${index}`"
+            :colspan="pair.length"
+            scope="rowgroup"
+          >
+            {{ row.label }}
+          </th>
+        </tr>
+        <tr>
+          <td
+            v-for="(plan, column) in pair"
+            :key="plan.id"
+            :headers="`${uid}-plan-${column} ${uid}-feature-${index}`"
+          >
+            <PlanFeatureValue :entry="row.values[column]" />
+          </td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td
+            v-for="(plan, index) in pair"
+            :key="plan.id"
+            :headers="`${uid}-plan-${index}`"
+          >
+            <AppButton
+              class="plans__cta"
+              size="s"
+              block
+              :label="$t('plans.choosePlanFor', { name: plan.name })"
+              :to="target(plan)"
             >
-              {{ priceText(price) }}
-            </li>
-          </ul>
-          <RouterLink
-            class="plans__details"
-            :to="detailTarget(plan)"
-          >
-            {{ $t('plans.viewDetails') }}
-          </RouterLink>
-          <RouterLink
-            class="plans__cta"
-            :to="target(plan)"
-          >
-            {{ $t('catalog.choosePlan') }}
-          </RouterLink>
-        </div>
-      </template>
-
-      <template
-        v-for="(plan, index) in comparedPlans"
-        :key="`cell-${plan.id}`"
-        #[`cell-plan-${plan.id}`]="{ row }"
-      >
-        <span
-          v-if="row.values[index]?.kind === 'included'"
-          class="plans__included"
-        >
-          <Check
-            :size="14"
-            aria-hidden="true"
-          />
-          {{ $t('plans.included') }}
-        </span>
-        <span
-          v-else-if="row.values[index]?.kind === 'value'"
-          class="plans__value"
-        >
-          {{ row.values[index]?.value }}
-        </span>
-        <span
-          v-else
-          class="plans__na"
-          :aria-label="$t('plans.notIncluded')"
-        >
-          —
-        </span>
-      </template>
-    </AppDataTable>
+              {{ $t('common.select') }}
+            </AppButton>
+          </td>
+        </tr>
+      </tfoot>
+    </AppTable>
   </AppCollectionPage>
 </template>
 
 <style scoped>
-.plans__feature {
-  color: var(--text-1);
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-
-.plans__plan-head {
+.plans__pickers {
   display: grid;
-  gap: var(--space-2);
-  min-width: 210px;
-  white-space: normal;
-  text-align: left;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+  min-width: 0;
 }
-
-.plans__plan-name {
-  color: var(--text-1);
-  font-size: var(--type-h3-size);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  letter-spacing: var(--type-h3-tracking);
-}
-
-.plans__plan-meta,
-.plans__prices {
-  margin-top: var(--space-4);
-  color: var(--text-3);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-}
-
-.plans__prices {
-  display: grid;
-  gap: var(--space-2);
-  color: var(--accent-strong);
-}
-
-.plans__details {
-  margin-top: var(--space-12);
-  color: var(--accent-strong);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.plans__cta {
-  display: block;
-  margin-top: var(--space-8);
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-control-m);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  text-align: center;
-  text-decoration: none;
-  transition: var(--theme-transition);
-}
-
-.plans__cta:hover {
-  background: var(--accent-hover);
-}
-
-.plans__included {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--success-text);
-}
-
-.plans__value {
-  color: var(--text-1);
-  font-weight: var(--type-body-medium-emphasis-weight);
-}
-
-.plans__na {
-  color: var(--text-3);
+.plans__pickers > :only-child {
+  grid-column: 1 / -1;
 }
 </style>

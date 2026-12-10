@@ -25,6 +25,8 @@ void collection.load();
     <AppPageHeader
       class="config-head"
       :title="$t('configuration.publicConfig')"
+      :help="$t('configuration.publicHint')"
+      title-visually-hidden
       :heading-level="2"
       size="m"
     >
@@ -38,7 +40,6 @@ void collection.load();
         />
       </template>
     </AppPageHeader>
-    <p class="config-note">{{ $t('configuration.publicHint') }}</p>
     <AppErrorState
       v-if="error"
       :message="resolveErrorMessage(error)"
