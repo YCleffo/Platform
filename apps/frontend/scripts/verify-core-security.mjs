@@ -77,7 +77,11 @@ try {
   await page.setViewportSize({ width: 320, height: 1000 }); await inspect('setup dialog width 320'); await page.setViewportSize({ width: 1440, height: 1000 });
   invalidCode = true; await page.locator('#core-mfa-code').fill('123456'); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByRole('dialog').getByRole('alert').waitFor(); assert.equal(await page.locator('.core-mfa__secret').count(), 1);
   invalidCode = false; await page.locator('#core-mfa-code').fill('654321'); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByText('FIXTURE-ONLY-CODE-ONE', { exact: true }).waitFor();
-  await page.keyboard.press('Escape'); assert.equal(await page.getByRole('dialog').count(), 1); await inspect('recovery codes require acknowledgement');
+  await page.keyboard.press('Escape');
+  const closeCodes = page.getByRole('dialog', { name: 'Close the window with sensitive information?' });
+  await closeCodes.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await closeCodes.waitFor({ state: 'hidden' });
+  await inspect('recovery codes require acknowledgement');
   await page.getByRole('button', { name: 'Copy codes', exact: true }).click(); await page.getByRole('button', { name: 'Copied', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.__fixtureClipboard), 'FIXTURE-ONLY-CODE-ONE\nFIXTURE-ONLY-CODE-TWO');
   await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click(); await page.getByText('FIXTURE-ONLY-CODE-ONE', { exact: true }).waitFor({ state: 'hidden' }); assert.equal(await page.locator('.core-mfa__secret').count(), 0);

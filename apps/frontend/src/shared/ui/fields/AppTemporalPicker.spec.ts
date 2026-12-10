@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { i18n } from '@/shared/i18n';
@@ -117,6 +117,7 @@ describe('AppTemporalPicker', () => {
         .querySelector<HTMLButtonElement>('.app-temporal__navigation button[aria-expanded]')!
         .click();
       await nextTick();
+      await vi.dynamicImportSettled();
       const [month, year] = wrapper.findAllComponents(AppDropdown);
       const dropdownProps = (dropdown: typeof month) =>
         dropdown?.props() as { options: { value: string }[]; modelValue: string } | undefined;

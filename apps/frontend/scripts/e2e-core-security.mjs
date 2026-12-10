@@ -71,7 +71,12 @@ try {
   const next = totpGenerator((await page.locator('.core-mfa__secret').textContent()).trim()); const first = await next();
   await page.locator('#core-mfa-code').fill(first); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click();
   await page.locator('.core-mfa__codes li').first().waitFor(); assert.ok((await page.locator('.core-mfa__codes li').count()) > 0);
+  await page.keyboard.press('Escape');
+  const closeCodes = page.getByRole('dialog', { name: 'Close the window with sensitive information?' });
+  await closeCodes.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.ok(await page.locator('.core-mfa__codes').isVisible());
   await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  await page.locator('.core-mfa__codes').waitFor({ state: 'detached' });
   assert.equal((await request('/auth/mfa')).totpEnabled, true);
   await page.getByRole('button', { name: 'New recovery codes', exact: true }).click(); await page.locator('#core-mfa-code').fill(first);
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByRole('dialog').getByRole('alert').waitFor();

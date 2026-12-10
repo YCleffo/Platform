@@ -583,7 +583,7 @@ input.app-input__native {
 }
 
 .app-input__native::placeholder {
-  color: var(--text-3);
+  color: var(--text-2);
   transition: var(--theme-transition);
 }
 

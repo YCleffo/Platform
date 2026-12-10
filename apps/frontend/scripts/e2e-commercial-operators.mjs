@@ -161,8 +161,10 @@ try {
   await selectRowAction(a, 'Close incident', incidentId);
   await save(a, [409]);
   // Response headers arrive before the form finishes handling the rejection.
-  // Cancel auto-waits until the busy form permits dismissal; Escape does not.
+  // A rejected write leaves a dirty form. Confirm discard through the nested dialog.
   await a.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await a.getByRole('dialog', { name: 'Unsaved changes', exact: true })
+    .getByRole('button', { name: 'Discard changes', exact: true }).click();
   await a.getByRole('dialog').waitFor({ state: 'hidden' });
   for (const code of ['containment', 'investigation', 'initial_notification', 'investigation_notification']) {
     await a.getByRole('button', { name: 'Record incident event', exact: true }).first().click();

@@ -246,7 +246,7 @@ onMounted(load);
         }
       "
     >
-      <template #default="{ requestClose }">
+      <template #default>
         <div
           v-if="mode === 'codes'"
           class="core-mfa__content"
@@ -275,7 +275,7 @@ onMounted(load);
           </p>
           <AppButton
             :disabled="busy"
-            @click="requestClose"
+            @click="close"
           >
             {{ $t('security.recoveryDone') }}
           </AppButton>
