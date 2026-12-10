@@ -830,7 +830,7 @@ try {
         await workspaceLink(page, '/people').click();
         await page.getByRole('link', { name: 'Groups', exact: true }).click();
         await page
-          .getByRole('link', { name: group.name, exact: true })
+          .getByRole('link', { name: archivedGroup.name, exact: true })
           .and(page.locator('a[href="/groups/' + group.id + '"]'))
           .click();
         await page.locator('[data-student-id]').first().waitFor();
