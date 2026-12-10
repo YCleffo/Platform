@@ -217,19 +217,19 @@ async function inspect(page, label, expectedSection = '/today') {
       !root.hasAttribute('data-theme-changing') &&
       getComputedStyle(root).getPropertyValue('--space-12').trim() !== '';
   });
+  const desktop = page.viewportSize().width >= 768;
+  const navigation = page.locator(desktop ? teacherSidebar : teacherBottomNav);
+  const duplicate = page.locator(desktop ? teacherBottomNav : teacherSidebar);
+  const active = navigation.locator('[aria-current="page"]');
+  await navigation.locator(`[aria-current="page"][href="${expectedSection}"]`).waitFor();
   await page.evaluate(() => document.fonts.ready);
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
     false,
     label + ': horizontal overflow',
   );
-  const desktop = page.viewportSize().width >= 768;
-  const navigation = page.locator(desktop ? teacherSidebar : teacherBottomNav);
-  const duplicate = page.locator(desktop ? teacherBottomNav : teacherSidebar);
   assert.equal(await navigation.isVisible(), true, label + ': expected navigation');
   assert.equal(await duplicate.isVisible(), false, label + ': duplicate navigation');
-  const active = navigation.locator('[aria-current="page"]');
-  await navigation.locator(`[aria-current="page"][href="${expectedSection}"]`).waitFor();
   assert.equal(await active.count(), 1, label + ': active navigation');
   assert.equal(await active.getAttribute('href'), expectedSection);
   if (!desktop) {
