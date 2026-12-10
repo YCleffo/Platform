@@ -106,6 +106,9 @@ function signatureDeadline(url) {
 export async function verifyStorageRecovery({ student, organizationId, otherOrganizationId, switchOrganizationId, openStudent, setQuota }) {
   const { page, api } = student;
   await navigateClientSide(page, '/student/documents');
+  // The organization selector also exists on the outgoing page. Wait for the
+  // document uploader to mount before interacting with the current layout.
+  await page.locator('input[type="file"]').waitFor();
   const versions = async (name) => (await api(`/files/versions?path=${encodeURIComponent(name)}`, { resource })).items;
   const files = async () => (await api('/files?offset=0', { resource })).items;
   const row = (name, view = page) => view.locator('.edu-list__item').filter({ hasText: name });

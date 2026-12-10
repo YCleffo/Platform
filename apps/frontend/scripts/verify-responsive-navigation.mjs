@@ -580,6 +580,21 @@ try {
     window.__platformScrollBackTrace.some(top => top > 2 && top < target - 2), initialScroll,
   ), 'Back jumps instead of smoothly restoring the saved vertical position');
 
+  await page.addStyleTag({ content: '.app-settings-page { min-block-size: 1500px; }' });
+  await page.evaluate(() => document.documentElement.style.setProperty('--ui-motion-scale', '3'));
+  await page.locator('.app-bottom-nav a[href="/settings"]').click();
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('[data-app-scroll]');
+    if (!viewport?.querySelector('[data-app-page-transition] .app-settings-page__directory'))
+      return false;
+    viewport.scrollTop = 320;
+    return viewport.scrollTop === 320;
+  });
+  await page.locator('[data-app-page-transition]').waitFor({ state: 'detached' });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await scroller.evaluate(element => element.scrollTop), 320,
+    'Finishing the page transition must preserve the first scroll on the incoming page');
+
   await verifyBarScrub();
   await verifySignInPresentation();
   await verifyOperatorShell();

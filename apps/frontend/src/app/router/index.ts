@@ -69,9 +69,12 @@ function restoreAppScroll(isCurrent: () => boolean, top: number, hash: string): 
   const check = (): void => {
     if (!isCurrent()) return;
     const scroll = appScrollContainer();
-    const settled = scroll && !scroll.querySelector('[data-app-page-transition]');
+    const transitioning = scroll?.querySelector('[data-app-page-transition]');
+    // The shell resets the scroll when the incoming page begins to enter.
+    // A second reset after the transition can undo an interaction on that page.
+    if (scroll && transitioning && !hash && top === 0) return;
     const timedOut = Date.now() >= deadline;
-    if (scroll && (settled || timedOut)) {
+    if (scroll && (!transitioning || timedOut)) {
       if (hash) {
         const anchor = document.getElementById(hash.slice(1));
         if (anchor && scroll.contains(anchor)) {
