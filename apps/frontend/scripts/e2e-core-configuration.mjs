@@ -182,6 +182,11 @@ async function auditWorkspace() {
   const securityLink = sidebarLink('/admin/security');
   const securityTab = (path) => main.getByRole('link').and(page.locator(`a[href="${path}"]`));
   await sidebarLink('/admin/security').click();
+  const confirmation = main.locator('#core-security-confirm-password');
+  await confirmation.waitFor();
+  assert.equal(await securityTab(sessions).count(), 0, 'Security settings opened without password confirmation');
+  await confirmation.fill(actor.password);
+  await main.locator('form button[type=submit]').click();
   await securityTab(sessions).click();
   await check(sessions, securityLink);
   await securityTab(mfa).press('Enter');
@@ -194,11 +199,16 @@ async function auditWorkspace() {
   await check(mfa, securityLink);
   await page.goBack();
   await check(sessions, securityLink);
-  await page.reload();
-  await assertLoginRedirect(sessions);
-  await loginOperator(actor.recoveryCodes[1]);
+  const [refreshed] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/refresh' && response.request().method() === 'POST'),
+    page.reload(),
+  ]);
+  assert.equal(refreshed.status(), 200, 'Core browser session must refresh on reload');
+  access = (await refreshed.json()).data.accessToken;
+  assert.ok(access, 'Core refresh did not issue an access token');
   await check(sessions, sidebarLink('/admin/security'));
-  navigation.push({ path: sessions, action: 'nested Sessions/MFA, Back/Forward, guarded reload, MFA return and active parent link' });
+  await securityTab(sessions).and(page.locator('[aria-current="page"]')).waitFor();
+  navigation.push({ path: sessions, action: 'password gate, nested Sessions/MFA, Back/Forward, authenticated reload and active parent link' });
   await measureAuthenticatedNavigation(page, {
     suite: 'core-admin',
     targets: ['/admin', '/admin/modules', '/admin/settings'].map((path) => ({
@@ -413,6 +423,15 @@ try {
   states.push('module setting deletion and confirmed disable complete the configuration lifecycle');
   await button('Sign out').click();
   await page.waitForURL((u) => u.pathname === '/admin/login');
+  await page.goto(env.APP_URL + '/admin/security/sessions');
+  await assertLoginRedirect('/admin/security/sessions');
+  await loginOperator(actor.recoveryCodes[1]);
+  await page.waitForURL((u) => u.pathname === '/admin/security/sessions');
+  await page.locator('#core-security-confirm-password').waitFor();
+  assert.equal(await page.locator('main a[href="/admin/security/sessions"]').count(), 0);
+  await button('Sign out').click();
+  await page.waitForURL((u) => u.pathname === '/admin/login');
+  states.push('signed-out deep link requires MFA again; a new session does not inherit password confirmation');
   assert.deepEqual(errors, []);
   const result = { passed: true, realBackend: true, load, states, navigation };
   writeFileSync('screenshots/core-config-real-results.json', JSON.stringify(result, null, 2));
