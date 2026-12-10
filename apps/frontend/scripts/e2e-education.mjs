@@ -742,13 +742,14 @@ try {
   await messages(colleague.page).getByText(openingMessage, { exact: true }).waitFor();
   const composer = colleague.page.locator('.uchat__composer');
   await composer.getByRole('textbox').fill(reply);
-  const sendResponse = colleague.page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === `/api/chat/rooms/${threadId}/messages` &&
-      response.request().method() === 'POST',
-  );
-  await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
-  const sent = await sendResponse;
+  const [sent] = await Promise.all([
+    colleague.page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `/api/chat/rooms/${threadId}/messages` &&
+        response.request().method() === 'POST',
+    ),
+    composer.getByRole('button', { name: 'Отправить', exact: true }).click({ timeout: 5000 }),
+  ]);
   assert.ok(sent.ok(), 'The chat reply was not accepted.');
   const { data: savedReply } = await sent.json();
   assert.equal(savedReply.body, reply, 'The server returned the saved reply text.');
