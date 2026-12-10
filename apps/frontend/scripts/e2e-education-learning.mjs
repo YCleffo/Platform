@@ -204,13 +204,16 @@ async function verifyHomework(teacher, student, parent, first) {
   assert.equal(parentWork?.review?.comment, feedback);
   assert.ok(parentWork?.materials.some(({ name }) => name === materialName));
   const parentPage = parent.page;
-  const parentNav = parentPage.locator('.edu-parent-nav a[href^="/parent/homework"]');
+  await parentPage.getByRole('button', { name: 'Открыть меню', exact: true }).click();
+  const parentNavigation = parentPage.getByRole('dialog', { name: 'Меню', exact: true });
+  const parentHomework = parentNavigation.locator('a[href^="/parent/homework?"]');
   const [parentResponse] = await Promise.all([
     parentPage.waitForResponse((response) =>
       new URL(response.url()).pathname === `/api/education${childPath}/homework`),
-    parentNav.click(),
+    parentHomework.click(),
   ]);
   assert.equal(parentResponse.status(), 200);
+  await parentNavigation.waitFor({ state: 'hidden' });
   const parentMaterial = parentPage.getByRole('button', { name: materialPreview });
   await verifyMaterialViewer(parentPage, parentMaterial, materialName, materialText);
   console.log('Private homework material preview passed for teacher, student and guardian.');
@@ -256,13 +259,10 @@ async function assignLearningActivity(teacher, groupId, code) {
   assert.ok(assigned.groupName, 'The created assignment includes its group name.');
   assert.equal(assigned.studentPersonId, null);
   await page.getByText('Активность назначена.', { exact: true }).waitFor();
-  const assignments = page.locator('details').filter({
-    has: page.locator('summary').getByText('Учебные назначения', { exact: true }),
-  });
-  await assignments.locator('summary').click();
-  await assignments.locator('.edu-list__item strong')
-    .filter({ hasText: assigned.activityName })
-    .first()
+  const assignments = { name: 'Учебные назначения', exact: true };
+  await page.getByRole('button', assignments).click();
+  await page.getByRole('region', assignments)
+    .getByText(assigned.activityName, { exact: true })
     .waitFor();
   return assigned.id;
 }
