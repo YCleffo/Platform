@@ -829,7 +829,10 @@ try {
         await page.setViewportSize({ width: 393, height: 852 });
         await workspaceLink(page, '/people').click();
         await page.getByRole('link', { name: 'Groups', exact: true }).click();
-        await page.getByRole('link', { name: 'Open group', exact: true }).click();
+        await page
+          .getByRole('link', { name: group.name, exact: true })
+          .and(page.locator('a[href="/groups/' + group.id + '"]'))
+          .click();
         await page.locator('[data-student-id]').first().waitFor();
         await inspect(page, 'en-dark-group-393', '/people');
         await page.setViewportSize({ width: 1440, height: 1000 });

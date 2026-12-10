@@ -256,11 +256,14 @@ try {
     Object.defineProperty(document, 'startViewTransition', { value: undefined });
   });
   const initialPage = await blocked.newPage();
-  await initialPage.route('**/*', route =>
-    route.request().resourceType() === 'script' ? route.abort() : route.continue(),
-  );
+  await initialPage.route('**/*', route => {
+    const request = route.request();
+    const appScript = request.resourceType() === 'script' && new URL(request.url()).pathname !== '/theme-init.js';
+    return appScript ? route.abort() : route.continue();
+  });
   await initialPage.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
   check(await initialPage.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'Initial theme ignored system dark when storage was blocked');
+  check(await initialPage.locator('#app > *').count() === 0, 'Initial theme required loading the application');
   await initialPage.close();
   const blockedPage = await blocked.newPage(); track(blockedPage);
   await blockedPage.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });

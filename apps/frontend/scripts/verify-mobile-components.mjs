@@ -224,6 +224,7 @@ try {
       const wheel = wheels.first();
       await wheel.press('Home');
       await wheel.hover();
+      await calendar.and(page.locator('.temporal-enter-active')).waitFor({ state: 'hidden' });
       const band = calendar.locator('.app-time-wheel__selection').first();
       const before = await band.boundingBox();
       const active = wheel.getByRole('option', { selected: true });
