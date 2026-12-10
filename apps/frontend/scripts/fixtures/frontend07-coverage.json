@@ -52,6 +52,7 @@
     "branding.yaml",
     "chat.yaml",
     "control-plane.yaml",
+    "core-auth-session.yaml",
     "core-configuration.yaml",
     "core-organizations-accounts.yaml",
     "core-privacy.yaml",
@@ -81,13 +82,13 @@
     },
     "Core": {
       "FULL": 0,
-      "PARTIAL": 234,
+      "PARTIAL": 237,
       "MISSING": 8,
       "NOT_UI_REQUIRED": 0,
       "ALTERNATIVE_VERIFIED": 0,
       "INTERNAL": 8,
       "DEPRECATED": 0,
-      "withoutContract": 62
+      "withoutContract": 60
     },
     "DeviceManagement": {
       "FULL": 0,
@@ -122,10 +123,10 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 540,
-    "hasContract": 478,
-    "hasClient": 469,
-    "hasRoutedConsumer": 432
+    "registered": 543,
+    "hasContract": 483,
+    "hasClient": 472,
+    "hasRoutedConsumer": 436
   },
   "provenance": null,
   "undocumentedCore": [
@@ -462,19 +463,6 @@
       "action": "App\\Core\\Auth\\Api\\LogoutAction"
     },
     {
-      "endpoint": "POST /api/auth/me/password/change",
-      "category": "account",
-      "permission": {
-        "context": [
-          "RequireAuthentication"
-        ],
-        "permissions": [],
-        "source": "apps/backend/src/Core/Auth/Api/ChangeOwnPasswordAction.php"
-      },
-      "source": "apps/backend/src/Core/Auth/Api/ChangeOwnPasswordAction.php",
-      "action": "App\\Core\\Auth\\Api\\ChangeOwnPasswordAction"
-    },
-    {
       "endpoint": "POST /api/auth/mfa/recovery-codes/regenerate",
       "category": "account",
       "permission": {
@@ -589,17 +577,6 @@
       },
       "source": "apps/backend/src/Core/Auth/Api/CompleteRequiredPasswordChangeAction.php",
       "action": "App\\Core\\Auth\\Api\\CompleteRequiredPasswordChangeAction"
-    },
-    {
-      "endpoint": "POST /api/auth/refresh",
-      "category": "public",
-      "permission": {
-        "context": [],
-        "permissions": [],
-        "source": "apps/backend/src/Core/Auth/Api/RefreshAction.php"
-      },
-      "source": "apps/backend/src/Core/Auth/Api/RefreshAction.php",
-      "action": "App\\Core\\Auth\\Api\\RefreshAction"
     },
     {
       "endpoint": "POST /api/core/accounts/{id}/invite",
@@ -3452,7 +3429,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/AdminLayout.vue",
-          "line": 39,
+          "line": 37,
           "routes": [
             "/admin"
           ]
@@ -3466,21 +3443,21 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 169,
+          "line": 170,
           "routes": [
             "admin-settings"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigPublicPanel.vue",
-          "line": 21,
+          "line": 22,
           "routes": [
             "admin-settings"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 147,
+          "line": 182,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -3504,6 +3481,7 @@
           "file": "apps/frontend/src/shared/media/useControlledMediaElement.ts",
           "line": 229,
           "routes": [
+            "dev-components",
             "education-assessment-create",
             "education-assessment-edit",
             "education-create-message",
@@ -3584,21 +3562,21 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 186,
+          "line": 204,
           "action": "load"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 186,
+          "line": 204,
           "routes": [
             "operator-console"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/AdminLayout.vue",
-          "line": 39,
+          "line": 37,
           "routes": [
             "/admin"
           ]
@@ -3612,21 +3590,21 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 169,
+          "line": 170,
           "routes": [
             "admin-settings"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigPublicPanel.vue",
-          "line": 21,
+          "line": 22,
           "routes": [
             "admin-settings"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 147,
+          "line": 182,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -3650,6 +3628,7 @@
           "file": "apps/frontend/src/shared/media/useControlledMediaElement.ts",
           "line": 229,
           "routes": [
+            "dev-components",
             "education-assessment-create",
             "education-assessment-edit",
             "education-create-message",
@@ -3813,14 +3792,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 184,
+          "line": 202,
           "action": "Load incidents tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 184,
+          "line": 202,
           "routes": [
             "operator-console"
           ]
@@ -3900,14 +3879,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 184,
+          "line": 202,
           "action": "Load requests tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 184,
+          "line": 202,
           "routes": [
             "operator-console"
           ]
@@ -9357,7 +9336,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminIdentitiesView.vue",
-          "line": 115,
+          "line": 113,
           "routes": [
             "admin-security-identities"
           ]
@@ -9424,7 +9403,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminPasskeysView.vue",
-          "line": 132,
+          "line": 130,
           "routes": [
             "admin-security-passkeys"
           ]
@@ -9477,7 +9456,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 120,
+          "line": 143,
           "action": "disable",
           "owner": "coreSecurity"
         }
@@ -9485,7 +9464,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminMfaView.vue",
-          "line": 130,
+          "line": 122,
           "routes": [
             "admin-security-mfa"
           ]
@@ -9550,7 +9529,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 131,
+          "line": 154,
           "action": "revoke",
           "owner": "coreSecurity"
         }
@@ -9634,7 +9613,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 164,
+          "line": 171,
           "routes": [
             "admin-settings"
           ]
@@ -9958,7 +9937,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 151,
+          "line": 152,
           "routes": [
             "admin-settings"
           ]
@@ -10034,7 +10013,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 124,
+          "line": 159,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -10197,7 +10176,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 124,
+          "line": 159,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -10316,7 +10295,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 280,
+          "line": 283,
           "action": "revokePushSubscription",
           "owner": "notificationsApi"
         }
@@ -10356,9 +10335,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -10380,9 +10356,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -10440,7 +10418,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 693,
+          "line": 721,
           "action": "purgeTrashItem",
           "owner": "workspaceApi"
         }
@@ -10448,7 +10426,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 159,
+          "line": 181,
           "routes": [
             "trash"
           ]
@@ -10574,7 +10552,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 573,
+          "line": 579,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -10709,7 +10687,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 192,
+          "line": 195,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -11232,7 +11210,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 181,
+          "line": 205,
           "action": "completeExternalLogin",
           "owner": "coreAdminAuth"
         }
@@ -11240,7 +11218,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 215,
+          "line": 272,
           "routes": [
             "/admin",
             "/education",
@@ -11261,9 +11239,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -11285,9 +11260,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -11338,7 +11315,7 @@
         },
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 302,
+          "line": 326,
           "action": "me",
           "owner": "coreAdminAuth"
         }
@@ -11353,7 +11330,7 @@
         },
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 103,
+          "line": 117,
           "routes": [
             "/admin",
             "/education",
@@ -11374,9 +11351,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -11398,9 +11372,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -11549,7 +11525,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminIdentitiesView.vue",
-          "line": 61,
+          "line": 59,
           "routes": [
             "admin-security-identities"
           ]
@@ -11687,7 +11663,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminPasskeysView.vue",
-          "line": 63,
+          "line": 61,
           "routes": [
             "admin-security-passkeys"
           ]
@@ -12237,6 +12213,73 @@
     },
     {
       "plane": "Core",
+      "endpoint": "GET /api/auth/me/security-confirmation",
+      "backend": {
+        "name": "auth/me/security-confirmation/status",
+        "action": "App\\Core\\Auth\\Api\\OwnSecurityConfirmationAction",
+        "source": "apps/backend/src/Core/Auth/Api/OwnSecurityConfirmationAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Core/Auth/Api/OwnSecurityConfirmationAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "core-auth-session.yaml",
+          "path": "/api/auth/me/security-confirmation",
+          "operationId": null,
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/security.ts",
+          "line": 85,
+          "action": "confirmation",
+          "owner": "coreSecurity"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/AdminSecurityLayout.vue",
+          "line": 50,
+          "routes": [
+            "security"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "GET /api/auth/me/settings",
       "backend": {
         "name": "auth/me/settings/get",
@@ -12320,7 +12363,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 74,
+          "line": 97,
           "action": "status",
           "owner": "coreSecurity"
         }
@@ -12328,7 +12371,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminMfaView.vue",
-          "line": 47,
+          "line": 42,
           "routes": [
             "admin-security-mfa"
           ]
@@ -12379,7 +12422,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 292,
+          "line": 316,
           "action": "completeExternalMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -12440,7 +12483,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 146,
+          "line": 170,
           "action": "providers",
           "owner": "coreAdminAuth"
         },
@@ -12454,14 +12497,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/CoreSignInView.vue",
-          "line": 87,
+          "line": 88,
           "routes": [
             "admin-login"
           ]
         },
         {
           "file": "apps/frontend/src/modules/admin/AdminIdentitiesView.vue",
-          "line": 62,
+          "line": 60,
           "routes": [
             "admin-security-identities"
           ]
@@ -12526,7 +12569,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 125,
+          "line": 148,
           "action": "sessions",
           "owner": "coreSecurity"
         }
@@ -12593,7 +12636,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/branding.ts",
-          "line": 93,
+          "line": 85,
           "action": "loadPlatformBranding"
         }
       ],
@@ -12646,14 +12689,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 130,
+          "line": 137,
           "action": "Display browser-loaded favicon"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 130,
+          "line": 137,
           "routes": [
             "admin-settings"
           ]
@@ -12829,7 +12872,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 250,
+          "line": 255,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -12854,33 +12897,6 @@
             "education-thread",
             "universal-chat",
             "universal-chat-room"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 211,
-          "routes": [
-            "/admin",
-            "/education",
-            "/parent",
-            "/student",
-            "drive",
-            "education-create-message",
-            "education-homework-detail",
-            "education-homework-review",
-            "education-messages",
-            "education-parent-${section}",
-            "education-student-homework-detail",
-            "education-student-messages",
-            "education-student-thread",
-            "education-thread",
-            "education-today",
-            "search",
-            "trash",
-            "universal-chat",
-            "universal-chat-room",
-            "universal-notifications",
-            "workspace"
           ]
         }
       ],
@@ -13691,7 +13707,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 48,
+          "line": 49,
           "routes": [
             "admin-settings"
           ]
@@ -13772,7 +13788,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 115,
+          "line": 116,
           "routes": [
             "admin-settings"
           ]
@@ -13854,7 +13870,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 87,
+          "line": 88,
           "routes": [
             "admin-settings"
           ]
@@ -14005,7 +14021,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 41,
+          "line": 48,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -14082,7 +14098,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 85,
+          "line": 114,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -15975,7 +15991,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 41,
+          "line": 48,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -16052,7 +16068,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 85,
+          "line": 114,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -16431,13 +16447,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 165,
+          "line": 167,
           "action": "list",
           "owner": "notificationsApi"
         },
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 165,
+          "line": 167,
           "action": "list",
           "owner": "notificationsApi"
         }
@@ -16445,7 +16461,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 155,
+          "line": 156,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -16527,7 +16543,6 @@
             "education-notifications",
             "education-parent-${section}",
             "education-student-notifications",
-            "education-today",
             "universal-notifications"
           ]
         }
@@ -16586,7 +16601,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 245,
+          "line": 248,
           "action": "getPreferences",
           "owner": "notificationsApi"
         }
@@ -16604,7 +16619,6 @@
             "education-notifications",
             "education-parent-${section}",
             "education-student-notifications",
-            "education-today",
             "universal-notifications"
           ]
         }
@@ -16663,7 +16677,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 132,
+          "line": 133,
           "action": "resolvePushClick",
           "owner": "notificationsApi"
         }
@@ -16671,7 +16685,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 33,
+          "line": 34,
           "routes": [
             "universal-notifications"
           ]
@@ -16795,7 +16809,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 288,
+          "line": 291,
           "action": "listPushSubscriptions",
           "owner": "notificationsApi"
         }
@@ -16867,7 +16881,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 143,
+          "line": 144,
           "action": "summary",
           "owner": "notificationsApi"
         }
@@ -16875,7 +16889,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotifications.ts",
-          "line": 162,
+          "line": 164,
           "routes": [
             "/admin",
             "/education",
@@ -16885,7 +16899,6 @@
             "education-notifications",
             "education-parent-${section}",
             "education-student-notifications",
-            "education-today",
             "universal-notifications"
           ]
         }
@@ -16945,7 +16958,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigPublicPanel.vue",
-          "line": 13,
+          "line": 14,
           "routes": [
             "admin-settings"
           ]
@@ -17101,6 +17114,94 @@
     },
     {
       "plane": "Core",
+      "endpoint": "GET /api/workspace/context",
+      "backend": {
+        "name": "workspace/context",
+        "action": "App\\Workspace\\Api\\WorkspaceAction",
+        "operation": "context",
+        "source": "apps/backend/src/Workspace/Api/WorkspaceAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Workspace/Api/WorkspaceAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "workspace.yaml",
+          "path": "/api/workspace/context",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/workspaceApi.ts",
+          "line": 480,
+          "action": "getContext",
+          "owner": "workspaceApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
+          "line": 210,
+          "routes": [
+            "/admin",
+            "/education",
+            "/parent",
+            "/student",
+            "drive",
+            "education-create-message",
+            "education-homework-detail",
+            "education-homework-review",
+            "education-messages",
+            "education-parent-${section}",
+            "education-student-homework-detail",
+            "education-student-messages",
+            "education-student-thread",
+            "education-thread",
+            "search",
+            "trash",
+            "universal-chat",
+            "universal-chat-room",
+            "universal-notifications",
+            "workspace",
+            "workspace-modules"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "GET /api/workspace/dashboard",
       "backend": {
         "name": "workspace/dashboard",
@@ -17132,7 +17233,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 484,
+          "line": 510,
           "action": "getDashboard",
           "owner": "workspaceApi"
         }
@@ -17140,7 +17241,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 81,
+          "line": 86,
           "routes": [
             "education-today"
           ]
@@ -17174,7 +17275,7 @@
         },
         {
           "file": "apps/frontend/src/modules/workspace/WorkspaceDashboardView.vue",
-          "line": 67,
+          "line": 88,
           "routes": [
             "workspace"
           ]
@@ -17240,7 +17341,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 545,
+          "line": 572,
           "action": "listOperations",
           "owner": "workspaceApi"
         }
@@ -17248,7 +17349,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 234,
+          "line": 248,
           "routes": [
             "/admin",
             "/education",
@@ -17264,13 +17365,13 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
-            "education-today",
             "search",
             "trash",
             "universal-chat",
             "universal-chat-room",
             "universal-notifications",
-            "workspace"
+            "workspace",
+            "workspace-modules"
           ]
         }
       ],
@@ -17328,7 +17429,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 716,
+          "line": 744,
           "action": "getPreferences",
           "owner": "workspaceApi"
         }
@@ -17388,15 +17489,15 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 504,
+          "line": 531,
           "action": "search",
           "owner": "workspaceApi"
         }
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/workspace/GlobalSearchView.vue",
-          "line": 141,
+          "file": "apps/frontend/src/modules/workspace/useWorkspaceSearch.ts",
+          "line": 60,
           "routes": [
             "search"
           ]
@@ -17462,7 +17563,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 631,
+          "line": 658,
           "action": "listTrash",
           "owner": "workspaceApi"
         }
@@ -17470,7 +17571,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 97,
+          "line": 115,
           "routes": [
             "trash"
           ]
@@ -17786,7 +17887,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminPasskeysView.vue",
-          "line": 106,
+          "line": 104,
           "routes": [
             "admin-security-passkeys"
           ]
@@ -17865,10 +17966,10 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/education/MoreView.vue",
-          "line": 80,
+          "file": "apps/frontend/src/modules/education/EducationProfileView.vue",
+          "line": 74,
           "routes": [
-            "education-more"
+            "education-profile"
           ]
         }
       ],
@@ -18385,7 +18486,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 513,
+          "line": 518,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -18601,7 +18702,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 279,
+          "line": 284,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -19037,7 +19138,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 217,
+          "line": 241,
           "action": "activate",
           "owner": "coreAdminAuth"
         }
@@ -19096,7 +19197,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 167,
+          "line": 191,
           "action": "startExternalLogin",
           "owner": "coreAdminAuth"
         }
@@ -19104,7 +19205,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/CoreSignInView.vue",
-          "line": 76,
+          "line": 77,
           "routes": [
             "admin-login"
           ]
@@ -19149,7 +19250,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 187,
+          "line": 211,
           "action": "login",
           "owner": "coreAdminAuth"
         }
@@ -19157,7 +19258,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 140,
+          "line": 203,
           "routes": [
             "/admin",
             "/education",
@@ -19178,9 +19279,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -19202,9 +19300,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -19260,7 +19360,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 329,
+          "line": 356,
           "action": "logout",
           "owner": "coreAdminAuth"
         }
@@ -19268,7 +19368,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 265,
+          "line": 324,
           "routes": [
             "/admin",
             "/education",
@@ -19289,9 +19389,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -19313,9 +19410,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -19493,34 +19592,33 @@
         "source": "apps/backend/src/Core/Auth/Api/ChangeOwnPasswordAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "core-auth-session.yaml",
+          "path": "/api/auth/me/password/change",
+          "operationId": null,
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
-          "file": "apps/frontend/src/modules/admin/AdminSecurityView.vue",
-          "line": 34,
-          "action": "submit"
+          "file": "apps/frontend/src/shared/api/core/security.ts",
+          "line": 92,
+          "action": "changePassword",
+          "owner": "coreSecurity"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminSecurityView.vue",
-          "line": 34,
+          "line": 36,
           "routes": [
             "admin-security"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/admin/profile/CorePrivacyRequestsView.vue",
-          "line": 161,
-          "routes": [
-            "admin-profile-privacy"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 116,
-          "routes": [
-            "education-student-homework-detail"
           ]
         }
       ],
@@ -19534,7 +19632,7 @@
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
         "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
@@ -19753,6 +19851,73 @@
     },
     {
       "plane": "Core",
+      "endpoint": "POST /api/auth/me/security-confirmation",
+      "backend": {
+        "name": "auth/me/security-confirmation/confirm",
+        "action": "App\\Core\\Auth\\Api\\OwnSecurityConfirmationAction",
+        "source": "apps/backend/src/Core/Auth/Api/OwnSecurityConfirmationAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Core/Auth/Api/OwnSecurityConfirmationAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "core-auth-session.yaml",
+          "path": "/api/auth/me/security-confirmation",
+          "operationId": null,
+          "security": [
+            {
+              "CoreBearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/security.ts",
+          "line": 89,
+          "action": "confirmPassword",
+          "owner": "coreSecurity"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/AdminSecurityLayout.vue",
+          "line": 72,
+          "routes": [
+            "security"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "POST /api/auth/mfa/recovery-codes/regenerate",
       "backend": {
         "name": "auth/mfa/recovery-codes/regenerate",
@@ -19771,7 +19936,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 114,
+          "line": 137,
           "action": "regenerate",
           "owner": "coreSecurity"
         }
@@ -19779,7 +19944,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminMfaView.vue",
-          "line": 129,
+          "line": 121,
           "routes": [
             "admin-security-mfa"
           ]
@@ -19824,7 +19989,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 253,
+          "line": 277,
           "action": "confirmMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -19883,7 +20048,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 275,
+          "line": 299,
           "action": "startExternalMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -19936,7 +20101,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 241,
+          "line": 265,
           "action": "requestMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -19989,7 +20154,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 106,
+          "line": 129,
           "action": "confirm",
           "owner": "coreSecurity"
         }
@@ -19997,7 +20162,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminMfaView.vue",
-          "line": 127,
+          "line": 119,
           "routes": [
             "admin-security-mfa"
           ]
@@ -20050,7 +20215,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 88,
+          "line": 111,
           "action": "setup",
           "owner": "coreSecurity"
         }
@@ -20058,7 +20223,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminMfaView.vue",
-          "line": 90,
+          "line": 84,
           "routes": [
             "admin-security-mfa"
           ]
@@ -20109,7 +20274,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 198,
+          "line": 222,
           "action": "verifyMfa",
           "owner": "coreAdminAuth"
         }
@@ -20117,7 +20282,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 236,
+          "line": 293,
           "routes": [
             "/admin",
             "/education",
@@ -20138,9 +20303,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -20162,9 +20324,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -20221,7 +20385,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 138,
+          "line": 162,
           "action": "completePasskeyAuthentication",
           "owner": "coreAdminAuth"
         }
@@ -20229,7 +20393,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 190,
+          "line": 250,
           "routes": [
             "/admin",
             "/education",
@@ -20250,9 +20414,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -20274,9 +20435,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -20327,7 +20490,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 129,
+          "line": 153,
           "action": "startPasskeyAuthentication",
           "owner": "coreAdminAuth"
         }
@@ -20335,7 +20498,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 185,
+          "line": 245,
           "routes": [
             "/admin",
             "/education",
@@ -20356,9 +20519,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -20380,9 +20540,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -20447,7 +20609,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminPasskeysView.vue",
-          "line": 105,
+          "line": 103,
           "routes": [
             "admin-security-passkeys"
           ]
@@ -20514,7 +20676,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/AdminPasskeysView.vue",
-          "line": 101,
+          "line": 99,
           "routes": [
             "admin-security-passkeys"
           ]
@@ -20559,7 +20721,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 233,
+          "line": 257,
           "action": "confirmPasswordReset",
           "owner": "coreAdminAuth"
         }
@@ -20618,7 +20780,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 225,
+          "line": 249,
           "action": "requestPasswordReset",
           "owner": "coreAdminAuth"
         }
@@ -20669,7 +20831,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 209,
+          "line": 233,
           "action": "completeRequiredPasswordChange",
           "owner": "coreAdminAuth"
         }
@@ -20677,7 +20839,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
-          "line": 245,
+          "line": 302,
           "routes": [
             "/admin",
             "/education",
@@ -20698,9 +20860,6 @@
             "admin-profile-privacy",
             "admin-profile-privacy-request",
             "admin-rbac",
-            "admin-security-identities",
-            "admin-security-mfa",
-            "admin-security-passkeys",
             "admin-settings",
             "core-recovery-callback",
             "education-contexts",
@@ -20722,9 +20881,11 @@
             "education-student-homework",
             "education-upload-material",
             "operator-console",
+            "security",
             "settings",
             "settings-developer",
-            "universal-notifications"
+            "universal-notifications",
+            "workspace-modules"
           ]
         }
       ],
@@ -20769,16 +20930,82 @@
         "source": "apps/backend/src/Core/Auth/Api/RefreshAction.php"
       },
       "audience": "Core account user / Admin",
-      "contracts": [],
+      "contracts": [
+        {
+          "file": "core-auth-session.yaml",
+          "path": "/api/auth/refresh",
+          "operationId": null,
+          "security": [],
+          "deprecated": false
+        }
+      ],
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 324,
+          "line": 333,
           "action": "refresh",
+          "owner": "coreAdminAuth"
+        },
+        {
+          "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
+          "line": 340,
+          "action": "restoreBrowserSession",
           "owner": "coreAdminAuth"
         }
       ],
-      "ui": [],
+      "ui": [
+        {
+          "file": "apps/frontend/src/core/admin/adminAuthStore.ts",
+          "line": 162,
+          "routes": [
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
+            "accounts/:accountId",
+            "admin-accounts",
+            "admin-audit",
+            "admin-dashboard",
+            "admin-login",
+            "admin-modules",
+            "admin-organizations",
+            "admin-persons",
+            "admin-privacy",
+            "admin-privacy-registry",
+            "admin-privacy-request",
+            "admin-profile-privacy",
+            "admin-profile-privacy-request",
+            "admin-rbac",
+            "admin-settings",
+            "core-recovery-callback",
+            "education-contexts",
+            "education-create-event",
+            "education-create-group",
+            "education-create-lesson",
+            "education-current-lesson",
+            "education-enroll-student",
+            "education-group",
+            "education-group-attendance",
+            "education-homework",
+            "education-lesson",
+            "education-lesson-materials",
+            "education-lesson-results",
+            "education-parent-activate",
+            "education-participants",
+            "education-people",
+            "education-student",
+            "education-student-homework",
+            "education-upload-material",
+            "operator-console",
+            "security",
+            "settings",
+            "settings-developer",
+            "universal-notifications",
+            "workspace-modules"
+          ]
+        }
+      ],
       "coverage": "PARTIAL",
       "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
       "test": [],
@@ -20789,9 +21016,9 @@
       "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
-        "contractDocumented": false,
+        "contractDocumented": true,
         "clientCallExists": true,
-        "routedUiConsumerExists": false,
+        "routedUiConsumerExists": true,
         "userActionReachable": "NOT_VERIFIED",
         "realBrowserE2ePassed": "NOT_VERIFIED",
         "persistentBackendResultVerified": "NOT_VERIFIED",
@@ -20832,7 +21059,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/security.ts",
-          "line": 136,
+          "line": 159,
           "action": "revokeOthers",
           "owner": "coreSecurity"
         }
@@ -20916,7 +21143,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 88,
+          "line": 89,
           "routes": [
             "admin-settings"
           ]
@@ -20992,7 +21219,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 88,
+          "line": 89,
           "routes": [
             "admin-settings"
           ]
@@ -21068,7 +21295,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 88,
+          "line": 89,
           "routes": [
             "admin-settings"
           ]
@@ -21144,7 +21371,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 88,
+          "line": 89,
           "routes": [
             "admin-settings"
           ]
@@ -25253,7 +25480,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 187,
+          "line": 190,
           "action": "markRead",
           "owner": "notificationsApi"
         }
@@ -25261,14 +25488,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/UniversalNotificationsPage.vue",
-          "line": 48,
+          "line": 49,
           "routes": [
             "universal-notifications"
           ]
         },
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 204,
+          "line": 205,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -25343,7 +25570,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 229,
+          "line": 232,
           "action": "bulkArchive",
           "owner": "notificationsApi"
         }
@@ -25351,7 +25578,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 290,
+          "line": 291,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -25426,7 +25653,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 212,
+          "line": 215,
           "action": "bulkRead",
           "owner": "notificationsApi"
         }
@@ -25434,7 +25661,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 257,
+          "line": 258,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -25498,7 +25725,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 268,
+          "line": 271,
           "action": "registerPushSubscription",
           "owner": "notificationsApi"
         }
@@ -25570,7 +25797,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 200,
+          "line": 203,
           "action": "markAllRead",
           "owner": "notificationsApi"
         }
@@ -25578,7 +25805,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 229,
+          "line": 230,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -25811,7 +26038,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 524,
+          "line": 551,
           "action": "executeAction",
           "owner": "workspaceApi"
         }
@@ -25819,7 +26046,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 417,
+          "line": 431,
           "routes": [
             "/admin",
             "/education",
@@ -25835,13 +26062,13 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
-            "education-today",
             "search",
             "trash",
             "universal-chat",
             "universal-chat-room",
             "universal-notifications",
-            "workspace"
+            "workspace",
+            "workspace-modules"
           ]
         }
       ],
@@ -25958,7 +26185,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 595,
+          "line": 622,
           "action": "cancelOperation",
           "owner": "workspaceApi"
         }
@@ -25966,7 +26193,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 400,
+          "line": 414,
           "routes": [
             "/admin",
             "/education",
@@ -25982,13 +26209,13 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
-            "education-today",
             "search",
             "trash",
             "universal-chat",
             "universal-chat-room",
             "universal-notifications",
-            "workspace"
+            "workspace",
+            "workspace-modules"
           ]
         }
       ],
@@ -26052,7 +26279,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 614,
+          "line": 641,
           "action": "retryOperation",
           "owner": "workspaceApi"
         }
@@ -26060,7 +26287,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 407,
+          "line": 421,
           "routes": [
             "/admin",
             "/education",
@@ -26076,13 +26303,13 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
-            "education-today",
             "search",
             "trash",
             "universal-chat",
             "universal-chat-room",
             "universal-notifications",
-            "workspace"
+            "workspace",
+            "workspace-modules"
           ]
         }
       ],
@@ -26146,7 +26373,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 576,
+          "line": 603,
           "action": "undoOperation",
           "owner": "workspaceApi"
         }
@@ -26154,7 +26381,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 364,
+          "line": 378,
           "routes": [
             "/admin",
             "/education",
@@ -26170,13 +26397,13 @@
             "education-student-messages",
             "education-student-thread",
             "education-thread",
-            "education-today",
             "search",
             "trash",
             "universal-chat",
             "universal-chat-room",
             "universal-notifications",
-            "workspace"
+            "workspace",
+            "workspace-modules"
           ]
         }
       ],
@@ -26240,7 +26467,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 658,
+          "line": 686,
           "action": "moveToTrash",
           "owner": "workspaceApi"
         }
@@ -26308,7 +26535,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 674,
+          "line": 702,
           "action": "restoreTrashItem",
           "owner": "workspaceApi"
         }
@@ -26323,7 +26550,7 @@
         },
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 114,
+          "line": 136,
           "routes": [
             "trash"
           ]
@@ -26389,7 +26616,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 708,
+          "line": 736,
           "action": "emptyTrash",
           "owner": "workspaceApi"
         }
@@ -26397,7 +26624,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 175,
+          "line": 197,
           "routes": [
             "trash"
           ]
@@ -26471,7 +26698,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 425,
+          "line": 430,
           "routes": [
             "universal-activity-attempt",
             "universal-activity-run"
@@ -26628,7 +26855,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/BrandingSettingsPanel.vue",
-          "line": 107,
+          "line": 110,
           "routes": [
             "admin-settings"
           ]
@@ -27073,7 +27300,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 152,
+          "line": 153,
           "routes": [
             "admin-settings"
           ]
@@ -27149,7 +27376,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 125,
+          "line": 160,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -27311,7 +27538,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 125,
+          "line": 160,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -27435,7 +27662,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 121,
+          "line": 122,
           "action": "saveDeliverySettings",
           "owner": "notificationsApi"
         }
@@ -27507,7 +27734,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/notificationsApi.ts",
-          "line": 257,
+          "line": 260,
           "action": "updatePreference",
           "owner": "notificationsApi"
         }
@@ -27579,7 +27806,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 726,
+          "line": 754,
           "action": "updatePreferences",
           "owner": "workspaceApi"
         }
@@ -30146,7 +30373,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 80,
+          "line": 78,
           "routes": [
             "education-today"
           ]
@@ -30221,16 +30448,9 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationContextView.vue",
-          "line": 32,
+          "line": 31,
           "routes": [
             "education-contexts"
-          ]
-        },
-        {
-          "file": "apps/frontend/src/modules/education/EducationLoginView.vue",
-          "line": 22,
-          "routes": [
-            "education-login"
           ]
         },
         {
@@ -30242,7 +30462,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/workspace.ts",
-          "line": 107,
+          "line": 121,
           "routes": [
             "/education",
             "/parent",
@@ -30277,12 +30497,12 @@
             "education-lesson-results",
             "education-materials",
             "education-messages",
-            "education-more",
             "education-notifications",
             "education-parent-${section}",
             "education-parent-activate",
             "education-participants",
             "education-people",
+            "education-profile",
             "education-program",
             "education-programs",
             "education-student",
@@ -30816,8 +31036,7 @@
           "file": "apps/frontend/src/modules/education/EducationAvatar.vue",
           "line": 35,
           "routes": [
-            "education-more",
-            "education-today"
+            "education-profile"
           ]
         },
         {
@@ -30937,7 +31156,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 114,
+          "line": 192,
           "routes": [
             "/education"
           ]
@@ -33136,7 +33355,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 79,
+          "line": 77,
           "routes": [
             "education-today"
           ]
@@ -33958,7 +34177,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 115,
+          "line": 193,
           "routes": [
             "/education"
           ]
@@ -34142,14 +34361,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CalendarView.vue",
-          "line": 86,
+          "line": 100,
           "routes": [
             "education-calendar"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 112,
+          "line": 190,
           "routes": [
             "/education"
           ]
@@ -35446,7 +35665,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/EducationLayout.vue",
-          "line": 114,
+          "line": 192,
           "routes": [
             "/education"
           ]
@@ -36135,7 +36354,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 78,
+          "line": 76,
           "routes": [
             "education-today"
           ]
@@ -36215,7 +36434,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/workspace.ts",
-          "line": 69,
+          "line": 82,
           "routes": [
             "/education",
             "/parent",
@@ -36250,12 +36469,12 @@
             "education-lesson-results",
             "education-materials",
             "education-messages",
-            "education-more",
             "education-notifications",
             "education-parent-${section}",
             "education-parent-activate",
             "education-participants",
             "education-people",
+            "education-profile",
             "education-program",
             "education-programs",
             "education-student",
@@ -36631,10 +36850,10 @@
           ]
         },
         {
-          "file": "apps/frontend/src/modules/education/MoreView.vue",
-          "line": 49,
+          "file": "apps/frontend/src/modules/education/EducationProfileView.vue",
+          "line": 43,
           "routes": [
-            "education-more"
+            "education-profile"
           ]
         }
       ],
@@ -40758,10 +40977,10 @@
       ],
       "ui": [
         {
-          "file": "apps/frontend/src/modules/education/MoreView.vue",
-          "line": 51,
+          "file": "apps/frontend/src/modules/education/EducationProfileView.vue",
+          "line": 45,
           "routes": [
-            "education-more"
+            "education-profile"
           ]
         }
       ],
@@ -43063,7 +43282,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/app/layouts/AppWorkspaceShell.vue",
-          "line": 162,
+          "line": 200,
           "routes": [
             "/admin",
             "/education",
@@ -43157,6 +43376,7 @@
             "education-parent-activate",
             "education-participants",
             "education-people",
+            "education-profile",
             "education-program",
             "education-programs",
             "education-student",
@@ -43204,12 +43424,20 @@
             "universal-chat",
             "universal-chat-room",
             "universal-notifications",
-            "workspace"
+            "workspace",
+            "workspace-modules"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/shared/ui/media/AppMediaCarousel.vue",
+          "line": 117,
+          "routes": [
+            "dev-components"
           ]
         },
         {
           "file": "apps/frontend/src/shared/ui/navigation/AppBottomNav.vue",
-          "line": 172,
+          "line": 174,
           "routes": [
             "/admin",
             "/education",

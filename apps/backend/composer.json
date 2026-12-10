@@ -38,7 +38,7 @@
         "ext-sodium": "*",
         "aws/aws-sdk-php": "^3.403.6",
         "geoip2/geoip2": "^3.4",
-        "guzzlehttp/guzzle": "^7.16",
+        "guzzlehttp/guzzle": "^7.17.5",
         "httpsoft/http-message": "^1.1.6",
         "matomo/device-detector": "^6.5",
         "minishlink/web-push": "^10",

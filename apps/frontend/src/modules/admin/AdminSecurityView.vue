@@ -7,8 +7,8 @@ import { useAdminOperation } from './useAdminOperation';
 import { requestSecurityConfirmation } from './securityConfirmation';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
+import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 
 const { t } = useI18n();
 const operationGuard = useAdminOperation();
@@ -52,58 +52,54 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <section class="admin-security">
-    <AppCard>
-      <form
-        class="admin-security__form"
-        @submit.prevent="submit"
+  <AppSettingsSection class="admin-security">
+    <form
+      class="admin-security__form"
+      @submit.prevent="submit"
+    >
+      <AppPasswordInput
+        id="admin-new-password"
+        v-model="form.password"
+        :label="$t('admin.newPassword')"
+        autocomplete="new-password"
+        required
+      />
+      <AppPasswordInput
+        id="admin-confirm-password"
+        v-model="form.confirmation"
+        :label="$t('admin.confirmPassword')"
+        autocomplete="new-password"
+        required
+      />
+      <p
+        v-if="error"
+        class="admin-security__error"
+        role="alert"
       >
-        <AppPasswordInput
-          id="admin-new-password"
-          v-model="form.password"
-          :label="$t('admin.newPassword')"
-          autocomplete="new-password"
-          required
-        />
-        <AppPasswordInput
-          id="admin-confirm-password"
-          v-model="form.confirmation"
-          :label="$t('admin.confirmPassword')"
-          autocomplete="new-password"
-          required
-        />
-        <p
-          v-if="error"
-          class="admin-security__error"
-          role="alert"
-        >
-          {{ error }}
-        </p>
-        <p
-          v-if="success"
-          class="admin-security__success"
-          role="status"
-        >
-          {{ success }}
-        </p>
-        <AppButton
-          leading-icon="check"
-          type="submit"
-          :loading="busy"
-          block
-        >
-          {{ $t('admin.changePassword') }}
-        </AppButton>
-      </form>
-    </AppCard>
-  </section>
+        {{ error }}
+      </p>
+      <p
+        v-if="success"
+        class="admin-security__success"
+        role="status"
+      >
+        {{ success }}
+      </p>
+      <AppButton
+        leading-icon="check"
+        type="submit"
+        :loading="busy"
+        block
+      >
+        {{ $t('admin.changePassword') }}
+      </AppButton>
+    </form>
+  </AppSettingsSection>
 </template>
 
 <style scoped>
 .admin-security {
-  display: grid;
-  gap: var(--space-16);
-  max-width: 640px;
+  max-inline-size: 40rem;
 }
 .admin-security__form {
   display: grid;
