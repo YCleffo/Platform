@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import QrCode from '@/shared/ui/media/QrCode.vue';
 import { coreSecurity, type CoreMfaStatus, type CoreTotpSetup } from '@/shared/api/core/security';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from './useAdminOperation';
+import { requestSecurityConfirmation } from './securityConfirmation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -17,12 +15,10 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 const { t, locale } = useI18n();
-const router = useRouter();
-const auth = useAdminAuthStore();
+const confirmAgain = inject(requestSecurityConfirmation);
 const reads = useAdminOperation();
 const actions = useAdminOperation();
 const status = ref<CoreMfaStatus | null>(null);
@@ -32,7 +28,6 @@ const mode = ref<'setup' | 'regenerate' | 'disable' | 'codes' | null>(null);
 const setup = ref<CoreTotpSetup | null>(null);
 const codes = ref<string[]>([]);
 const code = ref('');
-const password = ref('');
 const busy = ref(false);
 const formError = ref('');
 const recentRequired = ref(false);
@@ -58,7 +53,6 @@ function close(): void {
   setup.value = null;
   codes.value = [];
   code.value = '';
-  password.value = '';
   formError.value = '';
   recentRequired.value = false;
   copied.value = false;
@@ -115,10 +109,8 @@ async function submit(): Promise<void> {
   const request = actions.begin();
   const action = mode.value;
   const enteredCode = code.value;
-  const enteredPassword = password.value;
   busy.value = true;
   code.value = '';
-  password.value = '';
   formError.value = '';
   recentRequired.value = false;
   try {
@@ -127,7 +119,7 @@ async function submit(): Promise<void> {
         ? await coreSecurity.confirm(setup.value!.setupId, enteredCode)
         : action === 'regenerate'
           ? await coreSecurity.regenerate(enteredCode)
-          : await coreSecurity.disable(enteredPassword || null, enteredCode);
+          : await coreSecurity.disable(null, enteredCode);
     if (!actions.current(request)) return;
     setup.value = null;
     if (result) {
@@ -146,13 +138,10 @@ async function submit(): Promise<void> {
     if (actions.current(request)) busy.value = false;
   }
 }
-async function signInAgain(): Promise<void> {
+function confirmIdentityAgain(): void {
   if (busy.value) return;
-  const done = auth.logout();
-  const epoch = coreAdminSession.epoch();
-  await done;
-  if (coreAdminSession.epoch() === epoch)
-    await router.replace({ name: 'admin-login', query: { redirect: '/admin/security/mfa' } });
+  close();
+  void confirmAgain?.();
 }
 onMounted(load);
 </script>
@@ -180,6 +169,7 @@ onMounted(load);
       <AppPageHeader
         :title="$t('security.mfaTitle')"
         :heading-level="2"
+        title-visually-hidden
         size="m"
       >
         <template #status>
@@ -307,14 +297,6 @@ onMounted(load);
           <p v-if="mode === 'disable'">{{ $t('coreSecurity.disableWarning') }}</p>
           <p v-if="mode === 'regenerate'">{{ $t('coreSecurity.regenerateWarning') }}</p>
           <template v-if="mode !== 'setup' || setup">
-            <AppPasswordInput
-              v-if="mode === 'disable'"
-              id="core-disable-password"
-              v-model="password"
-              :label="$t('security.currentPassword')"
-              :hint="$t('coreSecurity.passwordOptional')"
-              autocomplete="current-password"
-            />
             <AppInput
               id="core-mfa-code"
               v-model="code"
@@ -355,9 +337,9 @@ onMounted(load);
           <AppButton
             v-if="recentRequired"
             variant="secondary"
-            @click="signInAgain"
+            @click="confirmIdentityAgain"
           >
-            {{ $t('coreSecurity.signInAgain') }}
+            {{ $t('coreSecurity.confirmIdentityTitle') }}
           </AppButton>
         </form>
       </template>

@@ -15,7 +15,6 @@ import { useNotifications } from '@/modules/notifications/useNotifications';
 import { useParentWorkspace } from '@/modules/education/parent/workspace';
 import CommandPalette from './CommandPalette.vue';
 import OperationsCenterDrawer from './OperationsCenterDrawer.vue';
-import UndoToastHost from './UndoToastHost.vue';
 
 const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
@@ -36,7 +35,9 @@ const historyPath = computed(() =>
       }
     : studentMode.value
       ? '/student/notifications'
-      : '/notifications-center',
+      : isEducation.value
+        ? '/notifications'
+        : '/notifications-center',
 );
 
 watch(
@@ -46,11 +47,12 @@ watch(
     coreAdminSessionEpoch,
     parentMode,
     parentStudentId,
+    () => operations.notificationsAvailable,
     () => adminAuth.isAuthenticated && adminAuth.can('notifications.use'),
   ],
-  ([organizationId, personId, , parent, studentId, canUse]) => {
+  ([organizationId, personId, , parent, studentId, available, canUse]) => {
     const scope =
-      organizationId && personId && canUse && (!parent || studentId)
+      organizationId && personId && canUse && available === true && (!parent || studentId)
         ? { organizationId, personId, studentId }
         : null;
     notifications.setScope(scope, coreAdminSession.sessionId());
@@ -79,7 +81,12 @@ watch(
         active = false;
         unsubscribe();
       });
-      await operations.ensureOrganization();
+      try {
+        await operations.ensureOrganization();
+      } catch {
+        // The destination or operations drawer owns the visible retry state.
+        return;
+      }
       if (!active) return;
       void operations.syncOperations().catch(() => undefined);
     } else {
@@ -112,12 +119,14 @@ watch(
     v-if="notifications.scope"
     v-model="notifications.panelOpen"
     :title="$t('nav.notifications')"
-    size="l"
+    size="m"
   >
     <NotificationsCenterView
+      preview
       :organization-id="notifications.scope.organizationId"
       :person-id="notifications.scope.personId"
       :parent-student-id="notifications.scope.studentId"
+      :timezone="adminAuth.identity?.timezone || undefined"
       :education="isEducation"
       :student="studentMode"
     />
@@ -127,11 +136,10 @@ watch(
         variant="secondary"
         @click="notifications.panelOpen = false"
       >
-        {{ $t('workspace.notificationsHistory') }}
+        {{ $t('workspace.notificationsViewAll') }}
       </AppButton>
     </template>
   </AppDialog>
-  <UndoToastHost />
   <GlobalMediaHost />
   <GlobalMiniPlayer />
 </template>

@@ -143,6 +143,12 @@ export const educationRoutes: RouteRecordRaw[] = [
         meta: { educationTab: 'more' },
       },
       {
+        path: '/education/profile',
+        name: 'education-profile',
+        component: () => import('./EducationProfileView.vue'),
+        meta: { educationTab: 'more' },
+      },
+      {
         path: '/lessons/new',
         name: 'education-create-lesson',
         component: create,

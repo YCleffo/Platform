@@ -171,13 +171,13 @@ const { t } = useI18n();
 .app-form-page__form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-20);
+  gap: var(--gap-blocks);
 }
 
 .app-form-page__content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-20);
+  gap: var(--gap-blocks);
 }
 
 .app-form-page__unsaved,

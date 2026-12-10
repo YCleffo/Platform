@@ -55,6 +55,7 @@ services:
 
   s3-init-test:
     image: platform-backend:latest
+    profiles: [setup]
     pull_policy: never
     restart: 'no'
     entrypoint: [php, /app/bin/s3-init.php]
@@ -121,7 +122,6 @@ services:
     depends_on:
       postgres-test: {condition: service_healthy}
       redis-test: {condition: service_healthy}
-      s3-init-test: {condition: service_completed_successfully}
     healthcheck:
       test: [CMD, curl, --fail, --silent, --max-time, '2', 'http://127.0.0.1/health/live']
       interval: 2s

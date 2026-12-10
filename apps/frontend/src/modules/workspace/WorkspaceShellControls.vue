@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance } from 'vue';
 import type { Router } from 'vue-router';
-import { Bell, ChevronLeft, Clock, Layers, Trash2 } from '@/shared/ui/icons';
+import { Bell, ChevronLeft, Clock, Layers, LayoutGrid, Trash2 } from '@/shared/ui/icons';
 import { i18n } from '@/shared/i18n';
 import { shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { useNotifications } from '@/modules/notifications/useNotifications';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { useToast } from '@/shared/composables/useToast';
 import { useOperationsCenter } from './useOperationsCenter';
 
 const props = withDefaults(
@@ -33,6 +35,23 @@ const props = withDefaults(
 const vm = getCurrentInstance();
 const operations = useOperationsCenter();
 const notifications = useNotifications();
+const auth = useAdminAuthStore();
+const toast = useToast();
+const notificationsOffline = computed(
+  () =>
+    operations.notificationsAvailable === false &&
+    auth.isAuthenticated &&
+    auth.can('notifications.use') &&
+    !!operations.organizationId,
+);
+
+function openNotifications(): void {
+  if (notificationsOffline.value) {
+    toast.show(t('workspace.notificationServiceUnavailable'), 'warning');
+  } else {
+    notifications.panelOpen = true;
+  }
+}
 
 function t(key: string): string {
   return String(i18n.global.t(key));
@@ -111,15 +130,19 @@ function goBack(): void {
     </AppIconButton>
 
     <AppIconButton
-      v-if="showNotifications && notifications.scope"
-      aria-haspopup="dialog"
+      v-if="showNotifications && (notifications.scope || notificationsOffline)"
+      :aria-haspopup="notificationsOffline ? undefined : 'dialog'"
       class="ws-shell-controls__icon-btn"
-      :label="t('nav.notifications') + ': ' + notifications.unreadCount"
+      :label="
+        notificationsOffline
+          ? t('workspace.notificationServiceUnavailable')
+          : t('nav.notifications') + ': ' + notifications.unreadCount
+      "
       :variant="notificationsVariant"
       round
       size="s"
       data-testid="shell-notifications-link"
-      @click="notifications.panelOpen = true"
+      @click="openNotifications"
     >
       <Bell
         :size="18"
@@ -132,6 +155,20 @@ function goBack(): void {
       >
         {{ Math.min(notifications.unreadCount, 99) }}
       </span>
+    </AppIconButton>
+
+    <AppIconButton
+      v-if="showWorkspaceLinks"
+      :to="{ name: 'workspace-modules' }"
+      class="ws-shell-controls__icon-link ws-shell-controls__desktop-only"
+      :label="t('workspace.moduleDirectory')"
+      size="s"
+      data-testid="shell-modules-link"
+    >
+      <LayoutGrid
+        :size="18"
+        aria-hidden="true"
+      />
     </AppIconButton>
 
     <AppIconButton

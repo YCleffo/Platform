@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import {
-  workspaceApi,
   type WorkspaceSearchCategory,
   type WorkspaceSearchItem,
   type WorkspaceSearchScope,
 } from '@/shared/api/workspaceApi';
-import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
@@ -17,6 +15,8 @@ import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import { useOperationsCenter } from './useOperationsCenter';
+import { useWorkspaceSearch, WORKSPACE_SEARCH_PAGE_SIZE } from './useWorkspaceSearch';
+import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
 const CATEGORIES: readonly WorkspaceSearchCategory[] = [
   'all',
@@ -47,19 +47,15 @@ const category = ref<string>(
 );
 const scope = ref<WorkspaceSearchScope>(route.query.scope === 'all' ? 'all' : 'current_org');
 
-const loading = ref(false);
-const error = ref('');
-const total = ref(0);
+const { response, loading, error, search, reset } = useWorkspaceSearch();
 const offset = ref(0);
-const hasMore = ref(false);
-const items = ref<WorkspaceSearchItem[]>([]);
-const facets = ref<Record<string, number>>({});
+const items = computed(() => response.value?.items ?? []);
+const total = computed(() => response.value?.total ?? items.value.length);
+const hasMore = computed(() => response.value?.hasMore === true);
+const facets = computed(() => response.value?.facets ?? {});
 const activeResultIndex = ref(0);
 const hasSearched = ref(false);
-
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-let controller: AbortController | null = null;
-const pageSize = 40;
+const pageSize = WORKSPACE_SEARCH_PAGE_SIZE;
 
 interface HighlightSegment {
   text: string;
@@ -126,43 +122,18 @@ const groupedResults = computed<SearchResultGroup[]>(() => {
 
 const searchActive = computed(() => query.value.trim().length > 0 || category.value !== 'all');
 
-async function runSearch(nextOffset = 0): Promise<void> {
-  controller?.abort();
-  controller = new AbortController();
-  const signal = controller.signal;
-
-  loading.value = true;
-  error.value = '';
+function requestPage(nextOffset: number, immediate: boolean): void {
+  activeResultIndex.value = 0;
   hasSearched.value = true;
   offset.value = nextOffset;
-  try {
-    await operations.ensureOrganization();
-    if (signal.aborted) return;
-    const res = await workspaceApi.search(
-      {
-        q: query.value.trim(),
-        category: category.value,
-        scope: scope.value,
-        limit: pageSize,
-        offset: nextOffset,
-        organizationId: operations.organizationId,
-      },
-      signal,
-    );
-    if (signal.aborted) return;
-    items.value = res.items ?? [];
-    total.value = res.total ?? items.value.length;
-    hasMore.value = res.hasMore === true;
-    facets.value = res.facets ?? {};
-    activeResultIndex.value = 0;
-  } catch (caught) {
-    if (signal.aborted || (caught instanceof DOMException && caught.name === 'AbortError')) return;
-    error.value = resolveErrorMessage(caught);
-  } finally {
-    if (!signal.aborted) {
-      loading.value = false;
-    }
-  }
+  search(
+    { q: query.value, category: category.value, scope: scope.value, offset: nextOffset },
+    immediate,
+  );
+}
+
+function runSearch(nextOffset = 0): void {
+  requestPage(nextOffset, true);
 }
 
 function syncUrlAndSearch(immediate = false): void {
@@ -174,18 +145,7 @@ function syncUrlAndSearch(immediate = false): void {
     },
   });
 
-  if (debounceTimer) {
-    clearTimeout(debounceTimer);
-    debounceTimer = null;
-  }
-
-  if (immediate) {
-    void runSearch();
-  } else {
-    debounceTimer = setTimeout(() => {
-      void runSearch();
-    }, 200);
-  }
+  requestPage(0, immediate);
 }
 
 function selectCategory(cat: string): void {
@@ -200,17 +160,11 @@ function setScope(next: string): void {
 }
 
 function resetSearch(): void {
-  controller?.abort();
+  reset();
   query.value = '';
   category.value = 'all';
   scope.value = 'current_org';
-  items.value = [];
-  facets.value = {};
-  total.value = 0;
   offset.value = 0;
-  hasMore.value = false;
-  loading.value = false;
-  error.value = '';
   hasSearched.value = false;
   void router.replace({ query: {} });
 }
@@ -243,12 +197,20 @@ function onSearchKeydown(event: KeyboardEvent): void {
 }
 
 watch(
-  () => route.query.q,
-  (nextQ) => {
-    const normalized = typeof nextQ === 'string' ? nextQ : '';
-    if (normalized !== query.value) {
-      query.value = normalized;
-      void runSearch();
+  () => [route.query.q, route.query.category, route.query.scope],
+  ([nextQ, nextCategory, nextScope]) => {
+    const q = typeof nextQ === 'string' ? nextQ : '';
+    const cat = typeof nextCategory === 'string' ? nextCategory : 'all';
+    const next = nextScope === 'all' ? 'all' : 'current_org';
+    if (q === query.value.trim() && cat === category.value && next === scope.value) return;
+    query.value = q;
+    category.value = cat;
+    scope.value = next;
+    if (searchActive.value) runSearch();
+    else {
+      reset();
+      offset.value = 0;
+      hasSearched.value = false;
     }
   },
 );
@@ -256,30 +218,17 @@ watch(
 watch(
   () => operations.organizationId,
   (organizationId) => {
-    controller?.abort();
-    items.value = [];
-    facets.value = {};
-    total.value = 0;
     offset.value = 0;
-    hasMore.value = false;
-    loading.value = false;
-    error.value = '';
     if (organizationId && hasSearched.value && (query.value.trim() || category.value !== 'all')) {
-      void runSearch();
+      runSearch();
     }
   },
 );
 
 onMounted(() => {
-  void operations.ensureOrganization();
   if (query.value.trim() || category.value !== 'all') {
-    void runSearch();
+    runSearch();
   }
-});
-
-onBeforeUnmount(() => {
-  controller?.abort();
-  if (debounceTimer) clearTimeout(debounceTimer);
 });
 </script>
 
@@ -287,6 +236,7 @@ onBeforeUnmount(() => {
   <AppCollectionPage
     class="ws-search"
     :title="$t('workspace.searchTitle')"
+    title-visually-hidden
     :loading="loading"
     :error="error || null"
     :empty="
@@ -323,6 +273,7 @@ onBeforeUnmount(() => {
     </template>
 
     <template #toolbar>
+      <WorkspaceNavigation />
       <AppToolbar>
         <template #filters>
           <form

@@ -40,6 +40,7 @@ const { locale } = useI18n();
         :model-value="quantities[line.id]"
         :label="line.description"
         type="number"
+        stepper
         min="0"
         :max="line.remaining"
         step="1"

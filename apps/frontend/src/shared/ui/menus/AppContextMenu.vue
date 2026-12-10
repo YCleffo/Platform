@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { MoreHorizontal } from '@/shared/ui/icons';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import AppIconButton from '../actions/AppIconButton.vue';
 import AppMenu from './AppMenu.vue';
-import type { MenuItem } from './types';
+import { CONTEXT_MENU_MODAL_QUERY, type MenuItem } from './types';
 import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 
 type ContextEvent = MouseEvent | KeyboardEvent | PointerEvent;
@@ -16,11 +17,13 @@ const props = withDefaults(
     items?: readonly MenuItem[];
     quickActions?: readonly MenuItem[];
     itemsFor?: (target: HTMLElement) => readonly MenuItem[] | undefined;
+    sourceFor?: (target: HTMLElement) => HTMLElement | null;
     label: string;
     as?: 'div' | 'li' | 'article' | 'section';
     showTrigger?: boolean;
     triggerSize?: 's' | 'm' | 'l';
     contextual?: boolean;
+    documentWide?: boolean;
     searchable?: boolean;
     disabled?: boolean;
     beforeOpen?: (context: { target: HTMLElement; event: ContextEvent }) => Promise<void> | void;
@@ -29,11 +32,13 @@ const props = withDefaults(
     items: () => [],
     quickActions: () => [],
     itemsFor: undefined,
+    sourceFor: undefined,
     searchable: false,
     as: undefined,
     showTrigger: false,
     triggerSize: 's',
     contextual: true,
+    documentWide: false,
     disabled: false,
     beforeOpen: undefined,
   },
@@ -48,6 +53,14 @@ const hasCommands = computed(() => hasAction(menuItems.value));
 const open = ref(false);
 const point = ref<{ x: number; y: number } | null>(null);
 const anchor = ref<HTMLElement | null>(null);
+const mobile = useMediaQuery(CONTEXT_MENU_MODAL_QUERY);
+const popupRole = computed(() => (mobile.value ? 'dialog' : 'menu'));
+const popupId = computed(() => (mobile.value ? `${menuId}-dialog` : menuId));
+const source = computed(() => {
+  const target = activeTarget.value;
+  if (!target || target.matches('main, [data-app-scroll-panel]')) return null;
+  return props.sourceFor ? props.sourceFor(target) : target;
+});
 const initialFocus = ref<'first' | 'last'>('first');
 let pressTimer: ReturnType<typeof setTimeout> | undefined;
 let pressStart: { id: number; x: number; y: number; target: HTMLElement } | null = null;
@@ -56,20 +69,15 @@ let suppressContextUntil = 0;
 let suppressClickUntil = 0;
 let generation = 0;
 
-const EXCLUDED = [
-  'input',
+const NATIVE_CONTEXT = [
+  'input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])',
   'textarea',
-  'select',
   '[contenteditable]:not([contenteditable="false"])',
-  'a',
-  'button',
-  '[role="menu"]',
-  '[role="dialog"]',
-  'dialog',
-  '.app-dialog',
   '[data-native-context]',
   '[data-no-context-menu]',
 ].join(', ');
+const TOUCH_EXCLUDED =
+  'a, button, select, input, [role="menu"], [role="dialog"], dialog, .app-dialog';
 
 function menuTarget(event: Event): HTMLElement | null {
   const target = event.target;
@@ -91,11 +99,11 @@ function scopedTrigger(target: HTMLElement | null): HTMLElement | null {
   return button && area.value?.contains(button) ? button : null;
 }
 
-function eligible(target: HTMLElement): boolean {
-  const excluded = target.closest(EXCLUDED);
-  // Dialogs nested in a broad wrapper keep their native menu. A local menu
-  // inside a dialog is scoped to its own surface and may open normally.
-  return !!area.value && (!!scopedTrigger(target) || !excluded || !area.value.contains(excluded));
+function eligible(target: HTMLElement, pointerMenu = false): boolean {
+  if (!area.value || target.closest(NATIVE_CONTEXT)) return false;
+  if (pointerMenu) return true;
+  const excluded = target.closest(TOUCH_EXCLUDED);
+  return !!scopedTrigger(target) || !excluded || !area.value.contains(excluded);
 }
 
 function isCompletedPress(target: HTMLElement | null): boolean {
@@ -136,7 +144,7 @@ async function openAt(
 
 async function show(event: ContextEvent): Promise<void> {
   if (!props.contextual || props.disabled) return;
-  if (event.defaultPrevented || (event.shiftKey && event instanceof MouseEvent)) return;
+  if (event.defaultPrevented || (event.shiftKey && event.type === 'contextmenu')) return;
   const target = menuTarget(event);
   if (
     event.type === 'contextmenu' &&
@@ -148,9 +156,13 @@ async function show(event: ContextEvent): Promise<void> {
     event.stopPropagation();
     return;
   }
-  if (!target || !eligible(target) || !hasAction(commandsAt(target))) return;
+  const pointerMenu =
+    event.type === 'contextmenu' && !('pointerType' in event && event.pointerType === 'touch');
+  if (!target || !eligible(target, pointerMenu) || !hasAction(commandsAt(target))) return;
+  if (target.closest('[inert]')) return;
   event.preventDefault();
   event.stopPropagation();
+  if (document.getElementById(`${menuId}-layer`)?.contains(target)) return;
   const rect = target.getBoundingClientRect();
   await openAt(
     target,
@@ -231,9 +243,9 @@ function triggerAttrs(key: string | number) {
   return {
     'data-context-trigger': menuId,
     'data-context-key': String(key),
-    'aria-haspopup': 'menu' as const,
+    'aria-haspopup': popupRole.value,
     'aria-expanded': active,
-    'aria-controls': active ? menuId : undefined,
+    'aria-controls': active ? popupId.value : undefined,
     'aria-keyshortcuts': shortcutAria('contextMenu'),
     onClick: toggleTrigger,
   };
@@ -263,7 +275,16 @@ watch([hasCommands, () => props.disabled], ([available, disabled]) => {
     cancelPress();
   }
 });
+function showOutsideArea(event: MouseEvent): void {
+  if (!props.documentWide) return;
+  const target = menuTarget(event);
+  if (target && !area.value?.contains(target)) void show(event);
+}
+onMounted(() => {
+  if (props.documentWide) document.addEventListener('contextmenu', showOutsideArea);
+});
 onBeforeUnmount(() => {
+  document.removeEventListener('contextmenu', showOutsideArea);
   generation++;
   cancelPress();
 });
@@ -290,10 +311,10 @@ onBeforeUnmount(() => {
       :size="triggerSize"
       :disabled="disabled"
       :data-context-trigger="menuId"
-      aria-haspopup="menu"
+      :aria-haspopup="popupRole"
       :aria-keyshortcuts="shortcutAria('contextMenu')"
       :aria-expanded="open"
-      :aria-controls="open ? menuId : undefined"
+      :aria-controls="open ? popupId : undefined"
       @click="toggleTrigger"
     >
       <MoreHorizontal
@@ -312,6 +333,7 @@ onBeforeUnmount(() => {
       :point="point"
       :searchable="searchable"
       :initial-focus="initialFocus"
+      :source="source"
       context-menu
       :close-on-anchor="!showTrigger && !itemsFor"
       @select="emit('select', $event, activeTarget)"

@@ -1,5 +1,7 @@
 # Обновление баз данных
 
+Русский · [English](SAFE_DATABASE_UPGRADE.en.md)
+
 Core и Commercial обновляются независимо. План Core использует SQL-файлы `apps/backend/migrations` и общую блокировку PostgreSQL. Commercial использует миграции Doctrine из `apps/control-plane/migrations`. После обновления сверьте каталог PostgreSQL с источниками схемы.
 
 ## Порядок
@@ -17,13 +19,12 @@ docker compose --profile control stop backend backend-fast backend-realtime back
 ```powershell
 docker compose --profile control up -d --wait postgres control-postgres redis mailpit
 python scripts/database/migrate.py core
-docker compose --profile control up -d --no-deps control-plane
 python scripts/database/migrate.py commercial
 python scripts/database/provision-runtime-roles.py
 docker compose --profile control up -d --wait --wait-timeout 120
 ```
 
-План Core выполняется транзакционно. Неизвестная запись истории или изменение SHA-256 применённой миграции модуля прерывает запуск. Для установки Education задайте `EDUCATION_ENABLED=1` до миграций и выдачи ролей. Скрипт сверяет принадлежность PostgreSQL-контейнера проекту и имя базы. Core запускает миграции в одноразовом контейнере с учётными данными владельца поверх существующей базы.
+План Core выполняется транзакционно. Неизвестная запись истории или изменение SHA-256 применённой миграции модуля прерывает запуск. Для установки Education задайте `EDUCATION_ENABLED=1` до миграций и выдачи ролей. Скрипт сверяет принадлежность PostgreSQL-контейнера проекту и имя базы. Core и Commercial запускают миграции из образов целевого выпуска в одноразовых контейнерах с учётными данными владельца. Compose удаляет эти контейнеры после выхода.
 
 ## Проверка
 

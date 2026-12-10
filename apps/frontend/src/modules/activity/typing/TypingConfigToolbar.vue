@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { computed, useId } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import { TEXT_LIMITS } from '@/shared/validation/textLimits';
-import { actT } from '../activityI18n';
-import type { TypingArenaConfig, TypingLanguage } from './typingEngine';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
+import { actT, typingSubmodeLabel } from '../activityI18n';
+import type { TypingArenaConfig, TypingLanguage, TypingSubmode } from './typingEngine';
 
 const props = defineProps<{
   config: TypingArenaConfig;
@@ -16,6 +19,25 @@ const props = defineProps<{
 }>();
 
 const customTextDraft = defineModel<string>('customTextDraft', { required: true });
+const toolbarId = useId();
+const modes = computed(() =>
+  (['time', 'words', 'quote', 'zen', 'custom'] as const).map((value) => ({
+    value,
+    label: typingSubmodeLabel(value),
+  })),
+);
+const timeLimits = computed(() =>
+  [15, 30, 60, 120].map((value) => ({
+    value: String(value),
+    label: duration(value),
+  })),
+);
+const wordCounts = [10, 25, 50, 100].map((value) => ({
+  value: String(value),
+  label: String(value),
+}));
+const languages = ['en', 'ru'].map((value) => ({ value, label: value.toUpperCase() }));
+const duration = (value: number) => `${value} ${actT('typingSeconds')}`;
 
 const emit = defineEmits<{
   'update-config': [patch: Partial<TypingArenaConfig>];
@@ -30,115 +52,89 @@ const emit = defineEmits<{
     class="uact-arena__toolbar"
     :class="{ 'uact-arena__toolbar--dimmed': props.dimmed }"
   >
-    <div class="uact-arena__group">
-      <button
-        v-for="sub in ['time', 'words', 'quote', 'zen', 'custom'] as const"
-        :key="sub"
-        type="button"
-        class="uact-arena__pill"
-        :class="{ 'uact-arena__pill--active': props.config.submode === sub }"
-        @click="emit('update-config', { submode: sub })"
-      >
-        {{
-          actT(
-            sub === 'time'
-              ? 'typingSubmodeTime'
-              : sub === 'words'
-                ? 'typingSubmodeWords'
-                : sub === 'quote'
-                  ? 'typingSubmodeQuote'
-                  : sub === 'zen'
-                    ? 'typingSubmodeZen'
-                    : 'typingSubmodeCustom',
-          )
-        }}
-      </button>
-    </div>
-
-    <div
+    <AppTabs
+      class="uact-arena__modes"
+      data-typing-selection="mode"
+      :label="actT('typingPracticeMode')"
+      :model-value="props.config.submode"
+      :items="modes"
+      size="s"
+      scrollable
+      @update:model-value="emit('update-config', { submode: $event as TypingSubmode })"
+    />
+    <AppRadioGroup
       v-if="props.config.submode === 'time'"
-      class="uact-arena__group"
-    >
-      <button
-        v-for="sec in [15, 30, 60, 120]"
-        :key="sec"
-        type="button"
-        class="uact-arena__pill"
-        :class="{ 'uact-arena__pill--active': props.config.timeLimitSeconds === sec }"
-        @click="emit('update-config', { timeLimitSeconds: sec })"
-      >
-        {{ sec }}s
-      </button>
-    </div>
-
-    <div
+      data-typing-selection="time"
+      :name="`${toolbarId}-time`"
+      :label="actT('typingTime')"
+      :model-value="String(props.config.timeLimitSeconds)"
+      :options="timeLimits"
+      variant="segmented"
+      hide-label
+      @update:model-value="emit('update-config', { timeLimitSeconds: Number($event) })"
+    />
+    <AppRadioGroup
       v-else-if="props.config.submode === 'words'"
-      class="uact-arena__group"
-    >
-      <button
-        v-for="wc in [10, 25, 50, 100]"
-        :key="wc"
-        type="button"
-        class="uact-arena__pill"
-        :class="{ 'uact-arena__pill--active': props.config.wordCount === wc }"
-        @click="emit('update-config', { wordCount: wc })"
-      >
-        {{ wc }}
-      </button>
-    </div>
+      data-typing-selection="words"
+      :name="`${toolbarId}-words`"
+      :label="actT('typingWords')"
+      :model-value="String(props.config.wordCount)"
+      :options="wordCounts"
+      variant="segmented"
+      hide-label
+      @update:model-value="emit('update-config', { wordCount: Number($event) })"
+    />
 
     <div
       v-if="props.config.submode === 'time' || props.config.submode === 'words'"
       class="uact-arena__group"
     >
-      <button
-        type="button"
-        class="uact-arena__pill"
-        :class="{ 'uact-arena__pill--active': props.config.punctuation }"
+      <AppButton
+        size="s"
+        variant="secondary"
+        :aria-pressed="props.config.punctuation"
         @click="emit('update-config', { punctuation: !props.config.punctuation })"
       >
         {{ actT('typingPunctuation') }}
-      </button>
-      <button
-        type="button"
-        class="uact-arena__pill"
-        :class="{ 'uact-arena__pill--active': props.config.numbers }"
+      </AppButton>
+      <AppButton
+        size="s"
+        variant="secondary"
+        :aria-pressed="props.config.numbers"
         @click="emit('update-config', { numbers: !props.config.numbers })"
       >
         {{ actT('typingNumbers') }}
-      </button>
-      <button
+      </AppButton>
+      <AppButton
         v-for="diff in [1, 2, 3] as const"
         :key="diff"
-        type="button"
-        class="uact-arena__pill"
-        :class="{ 'uact-arena__pill--active': props.config.difficulty === diff }"
+        size="s"
+        variant="secondary"
+        :aria-pressed="props.config.difficulty === diff"
         @click="emit('update-config', { difficulty: diff })"
       >
-        L{{ diff }}
-      </button>
+        {{ actT('typingLevelNumber').replace('{level}', String(diff)) }}
+      </AppButton>
     </div>
 
-    <div class="uact-arena__group">
-      <button
-        v-for="lang in ['en', 'ru'] as const"
-        :key="lang"
-        type="button"
-        class="uact-arena__pill"
-        :class="{ 'uact-arena__pill--active': props.config.language === lang }"
-        @click="emit('update-config', { language: lang })"
-      >
-        {{ lang.toUpperCase() }}
-      </button>
-      <button
-        type="button"
-        class="uact-arena__pill"
-        :class="{ 'uact-arena__pill--active': props.zenFocusMode }"
-        @click="emit('toggle-focus')"
-      >
-        {{ actT('typingFocusMode') }}
-      </button>
-    </div>
+    <AppRadioGroup
+      data-typing-selection="language"
+      :name="`${toolbarId}-language`"
+      :label="actT('typingPracticeLanguage')"
+      :model-value="props.config.language"
+      :options="languages"
+      variant="segmented"
+      hide-label
+      @update:model-value="emit('update-config', { language: $event as TypingLanguage })"
+    />
+    <AppButton
+      size="s"
+      variant="secondary"
+      :aria-pressed="props.zenFocusMode"
+      @click="emit('toggle-focus')"
+    >
+      {{ actT('typingFocusMode') }}
+    </AppButton>
   </div>
 
   <div
@@ -148,7 +144,11 @@ const emit = defineEmits<{
     <AppBadge variant="primary">{{ actT('typingAssignedLocked') }}</AppBadge>
     <span>
       {{ props.language.toUpperCase() }} ·
-      {{ props.timeLimitSeconds > 0 ? `${props.timeLimitSeconds}s` : `${props.config.wordCount}w` }}
+      {{
+        props.timeLimitSeconds > 0
+          ? duration(props.timeLimitSeconds)
+          : `${actT('typingWords')} ${props.config.wordCount}`
+      }}
     </span>
   </div>
 
@@ -156,11 +156,12 @@ const emit = defineEmits<{
     v-if="props.showCustomEditor && !props.assigned"
     class="uact-arena__custom-box"
   >
-    <textarea
+    <AppInput
+      :id="`${toolbarId}-custom-text`"
       v-model="customTextDraft"
       class="uact-arena__custom-input"
-      rows="3"
-      :maxlength="TEXT_LIMITS.multiline"
+      multiline
+      :label="actT('typingSubmodeCustom')"
       :placeholder="actT('typingCustomTextPlaceholder')"
     />
     <AppButton
@@ -177,6 +178,7 @@ const emit = defineEmits<{
 .uact-arena__toolbar {
   display: flex;
   flex-wrap: wrap;
+  min-inline-size: 0;
   gap: var(--space-10);
   padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-control-m);
@@ -196,37 +198,15 @@ const emit = defineEmits<{
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-  padding-right: var(--space-10);
-  border-right: 1px solid var(--border);
 }
 
-.uact-arena__group:last-child {
-  border-right: none;
-  padding-right: 0;
+.uact-arena__modes {
+  inline-size: 100%;
 }
 
-.uact-arena__pill {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-2);
-  padding: var(--space-4) var(--space-10);
-  border-radius: var(--radius-control-s);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  cursor: pointer;
-  transition: var(--theme-transition);
-}
-
-.uact-arena__pill:hover {
-  color: var(--text-1);
-  background: var(--bg);
-}
-
-.uact-arena__pill--active {
-  color: var(--accent);
-  background: var(--bg);
-  border-color: var(--accent-text);
+.uact-arena__toolbar > fieldset {
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .uact-arena__assigned-banner {
@@ -252,12 +232,6 @@ const emit = defineEmits<{
 }
 
 .uact-arena__custom-input {
-  width: 100%;
-  padding: var(--space-10) var(--space-12);
-  border-radius: var(--radius-control-m);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-1);
-  font-family: var(--font-mono);
+  inline-size: 100%;
 }
 </style>

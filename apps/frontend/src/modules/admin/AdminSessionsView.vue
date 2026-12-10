@@ -85,6 +85,7 @@ onMounted(load);
     class="core-sessions"
     :title="$t('coreSecurity.sessionsTitle')"
     :heading-level="2"
+    title-visually-hidden
     header-size="m"
     :loading="loading"
     loading-variant="card"

@@ -10,14 +10,13 @@ import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
 import { usePresenceHeartbeat } from '@/core/admin/usePresenceHeartbeat';
 import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 import { cachedAdminGet } from './adminCache';
-import AdminSidebar from './AdminSidebar.vue';
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
+import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
 import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
-import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import { LayoutGrid, LogOut, ShieldCheck } from '@/shared/ui/icons';
+import { Inbox, Layers, LayoutGrid, LogOut, Trash2 } from '@/shared/ui/icons';
 import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
 
 import {
@@ -25,7 +24,6 @@ import {
   filterAdminSections,
   normalizeAdminRouteName,
 } from './adminNavigation';
-import { useAdminSidebar } from './useAdminSidebar';
 
 const auth = useAdminAuthStore();
 usePresenceHeartbeat();
@@ -43,8 +41,6 @@ const prefetchGuard = useAdminOperation();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
-const { collapsed, resizing, sidebarWidth, sidebarStyle, toggleSidebar, startResize, resizeBy } =
-  useAdminSidebar();
 
 const sections = computed(() => createAdminSections((key) => t(key)));
 const visibleSections = computed(() =>
@@ -68,20 +64,38 @@ const navigation = computed(() =>
     ),
   ),
 );
-const groups = computed<MenuGroup[]>(() => [
-  ...visibleSections.value
-    .map((section) => ({
-      key: section.key,
-      title: section.title,
-      links: menuLinks(section.items.filter((item) => !mobileDestinations.includes(item.name))),
-    }))
-    .filter((group) => group.links.length),
+const workspaceGroups = computed<MenuGroup[]>(() => [
+  ...visibleSections.value.map((section) => ({
+    key: section.key,
+    title: section.title,
+    links: menuLinks(section.items),
+  })),
   {
     key: 'site',
     title: t('nav.main'),
-    links: [{ routeName: 'catalog', label: t('admin.customerSite'), icon: LayoutGrid }],
+    links: [
+      { routeName: 'workspace', label: t('nav.workspace'), icon: Layers },
+      { routeName: 'workspace-modules', label: t('workspace.moduleDirectory'), icon: Layers },
+      { routeName: 'drive', label: t('nav.drive'), icon: Inbox },
+      { routeName: 'trash', label: t('nav.trash'), icon: Trash2 },
+      { routeName: 'catalog', label: t('admin.customerSite'), icon: LayoutGrid },
+    ],
   },
 ]);
+const groups = computed(() =>
+  workspaceGroups.value
+    .map((group) => ({
+      ...group,
+      links: group.links.filter((link) => !mobileDestinations.includes(link.routeName)),
+    }))
+    .filter((group) => group.links.length),
+);
+const sidebar = computed<WorkspaceSidebar>(() => ({
+  id: 'admin',
+  label: t('admin.navigation'),
+  home: { name: 'admin-dashboard' },
+  groups: workspaceGroups.value,
+}));
 const activeRoute = computed(() => normalizeAdminRouteName(route.name));
 const currentLabel = computed(
   () =>
@@ -89,9 +103,16 @@ const currentLabel = computed(
       .flatMap((section) => section.items)
       .find((item) => item.name === activeRoute.value)?.label ?? t('admin.title'),
 );
-const headerCrumbs = computed(() =>
-  breadcrumbs(route.name, route.params, (key) => t(key), currentLabel.value),
-);
+const pageLabel = computed(() => {
+  if (route.name === 'admin-dashboard') return t('admin.dashboardTitle');
+  if (route.name === 'admin-superadmin') return t('platformAdmin.title');
+  if (activeRoute.value === 'admin-security' || activeRoute.value === 'admin-profile')
+    return currentLabel.value;
+  return (
+    breadcrumbs(route.name, route.params, (key) => t(key), currentLabel.value).at(-1)?.label ??
+    currentLabel.value
+  );
+});
 const identityTitle = computed(() => auth.identity?.account.id);
 const identityText = computed(
   () => auth.displayName || auth.identity?.roles.join(' · ') || t('admin.operator'),
@@ -145,40 +166,18 @@ onMounted(() => {
   <AppWorkspaceShell
     class="admin"
     main-id="admin-main"
-    :desktop-min="961"
     :items="navigation"
     :active-route="activeRoute"
     :groups="groups"
-    :sidebar-width="sidebarStyle['--admin-sidebar-width']"
-    :sidebar-resizing="resizing"
+    :sidebar="sidebar"
+    :page-label="pageLabel"
+    compact-content
     wrap-actions
   >
-    <template #sidebar>
-      <AdminSidebar
-        :collapsed="collapsed"
-        :resizing="resizing"
-        :sidebar-width="sidebarWidth"
-        :active-route="activeRoute"
-        :sections="visibleSections"
-        @toggle="toggleSidebar"
-        @resize-start="startResize"
-        @resize-by="resizeBy"
-      />
-    </template>
-    <template #brand>
-      <span class="admin__mobile-brand">
-        <ShieldCheck
-          :size="20"
-          aria-hidden="true"
-        />
-        {{ $t('admin.title') }}
-      </span>
-    </template>
-    <template #header-context><AppBreadcrumbs :items="headerCrumbs" /></template>
     <template #header-actions="{ desktop }">
       <WorkspaceShellControls
         show-notifications
-        show-back
+        :show-back="desktop"
         compact
       />
       <template v-if="desktop">
@@ -222,16 +221,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.admin {
-  --admin-topbar-height: 68px;
-  --admin-sidebar-gap: var(--space-20);
-}
-.admin__mobile-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  color: var(--text-1);
-}
 .admin__identity {
   max-width: 240px;
   overflow: hidden;

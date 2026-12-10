@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ThemePreferenceField from '@/app/appearance/ThemePreferenceField.vue';
-import type { SupportedLocale } from '@/shared/i18n';
+import { LOCALE_NATIVE_NAMES, type SupportedLocale } from '@/shared/i18n';
 import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -11,8 +11,8 @@ const emit = defineEmits<{
 }>();
 
 const languageOptions = [
-  { value: 'ru', label: 'Русский' },
-  { value: 'en', label: 'English' },
+  { value: 'ru', label: LOCALE_NATIVE_NAMES.ru },
+  { value: 'en', label: LOCALE_NATIVE_NAMES.en },
 ] as const;
 
 function chooseLanguage(value: string | string[]): void {

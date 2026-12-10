@@ -45,7 +45,6 @@ export function updateBrandIcon(root: HTMLElement): void {
     root.dataset.theme,
     root.style.getPropertyValue('--accent'),
     root.style.getPropertyValue('--on-accent'),
-    root.style.getPropertyValue('--surface'),
   ].join('|');
   const current = state.favicon;
   const link =
@@ -69,19 +68,12 @@ export function updateBrandIcon(root: HTMLElement): void {
   const style = getComputedStyle(root);
   const accent = style.getPropertyValue('--accent').trim();
   const onAccent = style.getPropertyValue('--on-accent').trim();
-  const surface = style.getPropertyValue('--surface').trim();
-  if (![accent, onAccent, surface].every((color) => color && CSS.supports('color', color))) return;
+  if (![accent, onAccent].every((color) => color && CSS.supports('color', color))) return;
 
   const icon = new DOMParser().parseFromString(faviconSource, 'image/svg+xml').documentElement;
   const tile = icon.querySelector('rect');
   if (!tile) return;
   tile.setAttribute('fill', accent);
-  tile.setAttribute('stroke', surface);
-  tile.setAttribute('stroke-width', '2');
-  tile.setAttribute('x', '1');
-  tile.setAttribute('y', '1');
-  tile.setAttribute('width', '30');
-  tile.setAttribute('height', '30');
   icon.querySelectorAll('path[stroke]').forEach((path) => path.setAttribute('stroke', onAccent));
   link.type = 'image/svg+xml';
   link.removeAttribute('sizes');

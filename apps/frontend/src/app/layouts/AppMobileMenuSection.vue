@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router';
 import { ChevronRight } from '@/shared/ui/icons';
+import AppNavRail from '@/shared/ui/navigation/AppNavRail.vue';
 import type { MenuLink } from './appNavigationLinks';
 
 defineProps<{
   links: MenuLink[];
   activeRoute: string;
+  label: string;
 }>();
 
 const emit = defineEmits<{
@@ -14,7 +16,11 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="mobile-menu__links">
+  <AppNavRail
+    class="mobile-menu__links"
+    :label="label"
+    :active-key="activeRoute"
+  >
     <RouterLink
       v-for="link in links"
       :key="link.routeName"
@@ -40,7 +46,7 @@ const emit = defineEmits<{
         aria-hidden="true"
       />
     </RouterLink>
-  </div>
+  </AppNavRail>
 </template>
 
 <style scoped>
@@ -84,7 +90,6 @@ const emit = defineEmits<{
 }
 
 .mobile-menu__link--active {
-  background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: var(--type-body-medium-emphasis-weight);
 }
@@ -103,7 +108,6 @@ const emit = defineEmits<{
 
 .mobile-menu__link--active .mobile-menu__link-icon {
   color: currentColor;
-  background: var(--accent-soft-2);
 }
 
 .mobile-menu__link-label {

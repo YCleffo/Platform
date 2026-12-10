@@ -1,0 +1,86 @@
+# Assessment Studio & Question Bank Architecture
+
+[Русский](ASSESSMENT_ARCHITECTURE.md) · English
+
+Assessment authoring, delivery and results are part of the universal Activity Engine. The Education
+module consumes the same canonical contracts as every other activity plugin; there is no separate
+Education assessment API.
+
+## Canonical contracts
+
+Frontend and API clients use `/api/activity`:
+
+- `GET/POST /api/activity/items` and `GET/PUT /api/activity/items/{id}` for authoring, publishing and
+  listing. List items include `questionsCount`, `attemptsCount` and `avgScore` for authoring views.
+- `GET /api/activity/items/{id}/versions`, `POST /api/activity/items/{id}/duplicate` for immutable
+  version history.
+- `POST /api/activity/items/{id}/assignments` for assignment to a group, student or homework.
+- `POST /api/activity/items/{id}/attempts`, draft, submit and result endpoints for delivery.
+- `/api/activity/question-bank` for the reusable question bank.
+- `/api/activity/attempts/{id}/review` for manual grading overrides.
+
+The Education plugin is selected with `pluginCode: "platform-assessment"`. The Activity Engine applies
+the Education domain policy when `EDUCATION_ENABLED=1`, so organization membership, student ownership
+and teacher permissions are enforced by the canonical Activity modules.
+
+## Data model
+
+Canonical persistence lives in the `activity` schema:
+
+- `activity.items` - assessment descriptor, status and active version.
+- `activity.versions` - immutable published snapshots with `content.questions`, time limit, passing
+  score, attempt limit, grading and disclosure policies.
+- `activity.question_bank` - reusable questions with category, tags, difficulty, answer key and
+  explanation.
+- `activity.attempts` - per-participant attempt state, revision, answers, telemetry, evaluation and
+  manual review notes.
+- `activity.assignments` - group, student and homework assignment targets.
+
+The historical `education.assessment_*` tables remain in place only as upgraded installation data.
+Migrations `002_activity_consolidation.sql` and `004_activity_final_consolidation.sql` copy their
+versions, attempts and question-bank rows into the canonical Activity tables, preserving identifiers
+and historical results. No runtime endpoint reads those legacy tables.
+
+## Authoring and versions
+
+`AssessmentConstructor.vue` is a view orchestrator. Draft state, question mutations, persistence and
+the unsaved-changes guard live in `composables/useAssessmentEditorModel.ts`,
+`useAssessmentQuestions.ts`, `useAssessmentPersistence.ts` and `useUnsavedChangesGuard.ts`. The
+constructor renders `components/AssessmentEditorHeader.vue`, `AssessmentMetadataForm.vue`,
+`AssessmentQuestionList.vue`, `AssessmentQuestionCard.vue`, `AssessmentSettingsPanel.vue`,
+`AssessmentVersionPanel.vue` and `AssessmentPreviewPane.vue`. Question editors are selected by one
+typed registry (`single_choice` and `multi_choice` share the answer-options editor), so constructor,
+preview, runner and results use the same question model instead of parallel implementations.
+
+The constructor edits the draft through `activityApi`. Publishing creates a new immutable
+version. Existing attempts keep their `versionId`, so editing or republishing never changes historical
+questions, answers or grades. Duplicating an item creates a new draft copy; published versions cannot
+be edited in place.
+
+Question types are `single_choice`, `multi_choice`, `true_false`, `short_text`, `numeric`, `matching`,
+`ordering` and `long_text`.
+
+## Delivery and grading
+
+The runner receives the exercise from the Activity Engine. Question content is masked for participants:
+`answerKey` and `explanation` are removed until results are published according to
+`revealAnswersPolicy`. The Assessment plugin grades deterministically:
+
+1. Single choice: the selected option id must equal the answer key.
+2. Multi choice: the selected set must equal the answer key set.
+3. True/false: boolean equality.
+4. Short text: trimmed, case-insensitive comparison against accepted answers.
+5. Numeric: absolute difference within tolerance.
+6. Matching and ordering: exact pair/sequence comparison.
+7. Long text: manual review.
+
+Attempt writes use optimistic concurrency (`revision`) and server deadlines. Server time is
+authoritative; late drafts and submissions are rejected, and the saved state is evaluated
+deterministically. Manual review stores an override and notes against the canonical attempt.
+
+## Results and homework
+
+Results are read from `/api/activity/attempts/{id}` and the results workspace. The Education journal
+adapter consumes the same canonical attempt evaluation, so teacher, student and parent views share one
+result representation. When an assessment is started from homework, `HomeworkAttemptLinker` matches the
+attempt to its assignment and records completion without duplicating assessment logic.

@@ -1,30 +1,125 @@
-"""Check local Markdown file/image targets in project documentation."""
+"""Check reciprocal language links and local Markdown destinations."""
 
 import re
-import urllib.parse
+import subprocess
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
-files = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
-errors: list[str] = []
-count = 0
-for file in files:
-    for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), 1):
-        for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", line):
-            target = target.strip().split(' "', 1)[0].strip("<>")
-            if (
-                not target
-                or target.startswith("#")
-                or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target)
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.+?)\s*$")
+INLINE_LINK = re.compile(r"(?<!\\)\]\(\s*(?:<([^>\n]+)>|((?:\\.|[^\s\\()]|\([^()\n]*\))+))")
+REFERENCE_LINK = re.compile(r"^\s*\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))")
+HTML_ANCHOR = re.compile(r"<a\s+[^>]*(?:id|name)=[\"']([^\"']+)[\"']", re.IGNORECASE)
+URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def repository_documents() -> list[Path]:
+    names = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT,
+    ).decode("utf-8").split("\0")
+    paths = {ROOT / name for name in names if name.endswith(".md")}
+    return sorted(path for path in paths if path.is_file())
+
+
+def markdown_lines(content: str) -> Iterator[tuple[int, str]]:
+    active_fence: str | None = None
+    for number, line in enumerate(content.splitlines(), 1):
+        match = FENCE.match(line)
+        if match:
+            marker, remainder = match.groups()
+            if active_fence is None:
+                active_fence = marker
+            elif (
+                marker[0] == active_fence[0]
+                and len(marker) >= len(active_fence)
+                and not remainder.strip()
             ):
-                continue
-            target = urllib.parse.unquote(target.split("#", 1)[0])
-            if not target:
-                continue
-            count += 1
-            if not (file.parent / target).exists():
-                errors.append(f"{file.relative_to(ROOT)}:{number}: {target}")
-if errors:
-    print("\n".join(errors))
-    raise SystemExit(1)
-print(f"PASS: {count} local links in {len(files)} Markdown documents")
+                active_fence = None
+            continue
+        if active_fence is None:
+            yield number, line
+
+
+def anchors(content: str) -> set[str]:
+    result: set[str] = set()
+    occurrences: Counter[str] = Counter()
+    for _, line in markdown_lines(content):
+        result.update(HTML_ANCHOR.findall(line))
+        match = HEADING.match(line)
+        if not match:
+            continue
+        heading = re.sub(r"\s+#+$", "", match[1])
+        heading = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", heading)
+        heading = re.sub(r"</?[^>]+>", "", heading)
+        slug = re.sub(r"[^\w\s-]", "", heading.lower()).replace(" ", "-")
+        candidate = slug
+        while candidate in result:
+            occurrences[slug] += 1
+            candidate = f"{slug}-{occurrences[slug]}"
+        result.add(candidate)
+    return result
+
+
+def translations(file: Path) -> tuple[Path, str]:
+    if file.name == "OFL-1.1.ru.md":
+        return file.with_name("OFL-1.1.en.md"), "English"
+    if file.name == "OFL-1.1.en.md":
+        return file.with_name("OFL-1.1.ru.md"), "Русский"
+    if file.name.endswith(".en.md"):
+        return file.with_name(file.name.removesuffix(".en.md") + ".md"), "Русский"
+    return file.with_suffix(".en.md"), "English"
+
+
+def targets(line: str) -> Iterator[str]:
+    for match in INLINE_LINK.finditer(line):
+        yield match[1] or match[2]
+    reference = REFERENCE_LINK.match(line)
+    if reference:
+        yield reference[1] or reference[2]
+
+
+def main() -> None:
+    files = repository_documents()
+    sources = {path: path.read_text(encoding="utf-8") for path in files}
+    heading_ids = {path: anchors(content) for path, content in sources.items()}
+    errors: list[str] = []
+    count = 0
+
+    for file, content in sources.items():
+        relative = file.relative_to(ROOT).as_posix()
+        other, label = translations(file)
+        if other not in sources:
+            errors.append(f"{relative}: missing language version {other.name}")
+        elif f"[{label}]({other.name})" not in "\n".join(content.splitlines()[:8]):
+            errors.append(f"{relative}: missing language switch to {other.name}")
+
+        for number, line in markdown_lines(content):
+            for target in targets(line):
+                if URI_SCHEME.match(target) or target.startswith("//"):
+                    continue
+                path_part, separator, fragment = target.partition("#")
+                path = (file.parent / unquote(path_part)).resolve() if path_part else file
+                count += 1
+                if not path.is_relative_to(ROOT) or not path.exists():
+                    errors.append(f"{relative}:{number}: missing target {target}")
+                    continue
+                if separator and fragment and path.is_file() and path.suffix == ".md":
+                    ids = heading_ids.get(path)
+                    if ids is None:
+                        ids = anchors(path.read_text(encoding="utf-8"))
+                        heading_ids[path] = ids
+                    if unquote(fragment) not in ids:
+                        errors.append(f"{relative}:{number}: missing heading {target}")
+
+    if errors:
+        print("\n".join(errors))
+        raise SystemExit(1)
+    print(f"PASS: {len(files) // 2} language pairs, {count} local Markdown links and fragments")
+
+
+if __name__ == "__main__":
+    main()

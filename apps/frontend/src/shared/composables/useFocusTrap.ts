@@ -36,7 +36,8 @@ export function useFocusTrap(container: Ref<HTMLElement | null>, activationFocus
       return;
     }
     const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-      (node) => node.offsetParent !== null || node === document.activeElement,
+      (node) =>
+        node.tabIndex >= 0 && (node.offsetParent !== null || node === document.activeElement),
     );
     if (items.length === 0) {
       event.preventDefault();

@@ -1,5 +1,7 @@
 # Пользовательский интерфейс Platform
 
+Русский · [English](README.en.md)
+
 SPA на Vue 3 и TypeScript для администрирования/самообслуживания Core, Commercial, независимой операторской консоли и необязательной рабочей области Education.
 
 Education реализован, но по умолчанию выключен. Страницам `/education/login`, `/today`, `/calendar`, `/people`, `/messages`, `/more` нужны `VITE_EDUCATION_ENABLED=1`, серверный `EDUCATION_ENABLED=1`, миграции, включение модуля и явное назначение преподавателя: [инструкция](../../docs/architecture/EDUCATION_BACKEND.md). `npm run test:e2e:education` требует защищённую одноразовую среду Core; промышленные данные не используются.
@@ -19,6 +21,7 @@ npm run dev
 npm run check:icons
 npm run check:tokens
 npm run check:styles
+npm run check:i18n
 npm run typecheck
 npm run lint
 npm run format:check
@@ -28,6 +31,8 @@ npm run build
 ```
 
 Vue форматируется закреплённым в `package-lock.json` Prettier: `npm run format`. В многострочном теге каждый атрибут и закрывающая скобка на отдельных строках. Общая конфигурация консоли/редактора — `.prettierrc.json`. VS Code использует расширение Prettier при сохранении; рекомендация — `.vscode/extensions.json`.
+
+Открывайте корень репозитория в VS Code и включайте расширение Vue (Official). Для этого проекта настроен TypeScript из `apps/frontend/node_modules`, а Native Preview отключён. Без расширения Vue обычный TypeScript не видит props компонентов в `.vue`. Команда `npm run typecheck` проверяет компоненты и тесты через `vue-tsc`. Если проект уже открыт с Native Preview, выполните `Developer: Reload Window`. Если редактор использует встроенную версию TypeScript, выберите `TypeScript: Select TypeScript Version → Use Workspace Version`.
 
 Оформление: `/settings`; примеры выпадающих/контекстных меню: `/__dev/components`. Для собранного приложения запустите `npm run preview`, задайте `BASE_URL` его адресом:
 

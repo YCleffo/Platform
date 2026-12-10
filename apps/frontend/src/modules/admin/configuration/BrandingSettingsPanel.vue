@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -102,7 +103,9 @@ async function upload(): Promise<void> {
       :heading-level="2"
       size="m"
     />
-    <form
+    <AppCard
+      as="form"
+      padding="compact"
       class="config-card"
       @submit.prevent="run(() => brandingApi.rename(name.trim()))"
     >
@@ -122,8 +125,12 @@ async function upload(): Promise<void> {
       >
         {{ t('common.save') }}
       </AppButton>
-    </form>
-    <article class="config-card branding-settings__icon">
+    </AppCard>
+    <AppCard
+      as="article"
+      padding="compact"
+      class="config-card branding-settings__icon"
+    >
       <h3>{{ t('branding.favicon') }}</h3>
       <img
         v-if="platformBranding.favicon"
@@ -166,7 +173,7 @@ async function upload(): Promise<void> {
           {{ t('branding.removeIcon') }}
         </AppButton>
       </div>
-    </article>
+    </AppCard>
     <p
       v-if="error"
       role="alert"

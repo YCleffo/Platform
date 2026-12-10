@@ -1,0 +1,59 @@
+# Canonical Chat Engine
+
+[Русский](CHAT_ARCHITECTURE.md) · English
+
+Messenger uses a public application boundary `App\Chat\Application\ChatService`, routes `/api/chat/*`, and tables `chat.*`. `ChatService` is a thin dispatcher without business logic: rooms and membership are managed by `ChatRoomService`, message logging/responses/cursors/backups — `ChatMessageService`, history reading and search — `ChatMessageQueryService`, normalization and message input validation — `ChatMessageComposer`, contacts and organizations — `ChatDiscoveryService`, general access and string loading checks — `ChatAccess`, post-commit publishing — `ChatAfterCommit`. One component `UniversalMessenger` serves working spaces of Core, teachers' and students' rooms, and the family room. A commercial room opens the same Messenger through Core, which verifies the session and membership of the organization. Context screens Education and Commercial transmit `contextType`/`contextId` and permissions, but do not create their own models, API, or messaging storage.
+
+## Contexts and access
+
+The room has a type `direct`, `group`, `organization`, `support`, or `context`. The domain passes `contextType` and `contextId` and defines allowed participants through `ChatContextPolicyInterface`. The family room passes the identifier of the selected student in all requests for the list, search, and room opening. When canceling guardianship or removing a student from the Education group, membership is canceled through the Chat Engine. Explicitly added participants must have an active membership in the organization and an active profile; this is verified on the server and when creating a room, and when adding a participant.
+
+Presentation `chat.active_members` combines room membership, active organization membership, and active processing restrictions. Chat, Realtime subscriptions, access to Media, notifications, Activity, and Workspace search rely on this presentation. `chat.visible_messages` applies processing restrictions to messages and their attachments. Changing the room roles and sending messages are serialized on the room line. Self-removal applies to history, search, quotes, and attachment delivery. Media verifies the permission when issuing a ticket and when reading a stream.
+
+## Recording and Delivery
+
+The Chat Engine records messages, reactions, archives, locks, and drafts in `chat.*`. Sending with a repeat `clientKey` returns the same UUID; a unique index `(room_id, sender_person_id, client_key)` and room locking protect against duplicates during repeated HTTP request delivery. Creating a room and recording the first message are performed in one transaction. Events are added to the existing outbox Realtime and become available after the transaction is committed.
+
+Message is in state `draft → pending (optimistic) → sending → persisted → delivered → read`. The client stores `clientKey`, blocks re-send from cleaned composer, combines HTTP response and Realtime event via `id`/`clientKey`, applies persisted messages in order `seq` and does not create a duplicate if the server saved the message without an answer. Unsent messages remain in the tab queue on temporary failure and are repeated with the same key after network recovery. States `delivered` and `read` are shown only for confirmed cursor participants.
+
+Delivery and read cursors belong to each room member and advance monotonically. A message is marked read only when the tab is visible and the feed is at the newest messages. Reading older history does not clear unread messages. The server supplies the unread count (`unreadCount`). The client increments it only for a new message by someone else while the open feed is not at the bottom. The user channel signals changes to the room list. The room channel delivers history events only to current participants. `NotificationsService` respects the recipient's settings and muted rooms and deduplicates each event.
+
+## History, Search, and Status
+
+History uses `seq` as the canonical page order. `beforeSeq` loads a older page, `afterSeq` loads a newer one, `aroundMessageId` opens a page around the message; the response contains `hasMore` (there are older ones) and `hasNewer` (there are newer ones). The client holds no more than 400 messages in DOM: when loading an old history, the window tail is separated, and the 'to the latest messages' action reloads the last page. The full history is never loaded into the DOM.
+
+The message window has a single `messages` source and a generation number for the active room. Obsolete HTTP responses are not applied after switching rooms, exiting, or changing organization. When loading an old history and changing the media height, the visible anchor at `data-message-id` and offset is preserved; when receiving a new message, the bottom of the list is scrolled, but the reading position for the story remains unchanged. The button to go to the last messages remains mounted until the actual scroll completion, so it cannot be lost between verification and click. When reconnecting, the client receives the last page and the events skipped by the cursor, applies them idempotently.
+
+Message search is performed based on the FTS-index `chat_messages_fts_idx` with prefix word matching and is limited by permissions `chat.active_members`/organization. Search results use `limit`/`offset` and a stable order `created_at DESC, id DESC`; the client loads the next page with the same query. The global search Workspace (`ChatSearchProvider`) returns a route `?messageId=…` that opens the desired history page and highlights the message.
+
+A list of rooms and search results for contacts use server-side pagination `limit`/`offset` with `hasMore`. The order of rooms is determined by `pinned_order`, `last_activity_at DESC, id DESC`; the order of contacts is `name ASC, person_id ASC`, so identical names do not cause gaps or duplicates between pages. Contact search is performed by the server: partial match by `display_name`, name, surname, full name, and context of Education without client-side re-filtering. The request is normalized according to Unicode NFC, spaces are collapsed, symbols `%`/`_`/`!` are encoded, and case insensitivity ensures `ILIKE`; the current user and unavailable participants are excluded, and the landlord is limited by the organization. Room search uses the same rules.
+
+## Interface state
+
+`UniversalMessenger.vue` — screen orchestrator: connects the room state, Realtime, and child boundaries. The logic is encapsulated in composables:
+
+- `useChatSession.ts` — room loading, generation protection, subscriptions, and Realtime event handling;
+- `useChatTimeline.ts` — pagination of history, anchor saving, single timer for markers/reads;
+- `useChatMessages.ts` — single message window, merging optimistic/persisted via `id`/`clientKey`/`seq`;
+- `useChatComposer.ts` — drafts, typing impulses and their cleanup;
+- `useChatOutbound.ts` — send queue, idempotent retries and editing;
+- `useChatAttachments.ts` — loading of nested structures and cancellation;
+- `useChatRoomList.ts` — list of rooms, tabs, server search, debounce, cancellation of outdated requests, and pagination of rooms/search;
+- `useChatMessagePresentation.ts` and `useChatMessageMenu.ts` — message presentation, metadata, and actions;
+- `chatLabels.ts` — unified signatures of status, room types, and nested structures.
+
+Presentation boundaries: `ChatConversationList.vue`, `ChatRoomHeader.vue`, `ChatComposer.vue`, `ChatMessageItem.vue`, `ChatMessageSearchResults.vue`, `ChatNewChatDialog.vue`, `ChatRoomMembersDialog.vue`, `ChatForwardDialog.vue`. `timelineScroll.ts` defines the bottom of the banner and visual anchor, `chatMedia.ts` converts the message into a global Media/player element.
+
+Drafts are stored on the server, restored when opening a room, and undergo switching and leaving from the page. Typing is sent no more than once every 2 seconds, stops immediately upon clearing the composer or sending, lasts no more than 6 seconds on the server and is not saved as a message.
+
+`ChatNewChatDialog` only stores temporary creation states: selected participants, search query, name, first message, room type, errors, and contact pages. Closing or canceling resets this state and cancels unfinished requests; organization change clears participants and reloads available contacts, context change rechecks the list, type change removes the unavailable option. Server-side locking of the pair of participants and the uniqueness key and immutability guarantee a single direct room during competitive creation.
+
+The Chat API contract is automatically compared with routes and actual query parameters in `scripts/ci/control-config-lint.php`: CI detects documented endpoints without routes, routes without contract, and differences in the set of query parameters.
+
+## Contracts
+
+- [Chat API](../../contracts/openapi/chat.yaml)
+- [Media API](../../contracts/openapi/media.yaml)
+- [Notifications API](../../contracts/openapi/notifications.yaml)
+- [Chat schema](../database/chat/Chat_v1.dbml)
+- [Realtime](REALTIME_ARCHITECTURE.en.md)

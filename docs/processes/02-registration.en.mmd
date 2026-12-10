@@ -1,0 +1,17 @@
+flowchart TD
+  Request[Control Plane API registration] --> Validate[Email normalization and password policy]
+  Validate --> Limit{Rate and uniqueness checks}
+  Limit -->|Denied| Error[Controlled error]
+  Limit -->|Allowed| Tx[One transaction]
+  Tx --> User[Control User pending verification]
+  Tx --> Verification[One-time verification token hash]
+  Tx --> Outbox[Outbox: user and verification IDs]
+  Tx --> Audit[Registration audit event]
+  Outbox --> Worker[Mail worker builds the link]
+  Worker --> Mail[SMTP and email]
+  Mail --> Confirm[Confirm through the Control Plane API]
+  Verification --> Confirm
+  Confirm --> Check{Unexpired and unused?}
+  Check -->|Yes| Active[User active and token consumed]
+  Check -->|No| Denied[Denied without activating again]
+  Active --> Login[Password sign-in and separate session]

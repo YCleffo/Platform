@@ -1,16 +1,5 @@
 import type { Component } from 'vue';
-import {
-  Bell,
-  Building2,
-  Eye,
-  Layers,
-  LayoutGrid,
-  Search,
-  Settings,
-  ShieldCheck,
-  Tag,
-  Trash2,
-} from '@/shared/ui/icons';
+import { Building2, Eye, Layers, LayoutGrid, Settings, ShieldCheck, Tag } from '@/shared/ui/icons';
 
 export interface AdminNavItem {
   label: string;
@@ -32,13 +21,7 @@ export function createAdminSections(t: AdminTranslate): AdminSection[] {
     {
       key: 'overview',
       title: t('admin.overview'),
-      items: [
-        { label: t('admin.dashboard'), name: 'admin-dashboard', icon: LayoutGrid },
-        { label: t('nav.workspace'), name: 'workspace', icon: Layers },
-        { label: t('nav.search'), name: 'search', icon: Search },
-        { label: t('nav.notifications'), name: 'universal-notifications', icon: Bell },
-        { label: t('nav.trash'), name: 'trash', icon: Trash2 },
-      ],
+      items: [{ label: t('admin.dashboard'), name: 'admin-dashboard', icon: LayoutGrid }],
     },
     {
       key: 'platform',

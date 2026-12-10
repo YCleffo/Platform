@@ -31,7 +31,7 @@ withDefaults(
 
 <template>
   <div
-    class="app-table-scroll"
+    class="app-table-scroll app-scroll-surface"
     :class="{
       'app-table-frame': framed,
       'app-table-scroll--mobile-list': mobileList,
@@ -70,7 +70,6 @@ withDefaults(
 
 .app-table-frame {
   border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
   background: var(--surface);
 }
 

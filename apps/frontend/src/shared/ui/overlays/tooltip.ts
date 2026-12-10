@@ -1,5 +1,9 @@
 import type { DirectiveBinding, ObjectDirective } from 'vue';
-import { readOverlayViewport } from './overlayViewport';
+import {
+  isOverlayAnchorVisible,
+  readOverlayOccluders,
+  readOverlayViewport,
+} from './overlayViewport';
 import './tooltip.css';
 
 type Content = string | boolean | undefined;
@@ -26,7 +30,8 @@ function positionTooltip(trigger: HTMLElement, bubble: HTMLElement, preferRight:
     anchor.right <= left ||
     anchor.left >= right ||
     anchor.bottom <= top ||
-    anchor.top >= bottom
+    anchor.top >= bottom ||
+    !isOverlayAnchorVisible(trigger)
   )
     return false;
 
@@ -36,27 +41,43 @@ function positionTooltip(trigger: HTMLElement, bubble: HTMLElement, preferRight:
   );
   bubble.style.setProperty('--app-tooltip-max-height', `${height - 2 * margin}px`);
   const box = bubble.getBoundingClientRect();
-  const centerX = anchor.left + (anchor.width - box.width) / 2;
-  const centerY = anchor.top + (anchor.height - box.height) / 2;
-  const above = { x: centerX, y: anchor.top - gap - box.height };
-  const below = { x: centerX, y: anchor.bottom + gap };
-  const before = { x: anchor.left - gap - box.width, y: centerY };
-  const after = { x: anchor.right + gap, y: centerY };
+  const occluders = readOverlayOccluders(trigger);
+  const containing = occluders.find(({ element }) => element.contains(trigger))?.rect ?? anchor;
+  const centerX = Math.max(
+    left + margin,
+    Math.min(anchor.left + (anchor.width - box.width) / 2, right - margin - box.width),
+  );
+  const centerY = Math.max(
+    top + margin,
+    Math.min(anchor.top + (anchor.height - box.height) / 2, bottom - margin - box.height),
+  );
   const vertical = [
-    above.y >= top + margin ? above : undefined,
-    below.y + box.height <= bottom - margin ? below : undefined,
+    { x: centerX, y: containing.bottom + gap },
+    { x: centerX, y: containing.top - gap - box.height },
   ];
   const horizontal = [
-    after.x + box.width <= right - margin ? after : undefined,
-    before.x >= left + margin ? before : undefined,
+    { x: containing.right + gap, y: centerY },
+    { x: containing.left - gap - box.width, y: centerY },
   ];
   const candidates = preferRight ? [...horizontal, ...vertical] : [...vertical, ...horizontal];
-  const position =
-    candidates.find((candidate) => candidate !== undefined) ??
-    (anchor.top - top >= bottom - anchor.bottom ? above : below);
-
-  bubble.style.left = `${Math.max(left + margin, Math.min(position.x, right - margin - box.width))}px`;
-  bubble.style.top = `${Math.max(top + margin, Math.min(position.y, bottom - margin - box.height))}px`;
+  const position = candidates.find(
+    ({ x, y }) =>
+      x >= left + margin &&
+      x + box.width <= right - margin &&
+      y >= top + margin &&
+      y + box.height <= bottom - margin &&
+      !occluders.some(
+        ({ rect }) =>
+          x < rect.right &&
+          x + box.width > rect.left &&
+          y < rect.bottom &&
+          y + box.height > rect.top,
+      ),
+  );
+  if (!position) return false;
+  bubble.style.left = `${position.x}px`;
+  bubble.style.top = `${position.y}px`;
+  bubble.dataset.below = String(position === vertical[0]);
   return true;
 }
 
@@ -318,7 +339,11 @@ function syncTooltip(trigger: HTMLElement, { value, modifiers }: DirectiveBindin
     triggers.set(
       trigger,
       connectTooltip(
-        trigger, value, Boolean(modifiers.right), Boolean(modifiers.press), Boolean(modifiers.delayed),
+        trigger,
+        value,
+        Boolean(modifiers.right),
+        Boolean(modifiers.press),
+        Boolean(modifiers.delayed),
       ),
     );
 }

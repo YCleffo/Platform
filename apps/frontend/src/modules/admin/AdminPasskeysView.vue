@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { coreCredentials, type CorePasskey } from '@/shared/api/core/credentials';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { createPasskey, passkeyAvailability } from '@/shared/webauthn';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from './useAdminOperation';
+import { requestSecurityConfirmation } from './securityConfirmation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -20,8 +19,7 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import './credentials.css';
 const { t, locale } = useI18n();
-const router = useRouter();
-const auth = useAdminAuthStore();
+const confirmAgain = inject(requestSecurityConfirmation);
 const reads = useAdminOperation();
 const actions = useAdminOperation();
 const items = ref<CorePasskey[] | null>(null);
@@ -146,14 +144,10 @@ async function remove(): Promise<void> {
     if (actions.current(request)) busy.value = false;
   }
 }
-async function signInAgain(): Promise<void> {
+function confirmIdentityAgain(): void {
   cancel();
   revoke.value = null;
-  const done = auth.logout();
-  const epoch = coreAdminSession.epoch();
-  await done;
-  if (coreAdminSession.epoch() === epoch)
-    await router.replace({ name: 'admin-login', query: { redirect: '/admin/security/passkeys' } });
+  void confirmAgain?.();
 }
 watch(coreAdminSessionEpoch, cancel, { flush: 'sync' });
 onBeforeUnmount(() => controller?.abort());
@@ -164,6 +158,7 @@ onMounted(load);
     <AppPageHeader
       :title="$t('coreCredentials.passkeysTitle')"
       :heading-level="2"
+      title-visually-hidden
       size="m"
     >
       <template #actions>
@@ -213,9 +208,9 @@ onMounted(load);
     <AppButton
       v-if="recent"
       variant="secondary"
-      @click="signInAgain"
+      @click="confirmIdentityAgain"
     >
-      {{ $t('coreSecurity.signInAgain') }}
+      {{ $t('coreSecurity.confirmIdentityTitle') }}
     </AppButton>
     <AppSkeleton
       v-if="items === null && loading"

@@ -7,6 +7,7 @@ import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import { isWorkspaceDestination } from '@/modules/workspace/workspaceNavigation';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
@@ -22,6 +23,7 @@ const auth = useAuthStore();
 const adminAuth = useAdminAuthStore();
 const operations = useOperationsCenter();
 const active = computed(() => activeNavigationRoute(route));
+const hasWorkspaceNavigation = computed(() => isWorkspaceDestination(route.name));
 const nav = computed<MenuLink[]>(() => [
   { label: t('nav.catalog'), icon: LayoutGrid, routeName: 'catalog' },
   { label: t('nav.cabinet'), icon: Building2, routeName: 'cabinet' },
@@ -39,6 +41,11 @@ const groups = computed<MenuGroup[]>(() =>
 );
 
 async function logout(): Promise<void> {
+  if (!auth.isAuthenticated && adminAuth.isAuthenticated) {
+    await adminAuth.logout();
+    await router.push({ name: 'admin-login' });
+    return;
+  }
   try {
     await auth.logout();
   } finally {
@@ -58,15 +65,15 @@ async function logout(): Promise<void> {
   >
     <template #header-actions="{ desktop }">
       <WorkspaceShellControls
-        :show-notifications="adminAuth.isAuthenticated"
-        :show-workspace-links="adminAuth.isAuthenticated"
+        :show-notifications="adminAuth.isAuthenticated && !hasWorkspaceNavigation"
+        :show-workspace-links="adminAuth.isAuthenticated && !hasWorkspaceNavigation"
         :show-operations="adminAuth.isAuthenticated"
         compact
       />
       <template v-if="desktop">
         <AppShellPreferences />
         <AppIconButton
-          v-if="auth.isAuthenticated"
+          v-if="auth.isAuthenticated || adminAuth.isAuthenticated"
           :label="$t('nav.logout')"
           data-testid="logout"
           @click="logout"
@@ -101,7 +108,7 @@ async function logout(): Promise<void> {
     </template>
     <template #menu-footer="{ close }">
       <AppButton
-        v-if="auth.isAuthenticated"
+        v-if="auth.isAuthenticated || adminAuth.isAuthenticated"
         variant="secondary"
         leading-icon="logout"
         block

@@ -168,8 +168,8 @@ export async function uiLogin(page, actor, operator = false) {
   await page.locator('.app-sign-in button[type=submit]').click();
   if (operator) {
     await page.locator('#operator-code').waitFor();
-    await page.locator('#operator-recovery').check();
-    await page.locator('#operator-code').fill(actor.recovery.shift());
+    await page.locator('#operator-recovery').click();
+    await page.locator('#operator-recovery-code').fill(actor.recovery.shift());
     await page.locator('.app-sign-in button[type=submit]').click();
     await page.locator('.operator-console__tabs').waitFor();
   } else {

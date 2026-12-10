@@ -1,20 +1,20 @@
-# Isolated local Education
+# Изолированный стенд Education
 
-This environment uses the standalone `compose.education-local.yaml` and project `platform-education-local`. PostgreSQL, Redis and SeaweedFS have their own containers. PostgreSQL and SeaweedFS use dedicated project volumes. The application identity can access only `education-local-test-storage` and `education-local-test-education`. The working installation and its data are outside the project. Native Windows operations are outside this environment.
+Русский · [English](README.en.md)
 
-The launcher uses the existing development image `platform-backend:latest`, `postgres:18`, `redis:8-alpine` and the pinned SeaweedFS image. Install the Composer dependencies in `apps/backend` and npm dependencies in `apps/frontend` before running it.
+Стенд запускается с `compose.education-local.yaml` под именем `platform-education-local`. PostgreSQL, Redis и SeaweedFS работают в отдельных контейнерах. У PostgreSQL и SeaweedFS свои тома. Приложение получает только бакеты `education-local-test-storage` и `education-local-test-education`. Рабочая установка и операции нативного Windows Agent сюда не входят.
 
-From the repository root:
+Используются образы `platform-backend:latest`, `postgres:18`, `redis:8-alpine` и закреплённый SeaweedFS. Сначала установите зависимости Composer в `apps/backend` и npm в `apps/frontend`, затем из корня:
 
 ```powershell
 python scripts/dev/education-local.py start
 ```
 
-The launcher generates random development keys under ignored `runtime/education-local` and keeps existing keys on rerun. The one-shot S3 initializer creates both buckets and configures CORS for the local Vite origin. The launcher checks S3, applies migrations with checksum verification, checks backend readiness, and seeds the curriculum, homework and parent fixtures. The fixtures preserve existing accounts and edits on rerun. The fictional primary teacher can verify representations. Existing family records remain pending until explicitly confirmed.
+Скрипт создаёт локальные ключи в игнорируемом `runtime/education-local`, не меняя существующие при повторе. Он ждёт инфраструктуру, создаёт бакеты и CORS, применяет миграции с проверкой хешей и удаляет одноразовые контейнеры. После проверки Core и Storage он заполняет учебные программы, задания и семейные связи. Повтор не сбрасывает сохранённые правки. Семейные привязки остаются неподтверждёнными до явного подтверждения.
 
-Open `runtime/education-local/data/access.json` locally for the generated teacher, colleague and outsider credentials; the student's credentials are under `curriculum.studentAccount`. Do not publish this file. Seed data includes two groups, four students created through the Core application port, three teachers in two organizations, a program with two modules/four catalog lessons, four actual sessions, saved attendance/results and progress, a private lesson material, an activated student account and two explicitly offline test computers. Test computers never claim native Windows readiness.
+Откройте локально `runtime/education-local/data/access.json` для входа преподавателя, коллеги или пользователя другой организации. Учётные данные ученика — в `curriculum.studentAccount`. Не публикуйте файл. В стенде есть две группы, четыре ученика, три преподавателя из двух организаций, программа с двумя разделами и четырьмя уроками, четыре занятия, посещаемость, результаты, закрытый материал, один активированный ученик и два макета устройств со статусом «не в сети». Макеты не подтверждают вход Windows.
 
-Start the frontend in another PowerShell:
+В другом PowerShell:
 
 ```powershell
 Set-Location C:\Platform\apps\frontend
@@ -23,11 +23,13 @@ $env:VITE_CORE_PROXY_TARGET = 'http://127.0.0.1:8088'
 npm run dev -- --host 127.0.0.1 --port 5178 --strictPort
 ```
 
-Open `http://127.0.0.1:5178/education/login`. Sign in with the local teacher. Create a group, add a new or existing Core person, create a program/module/lesson, assign the program to the group and schedule a linked lesson. Once the scheduled start has passed, mark attendance, complete the session, save its report/results and open group/student progress. The colleague sees only the explicitly shared group. The outsider's organization demonstrates the initial empty state. The student's separate Core login opens their own cabinet and progress.
+Откройте [вход Education](http://127.0.0.1:5178/education/login). Войдите преподавателем, создайте группу, добавьте нового или существующего человека Core. Создайте программу, раздел и урок, назначьте программу группе и добавьте связанное занятие в расписание. После его начала отмечайте посещаемость, завершите занятие, сохраните отчёт и откройте прогресс группы и ученика. Коллега увидит только назначенную ему группу. Пользователь другой организации увидит пустой кабинет. Ученик входит отдельно и видит свой прогресс.
 
-The backend uses `http://seaweedfs-test:8333` for server calls and signs browser URLs for `http://127.0.0.1:18338`. Use the signed URL exactly as issued. To change loopback ports, add decimal `EDUCATION_LOCAL_API_PORT`, `EDUCATION_LOCAL_S3_PORT` or `EDUCATION_LOCAL_VITE_PORT` to `runtime/education-local/local.env` and restart the isolated project. Use the new API and Vite ports in your frontend command. `/health/storage` reports a safe reason on failure; `/health/ready` covers backend dependencies without probing S3.
+Бэкенд обращается к `http://seaweedfs-test:8333`, а подписанные ссылки для браузера ведут на `http://127.0.0.1:18338`. Не меняйте выданный URL. Для смены портов задайте целые `EDUCATION_LOCAL_API_PORT`, `EDUCATION_LOCAL_S3_PORT` или `EDUCATION_LOCAL_VITE_PORT` в `runtime/education-local/local.env` и перезапустите стенд. Обновите адрес прокси и порт в команде Vite. `/health/storage` сообщает безопасную причину сбоя S3. `/health/ready` проверяет зависимости сервера без S3.
 
-Addressed HTTP checks run from the repository root. They verify the isolated runtime before creating fixtures or uploading objects.
+## Проверки из корня
+
+HTTP-сценарии проверяют изоляцию до создания фикстур и загрузки объектов.
 
 ```powershell
 python scripts/dev/education/homework-api-smoke.py
@@ -36,37 +38,30 @@ python scripts/dev/education/activity-api-smoke.py
 python scripts/dev/storage02/backend-transfer-smoke.py
 ```
 
-Use `python scripts/dev/storage02/backend-transfer-smoke.py --exercise-outage` to restart the verified test SeaweedFS and retry publication of the same previously uploaded bytes.
-
-The tracked launcher and these checks replace the old generated Storage 02 test manifests in `runtime/storage02` for active development. The CI overlay `compose.ci.s3.yaml` declares an independent test S3 for the Core browser job and uses generated CI-only credentials.
-
-Focused automated checks:
+`python scripts/dev/storage02/backend-transfer-smoke.py --exercise-outage` перезапускает проверенный тестовый SeaweedFS и повторяет публикацию тех же байтов. Для CI используется отдельный S3 из `compose.ci.s3.yaml` со своими временными ключами. Старые генерируемые манифесты `runtime/storage02` не нужны.
 
 ```powershell
-# Proves the actual backend and frontend proxy nonce before any browser mutation:
 node scripts/dev/education-smoke.mjs
 node scripts/dev/education-contract-smoke.mjs
-
-# Upgrades a newly named historical fixture and verifies Activity, Chat, Notifications and read-state reconciliation:
 docker exec platform-education-local-backend-1 php /education-tools/verify-upgrade.php
-
-# Actual service/database tests; each test rolls back its records:
 docker exec platform-education-local-backend-1 php vendor/bin/phpunit --no-configuration --bootstrap tests/bootstrap.php tests/Foundation/CurriculumFoundationTest.php tests/Foundation/StudentPortalTest.php
 ```
 
-`reconcile-history.sql` returns aggregate counts for each Education dataset with a canonical projection. Run it on a read-only connection to an upgraded Education database. Review missing records and semantic differences independently, since an authorised change after the import can legitimately produce a difference. The report contains no row IDs or personal data.
+Первые сценарии сверяют nonce реального API и прокси до записи через браузер. Сценарий обновления работает на новой исторической фикстуре и проверяет Activity, чаты, уведомления и состояние прочтения. Тесты PHPUnit откатывают свои записи.
 
-Smoke artifacts and measurements are written to ignored `runtime/education-local/smoke`. The script checks four widths, two themes, real Core login, new learning workflows, private file access and student isolation. It creates new test records only after both direct API and UI proxy prove the same isolated nonce. It is not the repository E2E suite.
+`reconcile-history.sql` возвращает агрегированные числа для каждой исторической выборки Education. Выполняйте его через подключение только на чтение к обновлённой БД. Проверяйте отдельно пропуски и различия, которые могли появиться при допустимых изменениях после переноса. Результат не содержит ID строк и персональных данных.
 
-`--baseline` measures the separately started Git HEAD frontend at port 5179, using the same isolated API. That optional frontend must be exported into its own directory with the same dependencies; it is never copied over current source files. Calendar shell readiness and Today content readiness have different timings, so the report compares Today content readiness only.
+Результаты сценариев находятся в игнорируемом `runtime/education-local/smoke`. Проверяются четыре ширины, две темы, настоящий вход, учебные операции, закрытые файлы и изоляция ученика. Это не полный набор E2E. `--baseline` использует отдельно экспортированный фронтенд Git HEAD на 5179 с тем же API и зависимостями. Исходники не заменяются. Сравнивается готовность содержимого «Сегодня», не время открытия оболочки календаря.
 
 ```powershell
-python scripts/dev/education-local.py seed   # idempotent; does not reset edited data
+python scripts/dev/education-local.py seed
 python scripts/dev/education-local.py status
-python scripts/dev/education-local.py stop   # keeps containers, files and volumes
+python scripts/dev/education-local.py stop
 ```
 
-Parent checks use the same guarded isolated runtime:
+`seed` не сбрасывает правки. `stop` сохраняет контейнеры, файлы и тома.
+
+## Проверки родительского доступа
 
 ```powershell
 docker exec platform-education-local-backend-1 php vendor/bin/phpunit --no-configuration --bootstrap tests/bootstrap.php tests/Foundation/ParentAccessTest.php
@@ -76,6 +71,6 @@ docker exec platform-education-local-backend-1 php /education-tools/parent-lock-
 node scripts/dev/education/parent-contract-smoke.mjs
 ```
 
-Run the native contract test from the repository root: it reads `contracts/` outside the backend container mount. The HTTP smoke preserves its fictional login only in ignored `runtime/education05/local-parent-access.json`; evidence files contain check names and IDs. The two-process lock check restores its fictional sibling link after proving concurrent revocation. These commands do not run a browser or the full E2E suite. After explicitly removing the disposable test volume, `start` recreates the fixtures; the HTTP smoke replaces credentials associated with the old fictional Person.
+Локальный контрактный тест запускайте из корня, поскольку он читает `contracts/` вне монтирования бэкенда. HTTP-сценарий сохраняет тестовый логин только в игнорируемом `runtime/education05/local-parent-access.json`. Проверка конкурентного отзыва восстанавливает тестовую семейную связь. Эти команды не запускают браузер и полный E2E. После явного удаления одноразового тестового тома `start` заново создаёт данные. HTTP-сценарий заменяет старые тестовые учётные данные.
 
-The Windows VM scripts, native provider, HTTPS guest trust and recovery matrix are documented in `apps/agent/VM_DEPLOYMENT.md`. Builds and a test-session adapter do not prove real Windows sign-in.
+[Отдельная проверка Windows Agent и входа в ВМ](../../../apps/agent/VM_DEPLOYMENT.md). Сборка и тестовый адаптер не подтверждают нативный вход.

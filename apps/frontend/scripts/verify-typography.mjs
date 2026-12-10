@@ -192,13 +192,19 @@ await context.route('**/api/**', async (route) => {
     return core({ items: [{ id: organizationId, name: 'Style fixture' }], personId: uuid(3) });
   if (path === '/api/chat/rooms') return core({ items: [room], hasMore: false, offset: 0 });
   if (path === `/api/chat/rooms/${roomId}`) return core(room);
+  if (path === '/api/workspace/context')
+    return core({
+      organizations: [{ id: organizationId, name: 'Style fixture' }],
+      availableModules: ['activity', 'chat', 'education', 'notifications', 'storage', 'workspace'],
+      notificationsAvailable: true,
+    });
   if (path === '/api/workspace/dashboard')
     return core({
       organizationId,
       accountId: uuid(6),
       roleContext: 'superadmin',
       availableModules: ['activity'],
-      summary: { activities: 1 },
+      summary: { activeActivities: 1 },
       widgets: [],
       quickActions: [],
       recentActivity: [],
@@ -368,6 +374,8 @@ await context.route('**/api/**', async (route) => {
       },
     });
   if (path === '/api/auth/me/consents') return core({ definitions: [], consents: [] });
+  if (path === '/api/auth/me/security-confirmation')
+    return core({ passwordRequired: false, confirmedUntil: new Date(Date.now() + 600_000).toISOString() });
   if (path === '/api/auth/mfa')
     return core({ totpEnabled: false, verifiedAt: null, recoveryCodesRemaining: 0 });
   if (path === '/api/auth/sessions') return core([]);
@@ -923,7 +931,7 @@ async function verifyCompactGroup() {
   const first = roster.first();
   const firstRow = page.locator(`[data-row-key="${educationStudentId}"]`);
   const teacherOptions = page.getByRole('group', { name: 'Преподаватели группы' });
-  const rowActions = firstRow.getByRole('button').and(firstRow.locator('[aria-haspopup="menu"]'));
+  const rowActions = firstRow.getByRole('button').and(firstRow.locator('[aria-haspopup="dialog"]'));
   const groupAssignments = page.getByRole('button', { name: 'Программа и преподаватели', exact: true });
   for (const width of [393, 320]) {
     await page.setViewportSize({ width, height: 852 });
@@ -1126,6 +1134,7 @@ const coreRoutes = [
   ['/admin/finance', '.admin-finance'],
   ['/admin/superadmin', '.superadmin'],
   ['/workspace', '.ws-dashboard'],
+  ['/modules', '[data-testid="workspace-modules"]'],
   ['/drive', '.cloud-drive'],
   ['/search', '.ws-search'],
   ['/trash', '.ws-trash'],
@@ -1187,6 +1196,7 @@ const educationRoutes = [
   [`${educationGroupPath}/attendance`, '#attendance-week'],
   [`${educationGroupPath}/journal?view=table`, '#education-journal-student'],
   ['/more', 'main h1'],
+  ['/education/profile', 'main h1'],
   ['/notifications', 'main h1'],
   ['/attention', 'main h1'],
   ['/calendar/new', 'main h1'],
@@ -1273,13 +1283,27 @@ try {
   await coreLogin();
   for (const [path, selector] of coreRoutes) {
     await openStyleRoute(path, selector);
+    if (['/workspace', '/modules', '/search', '/trash', '/notifications-center'].includes(path)) {
+      const shell = page.locator('.app-layout__controls');
+      const tabs = page.locator('.workspace-navigation');
+      assert.equal(await tabs.count(), 1);
+      assert.equal(await tabs.locator('a[aria-current="page"]').getAttribute('href'), path);
+      assert.equal(await shell.getByTestId('command-palette-trigger').count(), 1);
+      for (const id of [
+        'shell-workspace-link',
+        'shell-modules-link',
+        'shell-trash-link',
+        'shell-notifications-link',
+      ])
+        assert.equal(await shell.getByTestId(id).count(), 0, `Workspace tabs already provide ${id}`);
+    }
     await matrix(path);
     if (path === '/admin')
       await stableScreenshot(page, `${artifacts}/typography-dashboard-desktop.png`);
   }
   for (const [path, selector] of (educationEnabled ? educationRoutes : [])) {
     await openStyleRoute(path, selector);
-    if (path === '/more') await page.locator('main .app-radio-group--cards input[value="system"]').waitFor();
+    if (path === '/education/profile') await page.locator('main .app-radio-group--cards input[value="system"]').waitFor();
     await educationMatrix(path);
     if (path === '/today')
       await stableScreenshot(page, `${artifacts}/typography-education-desktop.png`);

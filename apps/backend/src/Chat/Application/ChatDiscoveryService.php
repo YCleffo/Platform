@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Chat\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Organization\Application\Organization;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -28,28 +29,22 @@ final readonly class ChatDiscoveryService
         if ($personId === null || $personId === '') {
             throw new HttpError(403, 'access_denied');
         }
-        $room = $roomId === null ? null : RealtimeService::assertUuid($roomId, 'roomId');
-        $rows = $this->db->createCommand(
-            "SELECT o.id::text, o.name
-             FROM core.organization_memberships om
-             JOIN core.organizations o ON o.id = om.organization_id
-             LEFT JOIN chat.active_members m ON m.organization_id = o.id AND m.person_id = om.person_id
-                AND m.room_id = CAST(:room AS uuid) AND m.left_at IS NULL
-             WHERE om.person_id = CAST(:person AS uuid)
-               AND om.status = 'active'
-               AND o.status = 'active'
-             ORDER BY (m.room_id IS NULL), o.name ASC",
-            [':person' => $personId, ':room' => $room],
-        )->queryAll();
-
-        $items = [];
-        /** @var array<string, mixed> $r */
-        foreach ($rows as $r) {
-            $items[] = [
-                'id' => (string) $r['id'],
-                'name' => (string) $r['name'],
-            ];
+        $preferredOrg = null;
+        if ($roomId !== null) {
+            $room = RealtimeService::assertUuid($roomId, 'roomId');
+            $preferredOrg = $this->db->createCommand(
+                'SELECT organization_id::text FROM chat.active_members
+                 WHERE person_id = CAST(:person AS uuid) AND room_id = CAST(:room AS uuid)',
+                [':person' => $personId, ':room' => $room],
+            )->queryScalar();
         }
+        $items = array_map(
+            static fn(Organization $organization): array => ['id' => $organization->id, 'name' => $organization->name],
+            $this->access->organizationMemberships($personId),
+        );
+        usort($items, static fn(array $a, array $b): int =>
+            (($b['id'] === $preferredOrg) <=> ($a['id'] === $preferredOrg)) ?: strcmp($a['name'], $b['name']),
+        );
         return ['items' => $items, 'personId' => $personId];
     }
 

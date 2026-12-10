@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Workspace\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Notifications\Application\NotificationsAvailability;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Domain\WorkspaceAccess;
@@ -16,7 +17,26 @@ final readonly class WorkspaceDashboardService
         private WorkspaceAccess $access,
         private DashboardProviderRegistry $registry,
         private LoggerInterface $logger,
+        private NotificationsAvailability $notifications,
     ) {}
+
+    /** @return array{organizations: list<array{id: string, name: string}>, availableModules: list<string>, notificationsAvailable: bool} */
+    public function getContext(AuthenticatedIdentity $identity): array
+    {
+        return [
+            'organizations' => $this->access->organizationOptions($identity),
+            'availableModules' => self::availableModules($this->access->enabledModulesMap()),
+            'notificationsAvailable' => $this->notifications->ready(),
+        ];
+    }
+
+    /** @param array<string, bool> $enabledModules @return list<string> */
+    private static function availableModules(array $enabledModules): array
+    {
+        $codes = array_keys(array_filter($enabledModules));
+        sort($codes);
+        return $codes;
+    }
 
     /** @return array<string, mixed> */
     public function getDashboard(AuthenticatedIdentity $identity, string $organizationId, ?string $studentId = null, bool $studentView = false): array
@@ -43,14 +63,6 @@ final readonly class WorkspaceDashboardService
             studentId: $cleanStudentId,
             studentView: $studentView,
         );
-
-        $availableModules = [];
-        foreach ($enabledModulesMap as $code => $enabled) {
-            if ($enabled) {
-                $availableModules[] = $code;
-            }
-        }
-        sort($availableModules);
 
         $summary = [];
         $widgets = [];
@@ -124,7 +136,7 @@ final readonly class WorkspaceDashboardService
                 'isOrgAdmin' => $context->isOrgAdmin,
                 'education' => $educationRoles,
             ],
-            'availableModules' => $availableModules,
+            'availableModules' => self::availableModules($enabledModulesMap),
             'unavailableProviders' => $unavailableProviders,
             'summary' => $summary,
             'widgets' => $widgets,

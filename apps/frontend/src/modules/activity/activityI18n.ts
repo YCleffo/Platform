@@ -1,4 +1,5 @@
 import { i18n } from '@/shared/i18n';
+import type { TypingSubmode } from './typing/typingEngine';
 
 const dict = {
   ru: {
@@ -48,6 +49,9 @@ const dict = {
     typingPunctuation: 'Пунктуация',
     typingNumbers: 'Цифры',
     typingDifficulty: 'Сложность',
+    typingPracticeMode: 'Режим тренировки',
+    typingPracticeLanguage: 'Язык текста',
+    typingLevelNumber: 'Уровень {level}',
     typingFocusMode: 'Zen-фокус',
     typingCustomTextPlaceholder: 'Вставьте или введите свой текст для тренировки...',
     typingApplyCustomText: 'Применить текст',
@@ -56,18 +60,25 @@ const dict = {
     typingRestart: 'Заново',
     typingRepeatSame: 'Повторить текст',
     typingNewTest: 'Новая тренировка',
-    typingRestartHint: 'Tab — быстрый перезапуск',
     typingZenHint: 'Свободный режим: печатайте в своём ритме и нажмите «Завершить»',
     typingResultTitle: 'Результаты тренировки',
     typingSpeedGraph: 'Динамика скорости (WPM / Raw) и ошибок',
     typingHistoryTitle: 'История результатов',
+    typingSpeedTrend: 'Динамика скорости',
+    typingCurrency: 'Валюта',
+    typingCurrencyTrend: 'Динамика валюты',
+    typingChartDetails: 'Данные графика',
+    typingRetryResult: 'Повторить сохранение',
+    typingPendingResult: 'Результат ещё не опубликован',
+    typingHistoryError: 'Не удалось загрузить историю. Сохранённые результаты не потеряны.',
     typingNoHistory: 'Пока нет завершённых тренировок.',
     typingAssignedLocked: 'Назначенное задание — параметры зафиксированы преподавателем',
     typingPassed: 'Зачтено',
     typingNotPassed: 'Порог не достигнут',
     pendingReviewNote: 'Попытка отправлена на ручную проверку преподавателем.',
     submittingNote: 'Отправляем попытку. Дождитесь ответа сервера.',
-    pendingPublicationNote: 'Проверка завершена. Результат появится после публикации преподавателем.',
+    pendingPublicationNote:
+      'Проверка завершена. Результат появится после публикации преподавателем.',
     timeExpiredNote: 'Время вышло. Сохранённые ответы отправлены автоматически.',
     unpublishedBadge: 'Не опубликовано',
     resultNotAvailable: 'Результат пока недоступен',
@@ -129,6 +140,9 @@ const dict = {
     typingPunctuation: 'Punctuation',
     typingNumbers: 'Numbers',
     typingDifficulty: 'Difficulty',
+    typingPracticeMode: 'Practice mode',
+    typingPracticeLanguage: 'Text language',
+    typingLevelNumber: 'Level {level}',
     typingFocusMode: 'Zen Focus',
     typingCustomTextPlaceholder: 'Paste or type your custom practice text here...',
     typingApplyCustomText: 'Use text',
@@ -137,11 +151,17 @@ const dict = {
     typingRestart: 'Restart',
     typingRepeatSame: 'Repeat same text',
     typingNewTest: 'New test',
-    typingRestartHint: 'Tab — quick restart',
     typingZenHint: 'Zen mode: type freely at your own pace and click Submit when done',
     typingResultTitle: 'Training Results',
     typingSpeedGraph: 'Speed (WPM / Raw) & Errors Trajectory',
     typingHistoryTitle: 'Recent Results',
+    typingSpeedTrend: 'Typing speed over time',
+    typingCurrency: 'Currency',
+    typingCurrencyTrend: 'Currency over time',
+    typingChartDetails: 'Chart data',
+    typingRetryResult: 'Retry saving',
+    typingPendingResult: 'Result not published yet',
+    typingHistoryError: 'Could not load history. Saved results are unchanged.',
     typingNoHistory: 'No completed typing sessions yet.',
     typingAssignedLocked: 'Assigned exercise — settings locked by instructor',
     typingPassed: 'Passed',
@@ -235,4 +255,18 @@ export function actT(key: keyof (typeof dict)['en']): string {
   const loc = i18n.global.locale.value === 'ru' ? 'ru' : 'en';
   const locDict = dict[loc] as Record<string, string>;
   return locDict[key] ?? dict.en[key];
+}
+
+export const typingSubmodeKeys = {
+  time: 'typingSubmodeTime',
+  words: 'typingSubmodeWords',
+  quote: 'typingSubmodeQuote',
+  zen: 'typingSubmodeZen',
+  custom: 'typingSubmodeCustom',
+} as const satisfies Record<TypingSubmode, keyof (typeof dict)['en']>;
+
+export function typingSubmodeLabel(value: string): string {
+  return Object.hasOwn(typingSubmodeKeys, value)
+    ? actT(typingSubmodeKeys[value as TypingSubmode])
+    : value;
 }

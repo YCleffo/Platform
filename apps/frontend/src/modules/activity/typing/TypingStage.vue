@@ -26,7 +26,6 @@ const emit = defineEmits<{
   'composition-start': [];
   'composition-update': [event: CompositionEvent];
   'composition-end': [event: CompositionEvent];
-  keydown: [event: KeyboardEvent];
 }>();
 
 const inputId = useId();
@@ -75,10 +74,6 @@ function onCompositionEnd(event: CompositionEvent): void {
   emit('composition-end', event);
 }
 
-function onKeyDown(event: KeyboardEvent): void {
-  emit('keydown', event);
-}
-
 watch(
   () => [props.typedText, props.cursorIndex],
   () => {
@@ -90,10 +85,7 @@ watch(
   () => props.sessionEpoch,
   () => {
     if (viewportRef.value) viewportRef.value.scrollTop = 0;
-    void nextTick(() => {
-      updateCaretPosition();
-      focusInput();
-    });
+    void nextTick(updateCaretPosition);
   },
 );
 
@@ -102,17 +94,12 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(() => updateCaretPosition());
     resizeObserver.observe(viewportRef.value);
   }
-  void nextTick(() => {
-    updateCaretPosition();
-    focusInput();
-  });
+  void nextTick(updateCaretPosition);
 });
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
 });
-
-defineExpose({ focusInput, updateCaretPosition });
 </script>
 
 <template>
@@ -191,7 +178,6 @@ defineExpose({ focusInput, updateCaretPosition });
       autocorrect="off"
       :lang="props.language"
       @input="onInput"
-      @keydown="onKeyDown"
       @compositionstart="emit('composition-start')"
       @compositionupdate="onCompositionUpdate"
       @compositionend="onCompositionEnd"
@@ -308,8 +294,12 @@ defineExpose({ focusInput, updateCaretPosition });
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--card) 72%, transparent);
-  backdrop-filter: blur(3px);
+  background: color-mix(
+    in srgb,
+    var(--card) calc(100% - 28% * var(--ui-backdrop-blur-scale)),
+    transparent
+  );
+  backdrop-filter: blur(calc(3px * var(--ui-backdrop-blur-scale)));
   border-radius: var(--radius-control-m);
   color: var(--text-1);
   font-weight: var(--type-body-medium-emphasis-weight);

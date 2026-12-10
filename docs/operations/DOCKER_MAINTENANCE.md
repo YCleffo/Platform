@@ -1,5 +1,7 @@
 # Обслуживание Docker
 
+Русский · [English](DOCKER_MAINTENANCE.en.md)
+
 ## Диагностика образов
 
 Проверяйте Compose командой `docker compose config --quiet` и используйте `docker buildx build --check` для отдельных Dockerfile. Если образ зависит от другой цели сборки через именованный контекст, собирайте оба сервиса через Compose. Проверяйте состав конечного образа по его digest. [Безопасность образов](IMAGE_SECURITY.md).

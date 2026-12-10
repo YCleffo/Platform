@@ -38,6 +38,6 @@ final readonly class MfaVerifyAction
             return $responses->error(ApiMessage::AUTH_LOGIN_UNAVAILABLE, httpCode: Status::SERVICE_UNAVAILABLE);
         }
 
-        return $responses->success(['status' => 'authenticated'] + $result->toArray());
+        return BrowserRefreshCookie::success($request, $responses, ['status' => 'authenticated'] + $result->toArray());
     }
 }

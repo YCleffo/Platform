@@ -7,6 +7,7 @@ import NotificationItemRow from './NotificationItemRow.vue';
 const props = defineProps<{
   groups: NotificationGroup[];
   groupedView: boolean;
+  preview?: boolean;
   selectedIds: string[];
   titleFor: (item: NotificationItem) => string;
   metaFor: (item: NotificationItem) => string;
@@ -45,6 +46,7 @@ const hasItems = computed(() => props.groups.some((group) => group.items.length 
           v-for="row in group.items"
           :key="row.id"
           :item="row"
+          :preview="preview"
           :title="titleFor(row)"
           :meta="metaFor(row)"
           :selected="selectedIds.includes(row.id)"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { chatApi } from '@/modules/chat/chatApi';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
@@ -39,6 +39,7 @@ const router = useRouter();
 const orgId = ref('');
 const personId = ref('');
 const attempt = ref<ActivityAttempt | null>(null);
+const runner = ref<HTMLElement | null>(null);
 const loading = ref(true);
 const submitting = ref(false);
 const errorMsg = ref('');
@@ -49,6 +50,8 @@ const currentSubmission = ref<Record<string, unknown>>({});
 const initialAnswers = ref<Record<string, unknown>>({});
 const currentTelemetry = ref<Record<string, unknown>>({});
 const typingHistory = ref<Array<Record<string, unknown>>>([]);
+const typingHistoryError = ref(false);
+let historyGeneration = 0;
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let draftInFlight: Promise<void> | null = null;
@@ -211,6 +214,7 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
       fresh.assignmentId ?? undefined,
     );
     void removeLocalDraft(orgId.value, personId.value, fresh.id);
+    if (fresh.pluginCode === 'platform-typing') void refreshTypingHistory();
     emitFinishedIfFinalized(fresh);
   }
 }
@@ -242,6 +246,7 @@ async function initAttempt(restartConfig?: Record<string, unknown>): Promise<voi
   errorMsg.value = '';
   statusMsg.value = '';
   typingHistory.value = [];
+  typingHistoryError.value = false;
   attempt.value = null;
   try {
     let organization = props.organizationId ?? '';
@@ -569,20 +574,39 @@ function handleOffline(): void {
 async function refreshTypingHistory(): Promise<void> {
   if (!orgId.value) return;
   const operation = generation;
+  const request = ++historyGeneration;
   try {
     const res = await activityApi.analytics(orgId.value, { pluginCode: 'platform-typing' });
-    if (operation !== generation) return;
+    if (operation !== generation || request !== historyGeneration) return;
     typingHistory.value = res.recentAttempts.filter((r) =>
-      ['EVALUATED', 'COMPLETED'].includes(String(r.state ?? '')),
+      ['EVALUATED', 'COMPLETED', 'EXPIRED'].includes(String(r.state ?? '')),
     );
+    typingHistoryError.value = false;
   } catch {
-    // ignore non-fatal history load error
+    if (operation === generation && request === historyGeneration) typingHistoryError.value = true;
   }
 }
 
-function restartPractice(config: object): void {
+async function restartPractice(config: object): Promise<void> {
   if (!attempt.value || attempt.value.assignmentId || loading.value || submitting.value) return;
-  void initAttempt({ ...config });
+  const active = document.activeElement;
+  const selection =
+    active?.closest<HTMLElement>('[data-typing-selection]')?.dataset.typingSelection;
+  const operation = generation + 1;
+  await initAttempt({ ...config });
+  await nextTick();
+  if (
+    !selection ||
+    operation !== generation ||
+    (document.activeElement && document.activeElement !== document.body)
+  )
+    return;
+  const group = Array.from(runner.value?.querySelectorAll('[data-typing-selection]') ?? []).find(
+    (element) => element.getAttribute('data-typing-selection') === selection,
+  );
+  group
+    ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], input:checked')
+    ?.focus({ preventScroll: true });
 }
 
 defineExpose({ restartPractice });
@@ -602,7 +626,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="uact-runner">
+  <section
+    ref="runner"
+    class="uact-runner"
+  >
     <AppSkeleton
       v-if="loading"
       variant="card"
@@ -612,11 +639,22 @@ onBeforeUnmount(() => {
       v-if="errorMsg"
       :message="errorMsg"
     />
+    <AppErrorState
+      v-if="typingHistoryError"
+      :message="actT('typingHistoryError')"
+      retry
+      compact
+      @retry="refreshTypingHistory"
+    />
 
     <template v-if="attempt">
       <AppPageHeader
         class="uact-runner__head"
         :title="attempt.activityTitle"
+        :heading-level="embedded ? 2 : 1"
+        :title-visually-hidden="
+          embedded && attempt.pluginCode === 'platform-typing' && !attempt.assignmentId
+        "
         size="m"
       >
         <template #status>

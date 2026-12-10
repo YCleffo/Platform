@@ -1,0 +1,19 @@
+flowchart TD
+  Active[Active paid period] --> Auto{Auto-renewal enabled?}
+  Auto -->|Yes| Prepare[Create one renewal invoice]
+  Prepare --> Saved{Eligible saved payment method?}
+  Saved -->|Yes| Collect[Stable payment attempt and provider request]
+  Saved -->|No| Required[payment_method_required and dunning policy]
+  Collect --> Result{Payment verified?}
+  Result -->|Yes| Advance[Advance to the next paid period once]
+  Result -->|No or unknown| Dunning[Bounded retries, reconciliation, and grace period]
+  Required --> Dunning
+  Dunning -->|Paid| Advance
+  Dunning -->|Exhausted| Expire[Expire under the period and grace rules]
+  Active --> Cancel[Customer disables auto-renewal]
+  Cancel --> Guard[Serialize with collection and check any pending attempt]
+  Guard --> Stop[Block new charges and void eligible unpaid invoice]
+  Auto -->|No| End[Access through the end of the paid period]
+  Stop --> End
+  End --> Expire
+  Advance --> Active

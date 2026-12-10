@@ -615,7 +615,7 @@ onBeforeUnmount(() => {
         <div class="uchat__timeline">
           <div
             ref="messagesBox"
-            class="uchat__messages"
+            class="uchat__messages app-scroll-surface"
             role="log"
             aria-live="polite"
             aria-relevant="additions text"
@@ -773,6 +773,8 @@ onBeforeUnmount(() => {
       :label="chatT('moreActions')"
       :anchor="messageMenu.messageMenuAnchor.value"
       :point="messageMenu.messageMenuPoint.value"
+      :source="messageMenu.messageMenuSource.value"
+      context-menu
       @select="messageMenu.onMessageMenuSelect"
     />
   </section>

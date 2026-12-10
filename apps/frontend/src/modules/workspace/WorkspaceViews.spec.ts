@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -7,6 +7,8 @@ import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { notificationsApi } from '@/shared/api/notificationsApi';
+import { clearToasts } from '@/shared/composables/useToast';
+import AppToast from '@/shared/ui/feedback/AppToast.vue';
 import TrashView from './TrashView.vue';
 import GlobalSearchView from './GlobalSearchView.vue';
 import UndoToastHost from './UndoToastHost.vue';
@@ -14,12 +16,14 @@ import CommandPalette from './CommandPalette.vue';
 import NotificationsCenterView from '@/modules/notifications/NotificationsCenterView.vue';
 import { useOperationsCenter } from './useOperationsCenter';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { coreAdminSession } from '@/core/admin/session';
 
 vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/shared/api/workspaceApi')>();
   return {
     ...actual,
     workspaceApi: {
+      getContext: vi.fn(),
       getDashboard: vi.fn(),
       search: vi.fn(),
       executeAction: vi.fn(),
@@ -51,10 +55,25 @@ vi.mock('@/shared/api/notificationsApi', () => ({
 vi.mock('@/shared/realtime/realtimeClient', () => ({
   realtimeClient: {
     connect: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn(),
     subscribe: vi.fn(() => vi.fn()),
     onAnyEvent: vi.fn(() => vi.fn()),
   },
 }));
+
+function startWorkspaceSession(): void {
+  coreAdminSession.set({
+    accessToken: 'workspace-fixture-access',
+    refreshToken: 'workspace-fixture-refresh',
+    accessExpiresAt: '2099-01-01T00:00:00Z',
+    sessionExpiresAt: '2099-01-01T00:00:00Z',
+    sessionId: 's-1',
+  });
+  vi.mocked(workspaceApi.getContext).mockResolvedValue({
+    organizations: [{ id: 'org-1', name: 'Workspace fixture' }],
+    availableModules: [],
+  });
+}
 
 describe('Workspace views and components', () => {
   let pinia = createPinia();
@@ -65,7 +84,12 @@ describe('Workspace views and components', () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    if (coreAdminSession.accessToken()) coreAdminSession.clear();
+  });
+
   it('TrashView handles 409 restore_conflict and retries with renameOnConflict', async () => {
+    startWorkspaceSession();
     vi.mocked(workspaceApi.listTrash).mockResolvedValueOnce({
       total: 1,
       items: [
@@ -122,12 +146,13 @@ describe('Workspace views and components', () => {
 
     expect(workspaceApi.restoreTrashItem).toHaveBeenLastCalledWith('trash-1', {
       renameOnConflict: true,
-      organizationId: null,
+      organizationId: 'org-1',
     });
     wrapper.unmount();
   });
 
   it('GlobalSearchView searches and renders highlighted snippets', async () => {
+    startWorkspaceSession();
     vi.mocked(workspaceApi.search).mockResolvedValueOnce({
       query: 'algebra',
       category: 'all',
@@ -166,6 +191,10 @@ describe('Workspace views and components', () => {
 
     expect(wrapper.findAll('[data-testid="search-result-item"]')).toHaveLength(1);
     expect(wrapper.find('mark').text().toLowerCase()).toBe('algebra');
+    expect(workspaceApi.search).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'algebra', organizationId: 'org-1' }),
+      expect.any(AbortSignal),
+    );
     wrapper.unmount();
   });
 
@@ -191,22 +220,34 @@ describe('Workspace views and components', () => {
       updatedAt: new Date().toISOString(),
     });
 
-    const wrapper = mount(UndoToastHost, {
-      global: { plugins: [pinia, i18n] },
-    });
-    await flushPromises();
-
-    const actionBtn = document.body.querySelector(
-      '[data-testid="undo-toast-action"]',
-    ) as HTMLButtonElement | null;
-    expect(actionBtn).toBeTruthy();
-    actionBtn?.click();
-    await flushPromises();
-
-    expect(document.body.querySelector('[data-testid="undo-toast-error"]')?.textContent).toContain(
-      'Undo window expired',
+    const wrapper = mount(
+      {
+        components: { AppToast, UndoToastHost },
+        template: '<AppToast><UndoToastHost /></AppToast>',
+      },
+      {
+        global: { plugins: [pinia, i18n] },
+      },
     );
-    wrapper.unmount();
+    try {
+      await flushPromises();
+
+      const host = document.body.querySelector('.app-toast-host');
+      const actionBtn = host?.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]');
+      expect(actionBtn).toBeTruthy();
+      actionBtn?.click();
+      await flushPromises();
+
+      expect(host?.querySelector('[data-testid="undo-toast-error"]')?.textContent).toContain(
+        'Undo window expired',
+      );
+      expect(host?.querySelector('.app-toast--error')?.textContent).toContain(
+        'Undo window expired',
+      );
+    } finally {
+      wrapper.unmount();
+      clearToasts();
+    }
   });
 
   it('CommandPalette opens via Ctrl+K and asks confirmation for dangerous commands', async () => {

@@ -28,8 +28,13 @@ function clearLocalSession(): void {
   epoch.value += 1;
 }
 
-channel?.addEventListener('message', (event: MessageEvent<{ type?: string }>) => {
-  if (event.data?.type !== 'session-cleared' || tokens === null) return;
+channel?.addEventListener('message', (event: MessageEvent<{ type?: string; sessionId?: string }>) => {
+  if (
+    event.data?.type !== 'session-cleared' ||
+    tokens === null ||
+    event.data.sessionId !== tokens.sessionId
+  )
+    return;
   clearLocalSession();
   unauthorizedHandler?.();
 });
@@ -64,9 +69,9 @@ export const coreAdminSession = {
     return true;
   },
   clear(): void {
-    const hadSession = tokens !== null;
+    const sessionId = tokens?.sessionId;
     clearLocalSession();
-    if (hadSession) channel?.postMessage({ type: 'session-cleared' });
+    if (sessionId) channel?.postMessage({ type: 'session-cleared', sessionId });
   },
   setUnauthorizedHandler(handler: () => void): void {
     unauthorizedHandler = handler;

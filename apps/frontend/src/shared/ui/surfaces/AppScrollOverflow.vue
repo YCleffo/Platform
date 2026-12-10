@@ -6,6 +6,7 @@ const props = defineProps<{
   content: HTMLElement | null;
 }>();
 const overflowing = defineModel<boolean>({ default: false });
+const emit = defineEmits<{ measure: [viewportHeight: number, scrollHeight: number] }>();
 
 watch(
   () => [props.viewport, props.content] as const,
@@ -19,6 +20,7 @@ watch(
       // for a floating control. That clearance cannot create its own overflow.
       const reserve = Math.max(0, parseFloat(paddingBlockEnd) - parseFloat(paddingBlockStart));
       overflowing.value = viewport.scrollHeight - reserve > viewport.clientHeight + 1;
+      emit('measure', viewport.clientHeight, viewport.scrollHeight);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);

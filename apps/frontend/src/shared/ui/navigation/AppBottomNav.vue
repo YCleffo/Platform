@@ -23,6 +23,7 @@ const props = defineProps<{
   activeRouteName?: string;
   blockOffset?: string;
   hideActiveLabel?: boolean;
+  disableScrub?: boolean;
   hidden?: boolean;
 }>();
 const emit = defineEmits<{
@@ -123,6 +124,7 @@ function pointerDown(event: PointerEvent): void {
   if (event.isPrimary && event.button === 0) suppressClickUntil = 0;
   if (
     gesture ||
+    props.disableScrub ||
     !event.isPrimary ||
     event.button !== 0 ||
     props.items.length < 2 ||
@@ -212,6 +214,12 @@ function lostCapture(event: PointerEvent): void {
 
 watch([() => route.fullPath, () => props.hidden, () => props.blockOffset], () => finish(true));
 watch(
+  () => props.disableScrub,
+  (disabled) => {
+    if (disabled) finish(true);
+  },
+);
+watch(
   () => props.items,
   () => nextTick(measure),
   { flush: 'post' },
@@ -235,7 +243,11 @@ onBeforeUnmount(() => {
   <nav
     class="app-bottom-nav"
     data-overlay-occluder
-    :class="{ 'app-bottom-nav--dragging': dragging, 'app-bottom-nav--hidden': hidden }"
+    :class="{
+      'app-bottom-nav--dragging': dragging,
+      'app-bottom-nav--hidden': hidden,
+      'app-bottom-nav--scrubbable': !disableScrub,
+    }"
     :style="{ translate: blockOffset ? `0 ${blockOffset}` : '0 0' }"
     :aria-label="$t('nav.primary')"
     @pointerdown="pointerDown"
@@ -326,18 +338,21 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius-badge-pill);
   box-shadow: var(--shadow-popover);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(calc(16px * var(--ui-backdrop-blur-scale)));
+  -webkit-backdrop-filter: blur(calc(16px * var(--ui-backdrop-blur-scale)));
   padding: var(--space-6);
   pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
-  touch-action: pan-y;
-  cursor: grab;
   transition:
     var(--theme-transition),
     translate var(--motion-control-duration) var(--motion-ease);
+}
+
+.app-bottom-nav--scrubbable {
+  cursor: grab;
+  touch-action: pan-y;
 }
 
 .app-bottom-nav--dragging {

@@ -1,0 +1,54 @@
+# Target quality metrics and basic performance measurements
+
+[Русский](SLO.md) · English
+
+Approve the target values and alert windows for each installation before accepting the load.
+
+## Setting guidelines
+
+| Signal | Goal | Notification threshold | Window |
+| --- | --- | --- | --- |
+| Accessibility of API Core and Commercial | 99.9% successful requests | 5xx > 5% | 10 minutes |
+| P95 delay | 500 ms for reading and authentication | p95 > 1 s | 10 minutes |
+| p99 delay | 1 s for reading, 2 s for writing | Per p95 alert | 10 minutes |
+| Activity latency of critical processors | Last signal < 120 s | > 180 s | 5 min |
+| Queue size | Expected < 100 | > 100 | 10 minutes |
+| Age of output queue | Oldest record < 300 seconds | > 300 seconds | 10 minutes |
+| Financial queue Commercial | 0 recovery/compensation elements | > 0 | 15 minutes |
+| Free node space | > 10% | < 10% | 15 minutes |
+| Reservation | Successful verified restoration operation | No restoration evidence | Before release |
+
+99.9% per month allows approximately 43 minutes 12 seconds of downtime; 99.95% — approximately 21 minutes 36 seconds. These are benchmarks, not a promise without agreed-upon acceptable error rate and service window.
+
+RPO — Recovery Point of Interest, RTO — Recovery Time Objective. They are not confirmed: [reservation](BACKUP_RESTORE.en.md) requires selecting a schedule, storage, encryption and access, conducting a normal recovery and recovery at the time, PITR. Until then, reservation cannot be considered proven.
+
+## Measurement
+
+- HTTP delay and errors: metrics Caddy/FrankenPHP `caddy_http_request_duration_seconds_*`.
+- Availability, processor activity, outbound and financial queues: `/metrics` Core and Commercial with protection `METRICS_TOKEN`.
+- PostgreSQL/Redis: `postgres-exporter` and `redis-exporter`.
+- Prometheus receives data and calculates rules every 15 seconds, stores for 15 days.
+- [Alerting rules](../../infra/observability/prometheus/rules/platform.yml).
+- [Metrics panels](../../infra/observability/grafana/dashboards/platform-overview.json).
+
+The presence of an alert does not prove delivery. The external recipient is set in `infra/observability/secrets/alert-webhook-url`; the local `alert-sink` only checks the service list. In a production environment, the owner indicates the actual address and performs `node scripts/observability/verify-alert-delivery.mjs` with its URL and recipient confirmation.
+
+## Basic performance measurements
+
+Single tool: [performance-basic-measures.mjs](../../scripts/observability/capacity-baseline.mjs). Explicit goals and environment are required, and for production environment, a separate confirmation is needed. Minimum deployment in test environment:
+
+```bash
+CAPACITY_TARGET_URL=https://staging.example/api/health/live \
+CAPACITY_ENVIRONMENT=staging \
+CAPACITY_DURATION_SECONDS=300 \
+CAPACITY_CONCURRENCY=20 \
+CAPACITY_PROMETHEUS_URL=https://prometheus.staging.example \
+node scripts/observability/capacity-baseline.mjs
+```
+
+The report contains the requests per second, success rate, client p50/p95/p99 and server metrics. The production statement requires substantial volume, realistic reading/writing profile, approved SLO, and a reproducible report with a date and environment.
+
+## Related documents
+
+- [Observable](../../infra/observability/README.en.md).
+- [Conditions of readiness](READINESS.en.md).

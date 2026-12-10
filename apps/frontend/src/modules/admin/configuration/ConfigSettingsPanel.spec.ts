@@ -46,31 +46,31 @@ async function click(name: string, dialog = false) {
   b.click();
   await flushPromises();
 }
-async function setup() {
-  wrapper = mount(ConfigSettingsPanel, { attachTo: document.body, global: { plugins: [i18n] } });
+async function setup(moduleCode?: string) {
+  wrapper = mount(ConfigSettingsPanel, {
+    attachTo: document.body,
+    global: { plugins: [i18n] },
+    props: { moduleCode },
+  });
   await flushPromises();
 }
 async function openEdit() {
-  document.querySelectorAll('[role=dialog]').forEach((element) => element.remove());
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    await click('Edit');
-    const opened = await vi
-      .waitFor(
-        () =>
-          Array.from(document.querySelectorAll('[role=dialog]')).some(
-            (dialog) =>
-              dialog.querySelector('#config-key') !== null &&
-              Array.from(dialog.querySelectorAll('button')).some(
-                (button) => button.textContent?.trim() === 'Save changes',
-              ),
-          ),
-        { timeout: 5000, interval: 50 },
-      )
-      .then(() => true)
-      .catch(() => false);
-    if (opened) return;
-  }
-  throw new Error('Edit dialog did not open');
+  await chooseAction('Edit');
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role=dialog] #config-key')).not.toBeNull();
+  });
+}
+async function chooseAction(name: string, title = 'ui.title') {
+  await click(`Actions for ${title}`);
+  const command = await vi.waitFor(() => {
+    const item = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find(
+      (element) => element.textContent?.trim() === name,
+    );
+    if (!item) throw new Error(`Action "${name}" did not render`);
+    return item;
+  });
+  command.click();
+  await flushPromises();
 }
 beforeEach(() => {
   resetScrollLock();
@@ -88,6 +88,26 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 describe('configuration setting forms', { retry: 5 }, () => {
+  it('lets authorized operators disable the default Typing incentive explicitly', async () => {
+    vi.mocked(coreConfiguration.settings).mockResolvedValue([]);
+    await setup('activity');
+    expect(coreConfiguration.saveSetting).not.toHaveBeenCalled();
+    await chooseAction('Edit', 'Typing incentive');
+    const input = document.querySelector<HTMLInputElement>('#config-typing-incentive')!;
+    expect(input.value).toBe('1');
+    expect(input.min).toBe('0');
+    expect(input.max).toBe('100');
+    input.value = '0';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    await click('Save changes', true);
+    expect(coreConfiguration.saveSetting).toHaveBeenCalledWith(
+      'typing.incentive',
+      { value: 0, description: 'Typing incentive' },
+      'activity',
+    );
+  });
+
   it('reads the current key before editing and preserves false/zero/description', async () => {
     await setup();
     await openEdit();
@@ -130,7 +150,7 @@ describe('configuration setting forms', { retry: 5 }, () => {
     await setup();
     expect(wrapper!.text()).not.toContain('Add setting');
     expect(buttons().some((b) => b.getAttribute('aria-label') === 'Delete')).toBe(false);
-    await click('View details');
+    await chooseAction('View details');
     expect(buttons().some((b) => b.textContent?.trim() === 'Save changes')).toBe(false);
   });
   it('retains an uncertain-write block after cancelling and permits review through refresh', async () => {

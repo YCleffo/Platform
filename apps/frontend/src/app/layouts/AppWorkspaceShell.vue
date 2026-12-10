@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, provide, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAppearance } from '@/app/appearance';
 import AppScrollOverflow from '@/shared/ui/surfaces/AppScrollOverflow.vue';
@@ -10,13 +10,16 @@ import { registerOverlay, type ReleaseOverlay } from '@/shared/ui/overlays/overl
 import AppHeader from '@/shared/ui/navigation/AppHeader.vue';
 import AppSkipLink from '@/shared/ui/navigation/AppSkipLink.vue';
 import AppBrandLink from './AppBrandLink.vue';
+import AppWorkspaceSidebar, { type WorkspaceSidebar } from './AppWorkspaceSidebar.vue';
+import { shellPageLabel } from '@/shared/ui/pages/pageHeading';
+import AppNavRail from '@/shared/ui/navigation/AppNavRail.vue';
 import { startsOnPageSurface } from '@/shared/navigation/pageSwipe';
 import AppBottomNav, {
   type BottomNavItem,
   type NavigationScrub,
 } from '@/shared/ui/navigation/AppBottomNav.vue';
 import AppMobileMenu from './AppMobileMenu.vue';
-import type { MenuGroup } from './appNavigationLinks';
+import type { MenuGroup, MenuLink } from './appNavigationLinks';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import SiteContextMenu from './SiteContextMenu.vue';
 
@@ -25,23 +28,51 @@ const props = withDefaults(
     items: BottomNavItem[];
     activeRoute: string;
     mainId?: string;
-    desktopMin?: 768 | 961;
     groups?: MenuGroup[];
     showWorkspaceActions?: boolean;
-    sidebarWidth?: string;
-    sidebarResizing?: boolean;
+    sidebar?: WorkspaceSidebar;
+    pageLabel?: string;
     wrapActions?: boolean;
+    compactContent?: boolean;
     fillPage?: boolean;
   }>(),
-  { mainId: 'main-content', desktopMin: 768 },
+  { mainId: 'main-content' },
 );
-const emit = defineEmits<{ command: []; operations: [] }>();
+const emit = defineEmits<{ command: []; operations: []; prefetch: [link: MenuLink] }>();
 const router = useRouter();
 const route = useRoute();
 const { appearance, reducedMotion } = useAppearance();
 const menuOpen = ref(false);
 const menuId = `mobile-navigation-${useId()}`;
-const desktop = useMediaQuery(`(min-width: ${props.desktopMin}px)`);
+const desktop = useMediaQuery('(min-width: 768px)');
+const sidebarCollapsed = ref(false);
+const sidebarStorageKey = computed(() =>
+  props.sidebar ? `platform.${props.sidebar.id}.sidebar.collapsed` : undefined,
+);
+provide(
+  shellPageLabel,
+  computed(() => props.pageLabel ?? ''),
+);
+watch(
+  sidebarStorageKey,
+  (key) => {
+    try {
+      sidebarCollapsed.value = !!key && localStorage.getItem(key) === '1';
+    } catch {
+      sidebarCollapsed.value = false;
+    }
+  },
+  { immediate: true },
+);
+function toggleSidebar(): void {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  try {
+    if (sidebarStorageKey.value)
+      localStorage.setItem(sidebarStorageKey.value, sidebarCollapsed.value ? '1' : '0');
+  } catch {
+    // Keep the current view usable when browser storage is disabled.
+  }
+}
 const menuScope = ref<HTMLElement | null>(null);
 const shellHeader = ref<InstanceType<typeof AppHeader> | null>(null);
 const headerHeight = ref(0);
@@ -153,7 +184,14 @@ watch(
   },
 );
 function scrub(value: NavigationScrub): void {
-  if (desktop.value || menuOpen.value || pageTransitioning.value || committing) return;
+  if (
+    !appearance.mobilePageSwipe ||
+    desktop.value ||
+    menuOpen.value ||
+    pageTransitioning.value ||
+    committing
+  )
+    return;
   scrubbing.value = true;
   preview.value = value.progress ? value : undefined;
   const width = pageScroll.value?.clientWidth || window.innerWidth;
@@ -166,7 +204,7 @@ async function endScrub(item: BottomNavItem | null, done?: () => void): Promise<
     done?.();
     return;
   }
-  if (!item || menuOpen.value || desktop.value) {
+  if (!appearance.mobilePageSwipe || !item || menuOpen.value || desktop.value) {
     settle();
     done?.();
     return;
@@ -192,10 +230,17 @@ function cancelPageGesture(): void {
   touch = undefined;
   if (!committing) settle();
 }
+watch(
+  () => appearance.mobilePageSwipe,
+  (enabled) => {
+    if (!enabled) cancelPageGesture();
+  },
+);
 function onTouchStart(event: TouchEvent): void {
   const point = event.touches[0];
   const page = event.currentTarget;
   if (
+    !appearance.mobilePageSwipe ||
     desktop.value ||
     menuOpen.value ||
     event.touches.length !== 1 ||
@@ -278,19 +323,25 @@ watch(desktop, (value) => {
   <div
     class="app-workspace-shell"
     :class="{
-      'app-workspace-shell--resizing': sidebarResizing,
-      'app-workspace-shell--has-sidebar': desktop && $slots.sidebar,
+      'app-workspace-shell--has-sidebar': desktop && sidebar,
+      'app-workspace-shell--sidebar-collapsed': desktop && sidebar && sidebarCollapsed,
     }"
     :style="{
-      '--workspace-sidebar-width': desktop && $slots.sidebar ? (sidebarWidth ?? '210px') : '0px',
+      '--app-layout-header-height': `${headerHeight}px`,
     }"
   >
     <div
-      v-if="$slots.sidebar"
+      v-if="sidebar"
       v-show="desktop"
       class="app-workspace-shell__aside"
     >
-      <slot name="sidebar" />
+      <AppWorkspaceSidebar
+        :sidebar="sidebar"
+        :collapsed="sidebarCollapsed"
+        :active-route="sidebar.activeRoute ?? activeRoute"
+        @toggle="toggleSidebar"
+        @prefetch="emit('prefetch', $event)"
+      />
     </div>
     <div
       class="app-layout"
@@ -298,8 +349,8 @@ watch(desktop, (value) => {
         'app-layout--menu-open': menuOpen,
         'app-layout--desktop': desktop,
         'app-layout--mobile': !desktop,
+        'app-layout--compact-content': compactContent,
       }"
-      :style="{ '--app-layout-header-height': `${headerHeight}px` }"
     >
       <AppSkipLink
         :target="mainId"
@@ -352,9 +403,17 @@ watch(desktop, (value) => {
           ref="shellHeader"
           :wrap-actions="wrapActions"
         >
-          <template #leading>
+          <template
+            v-if="!sidebar || !desktop"
+            #leading
+          >
             <div :inert="menuOpen || undefined">
-              <slot name="brand"><AppBrandLink /></slot>
+              <slot
+                name="brand"
+                :desktop="desktop"
+              >
+                <AppBrandLink />
+              </slot>
             </div>
           </template>
 
@@ -363,9 +422,19 @@ watch(desktop, (value) => {
               name="header-context"
               :desktop="desktop"
             >
-              <nav
+              <span
+                v-if="pageLabel"
+                class="app-layout__section-title"
+                aria-hidden="true"
+              >
+                {{ pageLabel }}
+              </span>
+              <AppNavRail
+                v-else
                 class="app-layout__nav"
-                :aria-label="$t('nav.primary')"
+                :label="$t('nav.primary')"
+                :active-key="activeRoute"
+                orientation="horizontal"
               >
                 <RouterLink
                   v-for="item in items"
@@ -379,7 +448,7 @@ watch(desktop, (value) => {
                 >
                   {{ item.label }}
                 </RouterLink>
-              </nav>
+              </AppNavRail>
             </slot>
           </template>
 
@@ -498,6 +567,7 @@ watch(desktop, (value) => {
         <AppBottomNav
           :items="items"
           :hide-active-label="!appearance.mobileNavLabel"
+          :disable-scrub="!appearance.mobilePageSwipe"
           :active-route-name="activeRoute"
           :hidden="desktop || !items.length"
           @scrub="scrub"
@@ -513,6 +583,8 @@ watch(desktop, (value) => {
 <style scoped>
 .app-workspace-shell {
   --workspace-sidebar-width: 0px;
+  --app-layout-header-height: 0px;
+  --workspace-main-width: calc(var(--app-shell-max-width) - var(--workspace-sidebar-width));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   transition:
@@ -520,22 +592,40 @@ watch(desktop, (value) => {
     grid-template-columns var(--motion-control-duration) var(--motion-ease);
 }
 .app-workspace-shell--has-sidebar {
-  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
+  --workspace-sidebar-width: 14rem;
+  --app-header-content-width: var(--workspace-main-width);
+  --app-header-content-start: 0px;
+  grid-template-columns:
+    max(0px, (100% - var(--app-shell-max-width)) / 2) var(--workspace-sidebar-width)
+    minmax(0, 1fr);
+}
+.app-workspace-shell--sidebar-collapsed {
+  --workspace-sidebar-width: calc(
+    var(--action-touch-min) + 2 * var(--space-8) + var(--control-stroke)
+  );
+}
+.app-workspace-shell--has-sidebar::before {
+  /* The space to the left of the centered workspace continues the header band. */
+  content: '';
+  grid-area: 1 / 1;
+  block-size: var(--app-layout-header-height);
+  background: var(--surface);
+  border-block-end: var(--control-stroke) solid var(--border);
+  transition: var(--theme-transition);
 }
 .app-workspace-shell--has-sidebar .app-layout {
-  grid-column: 2;
+  grid-area: 1 / 3;
 }
-.app-workspace-shell--resizing {
-  transition: none;
+.app-workspace-shell--has-sidebar .app-layout__main {
+  align-self: flex-start;
 }
 .app-workspace-shell__aside {
-  grid-column: 1;
+  grid-area: 1 / 2;
   min-width: 0;
 }
 .app-layout {
   grid-column: 1;
   min-width: 0;
-  --app-layout-header-height: 0px;
   block-size: 100dvh;
   display: flex;
   flex-direction: column;
@@ -582,7 +672,7 @@ watch(desktop, (value) => {
 .app-layout__menu-toggle {
   position: fixed;
   inset-block-start: calc((var(--app-layout-header-height) + env(safe-area-inset-top)) / 2);
-  inset-inline-end: max(var(--pad-page-mobile-horizontal), env(safe-area-inset-right));
+  inset-inline-end: max(var(--app-shell-gutter), env(safe-area-inset-right));
   translate: 0 -50%;
 }
 
@@ -626,20 +716,22 @@ watch(desktop, (value) => {
 
 .app-layout__main {
   --app-layout-scroll-edge: var(--pad-page-mobile-vertical);
-  --app-layout-scroll-inline: var(--pad-page-mobile-horizontal);
+  --app-layout-scroll-start: var(--app-layout-scroll-edge);
   --app-layout-scroll-end: var(--app-layout-scroll-edge);
   --app-layout-bottom-inset: 0px;
   --app-layout-content-block-size: calc(
-    100dvh - var(--app-layout-header-height) - 2 * var(--app-layout-scroll-edge) -
-      var(--app-layout-bottom-inset)
+    100dvh - var(--app-layout-header-height) - var(--app-layout-scroll-start) -
+      var(--app-layout-scroll-edge) - var(--app-layout-bottom-inset)
   );
   flex: 1;
   width: 100%;
+  max-inline-size: var(--workspace-main-width);
+  align-self: center;
   min-block-size: 0;
   overflow: hidden auto;
   overscroll-behavior-y: contain;
-  scroll-padding-block: var(--app-layout-scroll-edge) var(--app-layout-scroll-end);
-  padding: var(--app-layout-scroll-edge) var(--app-layout-scroll-inline)
+  scroll-padding-block: var(--app-layout-scroll-start) var(--app-layout-scroll-end);
+  padding: var(--app-layout-scroll-start) var(--app-layout-content-gutter, var(--app-shell-gutter))
     var(--app-layout-scroll-end);
 }
 
@@ -796,12 +888,27 @@ watch(desktop, (value) => {
 
 .app-layout--desktop .app-layout__nav-link--active {
   color: var(--accent-text);
-  background: var(--accent-soft);
   transition: var(--theme-transition);
+}
+.app-layout__section-title {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: var(--type-body-small-emphasis-weight);
+  color: var(--text-1);
 }
 
 .app-layout--desktop .app-layout__main {
   --app-layout-scroll-edge: var(--space-24);
-  --app-layout-scroll-inline: var(--pad-page-desktop);
+  --app-layout-scroll-start: var(--space-12);
+  scrollbar-gutter: stable both-edges;
+}
+
+.app-layout--compact-content .app-layout__main {
+  --app-layout-content-gutter: var(--space-12);
+  --app-layout-scroll-edge: var(--space-12);
+  --app-layout-scroll-start: var(--space-8);
 }
 </style>

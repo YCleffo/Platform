@@ -59,11 +59,12 @@ function change(event: Event): void {
     <legend :class="{ 'visually-hidden': hideLabel }">{{ label }}</legend>
     <div
       class="app-radio-group__options"
+      :class="{ 'app-segmented-track': variant === 'segmented' }"
       :style="variant === 'segmented' ? segmentGeometry : undefined"
     >
       <span
         v-if="variant === 'segmented'"
-        class="app-radio-group__indicator"
+        class="app-segmented-indicator app-radio-group__indicator"
         :class="{ 'app-radio-group__indicator--muted': selectedIndex < 0 }"
         aria-hidden="true"
       />
@@ -266,7 +267,8 @@ function change(event: Event): void {
   min-width: 0;
   min-height: var(--action-touch-min);
   padding: var(--space-12) var(--space-8);
-  border: var(--control-stroke) solid transparent;
+  border-width: var(--control-stroke);
+  border-style: solid;
   border-radius: var(--radius-control-m);
   color: var(--text-2);
   text-align: center;
@@ -277,6 +279,7 @@ function change(event: Event): void {
 }
 .app-radio-group--cards .app-radio {
   border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 .app-radio-group--cards.app-radio-group--inline .app-radio {
@@ -318,14 +321,10 @@ function change(event: Event): void {
   display: grid;
   grid-template-columns: repeat(var(--app-radio-segment-count), minmax(0, 1fr));
   gap: 0;
-  padding: var(--space-4);
-  border: var(--control-stroke) solid var(--border);
-  border-radius: var(--radius-control-m);
-  background: var(--surface-2);
-  transition: var(--theme-transition);
 }
 
 .app-radio-group--segmented .app-radio {
+  border-color: transparent;
   min-height: var(--control-size-m);
   padding: var(--space-8) var(--space-4);
 }
@@ -340,7 +339,6 @@ function change(event: Event): void {
 
 .app-radio-group__indicator {
   --app-radio-segment-direction: 1;
-  position: absolute;
   z-index: -1;
   inset-block: var(--space-4);
   inset-inline-start: var(--space-4);
@@ -350,24 +348,10 @@ function change(event: Event): void {
     0,
     0
   );
-  pointer-events: none;
-  border-radius: var(--radius-control-m);
-  color: transparent;
   transition:
     var(--theme-transition),
     transform var(--motion-control-duration) var(--motion-segment-ease),
     opacity var(--motion-fast-duration) var(--motion-ease);
-}
-
-/* Switching a palette can repaint the fill without changing the moving layer's geometry. */
-.app-radio-group__indicator::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: var(--control-stroke) solid var(--accent);
-  border-radius: inherit;
-  background: var(--accent-soft);
-  transition: var(--theme-transition);
 }
 
 .app-radio-group__indicator:dir(rtl) {

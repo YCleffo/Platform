@@ -29,10 +29,13 @@ withDefaults(defineProps<Props>(), {
 const model = defineModel<string>({ default: '' });
 
 const visible = ref(false);
+const input = ref<InstanceType<typeof AppInput> | null>(null);
+defineExpose({ focus: (options?: FocusOptions) => input.value?.focus(options) });
 </script>
 
 <template>
   <AppInput
+    ref="input"
     :id="id"
     v-model="model"
     :type="visible ? 'text' : 'password'"

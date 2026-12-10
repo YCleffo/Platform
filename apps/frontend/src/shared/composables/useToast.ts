@@ -84,6 +84,13 @@ export function useToast() {
     return show(message, 'warning', timeoutMs);
   }
 
+  function update(id: number, patch: Pick<Toast, 'message' | 'kind'>): boolean {
+    const toast = toasts.value.find((item) => item.id === id);
+    if (!toast) return false;
+    Object.assign(toast, patch);
+    return true;
+  }
+
   async function takeAction(id: number): Promise<void> {
     const run = actions.get(id);
     if (!run) return;
@@ -91,5 +98,15 @@ export function useToast() {
     await run();
   }
 
-  return { toasts: readonly(toasts), show, dismiss, takeAction, success, error, info, warning };
+  return {
+    toasts: readonly(toasts),
+    show,
+    update,
+    dismiss,
+    takeAction,
+    success,
+    error,
+    info,
+    warning,
+  };
 }

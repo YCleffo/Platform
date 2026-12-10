@@ -241,7 +241,7 @@ function inputValue(event: Event): number {
       </div>
       <ol
         v-if="state.queue.length"
-        class="app-global-mini-player__queue"
+        class="app-global-mini-player__queue app-scroll-surface--compact"
         :aria-label="t('media.queue')"
       >
         <li

@@ -16,6 +16,8 @@ interface Props {
   title: string;
   description?: string;
   size?: 's' | 'm' | 'l' | 'xl' | 'full';
+  centered?: boolean;
+  previewSource?: HTMLElement | null;
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   persistent?: boolean;
@@ -26,6 +28,8 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   description: undefined,
   size: 'm',
+  centered: false,
+  previewSource: null,
   closeOnBackdrop: true,
   closeOnEscape: true,
   persistent: false,
@@ -40,17 +44,17 @@ const titleId = `${uid}-title`;
 const descriptionId = `${uid}-description`;
 
 const dialogEl = ref<HTMLElement | null>(null);
+const previewEl = ref<HTMLElement | null>(null);
 const { reducedMotion } = useAppearance();
 const { activate, deactivate } = useFocusTrap(dialogEl);
 const canSwipe = computed(
-  () => !props.persistent && props.closeOnBackdrop && props.size !== 'full',
+  () => !props.centered && !props.persistent && props.closeOnBackdrop && props.size !== 'full',
 );
 const dragOffset = ref(0);
 const dragTravel = ref(0);
 const dragging = ref(false);
 let gesture: { id: number; startY: number } | null = null;
-const viewportHeight = ref<number | null>(null);
-const viewportTop = ref(0);
+const viewport = ref<ReturnType<typeof readOverlayViewport> | null>(null);
 const overlayOrder = ref(0);
 const overlayStyle = computed(() => {
   const style: Record<string, string> = { '--overlay-order': String(overlayOrder.value) };
@@ -58,12 +62,17 @@ const overlayStyle = computed(() => {
     style['--app-dialog-drag-offset'] = `${dragOffset.value}px`;
     style['--app-dialog-backdrop-strength'] = String(1 - dragOffset.value / dragTravel.value);
   }
-  if (viewportHeight.value !== null) {
-    const height = `${Math.round(viewportHeight.value)}px`;
-    style.top = `${Math.round(viewportTop.value)}px`;
+  if (viewport.value) {
+    const height = `${Math.round(viewport.value.height)}px`;
+    style.top = `${Math.round(viewport.value.top)}px`;
     style.height = height;
     style.bottom = 'auto';
     style['--app-dialog-viewport-height'] = height;
+    if (props.centered) {
+      style.left = `${viewport.value.left}px`;
+      style.width = `${viewport.value.width}px`;
+      style.right = 'auto';
+    }
   }
   return style;
 });
@@ -76,12 +85,33 @@ function syncViewport(): void {
   if (typeof window === 'undefined') {
     return;
   }
-  const { height, top } = readOverlayViewport();
-  if (!Number.isFinite(height) || height <= 0) {
+  const visible = readOverlayViewport();
+  if (!Number.isFinite(visible.height) || visible.height <= 0) {
     return;
   }
-  viewportHeight.value = height;
-  viewportTop.value = top;
+  viewport.value = visible;
+}
+
+const activePreviewElements = 'audio, video, iframe, object, embed, script, style, link';
+
+function renderPreview(host: HTMLElement, source: HTMLElement): void {
+  if (!source.isConnected || source.matches(activePreviewElements)) return;
+  const copy = source.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll(activePreviewElements).forEach((node) => node.remove());
+  // The snapshot is visual only. It must not join form groups, expose a second
+  // set of IDs or handlers, steal focus, or start another media player.
+  for (const node of [copy, ...copy.querySelectorAll('*')]) {
+    for (const name of node.getAttributeNames()) {
+      if (
+        ['id', 'name', 'for', 'autofocus', 'popover', 'accesskey'].includes(name) ||
+        name.startsWith('on') ||
+        (name.startsWith('data-') && !name.startsWith('data-v-'))
+      ) {
+        node.removeAttribute(name);
+      }
+    }
+  }
+  host.replaceChildren(copy);
 }
 
 function requestClose(): void {
@@ -176,8 +206,7 @@ function deactivateOverlay(): void {
     deactivate();
     overlayActive = false;
   }
-  viewportHeight.value = null;
-  viewportTop.value = 0;
+  viewport.value = null;
   if (scrollLocked) {
     unlockScroll();
     scrollLocked = false;
@@ -196,10 +225,20 @@ watch(
   { immediate: true },
 );
 
+watch(
+  [previewEl, () => props.previewSource],
+  ([host, source]) => {
+    if (host && source) renderPreview(host, source);
+  },
+  { flush: 'post' },
+);
+
 onBeforeUnmount(deactivateOverlay);
 
 function markLeaving(element: Element): void {
   if (element instanceof HTMLElement) {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && element.contains(focused)) focused.blur();
     const panel = element.querySelector<HTMLElement>('.app-dialog__panel');
     if (panel) element.style.setProperty('--app-dialog-exit-offset', `${panel.offsetHeight}px`);
     // Vue keeps the old branch for leave, including its last drag class.
@@ -228,84 +267,104 @@ function markEntering(element: Element): void {
       <div
         v-if="open"
         class="app-dialog app-overlay-layer"
-        :class="{ 'app-dialog--full': size === 'full', 'app-dialog--dragging': dragging }"
+        :class="{
+          'app-dialog--full': size === 'full',
+          'app-dialog--centered': centered,
+          'app-dialog--dragging': dragging,
+        }"
         :style="overlayStyle"
       >
         <div
-          ref="dialogEl"
-          v-bind="$attrs"
-          class="app-dialog__panel"
-          :class="`app-dialog__panel--${size}`"
-          role="dialog"
-          aria-modal="true"
-          :aria-labelledby="titleId"
-          :aria-describedby="description ? descriptionId : undefined"
-          tabindex="-1"
+          class="app-dialog__shade"
+          aria-hidden="true"
+        />
+        <div
+          class="app-dialog__presentation"
+          :class="{ 'app-dialog__presentation--with-preview': previewSource }"
         >
           <div
-            v-if="canSwipe"
-            class="app-dialog__grip"
+            v-if="previewSource"
+            ref="previewEl"
+            class="app-dialog__preview app-scroll-surface"
             aria-hidden="true"
-            @pointerdown="startDrag"
-            @pointermove="moveDrag"
-            @pointerup="finishDrag"
-            @pointercancel="cancelDrag"
-            @lostpointercapture="cancelDrag"
+            inert
           />
-          <header class="app-dialog__header">
-            <h2
-              :id="titleId"
-              :class="$slots['header-content'] ? 'visually-hidden' : 'app-dialog__title'"
-            >
-              {{ title }}
-            </h2>
-            <slot name="header-content" />
+          <div
+            ref="dialogEl"
+            v-bind="$attrs"
+            class="app-dialog__panel"
+            :class="`app-dialog__panel--${size}`"
+            role="dialog"
+            aria-modal="true"
+            :aria-labelledby="titleId"
+            :aria-describedby="description ? descriptionId : undefined"
+            tabindex="-1"
+          >
             <div
-              v-if="$slots['header-actions'] || !persistent"
-              class="app-dialog__header-actions"
-            >
-              <slot name="header-actions" />
-              <AppIconButton
-                v-if="!persistent"
-                :label="$t('common.close')"
-                variant="soft"
-                @click="requestClose"
-              >
-                <X
-                  :size="18"
-                  aria-hidden="true"
-                />
-              </AppIconButton>
-            </div>
-          </header>
-          <p
-            v-if="description"
-            :id="descriptionId"
-            class="app-dialog__description"
-          >
-            {{ description }}
-          </p>
-          <div
-            v-if="$slots.toolbar"
-            class="app-dialog__toolbar"
-          >
-            <slot name="toolbar" />
-          </div>
-          <div
-            v-if="$slots.default"
-            class="app-dialog__body"
-          >
-            <slot :request-close="requestClose" />
-          </div>
-          <footer
-            v-if="$slots.footer"
-            class="app-dialog__footer"
-          >
-            <slot
-              name="footer"
-              :request-close="requestClose"
+              v-if="canSwipe"
+              class="app-dialog__grip"
+              aria-hidden="true"
+              @pointerdown="startDrag"
+              @pointermove="moveDrag"
+              @pointerup="finishDrag"
+              @pointercancel="cancelDrag"
+              @lostpointercapture="cancelDrag"
             />
-          </footer>
+            <header class="app-dialog__header">
+              <h2
+                :id="titleId"
+                :class="$slots['header-content'] ? 'visually-hidden' : 'app-dialog__title'"
+              >
+                {{ title }}
+              </h2>
+              <slot name="header-content" />
+              <div
+                v-if="$slots['header-actions'] || !persistent"
+                class="app-dialog__header-actions"
+              >
+                <slot name="header-actions" />
+                <AppIconButton
+                  v-if="!persistent"
+                  :label="$t('common.close')"
+                  variant="soft"
+                  @click="requestClose"
+                >
+                  <X
+                    :size="18"
+                    aria-hidden="true"
+                  />
+                </AppIconButton>
+              </div>
+            </header>
+            <p
+              v-if="description"
+              :id="descriptionId"
+              class="app-dialog__description"
+            >
+              {{ description }}
+            </p>
+            <div
+              v-if="$slots.toolbar"
+              class="app-dialog__toolbar"
+            >
+              <slot name="toolbar" />
+            </div>
+            <div
+              v-if="$slots.default"
+              class="app-dialog__body app-scroll-surface"
+            >
+              <slot :request-close="requestClose" />
+            </div>
+            <footer
+              v-if="$slots.footer"
+              class="app-dialog__footer"
+            >
+              <slot
+                name="footer"
+                :request-close="requestClose"
+              />
+            </footer>
+          </div>
         </div>
       </div>
     </Transition>
@@ -327,30 +386,79 @@ function markEntering(element: Element): void {
   --app-dialog-exit-offset: var(--app-dialog-viewport-height);
   --app-dialog-drag-offset: 0px;
   --app-dialog-backdrop-strength: 1;
+  --app-dialog-backdrop-duration: var(--motion-control-duration);
+  --app-dialog-backdrop-ease: var(--motion-ease);
+  --app-dialog-small-width: 400px;
   position: fixed;
   inset: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-control-duration) var(--motion-ease);
+  /* Do not fade the root: opacity below 1 stops its pseudo-element from blurring the page. */
+  transition-property: visibility;
+  transition-duration: var(--motion-control-duration);
+  transition-timing-function: var(--motion-linear);
 }
 
-/* Blur on a separate layer. Filtering the dialog would change the containing block of its menus. */
-.app-dialog::before {
-  content: '';
+.app-dialog::before,
+.app-dialog__shade {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: var(--backdrop);
-  opacity: var(--app-dialog-backdrop-strength);
-  backdrop-filter: blur(calc(6px * var(--app-dialog-backdrop-strength)));
-  -webkit-backdrop-filter: blur(calc(6px * var(--app-dialog-backdrop-strength)));
+}
+
+.app-dialog__presentation {
+  display: contents;
+}
+
+.app-dialog__presentation--with-preview {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  max-inline-size: var(--app-dialog-small-width);
+  max-block-size: 100%;
+  gap: var(--gap-m);
+}
+
+.app-dialog__presentation--with-preview > .app-dialog__panel {
+  min-block-size: 0;
+}
+
+.app-dialog__preview {
+  position: relative;
+  flex: none;
+  max-block-size: min(12rem, calc(var(--app-dialog-viewport-height) * 0.28));
+  inset-block-start: 0;
+  overflow: clip;
+  overflow-wrap: anywhere;
+  border: var(--control-stroke) solid var(--border);
+  background: var(--card);
   transition:
     var(--theme-transition),
     opacity var(--motion-control-duration) var(--motion-ease),
-    backdrop-filter var(--motion-control-duration) var(--motion-ease);
+    inset-block-start var(--motion-control-duration) var(--motion-ease);
+}
+
+/* Blur and tint are siblings in the paint order, so neither attenuates the other. */
+.app-dialog::before {
+  content: '';
+  backdrop-filter: blur(
+    calc(6px * var(--app-dialog-backdrop-strength) * var(--ui-backdrop-blur-scale))
+  );
+  -webkit-backdrop-filter: blur(
+    calc(6px * var(--app-dialog-backdrop-strength) * var(--ui-backdrop-blur-scale))
+  );
+  transition-property: -webkit-backdrop-filter, backdrop-filter;
+  transition-duration: var(--app-dialog-backdrop-duration);
+  transition-timing-function: var(--app-dialog-backdrop-ease);
+}
+
+.app-dialog__shade {
+  background: var(--backdrop);
+  opacity: var(--app-dialog-backdrop-strength);
+  transition:
+    var(--theme-transition),
+    opacity var(--app-dialog-backdrop-duration) var(--app-dialog-backdrop-ease);
 }
 
 .app-dialog__panel {
@@ -364,18 +472,23 @@ function markEntering(element: Element): void {
   background: var(--overlay-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-overlay-modal) var(--radius-overlay-modal) 0 0;
-  box-shadow: var(--shadow-modal);
   overflow: hidden;
   padding-right: env(safe-area-inset-right);
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
   transition:
     var(--theme-transition),
+    opacity var(--motion-control-duration) var(--motion-ease),
     inset-block-start var(--motion-control-duration) var(--motion-ease);
 }
 
-.dialog-enter-from,
 .dialog-leave-to {
+  visibility: hidden;
+}
+.dialog-enter-from .app-dialog__shade,
+.dialog-leave-to .app-dialog__shade,
+.dialog-enter-from :is(.app-dialog__panel, .app-dialog__preview),
+.dialog-leave-to :is(.app-dialog__panel, .app-dialog__preview) {
   opacity: 0;
 }
 .dialog-enter-from::before,
@@ -383,8 +496,8 @@ function markEntering(element: Element): void {
   backdrop-filter: blur(0px);
   -webkit-backdrop-filter: blur(0px);
 }
-.dialog-enter-from .app-dialog__panel,
-.dialog-leave-to .app-dialog__panel {
+.dialog-enter-from :is(.app-dialog__panel, .app-dialog__preview),
+.dialog-leave-to :is(.app-dialog__panel, .app-dialog__preview) {
   inset-block-start: var(--space-12);
 }
 
@@ -397,16 +510,20 @@ function markEntering(element: Element): void {
 }
 
 @media (max-width: 767px) {
-  .app-dialog--dragging .app-dialog__panel,
-  .app-dialog--dragging::before {
+  .app-dialog--dragging {
+    --app-dialog-backdrop-duration: var(--motion-gesture-follow-duration);
+    --app-dialog-backdrop-ease: var(--motion-linear);
+  }
+
+  .app-dialog--dragging .app-dialog__panel {
     transition: var(--theme-transition);
   }
 
-  .app-dialog:not(.app-dialog--full).dialog-enter-from .app-dialog__panel {
+  .app-dialog:not(.app-dialog--full, .app-dialog--centered).dialog-enter-from .app-dialog__panel {
     inset-block-start: 100%;
   }
 
-  .app-dialog:not(.app-dialog--full).dialog-leave-to .app-dialog__panel {
+  .app-dialog:not(.app-dialog--full, .app-dialog--centered).dialog-leave-to .app-dialog__panel {
     inset-block-start: var(--app-dialog-exit-offset);
   }
 
@@ -427,6 +544,20 @@ function markEntering(element: Element): void {
   .app-dialog__grip + .app-dialog__header {
     padding-top: 0;
   }
+}
+
+.app-dialog--centered {
+  align-items: center;
+  padding: var(--space-12);
+}
+
+.app-dialog--centered .app-dialog__panel {
+  max-height: calc(var(--app-dialog-viewport-height) - 2 * var(--space-12));
+  border-radius: var(--radius-overlay-modal);
+}
+
+.app-dialog--centered .app-dialog__panel--s {
+  max-width: var(--app-dialog-small-width);
 }
 
 .app-dialog__grip::before {
@@ -530,7 +661,7 @@ function markEntering(element: Element): void {
   }
 
   .app-dialog__panel--s {
-    max-width: 400px;
+    max-width: var(--app-dialog-small-width);
   }
 
   .app-dialog__panel--l {

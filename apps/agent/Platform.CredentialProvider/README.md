@@ -1,11 +1,13 @@
-# VM-only Credential Provider
+# Credential Provider для тестовой ВМ
 
-This x64 COM DLL supplies one manually selected `CPUS_LOGON` tile. The title is visible when the tile is unselected. It never disables or filters built-in providers. `GetSerialization` requests a session-bound, expiring DPAPI envelope from the SYSTEM-only broker and returns Windows Negotiate serialization; the service separately verifies WTS SID before ACTIVE.
+Русский · [English](README.en.md)
+
+Эта x64 COM DLL добавляет одну плитку `CPUS_LOGON` с ручным выбором. Название видно до выбора. Системные поставщики учётных данных не отключаются и не фильтруются. `GetSerialization` получает у брокера SYSTEM защищённый DPAPI пакет с ограничением по времени и сеансу. Затем возвращает сериализацию Windows Negotiate. Перед переходом в `ACTIVE` служба отдельно проверяет SID сеанса WTS.
 
 ```powershell
 msbuild .\Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
 ```
 
-Requires MSVC v143 x64 and Windows SDK/C++ WinRT headers. The .NET solution does not build this native project. Native compilation and prelogin remain NOT_VERIFIED until the Windows agent CI build and the dedicated VM acceptance run. The earlier classroom provider used the same CLSID; the guarded installer replaces or removes that registration so two providers cannot be active. `regsvr32` is not supported.
+Нужны MSVC v143 x64 и заголовки Windows SDK/C++ WinRT. Решение .NET не собирает этот проект. Сборку и реальный вход до загрузки профиля проверяют отдельно в CI агента и выделенной виртуальной машине. Прежняя реализация использовала тот же CLSID. Защищённый установщик заменяет или снимает свою регистрацию, не оставляя два активных экземпляра. `regsvr32` не поддерживается.
 
-Use [the guarded installer](../Install-Service.ps1) with the built x64 DLL. Read [Windows deployment guide](../VM_DEPLOYMENT.md) before deployment. Installer/uninstaller touch only this component's exact COM/tile CLSID. Separate administrator sign-in and a snapshot remain the recovery path.
+Собранную DLL передайте [штатному установщику](../Install-Service.ps1). Порядок действий — в [руководстве по ВМ](../VM_DEPLOYMENT.md). Установка и удаление меняют только регистрации COM и плитки с CLSID этого компонента. Для восстановления предусмотрены отдельный администратор и снимок ВМ.

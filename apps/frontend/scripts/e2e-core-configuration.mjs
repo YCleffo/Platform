@@ -67,6 +67,10 @@ const states = [];
 const navigation = [];
 let access;
 page.on('pageerror', (e) => errors.push(e.message));
+async function cardAction(card, name) {
+  await card.getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
 const button = (name, dialog = false) =>
   (dialog ? page.getByRole('dialog') : page).getByRole('button', { name, exact: true });
 async function loginOperator(recoveryCode) {
@@ -118,7 +122,7 @@ async function api(path, { method = 'GET', data, token = access, status = 200 } 
 
 async function auditWorkspace() {
   await observeAuthenticated(page);
-  const sidebar = page.locator('.admin__sidebar nav');
+  const sidebar = page.locator('.admin .app-workspace-sidebar nav');
   const sidebarLink = (path) => sidebar.locator(`a[href="${path}"]`);
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 1 });
@@ -286,7 +290,7 @@ try {
   const card = page
     .locator('.config-card')
     .filter({ has: page.getByRole('heading', { name: prefix + 'limit', exact: true }) });
-  await card.getByRole('button', { name: 'Edit', exact: true }).click();
+  await cardAction(card, 'Edit');
   await page.getByRole('dialog', { name: 'Edit setting', exact: true }).waitFor();
   await page.locator('input[id^="value-text-"]').fill('30');
   await save();
@@ -312,11 +316,9 @@ try {
   assert.equal(flag.enabled, true);
   assert.equal(flag.rollout_percent, 100);
   assert.deepEqual(JSON.parse(flag.config), { label: 'Real feature' });
-  await page
+  await cardAction(page
     .locator('.config-card')
-    .filter({ has: page.getByRole('heading', { name: prefix + 'flag', exact: true }) })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
+    .filter({ has: page.getByRole('heading', { name: prefix + 'flag', exact: true }) }), 'Edit');
   assert.equal(await page.locator('#config-flag-enabled').isChecked(), true);
   await button('Cancel', true).click();
   states.push(
@@ -366,11 +368,9 @@ try {
     errors: 0,
     p95Ms: Math.round(times[Math.ceil(times.length * 0.95) - 1]),
   };
-  await page
+  await cardAction(page
     .locator('.config-card')
-    .filter({ has: page.getByRole('heading', { name: prefix + 'flag', exact: true }) })
-    .getByRole('button', { name: 'Delete', exact: true })
-    .click();
+    .filter({ has: page.getByRole('heading', { name: prefix + 'flag', exact: true }) }), 'Delete');
   await page.getByRole('dialog', { name: 'Delete feature flag', exact: true }).waitFor();
   await page.locator('#config-flag-ack').check();
   await button('Delete', true).click();
@@ -378,11 +378,9 @@ try {
   assert.equal(state().flags.length, 0);
   await openConfigurationTab('System settings');
   for (const key of [prefix + 'public', prefix + 'private']) {
-    await page
+    await cardAction(page
       .locator('.config-card')
-      .filter({ has: page.getByRole('heading', { name: key, exact: true }) })
-      .getByRole('button', { name: 'Delete', exact: true })
-      .click();
+      .filter({ has: page.getByRole('heading', { name: key, exact: true }) }), 'Delete');
     await page.getByRole('dialog', { name: 'Delete setting', exact: true }).waitFor();
     await page.locator('#config-ack').check();
     await button('Delete', true).click();
@@ -399,11 +397,9 @@ try {
   await page.locator('#config-module-search').fill(moduleCode);
   await button('Open module').click();
   await page.getByRole('heading', { name: 'Configuration browser module', exact: true }).waitFor();
-  await page
+  await cardAction(page
     .locator('.config-card')
-    .filter({ has: page.getByRole('heading', { name: prefix + 'limit', exact: true }) })
-    .getByRole('button', { name: 'Delete', exact: true })
-    .click();
+    .filter({ has: page.getByRole('heading', { name: prefix + 'limit', exact: true }) }), 'Delete');
   await page.getByRole('dialog', { name: 'Delete setting', exact: true }).waitFor();
   await page.locator('#config-ack').check();
   await button('Delete', true).click();

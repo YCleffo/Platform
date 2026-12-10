@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { inject } from 'vue';
+import { flatCardElevation } from './cardElevation';
+
+const flat = inject(flatCardElevation, false);
 interface Props {
   interactive?: boolean;
   padding?: 'tight' | 'compact' | 'default' | 'large';
@@ -16,7 +20,10 @@ withDefaults(defineProps<Props>(), {
   <component
     :is="as"
     class="app-card"
-    :class="[`app-card--${padding}`, { 'app-card--interactive': interactive }]"
+    :class="[
+      `app-card--${padding}`,
+      { 'app-card--interactive': interactive, 'app-card--flat': flat },
+    ]"
   >
     <slot />
   </component>
@@ -25,7 +32,7 @@ withDefaults(defineProps<Props>(), {
 <style scoped>
 .app-card {
   background: var(--card);
-  border: 1px solid var(--border);
+  border: var(--control-stroke) solid var(--card-outline);
   border-radius: var(--radius-card-m);
   box-shadow: var(--shadow-card);
   transition: var(--theme-transition);
@@ -33,6 +40,10 @@ withDefaults(defineProps<Props>(), {
 
 .app-card--tight {
   padding: var(--space-8);
+}
+
+.app-card--flat {
+  box-shadow: none;
 }
 
 .app-card--compact {
@@ -52,7 +63,7 @@ withDefaults(defineProps<Props>(), {
 }
 
 .app-card--interactive:hover {
-  border-color: var(--border-strong);
+  border-color: var(--card-outline-hover);
   transition: var(--theme-transition);
 }
 @media (max-width: 767px) {

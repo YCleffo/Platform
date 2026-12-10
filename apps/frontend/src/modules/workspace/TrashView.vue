@@ -17,7 +17,9 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import { formatDateTime } from '@/shared/formatting/date';
 import { useOperationsCenter } from './useOperationsCenter';
+import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
 const TRASH_CATEGORIES = [
   'all',
@@ -29,11 +31,12 @@ const TRASH_CATEGORIES = [
   'chats',
 ] as const;
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const toast = useToast();
 const operations = useOperationsCenter();
 
 const loading = ref(true);
+const needsOrganization = ref(false);
 const error = ref('');
 const items = ref<TrashItem[]>([]);
 const total = ref(0);
@@ -41,6 +44,7 @@ const category = ref<string>('all');
 const busyId = ref<string | null>(null);
 const nowMs = ref(Date.now());
 let ticker: ReturnType<typeof setInterval> | null = null;
+let loadRequest: AbortController | undefined;
 
 // Conflict modal state
 const conflictOpen = ref(false);
@@ -84,27 +88,45 @@ function formatExpiryCountdown(expiresAt?: string | null): string {
   const days = Math.floor(totalSec / 86400);
   const hours = Math.floor((totalSec % 86400) / 3600);
   const minutes = Math.floor((totalSec % 3600) / 60);
-  if (days > 0) return t('workspace.trashExpiresIn', { time: `${days}d ${hours}h` });
-  if (hours > 0) return t('workspace.trashExpiresIn', { time: `${hours}h ${minutes}m` });
-  return t('workspace.trashExpiresIn', { time: `${Math.max(1, minutes)}m` });
+  const format = (value: number, unit: 'day' | 'hour' | 'minute') =>
+    new Intl.NumberFormat(locale.value, { style: 'unit', unit, unitDisplay: 'short' }).format(
+      value,
+    );
+  const time =
+    days > 0
+      ? `${format(days, 'day')} ${format(hours, 'hour')}`
+      : hours > 0
+        ? `${format(hours, 'hour')} ${format(minutes, 'minute')}`
+        : format(Math.max(1, minutes), 'minute');
+  return t('workspace.trashExpiresIn', { time });
 }
 
-async function loadTrash(): Promise<void> {
+async function loadTrash(refresh = false): Promise<void> {
+  loadRequest?.abort();
+  const request = new AbortController();
+  loadRequest = request;
   loading.value = true;
   error.value = '';
   try {
-    await operations.ensureOrganization();
-    const res = await workspaceApi.listTrash({
-      category: category.value,
-      limit: 100,
-      organizationId: operations.organizationId,
-    });
+    const orgId = await operations.ensureOrganization(refresh);
+    if (request.signal.aborted) return;
+    needsOrganization.value = !orgId;
+    if (!orgId) return;
+    const res = await workspaceApi.listTrash(
+      {
+        category: category.value,
+        limit: 100,
+        organizationId: orgId,
+      },
+      request.signal,
+    );
+    if (request.signal.aborted || orgId !== operations.organizationId) return;
     items.value = res.items ?? [];
     total.value = res.total ?? items.value.length;
   } catch (caught) {
-    error.value = resolveErrorMessage(caught);
+    if (!request.signal.aborted) error.value = resolveErrorMessage(caught);
   } finally {
-    loading.value = false;
+    if (loadRequest === request) loading.value = false;
   }
 }
 
@@ -185,6 +207,9 @@ async function confirmEmptyTrash(): Promise<void> {
 }
 
 watch([category, () => operations.organizationId], () => {
+  items.value = [];
+  total.value = 0;
+  conflictOpen.value = purgeOpen.value = emptyOpen.value = false;
   void loadTrash();
 });
 
@@ -196,6 +221,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  loadRequest?.abort();
   if (ticker) clearInterval(ticker);
 });
 </script>
@@ -204,39 +230,48 @@ onBeforeUnmount(() => {
   <AppCollectionPage
     class="ws-trash"
     :title="$t('workspace.trashTitle')"
+    title-visually-hidden
     :loading="loading"
     :error="error || null"
-    :empty="items.length === 0 ? $t('workspace.trashEmptyState') : null"
+    :empty="
+      needsOrganization
+        ? t('workspace.noOrganization')
+        : items.length === 0
+          ? t('workspace.trashEmptyState')
+          : null
+    "
     :show-pagination="false"
     data-testid="trash-page"
-    @retry="loadTrash"
+    @retry="loadTrash(true)"
   >
-    <template #header-actions>
-      <AppIconButton
-        :label="$t('common.refresh')"
-        @click="loadTrash"
-      >
-        <RotateCw
-          :size="18"
-          aria-hidden="true"
-        />
-      </AppIconButton>
-      <AppButton
-        v-if="items.length > 0"
-        size="s"
-        variant="danger"
-        data-testid="trash-empty-btn"
-        @click="emptyOpen = true"
-      >
-        <Trash2
-          :size="16"
-          aria-hidden="true"
-        />
-        {{ $t('workspace.trashEmptyAction') }}
-      </AppButton>
-    </template>
-
     <template #toolbar>
+      <WorkspaceNavigation>
+        <template #actions>
+          <AppIconButton
+            :label="$t('common.refresh')"
+            :disabled="loading"
+            @click="loadTrash(true)"
+          >
+            <RotateCw
+              :size="18"
+              aria-hidden="true"
+            />
+          </AppIconButton>
+          <AppButton
+            v-if="items.length > 0"
+            size="s"
+            variant="danger"
+            data-testid="trash-empty-btn"
+            @click="emptyOpen = true"
+          >
+            <Trash2
+              :size="16"
+              aria-hidden="true"
+            />
+            {{ $t('workspace.trashEmptyAction') }}
+          </AppButton>
+        </template>
+      </WorkspaceNavigation>
       <AppTabs
         v-model="category"
         :items="categoryTabs"
@@ -272,7 +307,7 @@ onBeforeUnmount(() => {
               {{ item.subtitle }}
             </p>
             <p class="ws-trash__item-meta">
-              {{ $t('workspace.trashDeletedAt') }}: {{ new Date(item.deletedAt).toLocaleString() }}
+              {{ $t('workspace.trashDeletedAt') }}: {{ formatDateTime(item.deletedAt, locale) }}
               <template v-if="item.originalPath">
                 · {{ $t('workspace.trashOriginalPath') }}: {{ item.originalPath }}
               </template>

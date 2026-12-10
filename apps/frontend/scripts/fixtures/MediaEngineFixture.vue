@@ -8,6 +8,13 @@ import UniversalMessenger from '@/modules/chat/UniversalMessenger.vue';
 import CloudDriveView from '@/modules/storage/CloudDriveView.vue';
 import HomeworkFiles from '@/modules/education/homework/HomeworkFiles.vue';
 import AssessmentRunnerPlugin from '@/modules/activity/plugins/AssessmentRunnerPlugin.vue';
+import AppMediaCarousel from '@/shared/ui/media/AppMediaCarousel.vue';
+
+const gallery = [
+  { id: 'gallery-a', name: 'Inline picture A.png', src: '/api/media/stream/gallery-a' },
+  { id: 'video', name: 'Inline clip.webm', src: '/api/media/stream/video' },
+  { id: 'gallery-b', name: 'Inline picture B.png', src: '/api/media/stream/gallery-b' },
+];
 
 const route = useRoute();
 const organization = ref('org-a');
@@ -33,6 +40,7 @@ const exercise = {
     <RouterLink to="/__media-e2e/storage">Storage</RouterLink>
     <RouterLink to="/__media-e2e/education">Education</RouterLink>
     <RouterLink to="/__media-e2e/activity">Activity</RouterLink>
+    <RouterLink to="/__media-e2e/carousel">Carousel</RouterLink>
     <RouterLink to="/__media-e2e/other">Other section</RouterLink>
     <button
       type="button"
@@ -85,4 +93,5 @@ const exercise = {
     v-else-if="route.params.section === 'activity'"
     :exercise="exercise"
   />
+  <AppMediaCarousel v-else-if="route.params.section === 'carousel'" :items="gallery" thumbnails />
 </template>

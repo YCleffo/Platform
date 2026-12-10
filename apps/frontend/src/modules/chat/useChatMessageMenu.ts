@@ -15,6 +15,7 @@ export function useChatMessageMenu(options: {
   const messageMenuOpen = ref(false);
   const messageMenuAnchor = ref<HTMLElement | null>(null);
   const messageMenuPoint = ref<{ x: number; y: number } | null>(null);
+  const messageMenuSource = ref<HTMLElement | null>(null);
   const messageMenuTarget = ref<ChatMessage | null>(null);
 
   const messageMenuItems = computed<MenuItem[]>(() => {
@@ -45,14 +46,18 @@ export function useChatMessageMenu(options: {
 
   function openMessageMenu(message: ChatMessage, event?: MouseEvent | KeyboardEvent): void {
     if (message.deletedAt || message.optimisticPending) return;
+    if (event instanceof MouseEvent && event.type === 'contextmenu') {
+      if (event.shiftKey || event.defaultPrevented) return;
+      event.preventDefault();
+    }
     messageMenuTarget.value = message;
     messageMenuPoint.value = null;
     messageMenuAnchor.value = null;
+    const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    messageMenuSource.value = trigger?.closest<HTMLElement>('[data-message-id]') ?? trigger;
     if (event instanceof MouseEvent && event.type === 'contextmenu') {
       messageMenuPoint.value = { x: event.clientX, y: event.clientY };
-    } else if (event?.currentTarget instanceof HTMLElement) {
-      messageMenuAnchor.value = event.currentTarget;
-    }
+    } else messageMenuAnchor.value = trigger;
     messageMenuOpen.value = true;
   }
 
@@ -83,6 +88,7 @@ export function useChatMessageMenu(options: {
     messageMenuOpen,
     messageMenuAnchor,
     messageMenuPoint,
+    messageMenuSource,
     messageMenuTarget,
     messageMenuItems,
     openMessageMenu,

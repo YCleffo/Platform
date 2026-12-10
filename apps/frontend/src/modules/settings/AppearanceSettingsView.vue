@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
+  BLOCK_GAP,
   DEFAULT_APPEARANCE,
   useAppearance,
   type AppearancePreset,
@@ -11,6 +12,7 @@ import { resetLocale, setLocale, useLocalePreference } from '@/shared/i18n';
 import { useTheme } from '@/app/theme';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppSettingsSwitchRow from '@/shared/ui/settings/AppSettingsSwitchRow.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
 import AppRadioGroup from '@/shared/ui/fields/AppRadioGroup.vue';
@@ -24,6 +26,7 @@ const {
   appearance,
   updateAppearance,
   systemReduced,
+  transparencyRestricted,
   applyPreset,
   activePreset,
   beginEdit,
@@ -86,6 +89,7 @@ const sizingGroups = [
     id: 'appearance-advanced',
     label: 'appearance.advanced',
     ranges: [
+      { key: 'blockGap', id: 'block-gap', ...BLOCK_GAP, unit: 'px' },
       { key: 'spacingScale', id: 'spacing-scale', min: 0.75, max: 1.25, step: 0.05, unit: '%' },
       { key: 'buttonPaddingX', id: 'button-x', min: 8, max: 32, step: 1, unit: 'px' },
       { key: 'buttonPaddingY', id: 'button-y', min: 6, max: 16, step: 1, unit: 'px' },
@@ -171,12 +175,43 @@ const sizingGroups = [
       @begin-edit="beginEdit"
       @end-edit="endEdit"
     />
+    <AppSettingsSection :title="$t('appearance.readability')">
+      <AppSettingsSwitchRow
+        id="appearance-card-outlines"
+        :label="$t('appearance.cardOutlines')"
+        :help="$t('appearance.cardOutlinesHelp')"
+        :model-value="appearance.cardOutlines"
+        @update:model-value="updateAppearance({ cardOutlines: $event })"
+      />
+      <AppSettingsSwitchRow
+        id="settings-note-rules"
+        :label="$t('appearance.noteRules')"
+        :help="$t('appearance.noteRulesHelp')"
+        :model-value="appearance.noteRules"
+        @update:model-value="updateAppearance({ noteRules: $event })"
+      />
+      <AppSettingsSwitchRow
+        id="appearance-reduce-transparency"
+        :label="$t('appearance.reduceTransparency')"
+        :help="
+          $t(
+            transparencyRestricted
+              ? 'appearance.transparencyRestricted'
+              : 'appearance.reduceTransparencyHelp',
+          )
+        "
+        :disabled="transparencyRestricted"
+        :model-value="appearance.reduceTransparency || transparencyRestricted"
+        @update:model-value="updateAppearance({ reduceTransparency: $event })"
+      />
+    </AppSettingsSection>
     <AppButton
       id="appearance-reset-all"
       :class="{ 'layout-hidden': !showResetAll }"
       :aria-hidden="!showResetAll || undefined"
       :disabled="!showResetAll"
       variant="secondary"
+      scroll-edge="end"
       leading-icon="restart"
       block
       @click="confirmReset = true"
@@ -197,7 +232,7 @@ const sizingGroups = [
 .appearance-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-20);
+  gap: var(--gap-blocks);
   min-width: 0;
 }
 .appearance-view__sizing-choice {

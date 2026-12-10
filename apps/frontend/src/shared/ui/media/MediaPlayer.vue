@@ -26,7 +26,7 @@ const props = defineProps<{
   file?: ViewerFile;
   collection?: ViewerFile[];
   expandable?: boolean;
-  presentation?: 'inline' | 'viewer';
+  presentation?: 'inline' | 'viewer' | 'carousel';
 }>();
 const emit = defineEmits<{ start: [] }>();
 
@@ -98,7 +98,10 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
   <div
     ref="root"
     class="app-media-player"
-    :class="{ 'app-media-player--viewer': presentation === 'viewer' }"
+    :class="{
+      'app-media-player--viewer': presentation === 'viewer',
+      'app-media-player--carousel': presentation === 'carousel',
+    }"
   >
     <VoiceMessagePlayer
       v-if="resolvedKind === 'voice'"
@@ -135,6 +138,7 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
       :resolve-source="descriptor.resolveSource"
       :duration-hint="descriptor.durationHint"
       :title="resolvedName"
+      :show-fullscreen="presentation !== 'carousel'"
       @start="start"
     />
 
@@ -168,6 +172,8 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
         :resolve-source="descriptor.resolveSource"
         :duration-hint="descriptor.durationHint"
         :title="resolvedName"
+        :contained="presentation === 'carousel'"
+        :show-fullscreen="presentation !== 'carousel'"
         @start="start"
       />
     </div>
@@ -199,6 +205,21 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
 
 .app-media-player--viewer {
   display: block;
+}
+
+.app-media-player--carousel {
+  display: grid;
+  justify-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.app-media-player--carousel .app-media-player__video-wrapper {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
 }
 
 .app-media-player__image-wrapper {

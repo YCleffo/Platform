@@ -7,7 +7,7 @@ import { useCoreAccountSettings } from '@/core/admin/accountSettingsStore';
 import { useCorePresence } from '@/core/admin/presenceStore';
 import { useAdminOperation } from '../useAdminOperation';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { applyAccountLocale } from '@/shared/i18n';
+import { applyAccountLocale, LOCALE_NATIVE_NAMES } from '@/shared/i18n';
 import {
   changedSettings,
   copySettings,
@@ -78,8 +78,8 @@ const timezoneValue = computed({
 });
 const localeOptions = computed(() => [
   { value: 'default', label: t('coreProfile.defaultValue') },
-  { value: 'ru-RU', label: 'Р СѓСЃСЃРєРёР№' },
-  { value: 'en-US', label: 'English' },
+  { value: 'ru-RU', label: LOCALE_NATIVE_NAMES.ru },
+  { value: 'en-US', label: LOCALE_NATIVE_NAMES.en },
   ...(preferences.value?.locale && !['ru-RU', 'en-US'].includes(preferences.value.locale)
     ? [{ value: preferences.value.locale, label: preferences.value.locale }]
     : []),

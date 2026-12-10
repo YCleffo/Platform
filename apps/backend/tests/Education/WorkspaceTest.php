@@ -353,7 +353,7 @@ final class WorkspaceTest extends TestCase
         $this->assertError(422, fn() => $this->service->read(
             'schedule',
             $this->scope,
-            ['from' => $range['from'], 'to' => '2026-10-12'],
+            ['from' => $range['from'], 'to' => '2026-12-02'],
         ), 'invalid_range');
         $this->assertError(422, fn() => $this->service->read(
             'group_attendance',

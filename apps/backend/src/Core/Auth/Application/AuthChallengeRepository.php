@@ -10,6 +10,8 @@ interface AuthChallengeRepository
 
     public function findActiveBySecretHashHex(string $secretHashHex): ?AuthChallenge;
 
+    public function findActiveForTarget(string $type, string $accountId, string $target): ?AuthChallenge;
+
     public function consume(string $id): bool;
 
     public function cancel(string $id): bool;

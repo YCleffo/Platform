@@ -8,7 +8,9 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import time
 from typing import Any, TypeAlias
+from uuid import uuid4
 
 from smoke_runtime import DEFAULT_RUNTIME, loopback, read_proof, verify_fixture, verify_http_origin
 
@@ -28,12 +30,70 @@ def load_homework_client() -> Any:
 
 def no_solutions(value: JsonValue) -> None:
     if isinstance(value, dict):
-        assert not {"correctOptionId", "explanation", "exercise_private", "solution", "correctAnswer"}.intersection(value)
+        assert not {
+            "correctOptionId", "explanation", "exercise_private", "solution", "correctAnswer",
+            "answerKey", "_answerKey", "_explanations", "expected",
+        }.intersection(value)
         for item in value.values():
             no_solutions(item)
     elif isinstance(value, list):
         for item in value:
             no_solutions(item)
+
+
+def verify_typing_arena(client: Any, student: Any, peer: Any, other_org: str) -> None:
+    request = client.request
+    prefix = "/api/activity"
+    analytics = prefix + "/analytics?pluginCode=platform-typing"
+    baseline = request(analytics, student)["summary"]["currencyBalance"]
+    activity = request(prefix + "/typing/bootstrap", student, "POST", {})
+    start = prefix + f"/items/{activity['id']}/attempts"
+    ids: list[str] = []
+    for submode in ("words", "quote"):
+        attempt = request(start, student, "POST", {
+            "config": {"mode": "words", "submode": submode, "wordCount": 20, "language": "en"},
+            "idempotencyKey": str(uuid4()),
+        }, expected=(200, 201))
+        ids.append(attempt["id"])
+        path = prefix + f"/attempts/{attempt['id']}/submit"
+        body = {
+            "submission": {"typedText": attempt["exercise"]["promptText"][:40], "elapsedSeconds": 10},
+            "revision": attempt["revision"], "idempotencyKey": str(uuid4()),
+        }
+        request(path, peer, "POST", body, expected=(403, 404))
+        request(path, student, "POST", body, expected=(403, 404), org=other_org)
+        first = request(path, student, "POST", body)
+        replay = request(path, student, "POST", body)
+        assert first["id"] == replay["id"] == attempt["id"]
+        assert first["evaluation"]["metrics"]["incentiveCurrency"] == 1
+        assert replay["evaluation"]["metrics"]["incentiveCurrency"] == 1
+
+    expired = request(start, student, "POST", {
+        "config": {"mode": "words", "submode": "time", "timeLimitSeconds": 10, "language": "en"},
+    }, expected=(200, 201))
+    path = prefix + f"/attempts/{expired['id']}"
+    saved = request(path + "/draft", student, "PUT", {
+        "answers": {"typedText": expired["exercise"]["promptText"][:35], "elapsedSeconds": 8},
+        "revision": expired["revision"],
+    })
+    assert saved["saved"]
+    deadline = time.monotonic() + 14
+    while True:
+        final = request(path, student)
+        if final["state"] == "EXPIRED":
+            break
+        assert time.monotonic() < deadline, "The timed typing run did not expire."
+        time.sleep(1)
+    assert final["evaluation"]["metrics"]["correctChars"] == 35
+    ids.append(expired["id"])
+
+    history = request(analytics, student)
+    rows = history["recentAttempts"][:3]
+    assert [row["id"] for row in rows] == ids[::-1]
+    assert [row["currencyTotal"] for row in rows] == [baseline + 3, baseline + 2, baseline + 1]
+    assert all(row["completedAt"] for row in rows)
+    assert history["summary"]["currencyBalance"] == baseline + 3
+    assert not set(ids).intersection(row["id"] for row in request(analytics, peer)["recentAttempts"])
 
 
 def main() -> None:
@@ -57,6 +117,7 @@ def main() -> None:
     client = helper.ApiClient(origin, helper.string_field(fixture, "organizationId"))
     student = client.login(demo["studentAccounts"][0])
     peer = client.login(demo["studentAccounts"][1])
+    verify_typing_arena(client, student, peer, fixture["otherOrganizationId"])
     request = client.request
     prefix = "/api/education/student"
     catalog = request(prefix + "/activities", student)
@@ -86,8 +147,10 @@ def main() -> None:
     no_solutions(logic)
     logic_id = logic["attempt"]["id"]
     rounds = logic["exercise"]["rounds"]
-    assert len(rounds) == 5 and all(len(item["options"]) >= 2 for item in rounds)
-    answers = [{"roundId": item["id"], "optionId": item["options"][0]["id"]} for item in rounds]
+    assert len(rounds) == 5
+    assert all(len(item["options"]) >= 2 and all(isinstance(option, str) for option in item["options"])
+               for item in rounds)
+    answers = [{"roundId": item["id"], "optionId": item["options"][0]} for item in rounds]
     state_path = prefix + f"/attempts/{logic_id}/state"
     request(state_path, student, "PUT", {"version": 0, "state": {"answers": answers[:1], "currentRound": 1}})
     loaded = request(prefix + f"/attempts/{logic_id}", student)
@@ -104,7 +167,9 @@ def main() -> None:
     result = logic_results[0]
     assert result["correctAnswers"] + result["errors"] == 5
     assert result["accuracy"] == result["correctAnswers"] / 5 * 100
-    assert all(item["explanation"] and "correctOptionId" in item for item in result["rounds"])
+    options = {item["id"]: item["options"] for item in rounds}
+    assert len(result["rounds"]) == len(rounds)
+    assert all(item["explanation"] and item["expected"] in options[item["itemId"]] for item in result["rounds"])
     history = request(prefix + "/attempts", student)
     ids = [item["id"] for item in history["items"]]
     assert ids.count(attempt) == 1 and ids.count(logic_id) == 1
@@ -116,6 +181,7 @@ def main() -> None:
     request(prefix + "/activity-progress", student)
     # Keep identity, tokens, answer text, private snapshots and raw DTOs out of evidence.
     evidence = {"contract": "EDUCATION_06", "checks": {
+        "typing_arena_modes_expired_draft_and_currency_history": True,
         "catalog_two_games": True, "typing_unicode_legacy": True, "strict_server_metrics": True,
         "peer_and_organization_isolation": True, "typing_concurrent_same_payload": True,
         "changed_payload_conflict": True, "logic_no_solution_leak": True,
@@ -126,7 +192,7 @@ def main() -> None:
         "logic": {"rounds": 5, "correct": result["correctAnswers"]}, "activeUnlockCount": len(active)}
     args.evidence.parent.mkdir(parents=True, exist_ok=True)
     args.evidence.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
-    print("API PASS: legacy Typing, Logic resume/server verification, tenant/peer isolation, concurrent finish and achievement replay; redacted evidence saved.")
+    print("API PASS: Typing Arena history/currency, legacy Typing, Logic resume/server verification, tenant/peer isolation, concurrent finish and achievement replay; redacted evidence saved.")
 
 
 if __name__ == "__main__":

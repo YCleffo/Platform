@@ -8,6 +8,12 @@ import {
   type CoreExternalProvider,
 } from '@/shared/api/core/adminAuth';
 import { coreAdminSession, type CoreAdminTokens } from '@/core/admin/session';
+import {
+  currentBrowserTab,
+  forgetBrowserSession,
+  hasBrowserSession,
+  rememberBrowserSession,
+} from './browserSession';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { authenticatePasskey } from '@/shared/webauthn';
@@ -41,6 +47,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   const identity = ref<CoreAdminIdentity | null>(null);
   const displayName = ref<string | null>(null);
   const challengeToken = ref<string | null>(null);
+  const restoreUnavailable = ref(false);
   const isAuthenticated = computed(
     () => status.value === 'authenticated' && identity.value !== null,
   );
@@ -48,6 +55,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   const roles = computed(() => identity.value?.roles ?? []);
   let generation = 0;
   let pending: Operation | null = null;
+  let restoring: Promise<void> | null = null;
 
   function invalidate(): void {
     generation += 1;
@@ -63,6 +71,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   }
 
   coreAdminSession.setUnauthorizedHandler(() => {
+    forgetBrowserSession();
     invalidate();
     resetIdentity();
   });
@@ -86,7 +95,11 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     if (!current(operation)) throw new SupersededOperationError();
   }
 
-  async function accept(result: CoreAdminLoginResult, operation: Operation): Promise<void> {
+  async function accept(
+    result: CoreAdminLoginResult,
+    operation: Operation,
+    restoredIdentity?: CoreAdminIdentity,
+  ): Promise<void> {
     assertCurrent(operation);
     if (result.status === 'mfa_required' || result.status === 'password_change_required') {
       if (!result.challengeToken)
@@ -100,12 +113,14 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     const tokens = tokensFromResult(result);
     coreAdminSession.set(tokens);
     const epoch = coreAdminSession.epoch();
-    const me = await coreAdminAuth.me(tokens.accessToken, operation.controller.signal);
+    const me =
+      restoredIdentity ?? (await coreAdminAuth.me(tokens.accessToken, operation.controller.signal));
     assertCurrent(operation);
     if (coreAdminSession.epoch() !== epoch) throw new SupersededOperationError();
     identity.value = me;
     realtimeClient.setAuthContext(me.account.id, tokens.sessionId);
     applyAccountLocale(me.locale);
+    rememberBrowserSession();
     status.value = 'authenticated';
     challengeToken.value = null;
     if (
@@ -130,11 +145,59 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     }
   }
 
-  async function login(identifier: string, password: string): Promise<void> {
+  function restoreBrowserSession(force = false): Promise<void> {
+    if (restoring) return restoring;
+    if (
+      pending ||
+      status.value !== 'anonymous' ||
+      !hasBrowserSession() ||
+      (restoreUnavailable.value && !force)
+    )
+      return Promise.resolve();
     const operation = begin();
+    restoreUnavailable.value = false;
+    status.value = 'authenticating';
+    const request = (async () => {
+      try {
+        const tokens = await coreAdminAuth.restoreBrowserSession(operation.controller.signal);
+        assertCurrent(operation);
+        if (tokens) {
+          const { identity: restoredIdentity, ...sessionTokens } = tokens;
+          await accept({ status: 'authenticated', ...sessionTokens }, operation, restoredIdentity);
+        } else resetIdentity();
+      } catch (error) {
+        if (!current(operation)) return;
+        const expired =
+          error instanceof ApiError &&
+          error.status === 401 &&
+          error.code === 'auth.refresh.invalid';
+        if (expired) forgetBrowserSession();
+        coreAdminSession.clear();
+        resetIdentity();
+        restoreUnavailable.value = !expired;
+      } finally {
+        if (current(operation)) pending = null;
+      }
+    })();
+    restoring = request;
+    void request.finally(() => {
+      if (restoring === request) restoring = null;
+    });
+    return request;
+  }
+
+  function startSignIn(): Operation {
+    const operation = begin();
+    forgetBrowserSession();
+    restoreUnavailable.value = false;
     coreAdminSession.clear();
     resetIdentity();
     status.value = 'authenticating';
+    return operation;
+  }
+
+  async function login(identifier: string, password: string): Promise<void> {
+    const operation = startSignIn();
     try {
       await accept(
         await coreAdminAuth.login(identifier.trim(), password, operation.controller.signal),
@@ -177,10 +240,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
   }
 
   async function loginWithPasskey(): Promise<void> {
-    const operation = begin();
-    coreAdminSession.clear();
-    resetIdentity();
-    status.value = 'authenticating';
+    const operation = startSignIn();
     try {
       const options = await coreAdminAuth.startPasskeyAuthentication(operation.controller.signal);
       assertCurrent(operation);
@@ -206,10 +266,7 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     state: string,
     code: string,
   ): Promise<void> {
-    const operation = begin();
-    coreAdminSession.clear();
-    resetIdentity();
-    status.value = 'authenticating';
+    const operation = startSignIn();
     try {
       await accept(
         await coreAdminAuth.completeExternalLogin(
@@ -256,13 +313,16 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
 
   async function logout(): Promise<void> {
     const accessToken = coreAdminSession.accessToken();
+    const tab = currentBrowserTab();
+    forgetBrowserSession();
     await revokePushRegistrationsForLogout();
     invalidate();
     coreAdminSession.clear();
     resetIdentity();
     if (accessToken !== null) {
       try {
-        await coreAdminAuth.logout(accessToken);
+        if (tab) await coreAdminAuth.logout(accessToken, tab);
+        else await coreAdminAuth.logout(accessToken);
       } catch {
         /* Local session is already cleared. */
       }
@@ -274,11 +334,13 @@ export const useAdminAuthStore = defineStore('adminAuth', () => {
     identity,
     displayName,
     challengeToken,
+    restoreUnavailable,
     isAuthenticated,
     permissions,
     roles,
     can,
     login,
+    restoreBrowserSession,
     loginWithPasskey,
     verifyMfa,
     completeRequiredPasswordChange,

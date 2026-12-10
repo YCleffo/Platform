@@ -15,7 +15,7 @@
   overflow-wrap: anywhere;
 }
 .config-search {
-  max-width: 36rem;
+  inline-size: 100%;
 }
 .config-grid {
   min-width: 0;
@@ -26,11 +26,7 @@
 .config-card {
   display: grid;
   align-content: start;
-  gap: var(--space-16);
-  padding: var(--space-20);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
+  gap: var(--gap-m);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -38,6 +34,17 @@
   color: var(--text-2);
   margin: 0;
   overflow-wrap: anywhere;
+}
+.config-card__content {
+  display: grid;
+  gap: var(--gap-m);
+  min-inline-size: 0;
+}
+.config-card__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-s);
 }
 .config-meta {
   display: grid;

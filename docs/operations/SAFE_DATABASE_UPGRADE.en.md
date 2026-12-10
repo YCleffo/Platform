@@ -1,0 +1,50 @@
+# Safe database upgrades
+
+[Русский](SAFE_DATABASE_UPGRADE.md) · English
+
+Upgrade Core and Commercial independently. Core runs SQL files from `apps/backend/migrations` under a shared PostgreSQL lock. Commercial runs Doctrine migrations from `apps/control-plane/migrations`. Compare the resulting PostgreSQL catalog with the schema sources after upgrading.
+
+## Sequence
+
+Record the active Compose files, profiles, and module flags. Use the same settings when stopping and restarting services. Before stopping anything, run `php yii runtime:migrations:validate-history` against the Core target release. Use `docker compose exec -T backend` only after confirming that the container actually has the target revision in its image or mounted sources. Unapplied known migrations make up the plan. An unknown history entry or unverified SHA-256 mismatch blocks the upgrade. `public.platform_migrations` stores names but no checksums, so only names can be checked there.
+
+Stop incoming traffic and all enabled services that write to the affected databases and object store. If both Core HTTP services and both sets of workers are running:
+
+```powershell
+docker compose --profile control stop backend backend-fast backend-realtime backend-email-worker backend-media-worker backend-scheduler control-plane control-scheduler control-outbox-worker
+```
+
+Before backing up, block external writers, including already-issued signed S3 write operations, and wait for writes already in progress. Verify that a consistent database and S3 backup can be restored in a separate environment. Local backups are not created automatically. The application images must match the migration sources. Run the Commercial console from its own image.
+
+```powershell
+docker compose --profile control up -d --wait postgres control-postgres redis mailpit
+python scripts/database/migrate.py core
+python scripts/database/migrate.py commercial
+python scripts/database/provision-runtime-roles.py
+docker compose --profile control up -d --wait --wait-timeout 120
+```
+
+The Core plan is transactional. Unknown history entries or a changed SHA-256 for an applied module migration abort it. To install Education, set `EDUCATION_ENABLED=1` before running migrations and provisioning roles. The launcher checks the database name and that the PostgreSQL container belongs to the project. It runs Core and Commercial migrations in one-off containers from the target images with owner credentials. Compose removes the containers on exit.
+
+## Checks
+
+```powershell
+docker compose exec -T backend php yii db:check
+python scripts/database/migrate.py all
+python scripts/database/export_schema.py --plane core --check
+python scripts/database/export_schema.py --plane commercial --check
+```
+
+The migration rerun must apply nothing. Check HTTP readiness using the actual client addresses. Verify loaded image IDs, mounted code, restart counters, worker heartbeats, constraints, and triggers. Do not send traffic to Commercial until migrations and role provisioning are complete. HTTP availability alone does not establish that financial data is intact.
+
+If you changed the schema intentionally, export JSON catalogs and DBML without `--check`, then rerun the documentation generators and link checker. DBML reflects the real catalog. Cross-database links are not SQL foreign keys.
+
+## Database access
+
+Local Compose uses PostgreSQL bootstrap roles. In production, separate application accounts from schema owners and migrators. Do not grant the application `SUPERUSER`, `CREATEDB`, `CREATEROLE`, or `BYPASSRLS`. A successful migration under a bootstrap role does not prove that the application uses least privilege.
+
+Clean up working data separately from migrations, using verified identifiers and after checking dependencies. Preserve financial history and constraints on immutable rows.
+
+## Rollback
+
+Roll back images (`platform-backend:prod` / `platform-control-plane:latest`) **only** if the old code is compatible with the database schema. If applied Core SQL or Commercial Doctrine migrations changed or removed incompatible columns or tables, stop HTTP services and workers, then restore the database from the pre-upgrade backup before rolling back code. When object references changed, restore S3 to the corresponding point using `scripts/storage/backup.py`.

@@ -24,7 +24,7 @@ const request = {
   userVerification: 'required' as const,
 };
 beforeEach(() => {
-  vi.stubGlobal('PublicKeyCredential', class {});
+  vi.stubGlobal('PublicKeyCredential', class { });
   Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
 });
 afterEach(() => vi.unstubAllGlobals());

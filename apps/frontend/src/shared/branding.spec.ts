@@ -41,24 +41,27 @@ describe('installation branding', () => {
     expect(platformBranding.name).toBe('Platform');
   });
 
-  it('paints the bundled icon from the active accent and surface tokens', () => {
+  it('paints the bundled icon from the active accent without outlining the tile', () => {
     const root = document.documentElement;
     const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
     try {
       root.style.setProperty('--accent', '#6253cb');
       root.style.setProperty('--on-accent', '#ffffff');
-      root.style.setProperty('--surface', '#ddd6fe');
       updateBrandIcon(root);
       expect(link.type).toBe('image/svg+xml');
-      expect(decodeURIComponent(link.href)).toContain('fill="#6253cb"');
-      expect(decodeURIComponent(link.href)).toContain('stroke="#ddd6fe"');
+      const svg = new DOMParser().parseFromString(
+        decodeURIComponent(link.href.split(',')[1]!),
+        'image/svg+xml',
+      );
+      expect(svg.querySelector('rect')?.getAttribute('fill')).toBe('#6253cb');
+      expect(svg.querySelector('rect')?.hasAttribute('stroke')).toBe(false);
+      expect(svg.querySelector('path')?.getAttribute('stroke')).toBe('#ffffff');
 
-      root.style.setProperty('--surface', '#201b37');
+      root.style.setProperty('--accent', '#201b37');
       updateBrandIcon(root);
-      expect(decodeURIComponent(link.href)).toContain('stroke="#201b37"');
+      expect(decodeURIComponent(link.href)).toContain('fill="#201b37"');
     } finally {
-      for (const token of ['--accent', '--on-accent', '--surface'])
-        root.style.removeProperty(token);
+      for (const token of ['--accent', '--on-accent']) root.style.removeProperty(token);
     }
   });
 

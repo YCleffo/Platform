@@ -1,22 +1,39 @@
 <script setup lang="ts">
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
-import type { MenuGroup } from '@/app/layouts/appNavigationLinks';
+import type { MenuGroup, MenuLink } from '@/app/layouts/appNavigationLinks';
+import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppMenu from '@/shared/ui/menus/AppMenu.vue';
+import type { MenuItem } from '@/shared/ui/menus/types';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { Calendar, Home, People, Message, LayoutGrid, Book } from '@/shared/ui/icons';
+import {
+  Calendar,
+  AppIcon,
+  Home,
+  People,
+  Message,
+  LayoutGrid,
+  Book,
+  Layers,
+  Trash2,
+  LogOut,
+  User,
+} from '@/shared/ui/icons';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { useEducationWorkspace } from './workspace';
-import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
 import { educationApi } from './api';
 import { calendarWeek } from '@/shared/formatting/calendar';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
-import { teacherCourseLinks, teacherWorkspaceLinks } from './secondaryNavigation';
+import { teacherCourseLinks, teacherResourceLinks } from './secondaryNavigation';
+import { educationContexts } from './contexts';
 import './education.css';
 const workspace = useEducationWorkspace();
 const operations = useOperationsCenter();
@@ -31,6 +48,10 @@ const auth = useAdminAuthStore();
 const route = useRoute();
 const router = useRouter();
 const { t } = useEducationI18n();
+const { t: translate } = useI18n();
+const profileMenuId = `education-profile-${useId()}`;
+const profileOpen = ref(false);
+const profileAnchor = ref<HTMLElement | null>(null);
 const navigation = [
   { path: '/today', key: 'today', icon: Home, routeName: 'education-today' },
   { path: '/calendar', key: 'calendar', icon: Calendar, routeName: 'education-calendar' },
@@ -59,11 +80,13 @@ watch(
       void router.replace('/parent/home');
   },
 );
-const sectionLabel = computed(() =>
-  route.path.startsWith('/programs')
-    ? t('education.programs')
-    : t(`education.${String(route.meta.educationTab ?? 'today')}`),
-);
+const sectionLabel = computed(() => {
+  if (route.name === 'education-profile') return translate('navigation.profile');
+  if (route.name === 'education-devices') return t('education.computers');
+  if (route.path.startsWith('/programs')) return t('education.programs');
+  const resource = teacherResourceLinks.find((link) => link.route === route.name);
+  return t(resource?.label ?? `education.${String(route.meta.educationTab ?? 'today')}`);
+});
 const mobileSection = computed(() =>
   route.meta.educationTab === 'homework' ? 'more' : route.meta.educationTab,
 );
@@ -76,6 +99,65 @@ const bottomNavigation = computed(() =>
     badge: item.key === 'messages' ? (workspace.header?.unreadCount ?? 0) : 0,
   })),
 );
+const desktopNavigation = computed(() => {
+  const programs = route.path.startsWith('/programs');
+  const primary = navigation.map((item) => ({
+    route: item.routeName,
+    label: `education.${item.key}`,
+    icon: item.icon,
+    active: route.meta.educationTab === item.key && !programs,
+    prefetchPath: item.path,
+  }));
+  return [
+    {
+      ...teacherCourseLinks[0],
+      icon: Book,
+      active: route.meta.educationTab === 'homework',
+      prefetchPath: '',
+    },
+    ...primary.slice(0, 3),
+    { ...teacherCourseLinks[1], icon: Book, active: programs, prefetchPath: '/programs' },
+    ...primary.slice(3),
+  ];
+});
+const sidebar = computed<WorkspaceSidebar>(() => ({
+  id: 'education',
+  label: t('education.workspace'),
+  home: { name: 'education-today' },
+  activeRoute: desktopNavigation.value.find((item) => item.active)?.route,
+  groups: [
+    {
+      key: 'main',
+      title: t('education.workspace'),
+      links: desktopNavigation.value.map((item) => ({
+        routeName: item.route,
+        icon: item.icon,
+        label: t(item.label),
+      })),
+    },
+  ],
+}));
+const profileItems = computed<MenuItem[]>(() => [
+  { id: 'education-profile', label: translate('navigation.profile'), icon: User },
+  { id: 'workspace', label: translate('nav.workspace'), icon: Layers },
+  { id: 'trash', label: translate('nav.trash'), icon: Trash2 },
+  ...(workspace.context && educationContexts(workspace.context).length > 1
+    ? [{ id: 'education-contexts', label: t('education.changeContext'), icon: People }]
+    : []),
+  { id: 'profile-divider', label: '', kind: 'separator' },
+  { id: 'logout', label: t('education.signOut'), icon: LogOut },
+]);
+
+function openProfile(event: MouseEvent): void {
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  profileAnchor.value = event.currentTarget;
+  profileOpen.value = !profileOpen.value;
+}
+
+function selectProfile(item: MenuItem): void {
+  if (item.id === 'logout') void auth.logout();
+  else void router.push({ name: item.id });
+}
 const menuGroups = computed<MenuGroup[]>(() => [
   {
     key: 'education-workspace',
@@ -87,12 +169,6 @@ const menuGroups = computed<MenuGroup[]>(() => [
         routeName: link.route,
         icon: Book,
       })),
-      ...teacherWorkspaceLinks.map((link) => ({
-        label: t(link.label),
-        routeName: link.route,
-        icon: LayoutGrid,
-      })),
-      { label: t('education.changeContext'), routeName: 'education-contexts', icon: People },
     ],
   },
 ]);
@@ -103,7 +179,9 @@ watch(
       void router.replace({ name: 'education-login', query: { redirect: route.fullPath } });
   },
 );
-async function prefetch(path: string): Promise<void> {
+async function prefetch(link: MenuLink): Promise<void> {
+  const path = desktopNavigation.value.find((item) => item.route === link.routeName)?.prefetchPath;
+  if (!path) return;
   const org = workspace.organizationId;
   const date = workspace.header?.date;
   if (!org || !date) return;
@@ -121,36 +199,20 @@ let timer: ReturnType<typeof setInterval> | undefined;
 function syncVisibleHeader(): void {
   if (!studentPortal.value && !document.hidden) void workspace.refreshHeader();
 }
-watch(studentPortal, (student) => {
-  if (student) workspace.cancelRequests();
-  else void workspace.loadContext();
-});
+watch(
+  studentPortal,
+  (student) => {
+    if (student) workspace.cancelRequests();
+    else void workspace.loadContext();
+  },
+  { immediate: true },
+);
 onMounted(() => {
-  if (!studentPortal.value) void workspace.loadContext();
   timer = setInterval(syncVisibleHeader, 60_000);
   document.addEventListener('visibilitychange', syncVisibleHeader);
   window.addEventListener('pageshow', syncVisibleHeader);
 });
-let unsubLayoutRealtime: (() => void) | null = null;
-watch(
-  () => [workspace.organizationId, workspace.header?.personId] as const,
-  ([org, pid]) => {
-    unsubLayoutRealtime?.();
-    if (!org || !pid) return;
-    unsubLayoutRealtime = realtimeClient.subscribe(`user:${pid}`, (ev) => {
-      if (
-        ev.eventType === 'notification.created' ||
-        ev.eventType === 'chat.room.updated' ||
-        ev.eventType === 'notification.read'
-      ) {
-        void workspace.refreshHeader();
-      }
-    });
-  },
-  { immediate: true },
-);
 onBeforeUnmount(() => {
-  unsubLayoutRealtime?.();
   if (timer) clearInterval(timer);
   document.removeEventListener('visibilitychange', syncVisibleHeader);
   window.removeEventListener('pageshow', syncVisibleHeader);
@@ -166,138 +228,15 @@ onBeforeUnmount(() => {
     :items="bottomNavigation"
     :active-route="String(mobileSection || 'today')"
     :groups="menuGroups"
-    :show-workspace-actions="true"
+    :sidebar="sidebar"
+    :page-label="sectionLabel"
+    compact-content
     wrap-actions
     @command="operations.commandPaletteOpen = true"
     @operations="operations.drawerOpen = true"
+    @prefetch="prefetch"
   >
-    <template #sidebar>
-      <aside class="edu-sidebar">
-        <RouterLink
-          to="/today"
-          class="edu-sidebar__brand"
-        >
-          <Book
-            :size="25"
-            aria-hidden="true"
-          />
-          <span>
-            {{ $t('app.name') }}
-            <strong>{{ $t('moduleNames.education') }}</strong>
-          </span>
-        </RouterLink>
-        <span class="edu-sidebar__caption">{{ t('education.workspace') }}</span>
-        <nav
-          :aria-label="t('education.workspace')"
-          class="edu-sidebar__nav"
-        >
-          <RouterLink
-            :to="{ name: teacherCourseLinks[0].route }"
-            :aria-current="route.meta.educationTab === 'homework' ? 'page' : undefined"
-          >
-            <Book
-              :size="21"
-              aria-hidden="true"
-            />
-            <span>{{ t(teacherCourseLinks[0].label) }}</span>
-          </RouterLink>
-          <RouterLink
-            v-for="item in navigation.slice(0, 3)"
-            :key="item.key"
-            :to="item.path"
-            :aria-current="route.meta.educationTab === item.key ? 'page' : undefined"
-            @pointerenter="prefetch(item.path)"
-            @focus="prefetch(item.path)"
-          >
-            <component
-              :is="item.icon"
-              :size="21"
-              aria-hidden="true"
-            />
-            <span>{{ t(`education.${item.key}`) }}</span>
-          </RouterLink>
-          <RouterLink
-            :to="{ name: teacherCourseLinks[1].route }"
-            :aria-current="route.path.startsWith('/programs') ? 'page' : undefined"
-            @pointerenter="prefetch('/programs')"
-            @focus="prefetch('/programs')"
-          >
-            <Book
-              :size="21"
-              aria-hidden="true"
-            />
-            <span>{{ t(teacherCourseLinks[1].label) }}</span>
-          </RouterLink>
-          <RouterLink
-            v-for="item in navigation.slice(3)"
-            :key="item.key"
-            :to="item.path"
-            :aria-current="
-              route.meta.educationTab === item.key && !route.path.startsWith('/programs')
-                ? 'page'
-                : undefined
-            "
-          >
-            <component
-              :is="item.icon"
-              :size="21"
-              aria-hidden="true"
-            />
-            <span>{{ t(`education.${item.key}`) }}</span>
-          </RouterLink>
-        </nav>
-        <div class="edu-sidebar__footer">
-          <RouterLink
-            v-for="link in teacherWorkspaceLinks"
-            :key="link.route"
-            :to="{ name: link.route }"
-            class="edu-link"
-          >
-            {{ t(link.label) }}
-          </RouterLink>
-          <RouterLink
-            to="/education/contexts"
-            class="edu-link"
-          >
-            {{ t('education.changeContext') }}
-          </RouterLink>
-          <strong>{{ workspace.header?.displayName ?? workspace.context?.displayName }}</strong>
-          <AppButton
-            type="button"
-            variant="ghost"
-            size="s"
-            data-testid="logout"
-            @click="auth.logout()"
-          >
-            {{ t('education.signOut') }}
-          </AppButton>
-        </div>
-      </aside>
-    </template>
-    <template #brand>
-      <RouterLink
-        to="/today"
-        class="edu-shell-brand"
-      >
-        <Book
-          :size="20"
-          aria-hidden="true"
-        />
-        {{ $t('moduleNames.education') }}
-      </RouterLink>
-    </template>
-    <template #header-context>
-      <div class="edu-topbar__context">
-        <RouterLink
-          to="/education/contexts"
-          class="edu-link"
-        >
-          {{ t('education.changeContext') }}
-        </RouterLink>
-        <strong>{{ sectionLabel }}</strong>
-      </div>
-    </template>
-    <template #header-actions>
+    <template #header-actions="{ desktop }">
       <AppDropdown
         class="edu-topbar__picker"
         v-if="workspaceOrganizations.length > 1"
@@ -315,22 +254,33 @@ onBeforeUnmount(() => {
       </span>
       <WorkspaceShellControls
         show-notifications
-        :show-back="true"
+        :show-back="desktop"
         compact
       />
-    </template>
-    <template #menu-footer="{ close }">
-      <AppButton
-        block
-        leading-icon="logout"
-        variant="secondary"
-        @click="
-          close();
-          auth.logout();
-        "
+      <AppIconButton
+        size="s"
+        :label="translate('navigation.profile')"
+        data-testid="education-account-menu"
+        aria-haspopup="menu"
+        :aria-expanded="profileOpen"
+        :aria-controls="profileOpen ? profileMenuId : undefined"
+        @click="openProfile"
       >
-        {{ t('education.signOut') }}
-      </AppButton>
+        <AppIcon
+          name="user"
+          :size="18"
+          aria-hidden="true"
+        />
+      </AppIconButton>
+      <AppMenu
+        :id="profileMenuId"
+        v-model="profileOpen"
+        :label="translate('navigation.profile')"
+        :anchor="profileAnchor"
+        :items="profileItems"
+        size="s"
+        @select="selectProfile"
+      />
     </template>
     <EducationState
       v-if="workspace.loading || workspace.error"
@@ -343,23 +293,14 @@ onBeforeUnmount(() => {
         v-if="!workspace.context.organizations.length"
         :title="t('education.noOrganizations')"
         :description="t('education.noOrganizationsHint')"
-      >
-        <AppButton
-          type="button"
-          data-testid="logout"
-          @click="auth.logout()"
-          variant="soft"
-        >
-          {{ t('education.signOut') }}
-        </AppButton>
-      </AppEmptyState>
+      />
       <EducationState
         v-else-if="!workspace.organizationId"
         :empty="t('education.chooseOrganization')"
       />
       <EducationState
         v-else-if="!workspace.header"
-        :loading="!workspace.headerError"
+        :loading="workspace.headerLoading"
         :error="workspace.headerError"
         @retry="workspace.refreshHeader()"
       />
@@ -384,12 +325,3 @@ onBeforeUnmount(() => {
     </template>
   </AppWorkspaceShell>
 </template>
-
-<style scoped>
-.edu-shell-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  color: var(--text-1);
-}
-</style>

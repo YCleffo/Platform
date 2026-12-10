@@ -1,0 +1,79 @@
+# Object Storage S3
+
+[Русский](STORAGE_02.md) · English
+
+## Local execution
+
+For local SeaweedFS, connect to `compose.yaml`, `compose.s3.yaml`, and `compose.storage.yaml`. Save the bucket `platform_seaweedfs_data` between runs. Run `./scripts/first-start.ps1` upon first installation. The script will wait for SeaweedFS, create missing buckets, configure CORS, apply migrations, and start persistent services. If an error occurs during preparation, the script will stop execution.
+
+For the new volume or after a change `S3_CORS_ORIGINS`, run the configuration separately. Compose will wait for SeaweedFS and delete the one-time container after exit. The normal launch uses the already configured buckets.
+
+```powershell
+docker compose run --rm -T s3-init
+```
+
+```powershell
+docker compose --profile control up -d --no-build --pull never
+docker compose ps
+```
+
+For the first deployment, you need to collect images from the current source code. `postgres` has `pull_policy: build`; `--no-build --pull never` retains the already collected image on a normal restart and does not initiate additional PostgreSQL build.
+
+Verify the API readiness on `/health/storage` at the configured Core port. The web interface uses the API address from Vite configuration.
+
+Binary uploads `/api/storage/files`, `/api/device-agent/storage/file` and `/api/media/upload/*` are not buffered by the overall JSON limit: the API reads them streamedly and checks `S3_UPLOAD_MAX_BYTES` or the Media limit during transmission. The reverse proxy must have `MAX_UPLOAD_SIZE` not less than the actual limit, otherwise a large upload will be rejected at the edge.
+
+The SeaweedFS 4.53 version is locked with digest. The `runtime/s3` directory contains closed credentials; the `scripts/dev/storage02/s3-config.py` generator does not overwrite existing configuration pairs. The application has rights only to two buckets; the initializer uses a separate account. CORS allows only the listed frontend origins. For Vite on `http://127.0.0.1:5173`, add this address to `S3_CORS_ORIGINS` if only `http://localhost:5173` is specified in the existing installation. The SeaweedFS administrative ports are not exposed. The published S3 port is bound to loopback; an additional network `s3_endpoint` is needed for host port binding, `s3_net` for internal backend access. The service listens to both networks.
+
+Local profile uses static keys for SigV4 and signed URLs. The SeaweedFS message about the missing STS key relates to the release of temporary sessions and does not hinder these operations in itself. The readiness of downloads is verified by bucket initialization and real S3 transfer. [Initialization of STS in SeaweedFS 4.53](https://github.com/seaweedfs/seaweedfs/blob/4.53/weed/s3api/s3api_server.go#L2858-L2947).
+
+## Document list and cart
+
+`GET /api/storage/files?folder=&offset=0` reads the student space root. `folder` accepts a relative path without a trailing slash. `items` contains up to 50 files directly in the folder, `nextOffset` indicates the next page, and `folders` contains sorted full paths of direct subfolders. Without `folder` the API still returns a flat list with old structure.
+
+`DELETE /api/storage/files` moves a document into an existing Workspace cart, without deleting its versions and binary objects. A request with `path` preserves the response `{path, deleted: true}`. The new client also passes `fileId` from the listing, so that a duplicate file with the same name is not deleted, and receives `trashItemId` for `POST /api/workspace/trash/{id}/restore`. File changes, cart updates, Workspace audit, and events are atomically committed. The retention period applies according to the current Workspace policy.
+
+Restoration returns the original version chain and adds the file back into the used quota. When a name is occupied, it causes a conflict, and when `renameOnConflict: true` is explicitly specified, it selects a free name. If space or file count limit is reached, the document remains in the cart.
+
+## VPS and external S3
+
+For the external provider, basic Compose is used and all `S3_*` variables from `.env.example`; local `compose.s3.yaml` and `compose.storage.yaml` are not connected. For local SeaweedFS on VPS, all three files are used. Example native Caddy: `infra/s3/Caddyfile.example`; domain/DNS/TLS and `S3_PUBLIC_ENDPOINT=https://...` are configured before the signed URL is issued. The URL is signed immediately for public host, substitution of host after signing is prohibited. Public HTTP in production is rejected.
+
+Before release, you need to check the actual DNS/TLS, CORS, the output URL from a external Windows computer, bucket accessibility, disk space, and creating backup copies from the VPS.
+
+
+## Backup and restoration
+
+Executable runner: `scripts/storage/backup.py`. Need Docker, Python, and PHP with sodium. The secret key is a separate file exactly 32 bytes outside the copy directory. Do not place the key next to the archive, and do not send it to Git. Limit access to the key file with the backup operator account.
+
+```powershell
+python scripts/storage/backup.py backup --backend platform-backend --postgres platform-postgres --database platform --user platform_app --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key
+```
+
+The copy contains encrypted `pg_dump -Fc`, encrypted objects, and a list of these objects. From the DB snapshot take versions of files Storage, files and subdirectories of the homework directory Education, the latest favicon, ready originals and Media variants, including those restored from the basket. The PostgreSQL snapshot is retained until completion. The normal background cleanup considers the overall advisory lock. The size and SHA-256 are verified by the DB metadata. For historical Media variants without SHA-256 in the DB, the size is checked, and the measured SHA-256 is written into the authenticated archive and compared during restoration. `READY` appears only after success. Encryption is authenticated secretstream with a mandatory FINAL tag. Corruption and substitution are rejected.
+
+This is not a complete list of all buckets. Before transferring or cleaning up, separately inventory and save the items not listed in the DB image, their S3 version, and deletion markers. Take a system-wide copy during the agreed window without records, or with a verified agreed image from the provider. Signed URLs, unfinished downloads, and local Documents cannot be restored using this runner.
+
+To restore, prepare a **new** backend container, directed to the new database name and new empty S3 buckets. The backend should be able to access the target PostgreSQL. Start it up:
+
+```powershell
+python scripts/storage/backup.py restore --backend restore-backend --postgres restore-postgres --database platform_restored --user restore_owner --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key
+```
+
+Runner refuses the existing DB, checks the target name in backend, ciphertext, and then the size and SHA-256 of each restored object. Another existing object is not overwritten. Archives taken before the Media inclusion in reservation do not contain its binary data. A separate bucket snapshot is required for them. After restoration, verify runtime/maintenance roles permissions, update endpoint/credentials, and cancel old unfinished transfers if the original multipart sessions were not restored. Unverified Documents on the Agent are retained for re-transfer.
+
+The `retainUntil` policy is written into the manifest (default 30 days). Automatic deletion of archives and offsite replication are not included: their schedule, retention, and separate key storage are configured by the operator. Verify restoration regularly.
+
+## Migration and object cleanup
+
+```powershell
+docker exec platform-backend php yii storage:migrate-objects --module=storage --source=/explicit/old/files --report=/private/report-NEW.json
+docker exec platform-backend php yii storage:migrate-objects --module=storage --source=/explicit/old/files --apply --report=/private/apply-NEW.json
+docker exec platform-backend php yii storage:cleanup
+docker exec platform-backend php yii education:cleanup-objects
+docker exec platform-backend php yii media:cleanup
+```
+
+For Education, indicate `--module=education` and its previous directory. The default migration only checks; a missed, damaged or unrecognized source means error. Application deployment is repetitive and confirmed by ledger and full SHA-256; sources are never automatically deleted. Storage and Education use S3, filesystem fallback is removed. The temporary limited spool during check/export is not a permanent backend storage.
+
+Cleanup repeatedly checks metadata links and backup locking before physical deletion. Media originals and variants are considered active links and are not deleted as orphan objects; replaced derivatives go into `storage.object_cleanup` and are deleted only after link verification. `media:cleanup` closes exhausted job attempts and expired upload sessions. These commands must be scheduled by the operator; the frequency depends on the installation policy. Copying, privacy retention, legal holds, and emergency recovery require a specific installation policy.

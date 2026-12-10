@@ -1,0 +1,13 @@
+flowchart LR
+  Person[Person] --> Control[Symfony Commercial API]
+  Person --> Core[Yii Core API]
+  Control --> CDB[(Separate Commercial database)]
+  Core --> KDB[(Core database: core and platform_runtime)]
+  Core --> Redis[(Temporary Redis state)]
+  Control --> Provider[Payment provider]
+  Provider --> Verify[Notification and authoritative lookup]
+  Verify --> Control
+  Control --> Signed[Signed entitlement document]
+  Signed --> Pull[M2M fetch and signature verification]
+  Pull --> Core
+  CDB -. No shared credentials or SQL joins .- KDB

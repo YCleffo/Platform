@@ -160,16 +160,10 @@ onMounted(load);
   <AppPage
     class="admin-dashboard"
     width="wide"
+    header-visually-hidden
   >
     <template #header>
-      <AppPageHeader
-        :title="$t('admin.dashboardTitle')"
-        title-class="admin-dashboard__title"
-      >
-        <template #status>
-          <span class="admin-dashboard__roles">{{ auth.roles.join(' · ') }}</span>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader :title="$t('admin.dashboardTitle')" />
     </template>
 
     <template v-if="cards.length">
@@ -244,13 +238,6 @@ onMounted(load);
 </template>
 
 <style scoped>
-.admin-dashboard__roles {
-  font-size: var(--type-body-small-size);
-  font-weight: var(--type-body-small-weight);
-  letter-spacing: var(--type-body-small-tracking);
-  line-height: var(--type-body-small-line);
-  color: var(--text-3);
-}
 .admin-dashboard__cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));

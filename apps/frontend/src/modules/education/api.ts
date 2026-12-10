@@ -30,7 +30,7 @@ export interface Header {
   greeting: 'night' | 'morning' | 'afternoon' | 'evening';
   locale: string;
   timezone: string;
-  unreadCount: number;
+  unreadCount?: number;
 }
 export interface Group {
   id: string;
@@ -437,7 +437,7 @@ const headerGuard: Guard<Header> = (v): v is Header =>
   ['night', 'morning', 'afternoon', 'evening'].includes(String(v.greeting)) &&
   locale(v.locale) &&
   timezone(v.timezone) &&
-  integer(v.unreadCount);
+  (v.unreadCount === undefined || integer(v.unreadCount));
 const groupGuard: Guard<Group> = (v): v is Group =>
   named(v) &&
   (!('studentCount' in v) || integer(v.studentCount)) &&
@@ -813,7 +813,7 @@ export const educationApi = {
   ) => write('/students/new', org, values, studentGuard),
   context: (signal?: AbortSignal) => get('/context', null, contextGuard, signal),
   header: (org: string, signal?: AbortSignal) =>
-    get('/today/header', org, headerGuard, signal, true),
+    get('/today/header?includeUnread=0', org, headerGuard, signal, true),
   profile: (org: string, signal?: AbortSignal) => get('/profile', org, headerGuard, signal),
   schedule: (org: string, from: string, to: string, signal?: AbortSignal) =>
     get(

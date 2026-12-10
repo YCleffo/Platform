@@ -193,7 +193,7 @@ describe('StudentLogicView & LogicLabPlugin (Canonical Activity Engine)', () => 
     expect(wrapper.text()).toContain('Each term adds +2.');
     expect(wrapper.text()).toContain('(8)');
     const verdict = wrapper.get('.uact-logic__verdict');
-    expect(verdict.text()).toMatch(/Incorrect|РќРµРІРµСЂРЅРѕ/);
+    expect(verdict.text()).toMatch(/Incorrect|Неверно/);
     expect(verdict.get('use').attributes('href')).toMatch(/#close$/);
   });
 });

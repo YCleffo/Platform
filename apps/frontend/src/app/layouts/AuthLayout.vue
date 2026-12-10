@@ -45,7 +45,7 @@ import AppShellPreferences from './AppShellPreferences.vue';
   flex: 1 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding: var(--space-24) var(--pad-page-mobile-horizontal);
+  padding: var(--space-24) var(--app-shell-gutter);
 }
 
 .auth-layout__main:focus {
@@ -54,7 +54,7 @@ import AppShellPreferences from './AppShellPreferences.vue';
 
 @media (min-width: 768px) {
   .auth-layout__main {
-    padding: var(--space-48) var(--pad-page-desktop);
+    padding-block: var(--space-48);
   }
 }
 </style>

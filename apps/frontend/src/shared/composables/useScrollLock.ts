@@ -1,20 +1,16 @@
-import { appScrollContainer } from '@/shared/navigation/appScroll';
+import { appScrollViewport } from '@/shared/navigation/appScroll';
 
 let lockCount = 0;
 let previousOverflow = '';
 let previousPaddingRight = '';
 let lockedByUs = false;
 let lockedContent: HTMLElement | null = null;
-let previousContentOverflow = '';
 
-/** Nested-safe scroll lock for overlays; restores the previous overflow and inline padding. */
+/** Freeze overlay background interaction without changing app scrollport geometry. */
 export function lockScroll(): void {
   if (lockCount === 0) {
-    lockedContent = appScrollContainer();
-    if (lockedContent) {
-      previousContentOverflow = lockedContent.style.overflowY;
-      lockedContent.style.overflowY = 'hidden';
-    }
+    lockedContent = appScrollViewport();
+    lockedContent?.setAttribute('data-app-scroll-locked', '');
     previousOverflow = document.body.style.overflow;
     previousPaddingRight = document.body.style.paddingRight;
     const scrollbar = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
@@ -44,9 +40,8 @@ export function unlockScroll(): void {
 }
 
 function unlockContent(): void {
-  if (lockedContent) lockedContent.style.overflowY = previousContentOverflow;
+  lockedContent?.removeAttribute('data-app-scroll-locked');
   lockedContent = null;
-  previousContentOverflow = '';
 }
 
 /** Testing helper: clears nested-lock bookkeeping between isolated mounts. */

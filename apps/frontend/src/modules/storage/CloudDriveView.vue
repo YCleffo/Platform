@@ -201,6 +201,7 @@ const {
   open: assetMenuOpen,
   anchor: assetMenuAnchor,
   point: assetMenuPoint,
+  source: assetMenuSource,
   items: contextMenuItems,
   openMenu: openAssetMenu,
   select: handleContextSelect,
@@ -397,6 +398,8 @@ onMounted(() => {
         :label="$t('admin.actions')"
         :anchor="assetMenuAnchor"
         :point="assetMenuPoint"
+        :source="assetMenuSource"
+        context-menu
         @select="handleContextSelect"
       />
     </template>

@@ -1,0 +1,75 @@
+# Personal data in Core
+
+[Русский](PRIVACY_COMPLIANCE_CORE.md) · English
+
+Personal data processing is part of Core, independent of Education, Chat, and Storage. The module links the purposes of processing, grounds, consent, representation, subject requests, and controlled destruction. Personal interface settings are not a legal proof.
+
+[Data model](../core-data-model.en.md) · [Storage and destruction](RETENTION_ERASURE.en.md) · [Module extension](PRIVACY_MODULE_CONTRIBUTORS.en.md)
+
+## Subject and representative
+
+Subject — Person. The acting person is determined through a separate human Account and its connection to the Person. A service or system Account does not automatically receive user rights to personal data.
+
+`legal_representations` links different Persons: subject and representative. The record contains the type of authority, duration, verifier, reference and proof hash, but not document scans. The declaration itself does not grant any right to act.
+
+`legal_representation_scopes` stores an immutable set of actions. For each operation `RepresentativeAuthorityPolicy` checks the exact subject/representative pair, confirmed status, expiration time, absence of revocation and required authority in the same transaction. The check and revocation are irreversible. A record without authority is merely a witness, but does not permit actions.
+
+Administrative API `/api/core/privacy/representations` requires `core.privacy.representations.manage`. This is authority management, not a way to arbitrarily grant consent for any Person.
+
+## Objectives and Consent
+
+Installation and modules register objectives, data categories, storage policies, and documents through dependency implementation registries. Definitions contain semantic basis, processing role, consent requirements and representation, storage policy, and cross-border transfer. Duplicates, unknown categories, and contradictory settings are rejected. Production objectives and legal texts are not inserted from test data.
+
+`privacy_consents` stores the subjects acting as Person/Account, confirmed representation if necessary, purpose and server version, and document hash. The competitive output is serialized by subject; a partial unique index allows one active agreement per subject, code, and purpose. Output and rejection are atomic with audit. Repeating output creates a new certificate, preserving history.
+
+Self-service API: `GET /api/auth/me/consents`, `POST /api/auth/me/consents/{code}`, `DELETE /api/auth/me/consents/{code}`. The subject is taken from the session. The client does not set arbitrary subject, document hash, objective or basis. Internal representative operations require separate `privacy.consent.grant` / `privacy.consent.withdraw`.
+
+`legacy_record=true` means an old certificate without a complete set of subject and objective; it is not considered a current consent for the objective. Ordinary modification or deletion of certificates blocks SQL protection restrictions. Rejecting consent does not delete the Account or cancel other applicable processing bases.
+
+## Subject requests
+
+`data_subject_requests` stores the subject separately from the issuer. Events, deadlines, and execution certificates are located in separate tables. Request types: `access`, `processing_information`, `correction`, `restriction`, `processing_termination`, `erasure`, `export`, `consent_withdrawal`.
+
+Your own request retrieves the Person from the session. The representative presents a valid authority with a specific type of authority. Viewing the representative request additionally requires `privacy.request.view`; revoking the authority terminates access and to previously created requests. Administrative permits provide control over the matter, but do not grant unlimited access to personal data exports.
+
+The automatic status states separate registration, identity verification, consideration, execution, and result. Terminal completion requires an accessible operation and evidence of execution or response; a status change does not replace actual execution.
+
+Duration stores the start event time, calendar type and original duration, allowable extension, and fulfillment time. The original event and duration are immutable. Working days are counted by the explicitly configured `ConfiguredBusinessCalendar`; lack of coverage for the desired period blocks the calculation. The test calendar does not become a production calendar.
+
+## unloading
+
+Self-service route: `GET /api/auth/me/privacy/requests/{id}/data`. Representative: `GET /api/auth/me/privacy/representations/{representationId}/requests/{id}/data`. The request must be `in_progress`; subject and authority `privacy.data.access` or `privacy.data.export` are verified.
+
+`PersonalDataContributor` receives a limited context and returns a typed section. The export has a stable order, canonical keys, version 1 of the schema, SHA-256, and exact JSON size. Limits: 32 sections, 1000 entries per section, 1 MiB, depth 8, string up to 8192 bytes. A supplier information error or size overflow causes the entire export to be rejected.
+
+Core provides permitted data of the subject, contacts, human Account metadata, saved settings, consent, representation, own requests and blocks. Authentication provides permitted metadata of identifiers, factors, and sessions. Passwords and their hashes, MFA secrets, hash recovery, key material, tokens, tokens, provider assertions, audit dumps, and outbound queue content are excluded.
+
+The transaction records the delivery of a response, hash, size, executor, and deadlines until the HTTP body is sent. `response_issued` indicates server delivery, not client confirmation of receipt. The export body is not saved as evidence. A large response returns controlled 413; failure does not close the execution deadline.
+
+## Data correction
+
+For a correction request, management shifts the case to `in_progress` and confirms the evidence via `POST /api/core/privacy/requests/{id}/correction-evidence`. This operation incrementally starts the corresponding deadline. `POST /api/core/privacy/requests/{id}/corrections` accepts the information provider code, resource ID, and permitted change set.
+
+`core.person` only changes names, display name, and birth date through the existing `UpdatePerson`. `core.person_contact` uses the domain `UpdatePersonContact`, verifies subject ownership, and removes confirmation upon value change. No separate SQL editor in the personal data module.
+
+Changes, execution evidence, deadline satisfaction, and request completion are executed atomically. Evidence and audit include ID, codes, paths of changed fields, and time; old and new values are not copied.
+
+## Blocks, termination, and destruction
+
+Blocking processing restricts processing, a legal prohibition independently prohibits destruction. Blockings can act simultaneously. Terminating processing creates blockings in the target area and triggers limit enforcement; it does not disable the Account or remove the Person.
+
+Evaluation of storage duration and physical destruction — different operations. Before action, the executor reviews all applicable targets, reasons, destruction prohibitions, dependencies, and registered processor again. An unknown state preserves data. The detailed procedure and anonymization are described in [storage and destruction](RETENTION_ERASURE.en.md).
+
+## Incidents and minimization
+
+`PrivacyIncidentService` stores states `detected` — detected, `investigating` — under investigation, `contained` — localized, `resolved` — approved, category codes and subject area. Implemented fields report the initial and investigation periods from detection; a record of notification appears after a message from an authorized employee. The service does not notify external agency itself.
+
+The incident does not store leaked content, passwords, tokens, or contact lists. Exporting the incident is a structured evidence for the responsible party, not a confirmation of external transmission.
+
+Audit uses a permitted list of typed fields and size/layout limits. Arbitrary snapshots of entities, settings, device raw data, and secrets are not recorded. Presence is stored in Redis with a limited TTL; access keys contain open account details, not biometric patterns.
+
+## Installation configuration
+
+`privacy/compliance/check` checks the technical configuration: goals, information providers, deadlines, residency, decisions on processors/recipients and security evidence. For destructive actions, a specific subject, supported resources, approved evidence policy and executor authority are required. A green technical check does not imply legal approval of the policy.
+
+[Core inventory](../privacy/CORE_DATA_INVENTORY.en.md) · [Installation policy](../privacy/PRODUCTION_PROCESSING_POLICY.en.md) · [Receivers and transmission](../privacy/PROCESSORS_AND_TRANSFERS.en.md)

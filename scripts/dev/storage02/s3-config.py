@@ -43,7 +43,10 @@ def main() -> None:
     if url.scheme == 'http' and url.hostname not in ('localhost', '127.0.0.1', '::1'):
         raise SystemExit('External endpoints require HTTPS.')
     prefix = f'{args.test_suite}-test' if args.test_suite else ('storage02-test' if args.test else 'platform')
-    cors_origins = args.cors_origin or ['http://localhost:5174', 'http://127.0.0.1:5174', 'http://localhost:5173']
+    cors_origins = args.cors_origin or [
+        'http://localhost:5174', 'http://127.0.0.1:5174',
+        'http://localhost:5173', 'http://127.0.0.1:5173',
+    ]
     for origin in cors_origins:
         parsed = urlparse(origin)
         try:

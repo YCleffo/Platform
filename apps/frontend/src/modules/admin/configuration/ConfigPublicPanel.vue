@@ -8,6 +8,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 const search = ref('');
 const collection = useConfigCollection(async () =>
   Object.entries(await coreConfiguration.publicSettings()).map(([key, value]) => ({ key, value })),
@@ -64,14 +65,16 @@ void collection.load();
       {{ $t('configuration.emptyPublic') }}
     </p>
     <div class="config-grid">
-      <article
+      <AppCard
         v-for="row in filtered"
         :key="row.key"
         class="config-card"
+        as="article"
+        padding="compact"
       >
         <h3>{{ row.key }}</h3>
         <ConfigValueView :value="row.value" />
-      </article>
+      </AppCard>
     </div>
   </section>
 </template>

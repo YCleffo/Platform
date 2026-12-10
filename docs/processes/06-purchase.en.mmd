@@ -1,0 +1,17 @@
+flowchart TD
+  Account[Commercial Account and owner membership] --> Billing[Billing profile and initial setup]
+  Billing --> Draft[Subscription draft and published price]
+  Draft --> Invoice[Issued invoice and immutable lines]
+  Invoice --> Payment[CreatePayment with an idempotency key]
+  Payment --> Free{Zero amount?}
+  Free -->|Yes| Settle[Confirm payment locally]
+  Free -->|No| Attempt[PaymentAttempt and durable provider request key]
+  Attempt --> Network[External call outside the DB transaction]
+  Network --> Outcome{Authoritative result?}
+  Outcome -->|Timeout| Pending[Unknown outcome: look up and reconcile]
+  Pending --> Network
+  Outcome -->|Declined| Failed[No activation or new entitlements]
+  Outcome -->|Succeeded| Authoritative[Verify authoritative provider state and amount]
+  Authoritative --> Settle
+  Settle --> Atomic[One transaction: paid invoice, payment, subscription, audit, and outbox]
+  Atomic --> Rights[Calculated entitlements and signed installation document]

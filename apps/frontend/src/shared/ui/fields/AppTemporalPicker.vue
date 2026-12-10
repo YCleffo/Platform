@@ -408,11 +408,13 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
     />
   </button>
   <Teleport :to="target">
-    <div
-      v-if="open && centered"
-      class="app-temporal__scrim"
-      aria-hidden="true"
-    />
+    <Transition name="temporal-scrim">
+      <div
+        v-if="open && centered"
+        class="app-temporal__scrim"
+        aria-hidden="true"
+      />
+    </Transition>
     <Transition
       name="temporal"
       @before-enter="active"
@@ -497,7 +499,7 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
         </div>
         <div
           ref="content"
-          class="app-temporal__content"
+          class="app-temporal__content app-scroll-surface--compact"
         >
           <div
             v-if="mode !== 'time'"
@@ -649,7 +651,6 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control-l);
-  box-shadow: var(--shadow-popover);
   background: var(--overlay-surface);
   color: var(--text-1);
   font-size: var(--type-body-small-size);
@@ -753,7 +754,18 @@ defineExpose({ show, formatted, placeholder, invalid, parse, mask, open });
   /* Keep fixed descendants in viewport coordinates during the entrance. */
   margin-block-start: var(--space-4);
 }
-.temporal-leave-active {
+.temporal-leave-active,
+.temporal-scrim-leave-active {
   pointer-events: none;
+}
+.temporal-scrim-enter-active,
+.temporal-scrim-leave-active {
+  transition:
+    var(--theme-transition),
+    opacity var(--motion-enter-duration) var(--motion-ease);
+}
+.temporal-scrim-enter-from,
+.temporal-scrim-leave-to {
+  opacity: 0;
 }
 </style>

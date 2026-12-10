@@ -10,6 +10,7 @@ const props = withDefaults(
     loading?: boolean;
     error?: unknown;
     empty?: string;
+    compact?: boolean;
     variant?: 'card' | 'list' | 'table';
     onRetry?: () => void;
   }>(),
@@ -40,5 +41,6 @@ const kind = computed(() => educationPageErrorKind(props.error));
     v-else-if="empty"
     class="education-state"
     :title="empty"
+    :compact="compact"
   />
 </template>

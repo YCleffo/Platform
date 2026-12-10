@@ -1,0 +1,17 @@
+flowchart TD
+  Request[Change request with idempotency key] --> Lock[Lock the active subscription and operation]
+  Lock --> Direction{Upgrade or scheduled downgrade?}
+  Direction -->|Upgrade| Prorate[Exact proration and new invoice]
+  Prorate --> Paid{Payment confirmed on time?}
+  Paid -->|Yes| Apply[Apply new subscription once]
+  Paid -->|Unpaid| Keep[Existing entitlements remain until expiry]
+  Paid -->|Late upgrade payment| Recovery[paid_unapplied and compensation]
+  Direction -->|Downgrade| Scheduled[Schedule for the current period boundary]
+  Scheduled --> Cancel{Canceled before applying?}
+  Cancel -->|Yes| Keep
+  Cancel -->|No| Boundary[Scheduler at the actual period boundary]
+  Boundary --> Due{Free or confirmed payment?}
+  Due -->|Yes| Apply
+  Due -->|No| Resolve[Wait or expire under the lifecycle policy]
+  Apply --> History[Historic financial snapshots are unchanged]
+  Recovery --> Refund[Refund or verified external compensation]

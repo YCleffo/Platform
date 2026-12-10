@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { useEducationI18n } from './i18n';
-import type { ActivityProgress } from './activityTypes';
-import ActivityTrendChart from './ActivityTrendChart.vue';
+import type { ActivityHistoryEntry, ActivityProgress } from './activityTypes';
+import AppTimeSeries from '@/shared/ui/data/AppTimeSeries.vue';
 import AchievementList from './AchievementList.vue';
 defineProps<{ progress: ActivityProgress; showAchievements?: boolean }>();
 const { t } = useEducationI18n();
+function series(entries: ActivityHistoryEntry[], metric: 'wpm' | 'accuracy' | 'score') {
+  return entries.flatMap((entry) => {
+    const value = entry[metric];
+    return typeof value === 'number' ? [{ id: entry.attemptId, at: entry.createdAt, value }] : [];
+  });
+}
 </script>
 <template>
   <p
@@ -43,22 +49,26 @@ const { t } = useEducationI18n();
     </AppCard>
   </div>
   <div class="edu-activity-charts">
-    <ActivityTrendChart
-      :entries="progress.typing.history"
-      metric="wpm"
+    <AppTimeSeries
+      :entries="series(progress.typing.history, 'wpm')"
       :label="t('education.wpmTrend')"
       :unit="t('education.wpm')"
+      :empty-text="t('education.noTrainingResults')"
+      :details-label="t('education.chartData')"
     />
-    <ActivityTrendChart
-      :entries="progress.typing.history"
-      metric="accuracy"
+    <AppTimeSeries
+      :entries="series(progress.typing.history, 'accuracy')"
+      :ceiling="100"
       :label="t('education.accuracyTrend')"
       unit="%"
+      :empty-text="t('education.noTrainingResults')"
+      :details-label="t('education.chartData')"
     />
-    <ActivityTrendChart
-      :entries="progress.logic.history"
-      metric="score"
+    <AppTimeSeries
+      :entries="series(progress.logic.history, 'score')"
       :label="t('education.logicTrend')"
+      :empty-text="t('education.noTrainingResults')"
+      :details-label="t('education.chartData')"
     />
   </div>
   <template v-if="showAchievements">

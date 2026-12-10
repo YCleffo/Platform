@@ -7,7 +7,240 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await mockDefaultBranding(context);
   await context.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
+  const desktopSettings = await context.newPage();
+  await desktopSettings.emulateMedia({ reducedMotion: 'no-preference' });
+  await desktopSettings.addInitScript(() => {
+    window.settingsDesktopSlides = [];
+    document.addEventListener('transitionrun', (event) => {
+      if (event.propertyName !== 'transform' || !event.target.matches('.app-settings-page')) return;
+      window.settingsDesktopSlides.push(...[...event.target.classList].filter((name) =>
+        /^page-slide-(?:up|down)-enter-active$/.test(name)));
+    });
+  });
+  await desktopSettings.goto(`${base}/settings`);
+  const side = desktopSettings.locator('.app-settings-page-frame__sidebar');
+  const activeSection = side.locator('[aria-current="page"]');
+  const appearance = desktopSettings.locator('.appearance-view');
+  const shellScroll = desktopSettings.locator('[data-app-scroll]');
+  const panel = desktopSettings.locator('[data-app-scroll-panel]');
+  await appearance.waitFor();
+  assert.equal(await activeSection.getAttribute('data-settings-section-link'), 'settings-appearance');
+  assert.equal(await desktopSettings.locator('[data-page-back]').count(), 0);
+  const sideWidth = await side.boundingBox();
+  const contentWidth = await appearance.boundingBox();
+  assert.ok(sideWidth.x + sideWidth.width < contentWidth.x);
+  assert.ok(contentWidth.width > 850, 'Desktop settings should use the workspace width');
+  const panelBox = await panel.boundingBox();
+  const rail = desktopSettings.getByRole('scrollbar');
+  await rail.waitFor();
+  const railBox = await rail.boundingBox();
+  assert.equal(panelBox.y, sideWidth.y, 'The viewport and the section list start on the same line');
+  const headerBox = await desktopSettings.locator('.app-header').boundingBox();
+  assert.equal(panelBox.y - headerBox.y - headerBox.height, 12, 'Desktop settings start close to the header');
+  assert.equal(900 - panelBox.y - panelBox.height, 24, 'A smaller top gutter leaves the bottom gutter unchanged');
+  const corners = await panel.evaluate((element) => {
+    const root = document.documentElement;
+    const viewport = element.getBoundingClientRect();
+    const cards = [...element.querySelectorAll('.app-settings-section')];
+    const sample = (card, edge, y) => {
+      const bounds = card.getBoundingClientRect();
+      element.scrollTop += bounds.top + bounds.height / 3 - edge;
+      return [bounds.left + 1, (bounds.left + bounds.right) / 2, bounds.right - 2]
+        .map(x => card.contains(document.elementFromPoint(x, y)));
+    };
+    const sampleEdges = () => [
+      sample(cards[1], viewport.top, viewport.top + 2),
+      sample(cards.at(-1), viewport.bottom, viewport.bottom - 2),
+    ];
+    const scale = root.style.getPropertyValue('--ui-radius-scale');
+    const previousScroll = element.scrollTop;
+    try {
+      const style = getComputedStyle(element);
+      const radius = style.borderTopLeftRadius;
+      const frame = {
+        background: style.backgroundColor,
+        stroke: style.borderTopWidth,
+        outline: style.outlineStyle,
+        padding: style.padding,
+        nativeScrollbar: style.scrollbarWidth,
+        radius,
+        cardRadius: getComputedStyle(cards[0]).borderTopLeftRadius,
+        cardStroke: getComputedStyle(cards[0]).borderTopWidth,
+        cardShadow: getComputedStyle(cards[0]).boxShadow,
+        fillsViewport: cards[0].getBoundingClientRect().width === viewport.width,
+      };
+      const curved = sampleEdges();
+      root.style.setProperty('--ui-radius-scale', '0');
+      return { frame, curved, square: sampleEdges() };
+    } finally {
+      if (scale) root.style.setProperty('--ui-radius-scale', scale);
+      else root.style.removeProperty('--ui-radius-scale');
+      element.scrollTop = previousScroll;
+    }
+  });
+  const { radius } = corners.frame;
+  assert.deepEqual(corners.frame, {
+    background: 'rgba(0, 0, 0, 0)', stroke: '0px', outline: 'none', padding: '0px', nativeScrollbar: 'none',
+    radius, cardRadius: radius, cardStroke: '1px', cardShadow: 'none', fillsViewport: true,
+  }, 'Flat cards fill the rounded pane without an inner gutter');
+  assert.ok(railBox.x > panelBox.x + panelBox.width, 'The separate scrollbar sits outside the clipping edge');
+  assert.equal(railBox.y - panelBox.y, parseFloat(radius));
+  assert.equal(panelBox.y + panelBox.height - railBox.y - railBox.height, parseFloat(radius));
+  assert.deepEqual(corners.curved, [[false, true, false], [false, true, false]],
+    'The rounded scrollport clips both corners of the cards at the top and at the bottom');
+  assert.deepEqual(corners.square, [[true, true, true], [true, true, true]],
+    'The corners of the cards stay visible when the radius setting is zero');
+  const firstPixels = await panel.evaluate((element) => {
+    const first = element.querySelector('.app-settings-section');
+    const top = element.getBoundingClientRect().top;
+    try {
+      return [0, 1, 2, 3].map((position) => {
+        element.scrollTop = position;
+        return [element.getBoundingClientRect().top, top - first.getBoundingClientRect().top];
+      });
+    } finally {
+      element.scrollTop = 0;
+    }
+  });
+  assert.deepEqual(firstPixels, [0, 1, 2, 3].map(position => [panelBox.y, position]),
+    'The first card moves one pixel at a time without moving the pane');
+  assert.equal(await shellScroll.evaluate(el => el.scrollHeight - el.clientHeight), 0);
+  const railThumb = rail.locator('.app-scroll-rail__thumb');
+  const idleThumb = await railThumb.boundingBox();
+  await rail.press('End');
+  assert.equal(await rail.evaluate(el => el.matches(':focus-visible')), true);
+  assert.equal(await rail.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+  assert.equal(await railThumb.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+  const focusedThumb = await railThumb.boundingBox();
+  assert.ok(focusedThumb.width > idleThumb.width, 'Keyboard focus highlights only the thumb');
+  assert.equal(focusedThumb.height, idleThumb.height, 'Keyboard focus preserves thumb travel');
+  await desktopSettings.waitForFunction(() => {
+    const pane = document.querySelector('[data-app-scroll-panel]');
+    return pane.scrollTop === pane.scrollHeight - pane.clientHeight;
+  });
+  await rail.press('Home');
+  const thumb = await railThumb.boundingBox();
+  await desktopSettings.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  await desktopSettings.mouse.down();
+  await desktopSettings.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2 + 35);
+  await desktopSettings.mouse.up();
+  await desktopSettings.waitForFunction(() => document.querySelector('[data-app-scroll-panel]').scrollTop > 0);
+  await rail.press('Home');
+  await desktopSettings.mouse.move(panelBox.x + panelBox.width / 2, panelBox.y + panelBox.height / 2);
+  await desktopSettings.mouse.wheel(0, 320);
+  await desktopSettings.waitForFunction(() => document.querySelector('[data-app-scroll-panel]').scrollTop === 320);
+  assert.deepEqual(await side.boundingBox(), sideWidth);
+  assert.equal(await shellScroll.evaluate(el => el.scrollTop), 0);
+  const navigationLink = side.locator('[data-settings-section-link="settings-navigation"]');
+  const shortcutsLink = side.locator('[data-settings-section-link="settings-shortcuts"]');
+  await navigationLink.press('Enter');
+  await desktopSettings.waitForURL(`${base}/settings/navigation`);
+  await desktopSettings.waitForFunction(() => window.settingsDesktopSlides.length === 1);
+  assert.equal(await activeSection.getAttribute('data-settings-section-link'), 'settings-navigation');
+  assert.ok(await navigationLink.evaluate((link) => link === document.activeElement));
+  assert.deepEqual(await panel.boundingBox(), panelBox, 'A short section must not move or resize the panel');
+  assert.deepEqual(await side.boundingBox(), sideWidth);
+  assert.equal(await panel.evaluate(el => el.scrollTop), 0);
+  await rail.waitFor({ state: 'hidden' });
+  await shortcutsLink.press('Enter');
+  await desktopSettings.waitForURL(`${base}/settings/shortcuts`);
+  await desktopSettings.waitForFunction(() => window.settingsDesktopSlides.length === 2);
+  assert.equal(await activeSection.getAttribute('data-settings-section-link'), 'settings-shortcuts');
+  assert.deepEqual(await desktopSettings.evaluate(() => window.settingsDesktopSlides),
+    ['page-slide-up-enter-active', 'page-slide-down-enter-active']);
+  await desktopSettings.goBack();
+  await activeSection.and(navigationLink).waitFor();
+  await desktopSettings.goBack();
+  await appearance.waitFor();
+  assert.equal(await activeSection.getAttribute('data-settings-section-link'), 'settings-appearance');
+  await desktopSettings.locator('.app-settings-page-frame[data-app-page-transition]').waitFor({ state: 'detached' });
+  await desktopSettings.waitForFunction(() => document.querySelector('[data-app-scroll-panel]').scrollTop === 320);
+  assert.equal(await shellScroll.evaluate(el => el.scrollTop), 0);
+  await desktopSettings.setViewportSize({ width: 390, height: 844 });
+  await desktopSettings.locator('main .app-settings-page__directory').waitFor();
+  assert.equal(await appearance.count(), 0, 'Mobile settings still open to the section list');
+  assert.equal(await side.count(), 0);
+  assert.equal(await panel.count(), 0, 'Mobile settings use the shell scroll');
+  await desktopSettings.setViewportSize({ width: 1280, height: 900 });
+  await appearance.waitFor();
+  assert.equal(await activeSection.getAttribute('data-settings-section-link'), 'settings-appearance');
+  assert.equal(new URL(desktopSettings.url()).pathname, '/settings');
+  const outlines = desktopSettings.getByRole('switch', { name: 'Card outlines' });
+  const firstCard = appearance.locator('.app-settings-section').first();
+  const buttonBorders = () => firstCard.locator('.app-radio-group--cards .app-radio').evaluateAll(
+    options => options.map(option => getComputedStyle(option).borderTopColor),
+  );
+  const panelGeometry = () => panel.evaluate((element) => {
+    const box = node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x, y, width, height];
+    };
+    const cards = [...element.querySelectorAll('.app-settings-section')];
+    return [box(element), element.scrollTop, element.scrollHeight, ...cards.map(box)];
+  });
+  await outlines.scrollIntoViewIfNeeded();
+  assert.equal(await outlines.isChecked(), false);
+  assert.equal(await firstCard.evaluate(el => getComputedStyle(el).borderTopColor), 'rgba(0, 0, 0, 0)');
+  const before = await panelGeometry();
+  const choices = await buttonBorders();
+  assert.equal(choices.length, 3);
+  assert.ok(choices.every(color => color !== 'rgba(0, 0, 0, 0)'), 'Unselected theme controls have visible edges too');
+  await outlines.press('Space');
+  assert.equal(await outlines.isChecked(), true);
+  assert.deepEqual(await panelGeometry(), before, 'Showing the outline must not move any card or change the scroll offset');
+  await desktopSettings.waitForFunction(
+    () => getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).borderTopColor !== 'rgba(0, 0, 0, 0)',
+  );
+  await outlines.press('Space');
+  assert.equal(await outlines.isChecked(), false);
+  assert.deepEqual(await panelGeometry(), before, 'Hiding the outline must not move any card or change the scroll offset');
+  await desktopSettings.waitForFunction(
+    () => getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).borderTopColor === 'rgba(0, 0, 0, 0)',
+  );
+  assert.equal(await firstCard.evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
+  assert.deepEqual(await buttonBorders(), choices, 'The preference must not hide control borders');
+  await rail.press('End');
+  const reset = desktopSettings.locator('#appearance-reset-all');
+  assert.deepEqual(await reset.evaluate(button => {
+    const viewport = button.closest('[data-app-scroll-panel]');
+    const outer = viewport.getBoundingClientRect();
+    const inner = button.getBoundingClientRect();
+    const { borderBottomLeftRadius, borderBottomRightRadius } = getComputedStyle(button);
+    return [
+      inner.left === outer.left && inner.right === outer.right && inner.bottom === outer.bottom,
+      borderBottomLeftRadius === getComputedStyle(viewport).borderBottomLeftRadius,
+      borderBottomRightRadius === getComputedStyle(viewport).borderBottomRightRadius,
+    ];
+  }), [true, true, true], 'A flush reset button keeps its whole border inside the rounded scroll edge');
+  const transparency = desktopSettings.getByRole('switch', { name: 'Reduce transparency' });
+  const lines = desktopSettings.getByRole('switch', { name: 'Ruled lines in notes' });
+  await lines.waitFor();
+  await outlines.check();
+  await transparency.check();
+  await desktopSettings.reload();
+  assert.equal(await transparency.isChecked(), true);
+  assert.equal(await outlines.isChecked(), true, 'An explicit choice to enable outlines persists after reload');
+  await outlines.uncheck();
+  assert.equal(await desktopSettings.locator('html').getAttribute('data-transparency'), 'opaque');
+  await desktopSettings.locator('#appearance-accent-picker').click();
+  const dialog = desktopSettings.getByRole('dialog');
+  await dialog.waitFor();
+  assert.equal(await dialog.evaluate(el => getComputedStyle(el.closest('.app-dialog'), '::before').backdropFilter), 'blur(0px)');
+  await desktopSettings.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await transparency.uncheck();
+  assert.equal(await desktopSettings.locator('html').getAttribute('data-transparency'), null);
+  await lines.uncheck();
+  await desktopSettings.goto(`${base}/__dev/components`);
+  await desktopSettings.locator('#demo-multiline').waitFor();
+  assert.equal(await desktopSettings.locator('.app-input__rules').count(), 0);
+  await desktopSettings.goto(`${base}/settings`);
+  assert.equal(await lines.isChecked(), false, 'The moved setting still affects notes and persists');
+  await lines.check();
+  await desktopSettings.close();
+
   const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto(`${base}/settings/shortcuts`, { waitUntil: 'domcontentloaded' });
   const spotlight = page.getByTestId('command-palette-dialog');
   const spotlightKey = page.locator('#shortcut-spotlight');
@@ -34,6 +267,14 @@ try {
   await page.keyboard.press('Escape');
   await spotlight.waitFor({ state: 'hidden' });
 
+  await page.evaluate(() => {
+    window.recordingMotion = [];
+    document.addEventListener('transitionrun', event => {
+      if (!event.target.matches('.app-toast--accent')) return;
+      const direction = event.target.classList.contains('toast-enter-active') ? 'enter' : 'leave';
+      window.recordingMotion.push(`${direction}:${event.propertyName}`);
+    });
+  });
   await spotlightKey.click();
   const capture = page.locator('.app-toast--accent');
   await capture.waitFor();
@@ -41,19 +282,48 @@ try {
   assert.equal(await capture.locator('svg use').count(), 1);
   assert.equal(await capture.evaluate(el => getComputedStyle(el.closest('.app-toast-host')).position), 'fixed');
   assert.match(await capture.innerText(), /Esc or click elsewhere/);
+  await page.waitForFunction(() => window.recordingMotion.includes('enter:clip-path') &&
+    window.recordingMotion.includes('enter:translate'));
+  await page.locator('.app-toast--accent:not(.toast-enter-active)').waitFor();
   await page.keyboard.press('Escape');
   await capture.waitFor({ state: 'detached' });
+  assert.deepEqual((await page.evaluate(() => window.recordingMotion)).sort(),
+    ['enter:clip-path', 'enter:translate', 'leave:clip-path', 'leave:translate']);
   assert.equal(await spotlightKey.getAttribute('aria-pressed'), 'false');
   await spotlightKey.click();
   await capture.waitFor();
   await page.getByRole('heading', { name: 'Keyboard shortcuts', level: 2 }).click();
   await capture.waitFor({ state: 'detached' });
   assert.equal(await spotlightKey.getAttribute('aria-keyshortcuts'), 'Control+K Meta+K');
+  const recordingHint = page.getByRole('switch', { name: 'Show a shortcut recording notice' });
+  await recordingHint.uncheck();
   await spotlightKey.click();
+  assert.equal(await capture.count(), 0);
+  await page.keyboard.press('a');
+  const errorToast = page.locator('.app-toast--error');
+  await errorToast.filter({ hasText: 'function key' }).waitFor();
+  await page.keyboard.press('Escape');
+  await errorToast.waitFor({ state: 'detached' });
+  await recordingHint.check();
+  const measureRows = () => page.locator('.app-settings-row').evaluateAll(rows =>
+    rows.map(row => [row.offsetTop, row.offsetHeight]));
+  const rowsBeforeError = await measureRows();
+  await spotlightKey.click();
+  const captureId = await capture.getAttribute('id');
+  await page.keyboard.press('a');
+  await errorToast.filter({ hasText: 'function key' }).waitFor();
+  assert.equal(await errorToast.getAttribute('id'), captureId);
+  assert.equal(await spotlightKey.getAttribute('aria-describedby'), captureId);
+  assert.equal(await spotlightKey.getAttribute('aria-invalid'), 'true');
+  assert.deepEqual(await measureRows(), rowsBeforeError);
   await page.keyboard.press('Alt+ArrowDown');
-  await page.getByRole('alert').filter({ hasText: 'already assigned' }).waitFor();
+  await errorToast.filter({ hasText: 'already assigned' }).waitFor();
+  assert.equal(await errorToast.getAttribute('id'), captureId);
+  assert.deepEqual(await measureRows(), rowsBeforeError);
   assert.equal(await spotlight.count(), 0);
   await page.keyboard.press('Alt+F8');
+  await errorToast.waitFor({ state: 'detached' });
+  assert.equal(await spotlightKey.getAttribute('aria-invalid'), null);
   assert.match(await spotlightKey.innerText(), /Alt\+F8/);
   assert.equal(await spotlight.count(), 0, 'Recording must not trigger the new action');
   await page.keyboard.press('Alt+F8');
@@ -81,6 +351,31 @@ try {
   assert.deepEqual(await list.locator('.sortable__label').allTextContents(), order);
   await gallery.keyboard.press('Alt+F9');
   assert.deepEqual((await list.locator('.sortable__label').allTextContents()).slice(0, 2), [order[1], order[0]]);
+
+  const rowActions = (key) => gallery.locator(`[data-row-key="${key}"] button[aria-haspopup="menu"]`);
+  const rowMenuItem = (name) => gallery.getByRole('menuitem', { name, exact: true });
+  const toastHost = gallery.locator('.app-toast-host');
+  await rowActions('en').click();
+  const copy = rowMenuItem('Copy row');
+  assert.equal(await copy.getAttribute('aria-keyshortcuts'), 'Control+C Meta+C');
+  await copy.hover();
+  const shortcutTip = gallery.getByRole('tooltip').filter({ hasText: /^(Ctrl|\u2318)\+C$/ });
+  assert.equal(await shortcutTip.count(), 0, 'The shortcut must wait for sustained hover');
+  await shortcutTip.waitFor({ timeout: 2500 });
+  await copy.click();
+  await shortcutTip.waitFor({ state: 'hidden' });
+  await toastHost.getByText('Row copied. Select where to paste it.').waitFor();
+  await rowActions('de').click();
+  await rowMenuItem('Paste below').click();
+  await toastHost.getByText('Row pasted.', { exact: true }).waitFor();
+  await rowActions('en').click();
+  await rowMenuItem('Delete').click();
+  assert.equal(await toastHost.getByText('Row deleted.', { exact: true }).count(), 0);
+  const deletion = gallery.getByRole('dialog', { name: /Delete/ });
+  await deletion.getByRole('button', { name: 'Delete', exact: true }).click();
+  await toastHost.getByText('Row deleted.', { exact: true }).waitFor();
+  assert.equal(await rowActions('en').count(), 0);
+  assert.equal(await toastHost.count(), 1);
 
   await page.getByRole('button', { name: 'Restore default shortcuts' }).click();
   await page.keyboard.press('Control+k');
@@ -134,10 +429,17 @@ try {
       : ['page-slide-left-enter-active', 'page-slide-right-enter-active']);
     assert.deepEqual(missing, []);
     const navigation = settings.locator('[data-settings-section-link="settings-navigation"]');
+    await navigation.click();
+    await settings.waitForURL(`${base}/settings/navigation`);
+    const preferenceRows = settings.getByRole('main').locator('.app-settings-row');
+    await settings.locator('#settings-mobile-page-swipe').waitFor();
+    const size = await preferenceRows.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
+    assert.equal(size.length, 3);
+    assert.ok(Math.max(...size) <= 68 && Math.max(...size) - Math.min(...size) <= 4,
+      `Preference switches use equal compact rows: ${size}`);
+    assert.equal(await settings.locator('#settings-note-rules, #settings-shortcut-recording-hint').count(), 0);
     if (locale === 'en') {
       await settings.setViewportSize({ width: 500, height: 740 });
-      await navigation.click();
-      await settings.waitForURL(`${base}/settings/navigation`);
       const navLabel = settings.getByRole('switch', { name: 'Label the active section' });
       const hints = settings.getByRole('switch', { name: 'Show shortcuts in menus' });
       await settings.locator('.app-bottom-nav__label--visible').waitFor();

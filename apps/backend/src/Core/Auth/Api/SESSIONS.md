@@ -1,5 +1,7 @@
 # API собственных сессий Core
 
+Русский · [English](SESSIONS.en.md)
+
 Маршруты зарегистрированы в `apps/backend/config/common/routes.php`:
 
 - `GET /api/auth/sessions`;

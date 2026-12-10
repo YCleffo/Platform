@@ -181,6 +181,10 @@ function menuAt(target: HTMLElement): readonly MenuItem[] | undefined {
   return row ? props.rowMenu?.(row) : undefined;
 }
 
+function menuSourceAt(target: HTMLElement): HTMLElement | null {
+  return target.closest<HTMLElement>('[data-row-key]');
+}
+
 function selectRowCommand(item: MenuItem, target: HTMLElement | null): void {
   const row = rowAt(target);
   if (row) emit('row-command', item, row);
@@ -306,6 +310,7 @@ watch(visibleRows, (rows) => {
     :label="t('common.actions')"
     :contextual="Boolean(props.rowMenu)"
     :items-for="props.rowMenu ? menuAt : undefined"
+    :source-for="props.rowMenu ? menuSourceAt : undefined"
     @select="selectRowCommand"
     @keydown="rowKeydown"
     class="app-data-table"
@@ -402,7 +407,7 @@ watch(visibleRows, (rows) => {
     </AppEmptyState>
     <div
       v-else-if="showTable && accordion"
-      class="app-data-table__accordion"
+      class="app-data-table__accordion app-scroll-surface"
       :class="{ 'app-table-frame': props.framed }"
       role="list"
       :aria-label="props.label"

@@ -35,7 +35,6 @@ export interface TypingSessionCallbacks {
   ) => void;
   onSubmit: (submission: Record<string, unknown>, telemetry: Record<string, unknown>) => void;
   onRestart: (config: TypingArenaConfig) => void;
-  focusInput: () => void;
 }
 
 export function useTypingSession(props: TypingSessionProps, callbacks: TypingSessionCallbacks) {
@@ -65,6 +64,8 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
   const composingText = ref('');
   const hasStartedTyping = ref(typedText.value.length > 0);
   const submittedLocally = ref(false);
+  let final: { submission: Record<string, unknown>; telemetry: Record<string, unknown> } | null =
+    null;
   const wpmSamples = ref<WpmSample[]>([]);
   const sessionEpoch = ref(0);
 
@@ -75,6 +76,7 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
   const promptWords = computed(() => buildPromptWords(expectedGraphemes.value));
   const actualGraphemes = ref<string[]>(splitGraphemes(typedText.value, language.value));
   const cursorIndex = computed(() => actualGraphemes.value.length);
+  const canSubmit = computed(() => cursorIndex.value > 0);
   const characterStates = computed(() =>
     computeCharacterStates(expectedGraphemes.value, actualGraphemes.value),
   );
@@ -99,11 +101,11 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     () =>
       props.attempt !== null &&
       props.attempt !== undefined &&
-      ['EVALUATED', 'COMPLETED'].includes(props.attempt.state),
+      ['EVALUATED', 'COMPLETED', 'EXPIRED'].includes(props.attempt.state),
   );
 
   const canonicalResult = computed(() => {
-    if (props.attempt && isEvaluated.value) {
+    if (props.attempt && isEvaluated.value && props.attempt.resultsPublished !== false) {
       return normalizeTypingAttemptResult(props.attempt);
     }
     return null;
@@ -225,18 +227,12 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     applyTypedValue(target.value);
   }
 
-  function onKeyDown(event: KeyboardEvent): void {
-    if (event.key !== 'Tab') return;
-    event.preventDefault();
-    if (!props.assigned) {
-      triggerRestart();
-    } else if (!props.readonly) {
-      callbacks.focusInput();
-    }
-  }
-
   function finishTyping(): void {
-    if (props.readonly || submittedLocally.value) return;
+    if (props.readonly || !canSubmit.value) return;
+    if (final) {
+      callbacks.onSubmit(final.submission, final.telemetry);
+      return;
+    }
     submittedLocally.value = true;
     stopTimer();
     const sec = startedAtMs.value
@@ -254,7 +250,11 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
       { dedupeSecond: false, limit: Number.MAX_SAFE_INTEGER },
     );
 
-    callbacks.onSubmit(buildTypingSubmission(typedText.value, sec), buildTelemetry(sec));
+    final = {
+      submission: buildTypingSubmission(typedText.value, sec),
+      telemetry: buildTelemetry(sec),
+    };
+    callbacks.onSubmit(final.submission, final.telemetry);
   }
 
   function updateConfigAndRestart(patch: Partial<TypingArenaConfig>): void {
@@ -312,6 +312,7 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
       composingText.value = '';
       hasStartedTyping.value = typedText.value.length > 0;
       submittedLocally.value = false;
+      final = null;
       wpmSamples.value = [];
       lastSampleSecond = 0;
       sessionEpoch.value += 1;
@@ -347,6 +348,7 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     composingText,
     hasStartedTyping,
     submittedLocally,
+    canSubmit,
     wpmSamples,
     sessionEpoch,
     expectedGraphemes,
@@ -364,7 +366,6 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     onCompositionStart,
     onCompositionUpdate,
     onCompositionEnd,
-    onKeyDown,
     finishTyping,
     updateConfigAndRestart,
     applyCustomText,

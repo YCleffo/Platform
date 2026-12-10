@@ -406,6 +406,23 @@ try {
   await page.locator('#admin-password').fill('Fixture-password');
   await page.locator('form button[type=submit]').click();
   await page.waitForURL((u) => u.pathname === '/admin');
+  await page.setViewportSize({ width: 5120, height: 1000 });
+  await page.waitForFunction(() => {
+    const shell = document.querySelector('.app-workspace-shell--has-sidebar');
+    const sidebar = shell?.querySelector('.app-workspace-shell__aside')?.getBoundingClientRect();
+    const main = shell?.querySelector('main')?.getBoundingClientRect();
+    const header = shell?.querySelector('.app-header');
+    const band = header?.getBoundingClientRect();
+    const inner = header?.querySelector('.app-header__inner')?.getBoundingClientRect();
+    if (!shell || !sidebar || !main || !header || !band || !inner) return false;
+    const leftBand = getComputedStyle(shell, '::before');
+    return Math.abs(sidebar.left - 1280) < 1 && Math.abs(main.right - 3840) < 1
+      && Math.abs(band.right - innerWidth) < 1 && Math.abs(inner.right - main.right) < 1
+      && leftBand.backgroundColor === getComputedStyle(header).backgroundColor
+      && Math.abs(parseFloat(leftBand.blockSize) - band.height) < 1;
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  states.push('ultrawide Core sidebar and content align under a full-width header band');
   for (const resource of coreResources) {
     const isRegistry = ['representations', 'erasureCases', 'privacyIncidents', 'distributionConsents'].includes(resource.key);
     const path =

@@ -15,6 +15,8 @@ interface Props {
   iconOnly?: boolean;
   disabled?: boolean;
   block?: boolean;
+  /** Match the clipping corners when this action sits flush against a scrollport edge. */
+  scrollEdge?: 'start' | 'end';
   align?: 'start' | 'center';
   icon?: string;
   leadingIcon?: string;
@@ -77,6 +79,7 @@ function onClick(event: MouseEvent): void {
     :class="[
       `app-button--${variant}`,
       `app-button--${size}`,
+      scrollEdge && `app-button--scroll-${scrollEdge}`,
       {
         'app-button--block': block,
         'app-button--start': align === 'start',
@@ -233,6 +236,16 @@ function onClick(event: MouseEvent): void {
 
 .app-button--block {
   width: 100%;
+}
+
+.app-button--scroll-start {
+  border-start-start-radius: var(--radius-scroll-clip);
+  border-start-end-radius: var(--radius-scroll-clip);
+}
+
+.app-button--scroll-end {
+  border-end-start-radius: var(--radius-scroll-clip);
+  border-end-end-radius: var(--radius-scroll-clip);
 }
 
 .app-button--icon {

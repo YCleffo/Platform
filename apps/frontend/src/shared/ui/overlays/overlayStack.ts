@@ -11,18 +11,14 @@ export interface OverlayLayer {
 
 interface Entry {
   layer: OverlayLayer;
-  exiting: boolean;
   order: number;
 }
 
 const stack: Entry[] = [];
 function topLayer(): OverlayLayer | undefined {
-  for (let index = stack.length - 1; index >= 0; index--) {
-    const entry = stack[index]!;
-    if (!entry.exiting) return entry.layer;
-  }
+  return stack.at(-1)?.layer;
 }
-export type ReleaseOverlay = ((exiting?: boolean) => void) & {
+export type ReleaseOverlay = (() => void) & {
   order: number;
   reusesHistoryEntry: boolean;
 };
@@ -38,8 +34,7 @@ function onClick(event: MouseEvent): void {
   const content = top.content();
   if (!content || content.contains(target) || top.inside?.(target)) return;
 
-  const active = stack.filter((entry) => !entry.exiting);
-  const parent = active.at(-2)?.layer;
+  const parent = stack.at(-2)?.layer;
   const trigger =
     target instanceof Element && target.closest('button[data-dropdown-trigger]:not(:disabled)');
   // A sibling trigger opens normally and registration replaces the old menu.
@@ -47,7 +42,7 @@ function onClick(event: MouseEvent): void {
   if (top.kind === 'menu' && trigger && (!parent || parent.content()?.contains(trigger))) return;
 
   // Other outside gestures belong to the top layer only when overlays are nested.
-  const blocked = active.some((entry) => entry.layer.kind === 'modal') || active.length > 1;
+  const blocked = stack.some((entry) => entry.layer.kind === 'modal') || stack.length > 1;
   if (blocked) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -71,7 +66,7 @@ export function registerOverlay(layer: OverlayLayer): ReleaseOverlay {
     for (const entry of [...stack].reverse()) {
       if (
         entry.layer.kind === 'menu' &&
-        (entry.exiting || !anchor || !entry.layer.content()?.contains(anchor))
+        (!anchor || !entry.layer.content()?.contains(anchor))
       )
         if (entry.layer.replace?.()) reusesHistoryEntry = true;
     }
@@ -85,16 +80,12 @@ export function registerOverlay(layer: OverlayLayer): ReleaseOverlay {
   }
   const order =
     layer.kind === 'modal' ? 1 + stack.reduce((max, entry) => Math.max(max, entry.order), 0) : 0;
-  const entry: Entry = { layer, exiting: false, order };
+  const entry: Entry = { layer, order };
   stack.push(entry);
 
-  const release = (exiting = false) => {
+  const release = () => {
     const index = stack.indexOf(entry);
     if (index < 0) return;
-    if (exiting) {
-      entry.exiting = true;
-      return;
-    }
     stack.splice(index, 1);
     if (!stack.length) {
       document.removeEventListener('click', onClick, true);

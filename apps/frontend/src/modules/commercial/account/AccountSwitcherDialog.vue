@@ -80,7 +80,7 @@ function choose(accountId: string): void {
       />
       <template v-else>
         <ul
-          class="picker__list"
+          class="picker__list app-scroll-surface--compact"
           role="list"
         >
           <li

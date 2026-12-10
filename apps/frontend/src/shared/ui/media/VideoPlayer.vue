@@ -22,6 +22,8 @@ const props = withDefaults(
     muted?: boolean;
     durationHint?: number;
     policy?: MediaSessionPolicy;
+    contained?: boolean;
+    showFullscreen?: boolean;
   }>(),
   {
     src: undefined,
@@ -31,6 +33,7 @@ const props = withDefaults(
     autoplay: false,
     muted: false,
     policy: 'exclusive',
+    showFullscreen: true,
   },
 );
 
@@ -199,7 +202,10 @@ onBeforeUnmount(() => {
   <div
     ref="containerRef"
     class="app-video-player"
-    :class="{ 'app-video-player--fullscreen': isFullscreen }"
+    :class="{
+      'app-video-player--fullscreen': isFullscreen,
+      'app-video-player--contained': contained,
+    }"
     tabindex="0"
     :aria-label="displayTitle"
     @keydown="handleKeydown"
@@ -348,7 +354,7 @@ onBeforeUnmount(() => {
 
       <button
         v-tooltip="true"
-        v-if="canFullscreen"
+        v-if="canFullscreen && showFullscreen"
         type="button"
         class="app-video-player__btn"
         :aria-label="isFullscreen ? t('media.exitFullscreen') : t('media.fullscreen')"
@@ -398,8 +404,27 @@ onBeforeUnmount(() => {
 .app-video-player__video,
 .app-video-player__stage :deep(.app-global-media-video) {
   width: 100%;
-  max-height: 460px;
+  block-size: var(--app-video-block-size, auto);
+  max-block-size: var(--app-video-max-block-size, 460px);
+  object-fit: contain;
   display: block;
+}
+
+.app-video-player--contained {
+  --app-video-block-size: 100%;
+  --app-video-max-block-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.app-video-player--contained .app-video-player__stage {
+  flex: 1;
+  min-block-size: 0;
+  overflow: clip;
+}
+
+.app-video-player--contained .app-video-player__controls {
+  flex: none;
 }
 
 .app-video-player--fullscreen .app-video-player__video,

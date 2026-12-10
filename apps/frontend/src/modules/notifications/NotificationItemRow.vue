@@ -12,6 +12,7 @@ defineProps<{
   meta: string;
   selected: boolean;
   targetAvailable: boolean;
+  preview?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -28,11 +29,13 @@ const { t } = useI18n();
     class="unotif__item"
     :class="{
       'unotif__item--unread': !item.readAt,
+      'unotif__item--preview': preview,
     }"
     data-testid="notif-item"
   >
     <div class="unotif__item-lead">
       <AppCheckbox
+        v-if="!preview"
         :id="`notif-select-${item.id}`"
         class="unotif__checkbox"
         :label="title"
@@ -47,21 +50,27 @@ const { t } = useI18n();
             {{ title }}
           </strong>
           <AppBadge
-            v-if="!item.readAt && !item.archivedAt"
+            v-if="!preview && !item.readAt && !item.archivedAt"
             variant="primary"
             size="s"
           >
             {{ chatT('notifUnread') }}
           </AppBadge>
+          <span
+            v-else-if="preview && !item.readAt && !item.archivedAt"
+            class="unotif__unread-dot"
+          >
+            <span class="visually-hidden">{{ chatT('notifUnread') }}</span>
+          </span>
           <AppBadge
-            v-if="item.resourceAvailable === false"
+            v-if="!preview && item.resourceAvailable === false"
             variant="warning"
             data-testid="notif-unavailable-badge"
           >
             {{ t('workspace.notificationsUnavailable') }}
           </AppBadge>
         </div>
-        <p v-if="item.body && !item.parentStudentId">
+        <p v-if="!preview && item.body && !item.parentStudentId">
           {{
             item.kind === 'achievement_unlocked' ? t('education.activityAwardNotice') : item.body
           }}
@@ -76,9 +85,13 @@ const { t } = useI18n();
       <AppButton
         icon="external-link"
         :label="t('workspace.notificationsOpenTarget')"
-        v-if="item.resourcePath || item.roomId"
+        v-if="
+          preview
+            ? targetAvailable && item.resourceAvailable !== false
+            : item.resourcePath || item.roomId
+        "
         size="s"
-        variant="secondary"
+        :variant="preview ? 'ghost' : 'secondary'"
         :disabled="item.resourceAvailable === false || !targetAvailable"
         data-testid="notif-open-target"
         @click="emit('open')"
@@ -86,7 +99,11 @@ const { t } = useI18n();
       <AppButton
         icon="check"
         :label="t('education.markRead')"
-        v-if="!item.readAt && !item.archivedAt"
+        v-if="
+          !item.readAt &&
+          !item.archivedAt &&
+          (!preview || !targetAvailable || item.resourceAvailable === false)
+        "
         size="s"
         variant="ghost"
         :data-testid="'notif-mark-read'"
@@ -110,6 +127,20 @@ const { t } = useI18n();
 
 .unotif__item--unread {
   background: var(--surface);
+}
+
+.unotif__item--preview {
+  flex-wrap: nowrap;
+  padding: var(--space-6) var(--space-8);
+}
+.unotif__item--preview:last-child {
+  border-block-end: 0;
+}
+.unotif__unread-dot {
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  border-radius: var(--radius-circle);
+  background: var(--accent-text);
 }
 
 .unotif__item-lead {

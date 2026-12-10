@@ -15,6 +15,7 @@ vi.mock('@/shared/api/core/adminAuth', () => ({
   coreAdminAuth: {
     login: vi.fn(),
     me: vi.fn(),
+    restoreBrowserSession: vi.fn(),
     verifyMfa: vi.fn(),
     completeRequiredPasswordChange: vi.fn(),
     logout: vi.fn(),
@@ -52,10 +53,43 @@ function deferred<T>() {
 beforeEach(() => {
   setActivePinia(createPinia());
   coreAdminSession.clear();
+  sessionStorage.clear();
   vi.resetAllMocks();
 });
 
 describe('Core sign-in lifecycle', () => {
+  it('shares browser recovery and restores the verified identity without another request', async () => {
+    sessionStorage.setItem('platform.core.browser-tab', '11111111-1111-4111-8111-111111111111');
+    const restored = { ...tokens('a'), identity: me('a') } as Awaited<
+      ReturnType<typeof coreAdminAuth.restoreBrowserSession>
+    >;
+    vi.mocked(coreAdminAuth.restoreBrowserSession).mockResolvedValue(restored);
+    const store = useAdminAuthStore();
+    await Promise.all([store.restoreBrowserSession(), store.restoreBrowserSession()]);
+    expect(store.isAuthenticated).toBe(true);
+    expect(store.identity?.account.id).toBe('a');
+    expect(coreAdminAuth.restoreBrowserSession).toHaveBeenCalledOnce();
+    expect(coreAdminAuth.me).not.toHaveBeenCalled();
+    expect(coreAdminAuth.login).not.toHaveBeenCalled();
+    expect(coreAdminAuth.verifyMfa).not.toHaveBeenCalled();
+  });
+
+  it('keeps the browser marker after a transient fault but drops it for an expired session', async () => {
+    const key = 'platform.core.browser-tab';
+    const marker = '11111111-1111-4111-8111-111111111111';
+    sessionStorage.setItem(key, marker);
+    vi.mocked(coreAdminAuth.restoreBrowserSession)
+      .mockRejectedValueOnce(new ApiError(503, 'http.service_unavailable', ''))
+      .mockRejectedValueOnce(new ApiError(401, 'auth.refresh.invalid', ''));
+    const store = useAdminAuthStore();
+    await store.restoreBrowserSession();
+    expect(store.restoreUnavailable).toBe(true);
+    expect(sessionStorage.getItem(key)).toBe(marker);
+    await store.restoreBrowserSession(true);
+    expect(store.restoreUnavailable).toBe(false);
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(store.isAuthenticated).toBe(false);
+  });
   it('keeps passkey MFA continuation in the same authentication state machine', async () => {
     vi.mocked(coreAdminAuth.startPasskeyAuthentication).mockResolvedValue({
       challenge: 'AQID',

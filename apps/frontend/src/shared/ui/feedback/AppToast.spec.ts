@@ -45,6 +45,18 @@ describe('AppToast', () => {
     expect(toasts.value).toHaveLength(0);
   });
 
+  it('updates an existing notification without resetting its timeout', () => {
+    vi.useFakeTimers();
+    const { show, update, toasts } = useToast();
+    const id = show('Recording', 'accent', 1000);
+    vi.advanceTimersByTime(600);
+    expect(update(id, { message: 'Already assigned', kind: 'error' })).toBe(true);
+    expect(toasts.value).toEqual([{ id, message: 'Already assigned', kind: 'error' }]);
+    vi.advanceTimersByTime(400);
+    expect(toasts.value).toHaveLength(0);
+    expect(update(id, { message: 'Late update', kind: 'info' })).toBe(false);
+  });
+
   it('keeps undo separate from dismiss and consumes it only once', async () => {
     const { show, takeAction } = useToast();
     const undo = vi.fn();

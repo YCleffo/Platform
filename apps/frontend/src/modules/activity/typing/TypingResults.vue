@@ -65,6 +65,13 @@ const hoveredSample = computed(() => {
         <span class="uact-arena__metric-val">{{ props.result.elapsedSeconds }}s</span>
         <span class="uact-arena__metric-lbl">{{ actT('typingTime') }}</span>
       </div>
+      <div
+        v-if="props.result.currency > 0"
+        class="uact-arena__metric-card"
+      >
+        <span class="uact-arena__metric-val">+{{ props.result.currency }}</span>
+        <span class="uact-arena__metric-lbl">{{ actT('typingCurrency') }}</span>
+      </div>
     </div>
 
     <div

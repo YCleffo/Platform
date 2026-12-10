@@ -54,9 +54,24 @@ async function login(code) {
   if (code) { await page.locator('#admin-totp').fill(await code()); await page.locator('form button[type=submit]').click(); }
   await page.waitForURL(url => url.pathname === '/admin/security/mfa');
 }
+async function confirmIdentity(password = actor.password) {
+  await page.locator('#core-security-confirm-password').fill(password);
+  await page.getByRole('button', { name: 'Confirm password', exact: true }).click();
+}
 mkdirSync('screenshots', { recursive: true });
 try {
-  await login(); const second = await request('/auth/login', { method: 'POST', token: null, body: { identifierType: 'email', identifier: actor.email, password: actor.password } });
+  await login();
+  await page.locator('#core-security-confirm-password').waitFor();
+  await request('/auth/me/password/change', { method: 'POST', body: { newPassword: 'Blocked-synthetic-password' }, status: 403 });
+  await confirmIdentity('Wrong-synthetic-password');
+  await page.getByText('The current password is incorrect.', { exact: true }).waitFor();
+  assert.equal((await request('/auth/me/security-confirmation')).confirmedUntil, null);
+  await confirmIdentity();
+  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).waitFor();
+  assert.ok((await request('/auth/me/security-confirmation')).confirmedUntil);
+  const second = await request('/auth/login', { method: 'POST', token: null, body: { identifierType: 'email', identifier: actor.email, password: actor.password } });
+  assert.equal((await request('/auth/me/security-confirmation', { token: second.accessToken })).confirmedUntil, null);
+  states.push('incorrect password rejected; fresh but unconfirmed session cannot change password; confirmed proof belongs to one session');
   const third = await request('/auth/login', { method: 'POST', token: null, body: { identifierType: 'email', identifier: actor.email, password: actor.password } });
   await navigateClientSide(page, '/admin/security/sessions'); await page.locator('.core-sessions__item').nth(2).waitFor();
   // last_seen_at changes between reads, so API and rendered row positions can differ.
@@ -88,13 +103,19 @@ try {
   const previousAccess = access;
   await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login');
   await login(next); await request('/auth/me', { token: previousAccess, status: 401 });
+  await confirmIdentity();
+  await page.getByRole('button', { name: 'Disable MFA', exact: true }).waitFor();
   states.push('fresh browser sign-in requires the real authenticator; prior access token is rejected');
   await stableScreenshot(page, 'screenshots/core-security-real-enabled.png');
-  await page.getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.locator('#core-disable-password').fill(actor.password); await page.locator('#core-mfa-code').fill(await next());
+  await page.getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.locator('#core-mfa-code').fill(await next());
   await page.getByRole('dialog').getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.getByText('Two-factor authentication disabled.', { exact: true }).waitFor();
   assert.equal((await request('/auth/mfa')).totpEnabled, false); const disabled = fixture('state', actor.email); assert.equal(Number(disabled.factors), 0); assert.equal(Number(disabled.codes), 0);
   await request('/auth/me'); fixture('age-session', actor.email);
-  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click(); await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click(); await page.getByRole('button', { name: 'Confirm your identity', exact: true }).click();
+  await page.locator('#core-security-confirm-password').waitFor();
+  await request('/auth/me/password/change', { method: 'POST', body: { newPassword: 'Blocked-synthetic-password' }, status: 403 });
+  await confirmIdentity();
+  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).waitFor();
   states.push('disable removes factors/recovery codes; current stamp/refresh stays usable; actual expired recent authentication refused');
   assert.deepEqual(errors, []); writeFileSync('screenshots/core-security-real-results.json', JSON.stringify({ passed: true, realBackend: true, states }, null, 2)); console.log(JSON.stringify({ passed: true, realBackend: true, states }));
 } catch (error) { await stableScreenshot(page, 'screenshots/core-security-real-failure.png'); throw error; }

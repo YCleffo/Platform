@@ -163,6 +163,7 @@ function date(value: string): string {
 <template>
   <AppCollectionPage
     :title="t(student ? 'education.myHomework' : 'education.homework')"
+    :width="student ? 'standard' : 'wide'"
     :loading="loading && !data"
     :error="error ? issue(error) : null"
     :empty="data && !data.items.length && !hasFilters ? t('education.noHomeworkAtAll') : null"

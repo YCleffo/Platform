@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { notificationsApi } from '@/shared/api/notificationsApi';
+import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { useNotifications } from './useNotifications';
 
 vi.mock('@/shared/realtime/realtimeClient', () => ({
@@ -37,6 +38,17 @@ describe('the workspace notification settings owner', () => {
   afterEach(() => {
     useNotifications().setScope(null, undefined);
     vi.restoreAllMocks();
+  });
+
+  it('does not request the same scope again on the first connection', () => {
+    vi.spyOn(notificationsApi, 'getPreferences').mockResolvedValue({ items: [] });
+    const store = useNotifications();
+    const scope = { organizationId: 'org-1', personId: person };
+    store.setScope(scope, 'session');
+    store.setScope({ ...scope }, 'session');
+    vi.mocked(realtimeClient.onStatusChange).mock.lastCall?.[0]('connected');
+    expect(notificationsApi.summary).toHaveBeenCalledOnce();
+    expect(notificationsApi.deliverySettings).toHaveBeenCalledOnce();
   });
 
   it('shares the foreground read with the editor and uses write responses without another GET', async () => {

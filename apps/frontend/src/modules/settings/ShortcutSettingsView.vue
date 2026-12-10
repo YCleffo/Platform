@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAppearance } from '@/app/appearance';
 import { useToast } from '@/shared/composables/useToast';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
+import AppSettingsSwitchRow from '@/shared/ui/settings/AppSettingsSwitchRow.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import {
   resetShortcut,
@@ -19,12 +20,11 @@ import {
 } from '@/shared/navigation/shortcuts';
 
 const { t } = useI18n();
-const { appearance } = useAppearance();
+const { appearance, updateAppearance } = useAppearance();
 const toast = useToast();
 const capturing = ref<ShortcutAction | null>(null);
 const recordingToast = ref<number>();
-const error = ref('');
-const errorAction = ref<ShortcutAction | null>(null);
+const captureError = ref('');
 const feedback = ref('');
 const hasOverrides = computed(() => Object.keys(shortcutOverrides).length > 0);
 const recordingMessage = computed(() =>
@@ -33,19 +33,27 @@ const recordingMessage = computed(() =>
   ),
 );
 
+function dismissRecordingToast() {
+  if (recordingToast.value === undefined) return;
+  toast.dismiss(recordingToast.value);
+  recordingToast.value = undefined;
+}
+
 watch(
-  [capturing, () => appearance.shortcutRecordingHint, recordingMessage],
-  ([action, enabled, message], _, cleanup) => {
-    if (!action || !enabled) return;
-    const id = toast.show(message, 'accent', 0);
-    recordingToast.value = id;
-    cleanup(() => {
-      toast.dismiss(id);
-      recordingToast.value = undefined;
-    });
+  [capturing, () => appearance.shortcutRecordingHint, recordingMessage, captureError],
+  ([action, enabled, hint, error]) => {
+    const message = error || (enabled ? hint : '');
+    if (!action || !message) {
+      dismissRecordingToast();
+      return;
+    }
+    const kind = error ? 'error' : 'accent';
+    const id = recordingToast.value;
+    if (id !== undefined && toast.update(id, { message, kind })) return;
+    recordingToast.value = toast.show(message, kind, 0);
   },
-  { flush: 'sync' },
 );
+onScopeDispose(dismissRecordingToast);
 
 watch(
   capturing,
@@ -79,15 +87,13 @@ function arm(action: ShortcutAction, event: MouseEvent): void {
   if (event.currentTarget instanceof HTMLElement)
     event.currentTarget.focus({ preventScroll: true });
   capturing.value = action;
-  errorAction.value = action;
-  error.value = '';
+  captureError.value = '';
   feedback.value = '';
 }
 
 function stop(): void {
   capturing.value = null;
-  errorAction.value = null;
-  error.value = '';
+  captureError.value = '';
 }
 
 function record(action: ShortcutAction, event: KeyboardEvent): void {
@@ -107,12 +113,12 @@ function record(action: ShortcutAction, event: KeyboardEvent): void {
     return;
   const binding = shortcutFromEvent(event);
   if (!binding) {
-    error.value = t('shortcuts.invalid');
+    captureError.value = t('shortcuts.invalid');
     return;
   }
   const conflict = shortcutConflict(action, binding);
   if (conflict) {
-    error.value = t('shortcuts.conflict', { action: t(`shortcuts.${conflict}`) });
+    captureError.value = t('shortcuts.conflict', { action: t(`shortcuts.${conflict}`) });
     return;
   }
   if (setShortcut(action, binding)) {
@@ -128,8 +134,7 @@ function restore(action?: ShortcutAction): void {
   stop();
   const conflict = resetShortcut(action);
   if (conflict) {
-    errorAction.value = action ?? null;
-    error.value = t('shortcuts.conflict', { action: t(`shortcuts.${conflict}`) });
+    toast.error(t('shortcuts.conflict', { action: t(`shortcuts.${conflict}`) }));
     return;
   }
   feedback.value = t('shortcuts.restored');
@@ -143,16 +148,23 @@ function restore(action?: ShortcutAction): void {
     :title="t('shortcuts.title')"
     :help="t('shortcuts.help')"
   >
+    <AppSettingsSwitchRow
+      id="settings-shortcut-recording-hint"
+      :label="t('shortcuts.recordingHint')"
+      :help="t('shortcuts.recordingHintHelp')"
+      :model-value="appearance.shortcutRecordingHint"
+      @update:model-value="updateAppearance({ shortcutRecordingHint: $event })"
+    />
     <AppSettingsRow
       v-for="action in shortcutActions"
       :key="action"
       :label="t(`shortcuts.${action}`)"
-      :error="errorAction === action ? error : undefined"
     >
       <AppButton
         :id="`shortcut-${action}`"
         :data-shortcut-capture="capturing === action ? '' : undefined"
         :aria-pressed="capturing === action"
+        :aria-invalid="capturing === action && captureError ? 'true' : undefined"
         :aria-describedby="
           capturing === action && recordingToast ? `app-toast-${recordingToast}` : undefined
         "

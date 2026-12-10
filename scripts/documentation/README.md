@@ -1,32 +1,36 @@
 # Инструменты документации
 
-Скрипты Python используют только стандартную библиотеку. `export_schema.py` отдельно читает
-PostgreSQL через psql. Проверка DBML использует закреплённый `@dbml/core`, графики — закреплённый Mermaid CLI. Зависимости Node.js находятся только в этом каталоге и не
-входят в промышленные образы PHP.
+Русский · [English](README.en.md)
+
+Основная версия документа — русский `NAME.md`, английская — соседний `NAME.en.md`. Ставьте взаимные ссылки сразу под заголовком. Во внутренней ссылке выбирайте файл на том же языке. Команды, имена API и данные схем остаются общими. Для лицензий используйте поставляемые оригиналы.
+
+## Проверка
+
+Из корня репозитория:
 
 ```powershell
+python scripts/documentation/check-links.py
+python scripts/documentation/build-reference.py --check
+python scripts/documentation/build-coverage.py --check
+python scripts/documentation/build-education-coverage.py --check
 npm ci --prefix scripts/documentation --ignore-scripts
 npm run check:dbml --prefix scripts/documentation
 npm run check:python --prefix scripts/documentation
+```
 
-# Укажите установленный Chrome/Chromium, без загрузки браузера через npm:
-$env:PUPPETEER_EXECUTABLE_PATH='C:/Program Files/Google/Chrome/Application/chrome.exe'
+CI также проверяет хеши миграций и DBML по сохранённому срезу. Это не заменяет проверку применения миграций в изолированном PostgreSQL. [Порядок обновления каталогов и диаграмм](../../docs/database/README.md)
+
+## Генерация
+
+Генераторы на Python используют стандартную библиотеку. `export_schema.py` читает PostgreSQL через `psql`. Три команды `build-*.py` выше без `--check` записывают обе языковые версии справочников из одних данных. Дословные SQL-комментарии остаются в JSON и английском справочнике. [Русский словарь комментариев](../../docs/database/comment-translations.ru.json) используется для русского справочника и DBML.
+
+Mermaid CLI формирует SVG для русских и английских исходников `docs/processes/*.mmd`. Укажите путь к установленному Chromium или Chrome:
+
+```powershell
+$env:PUPPETEER_EXECUTABLE_PATH = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 npm run render --prefix scripts/documentation
 ```
 
-`render` создаёт 13 SVG из `docs/processes/*.mmd`. Для отображения достаточно
-открыть SVG в браузере. [Синтаксис Mermaid](https://mermaid.js.org/intro/) и
-[Синтаксис DBML](https://dbml.dbdiagram.io/docs/) — первичные описания форматов.
+Чтобы собрать только один язык, добавьте `-- --locale=ru` или `-- --locale=en`.
 
-Переопределение версии KaTeX 0.18.2 закрывает уязвимость транзитивной зависимости средства формирования диаграмм;
-[сообщение разработчика об уязвимости](https://github.com/advisories/GHSA-238p-pmpm-9mq7) указывает
-исправленную версию. `npm audit` проверялся после переопределения версии.
-
-CI проверяет хеши миграций, детерминированные DBML, справочник и покрытие,
-реальные объекты парсера и локальные ссылки. Эта проверка сохранённого среза
-не заменяет отдельное применение миграций и выгрузку из PostgreSQL.
-
-Русские пояснения к исходным SQL-комментариям находятся в
-[словаре перевода](../../docs/database/comment-translations.ru.json). Генераторы
-справочника и DBML используют его, сохраняя исходные имена и определения SQL.
-JSON-каталоги остаются точными снимками PostgreSQL; их исходные комментарии не меняются.
+[Формат Mermaid](https://mermaid.js.org/intro/) · [Формат DBML](https://dbml.dbdiagram.io/docs/)

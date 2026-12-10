@@ -37,6 +37,6 @@ final readonly class CompleteRequiredPasswordChangeAction
         } catch (PasswordChangeRejectedException) {
             return $responses->error(ApiMessage::AUTH_INVALID_CREDENTIALS, httpCode: Status::UNPROCESSABLE_ENTITY);
         }
-        return $responses->success($result->toArray());
+        return BrowserRefreshCookie::success($request, $responses, $result->toArray());
     }
 }

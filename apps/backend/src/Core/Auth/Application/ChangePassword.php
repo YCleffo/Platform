@@ -28,13 +28,17 @@ final readonly class ChangePassword
     public function authenticated(
         string $accountId,
         string $sessionId,
-        string $currentPassword,
-        string $newPassword,
+        #[\SensitiveParameter] ?string $currentPassword,
+        #[\SensitiveParameter] string $newPassword,
         ClientContext $context,
     ): void {
         self::validateNewPassword($newPassword);
         $this->db->transaction(function () use ($accountId, $sessionId, $currentPassword, $newPassword, $context): void {
-            $this->recentAuthentication->require($accountId, $sessionId);
+            $this->lockAccount($accountId);
+            $session = $this->recentAuthentication->require($accountId, $sessionId);
+            if ($currentPassword === null && $this->recentAuthentication->passwordConfirmationExpiresAt($session) === null) {
+                throw new RecentAuthenticationRequiredException();
+            }
             $stamp = $this->replaceCredential($accountId, $currentPassword, $newPassword);
             $this->sessions->secureCurrentAndRevokeOthers($accountId, $sessionId, $stamp, 'password changed');
             if ($this->sessions->findForAccount($sessionId, $accountId)?->securityStamp !== $stamp) {
@@ -94,11 +98,11 @@ final readonly class ChangePassword
         }
     }
 
-    private function replaceCredential(string $accountId, string $currentPassword, string $newPassword): string
+    private function replaceCredential(string $accountId, ?string $currentPassword, string $newPassword): string
     {
-        $this->lockAccount($accountId);
         $credential = $this->credentials->findByAccountId($accountId);
-        if ($credential === null || !$this->hasher->verify($currentPassword, $credential->passwordHash)
+        if ($credential === null
+            || ($currentPassword !== null && !$this->hasher->verify($currentPassword, $credential->passwordHash))
             || $this->hasher->verify($newPassword, $credential->passwordHash)) {
             throw new PasswordChangeRejectedException();
         }

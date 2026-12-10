@@ -17,6 +17,7 @@ use App\Activity\Application\ActivityResultListenerInterface;
 use App\Activity\Infrastructure\DefaultActivityDomainPolicy;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
+use App\Core\Settings\Application\SettingsService;
 use App\Education\Infrastructure\EducationActivityDomainPolicy;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
@@ -52,9 +53,10 @@ return [
     ActivityAttemptRows::class => static function (
         ConnectionInterface $db,
         ActivityPluginRegistry $plugins,
+        SettingsService $settings,
         ?ActivityResultListenerInterface $resultListener = null,
     ): ActivityAttemptRows {
-        return new ActivityAttemptRows($db, $plugins, $resultListener);
+        return new ActivityAttemptRows($db, $plugins, $resultListener, $settings);
     },
     ActivityAttemptService::class => static function (
         ConnectionInterface $db,
@@ -74,8 +76,9 @@ return [
         NotificationsService $notifications,
         ActivityAttemptRows $rows,
         ActivityAttemptService $attempts,
+        SettingsService $settings,
     ): ActivityGradingService {
-        return new ActivityGradingService($db, $access, $plugins, $realtime, $notifications, $rows, $attempts);
+        return new ActivityGradingService($db, $access, $plugins, $realtime, $notifications, $rows, $attempts, $settings);
     },
     ActivityQuestionBankService::class => static function (
         ConnectionInterface $db,

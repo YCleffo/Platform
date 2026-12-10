@@ -17,6 +17,44 @@ try {
   await context.addInitScript(() => { localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'light'); });
   const page = await context.newPage(); observe(page);
   await page.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
+  const dialogOpener = page.locator('#demo-dialog-open');
+  const dialogLayer = page.locator('.app-dialog');
+  const traceBackdrop = () => page.evaluate(() => {
+    const frames = [];
+    window.__readDialogBackdrop = () => {
+      cancelAnimationFrame(frame);
+      return frames;
+    };
+    const sample = () => {
+      const layer = document.querySelector('.app-dialog');
+      if (layer) frames.push({
+        layer: Number(getComputedStyle(layer).opacity),
+        blur: parseFloat(getComputedStyle(layer, '::before').backdropFilter.slice(5)),
+        shade: Number(getComputedStyle(layer.querySelector('.app-dialog__shade')).opacity),
+      });
+      frame = requestAnimationFrame(sample);
+    };
+    let frame = requestAnimationFrame(sample);
+  });
+  const checkBackdrop = async phase => {
+    const frames = await page.evaluate(() => window.__readDialogBackdrop());
+    check(frames.length > 0 && frames.every(frame => frame.layer === 1),
+      `Dialog ${phase} keeps the blur outside any fading ancestor`);
+    check(frames.some(({ blur, shade }) => shade > .02 && shade < .98 && Math.abs(blur / 6 - shade) < .02),
+      `Dialog ${phase} transitions blur and shade together through intermediate values`);
+  };
+  await dialogOpener.scrollIntoViewIfNeeded();
+  await traceBackdrop();
+  await dialogOpener.click();
+  await dialogLayer.waitFor();
+  await dialogLayer.and(page.locator('.dialog-enter-active')).waitFor({ state: 'detached' });
+  await checkBackdrop('entry');
+  check(await dialogLayer.locator('.app-dialog__panel').evaluate(el => getComputedStyle(el).boxShadow === 'none'), 'Dialog panels have no shadow');
+  await traceBackdrop();
+  await dialogLayer.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialogLayer.waitFor({ state: 'detached' });
+  await checkBackdrop('exit');
+  check(await dialogOpener.evaluate(button => button === document.activeElement), 'Dialog animation preserves focus restoration');
   const demoGrid = page.locator('.components-view__grid');
   const desktopTable = page.locator('#demo-adaptive-list');
   check(await desktopTable.getByRole('table').count() === 1 && await desktopTable.getByRole('list').count() === 0,
@@ -41,6 +79,8 @@ try {
   'Desktop shows one compact menu button without an actions column');
   const rowMenu = page.getByRole('menu', { name: 'Actions', exact: true });
   await englishRow.getByRole('cell').first().click({ button: 'right' });
+  check(await rowMenu.evaluate(menu => !menu.closest('[role="dialog"]')),
+    'Desktop row actions remain an anchored menu');
   await rowMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   const desktopEditor = page.getByRole('dialog', { name: 'Edit language' });
   await desktopEditor.getByRole('textbox', { name: 'Language' }).fill('English UK');
@@ -132,6 +172,22 @@ try {
   check(!await toggle.isChecked(), 'Switch works with keyboard Space');
   await page.getByText('Example switch', { exact: true }).click();
   check(await toggle.isChecked(), 'Switch works from its full label');
+  const numbers = page.locator('#demo-number-controls');
+  const count = numbers.getByRole('spinbutton', { name: 'Quantity' });
+  const minus = numbers.getByRole('button', { name: 'Decrease Quantity' });
+  const plus = numbers.getByRole('button', { name: 'Increase Quantity' });
+  await minus.click();
+  check(await count.inputValue() === '0' && await minus.isDisabled(), 'The counter stops at its lower bound');
+  await count.press('ArrowUp');
+  check(await count.inputValue() === '1', 'Native numeric arrow keys still work');
+  await count.fill('9');
+  await plus.press('Enter');
+  check(await count.inputValue() === '10' && await plus.isDisabled(), 'Keyboard buttons step to the upper bound');
+  const decimal = numbers.getByRole('spinbutton', { name: 'Decimal value' });
+  await numbers.getByRole('button', { name: 'Increase Decimal value' }).click();
+  check(await decimal.inputValue() === '0.75', 'Fractional steps preserve numeric precision');
+  await numbers.getByRole('button', { name: 'Increase Stepped slider' }).click();
+  check(await numbers.getByRole('slider').inputValue() === '60', 'The slider uses the same step buttons');
   const nativeForm = page.locator('#demo-native-form');
   const formName = page.locator('#demo-form-name');
   check(await formName.evaluate(el => el.maxLength === 120), 'Name entry has a contextual character limit');
@@ -410,22 +466,40 @@ try {
   await contrast.press('End');
   const strongLayers = await paletteLayers();
   check(softLayers.every((color, i) => color !== strongLayers[i]), 'Contrast changes both background and card surfaces');
-  const card = appearance.locator('.app-settings-section').first();
-  const shadow = await card.evaluate(el => getComputedStyle(el).boxShadow);
-  await page.locator('#appearance-shadows').click();
-  await page.locator('[data-menu-id="strong"]').click();
-  await page.waitForFunction(original => getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).boxShadow !== original, shadow);
-  check(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ui-shadow-depth') === '1.4'), 'Shadow level adjusts elevation, not just opacity');
+  // The clipped settings stack deliberately has no shadows. Inspect a regular card
+  // in another tab to verify that the persisted preference changes its actual elevation.
+  const shadowPage = await context.newPage();
+  try {
+    await shadowPage.goto(`${base}/__dev/components`);
+    const regularCard = shadowPage.locator('.components-view__grid .app-card').first();
+    await regularCard.waitFor();
+    const shadow = await regularCard.evaluate(el => getComputedStyle(el).boxShadow);
+    await page.locator('#appearance-shadows').click();
+    await page.locator('[data-menu-id="strong"]').click();
+    await shadowPage.waitForFunction(original => {
+      const card = document.querySelector('.components-view__grid .app-card');
+      return getComputedStyle(card).boxShadow !== original;
+    }, shadow);
+    check(await shadowPage.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ui-shadow-depth') === '1.4'), 'Shadow level adjusts regular card elevation, not just opacity');
+  } finally {
+    await shadowPage.close();
+  }
   const slider = page.locator('#appearance-font-scale');
   const rangeGroup = page.locator('.app-range:has(#appearance-font-scale)');
   const movingValue = rangeGroup.locator('.app-range__value');
+  const movingThumb = rangeGroup.locator('.app-range__thumb');
   const rangeValuePosition = () => movingValue.evaluate(value => {
     const box = value.getBoundingClientRect();
     const input = value.closest('.app-range').querySelector('input[type="range"]');
     const rail = input.getBoundingClientRect();
     const thumb = parseFloat(getComputedStyle(input).getPropertyValue('--range-thumb-size'));
     const fraction = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
-    return { x: (box.left + box.right) / 2, thumbX: rail.left + thumb / 2 + (rail.width - thumb) * fraction };
+    const handle = value.parentElement.querySelector('.app-range__thumb').getBoundingClientRect();
+    return {
+      x: (box.left + box.right) / 2,
+      handleX: (handle.left + handle.right) / 2,
+      thumbX: rail.left + thumb / 2 + (rail.width - thumb) * fraction,
+    };
   });
   await slider.scrollIntoViewIfNeeded();
   const box = await slider.boundingBox();
@@ -433,14 +507,21 @@ try {
   await page.mouse.move(box.x + 12 + (box.width - 24) * .2, box.y + box.height / 2);
   await movingValue.waitFor();
   const idleValue = await rangeValuePosition();
-  check(Math.abs(idleValue.x - idleValue.thumbX) < 1, 'Hover shows the value directly above the thumb');
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.app-range:has(#appearance-font-scale) .app-range__thumb')).scale) > 1.1);
+  check(Math.abs(idleValue.x - idleValue.thumbX) < 1 && Math.abs(idleValue.handleX - idleValue.thumbX) < 1,
+    'Hover grows the thumb and shows the value directly above it without shifting its center');
   await page.mouse.down();
   await page.mouse.move(box.x + 12 + (box.width - 24) * .7, box.y + box.height / 2, { steps: 12 });
   check(await slider.evaluate(input => Number(input.value) >= 1.2), 'Native slider follows real pointer dragging');
   check(await slider.evaluate(input => input.closest('.app-range').classList.contains('app-range--pressed')), 'Native slider enters its editing state during press');
   check(await slider.evaluate(input => getComputedStyle(input).getPropertyValue('--range-thumb-size').trim()) === '16px', 'Pressed slider keeps its compact geometry');
   const draggedValue = await rangeValuePosition();
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.app-range:has(#appearance-font-scale) .app-range__thumb')).scale) > 1.2);
+  check(await movingThumb.evaluate(el => getComputedStyle(el).transitionProperty
+    .split(', ').filter(property => !['background-color', 'color', 'border-color', 'box-shadow'].includes(property))
+    .join(', ') === 'scale'), 'Thumb geometry animates only scale');
   check(draggedValue.x > idleValue.x && Math.abs(draggedValue.x - draggedValue.thumbX) < 1
+    && Math.abs(draggedValue.handleX - draggedValue.thumbX) < 1
     && await movingValue.textContent() === await slider.getAttribute('aria-valuetext'),
     'The displayed value follows the thumb during dragging and matches its accessible value');
   await rangeGroup.scrollIntoViewIfNeeded();
@@ -484,10 +565,29 @@ try {
   await mobile.addInitScript(() => { localStorage.setItem('platform.locale', 'ru'); localStorage.setItem('platform.theme', 'dark'); });
   const touch = await mobile.newPage(); observe(touch);
   await touch.goto(`${base}/__dev/components`, { waitUntil: 'networkidle' });
+  await touch.setViewportSize({ width: 320, height: 852 });
+  const mobileNumbers = touch.locator('#demo-number-controls');
+  const mobilePlus = mobileNumbers.getByRole('button', { name: 'Увеличить: Количество' });
+  await mobilePlus.tap();
+  check(await mobileNumbers.getByRole('spinbutton', { name: 'Количество' }).inputValue() === '2', 'Number steps work on touch with a localized accessible name');
+  check(await mobilePlus.evaluate(button => button.offsetWidth >= 44 && button.offsetHeight >= 44), 'Step buttons keep their touch hit area');
+  await touch.setViewportSize({ width: 393, height: 852 });
   const mobileRows = touch.locator('#demo-adaptive-list');
   const row = (key) => mobileRows.locator(`[data-row-key="${key}"]`);
+  await touch.setViewportSize({ width: 500, height: 852 });
+  check(await mobileRows.locator('.app-data-table__filter').evaluateAll(filters => {
+    const [search, language, sort] = filters.map(filter => filter.getBoundingClientRect());
+    return Math.abs(search.top - language.top) <= 1 && sort.top >= search.bottom
+      && Math.abs(sort.left - search.left) <= 1 && Math.abs(sort.right - language.right) <= 1;
+  }), 'Sorting fills the entire second row when the search and language share the first');
+  await touch.setViewportSize({ width: 393, height: 852 });
   check(await mobileRows.getByRole('table').count() === 0 && await mobileRows.getByRole('listitem').count() === 3,
     'The mobile layout renders one navigable list instead of a second table');
+  check(await mobileRows.getByRole('list').evaluate(list => {
+    const style = getComputedStyle(list);
+    return parseFloat(style.borderStartStartRadius) > 0 && parseFloat(style.borderEndEndRadius) > 0
+      && style.overflow === 'clip';
+  }), 'The mobile table clips its rows to the same rounded scroll surface as desktop');
   const ruRow = row('ru');
   const enRow = row('en');
   await ruRow.getByRole('button', { name: 'Русский', exact: true }).tap();
@@ -506,8 +606,55 @@ try {
   const mobileActions = enRow.getByRole('button', { name: 'Действия для «English»' });
   check(await mobileActions.count() === 1 && !await enRow.locator('.app-data-table__row-actions').count(),
     'The mobile row has a single menu trigger and no redundant action bar');
+  await mobileActions.scrollIntoViewIfNeeded();
+  const scrollport = touch.locator('[data-app-scroll]');
+  const scrollLayout = () => scrollport.evaluate(el => [
+    el.clientWidth, el.scrollTop, el.scrollHeight, el.clientHeight, getComputedStyle(el).overflowY,
+    el.querySelector('#demo-adaptive-list').getBoundingClientRect().width,
+  ]);
+  const beforeMenu = await scrollLayout();
   await mobileActions.tap();
-  const mobileMenu = touch.getByRole('menu', { name: 'Действия', exact: true });
+  const actionDialog = touch.getByRole('dialog', { name: 'Действия', exact: true });
+  const mobileMenu = actionDialog.getByRole('menu', { name: 'Действия', exact: true });
+  await actionDialog.waitFor();
+  await touch.locator('.app-dialog--centered.dialog-enter-active').waitFor({ state: 'detached' });
+  check(await mobileActions.getAttribute('aria-haspopup') === 'dialog'
+    && await mobileActions.getAttribute('aria-controls') === await actionDialog.getAttribute('id')
+    && await actionDialog.getAttribute('aria-describedby') === null
+    && await actionDialog.getByText('English', { exact: true }).count() === 0,
+    'Mobile row actions expose a labelled modal without a repeated record name');
+  check(await actionDialog.evaluate(dialog => {
+    const stack = dialog.parentElement.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    return Math.abs(stack.x + stack.width / 2 - (viewport.offsetLeft + viewport.width / 2)) <= 1
+      && Math.abs(stack.y + stack.height / 2 - (viewport.offsetTop + viewport.height / 2)) <= 1;
+  }), 'The preview and action modal are centered together in the visual viewport');
+  check(await enRow.evaluate(row => {
+    const layer = document.querySelector('.app-dialog--centered');
+    const preview = layer.querySelector('.app-dialog__preview');
+    return preview?.inert && preview.firstElementChild !== row && row.isConnected
+      && preview.textContent.trim() === row.textContent.trim()
+      && preview.getBoundingClientRect().bottom < layer.querySelector('[role="dialog"]').getBoundingClientRect().top
+      && !preview.querySelector('[id], [data-row-key]')
+      && getComputedStyle(layer, '::before').maskImage === 'none';
+  }), 'The original row stays behind the blur and its inert copy sits above the menu');
+  await touch.mouse.move(5, 120);
+  await touch.mouse.wheel(0, 360);
+  check(beforeMenu[2] > beforeMenu[3] && beforeMenu[4] === 'auto'
+    && JSON.stringify(await scrollLayout()) === JSON.stringify(beforeMenu),
+    'Opening the modal keeps the scrollbar, content width and scroll position unchanged');
+  for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
+    await touch.keyboard.press(key);
+    check(await actionDialog.evaluate(dialog => dialog.contains(document.activeElement)),
+      'Keyboard focus stays in the mobile action modal');
+  }
+  await touch.keyboard.press('Escape');
+  await actionDialog.waitFor({ state: 'detached' });
+  check(await mobileActions.evaluate(trigger => document.activeElement === trigger),
+    'Closing mobile row actions restores focus to the row trigger');
+  check(JSON.stringify(await scrollLayout()) === JSON.stringify(beforeMenu),
+    'Dismissing the modal preserves the scrollport geometry');
+  await mobileActions.tap();
   const duplicate = mobileMenu.locator('[data-menu-id="duplicate"]');
   check(await duplicate.evaluate(item => {
     const label = item.querySelector('.app-menu__label');

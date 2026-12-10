@@ -1,5 +1,7 @@
 # Предпросмотр писем и демонстрационный каталог
 
+Русский · [English](EMAIL_PREVIEW.en.md)
+
 Команды работают только с одноразовым Compose-проектом `platform-demo-*` на локальном Docker. Используйте существующие профили `control-test` и `test` из `compose.yaml` и `compose.ci.yaml`. У проекта должны быть отдельные тестовые секреты, тома и свободные loopback-порты. Не загружайте `.env` рабочей установки. Контейнеры запускайте с отдельным `--env-file`. Укажите в нём свежий `E2E_ISOLATION_PROOF` длиной от 32 символов и передайте то же значение скриптам.
 
 Перед выполнением команд задайте `COMPOSE_PROJECT_NAME=platform-demo-<имя>`, `E2E_ALLOW_MUTATIONS=1` и `COMPOSE_PROFILES=control-test` или `COMPOSE_PROFILES=test,control-test` для предпросмотра обеих подсистем. Скрипты не запускают Compose и не подбирают рабочее окружение при ошибке. Порты определяются по привязкам Docker, а несовпадающие `CONTROL_API_URL` или `MAILPIT_URL` отклоняются.

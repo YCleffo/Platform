@@ -1,9 +1,10 @@
 # Справочник фактической базы данных
 
+Русский · [English](SCHEMA_REFERENCE.en.md)
+
 Сгенерировано `scripts/documentation/build-reference.py` из `schema.catalog.json`.
 Только фактические таблицы, столбцы и SQL FK. Источник структуры — применённые миграции PostgreSQL.
-Проверки CHECK, частичные индексы и индексы выражений, триггерные функции и отложенные ограничения полностью сохранены в JSON-каталогах;
-DBML служит представлением для диаграммы, а не исполняемой заменой миграций.
+Проверки CHECK, частичные индексы и индексы выражений, триггерные функции и отложенные ограничения сохранены в JSON-каталогах. DBML предназначен для диаграмм и не заменяет миграции.
 
 ## Инвентарь
 
@@ -27,10 +28,10 @@ DBML служит представлением для диаграммы, а н�
 
 ## Как читать поля
 
-«NULL: да» означает допустимый SQL NULL. Прочерк в значении по умолчанию означает отсутствие SQL DEFAULT.
+«Допускает NULL: да» означает, что SQL NULL разрешён. Прочерк в значении по умолчанию означает отсутствие SQL DEFAULT.
 `bytea` — хеш, подпись, открытый ключ или зашифрованные данные в зависимости от поля.
 `timestamp with time zone` хранит момент времени, `amount_minor` — целые минимальные единицы валюты.
-SQL-комментарии приводятся из PostgreSQL; отсутствие комментария не заменяется догадкой.
+Пояснения основаны на SQL-комментариях PostgreSQL. Отсутствие комментария не заменяется догадкой.
 
 ## core.account_roles
 
@@ -46,13 +47,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (account_id, role_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_account_roles_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 - `fk_account_roles_assigned_by`: `FOREIGN KEY (assigned_by_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 - `fk_account_roles_role`: `FOREIGN KEY (role_id) REFERENCES core.roles(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 0; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 3, пользовательские триггеры: 0.
 
 ## core.account_settings
 
@@ -68,11 +69,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (account_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `account_settings_account_id_fkey`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 4; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 1, пользовательские триггеры: 0.
 
 ## core.accounts
 
@@ -100,13 +101,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_accounts_approved_by`: `FOREIGN KEY (approved_by_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 - `fk_accounts_created_by`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 - `fk_accounts_person`: `FOREIGN KEY (person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 5; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 5, пользовательские триггеры: 1.
 
 ## core.audit_events
 
@@ -134,11 +135,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_audit_events_actor`: `FOREIGN KEY (actor_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 
-Проверок CHECK: 1; индексов: 7; пользовательских триггеров: 1.
+Проверки CHECK: 1, индексы: 7, пользовательские триггеры: 1.
 
 ## core.auth_challenges
 
@@ -161,11 +162,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_auth_challenges_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 5; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 4, пользовательские триггеры: 0.
 
 ## core.auth_external_identities
 
@@ -190,12 +191,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_external_identities_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 - `fk_external_identities_provider`: `FOREIGN KEY (provider_id) REFERENCES core.auth_providers(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 7; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 7, пользовательские триггеры: 0.
 
 ## core.auth_identifiers
 
@@ -217,11 +218,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_auth_identifiers_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 5; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 5, пользовательские триггеры: 0.
 
 ## core.auth_passkeys
 
@@ -245,11 +246,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_auth_passkeys_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 4; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 4, пользовательские триггеры: 0.
 
 ## core.auth_password_credentials
 
@@ -268,11 +269,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_auth_password_credentials_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 0.
 
 ## core.auth_providers
 
@@ -292,9 +293,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
 
 ## core.auth_recovery_codes
 
@@ -311,11 +312,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_auth_recovery_codes_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 5, пользовательские триггеры: 0.
 
 ## core.auth_sessions
 
@@ -357,11 +358,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_auth_sessions_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 13; индексов: 7; пользовательских триггеров: 0.
+Проверки CHECK: 13, индексы: 7, пользовательские триггеры: 0.
 
 ## core.auth_totp_factors
 
@@ -386,11 +387,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_auth_totp_factors_account`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 7; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 7, индексы: 5, пользовательские триггеры: 0.
 
 ## core.data_subject_request_deadlines
 
@@ -411,11 +412,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `data_subject_request_deadlines_request_id_fkey`: `FOREIGN KEY (request_id) REFERENCES core.data_subject_requests(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 6; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 6, индексы: 3, пользовательские триггеры: 1.
 
 ## core.data_subject_request_events
 
@@ -432,12 +433,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `data_subject_request_events_actor_account_id_fkey`: `FOREIGN KEY (actor_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `data_subject_request_events_request_id_fkey`: `FOREIGN KEY (request_id) REFERENCES core.data_subject_requests(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 1.
 
 ## core.data_subject_request_executions
 
@@ -469,13 +470,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `data_subject_request_executions_actor_account_id_fkey`: `FOREIGN KEY (actor_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `data_subject_request_executions_erasure_case_id_fkey`: `FOREIGN KEY (erasure_case_id) REFERENCES core.privacy_erasure_cases(id) ON DELETE RESTRICT`.
 - `data_subject_request_executions_request_id_fkey`: `FOREIGN KEY (request_id) REFERENCES core.data_subject_requests(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 10; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 10, индексы: 3, пользовательские триггеры: 1.
 
 ## core.data_subject_requests
 
@@ -502,14 +503,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `data_subject_requests_legal_representation_id_fkey`: `FOREIGN KEY (legal_representation_id) REFERENCES core.legal_representations(id) ON DELETE RESTRICT`.
 - `data_subject_requests_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 - `data_subject_requests_submitted_by_account_id_fkey`: `FOREIGN KEY (submitted_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `data_subject_requests_submitted_by_person_id_fkey`: `FOREIGN KEY (submitted_by_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 6; индексов: 5; пользовательских триггеров: 1.
+Проверки CHECK: 6, индексы: 5, пользовательские триггеры: 1.
 
 ## core.feature_flags
 
@@ -530,12 +531,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_feature_flags_module`: `FOREIGN KEY (module_id) REFERENCES core.modules(id) ON DELETE CASCADE`.
 - `fk_feature_flags_updated_by`: `FOREIGN KEY (updated_by_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 0.
 
 ## core.inbox_events
 
@@ -556,9 +557,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 2; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 4, пользовательские триггеры: 0.
 
 ## core.legal_representation_scopes
 
@@ -569,11 +570,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (representation_id, scope_code)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `legal_representation_scopes_representation_id_fkey`: `FOREIGN KEY (representation_id) REFERENCES core.legal_representations(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 1.
 
 ## core.legal_representations
 
@@ -601,14 +602,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `legal_representations_representative_person_id_fkey`: `FOREIGN KEY (representative_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 - `legal_representations_revoked_by_account_id_fkey`: `FOREIGN KEY (revoked_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `legal_representations_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 - `legal_representations_verified_by_account_id_fkey`: `FOREIGN KEY (verified_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 10; индексов: 3; пользовательских триггеров: 2.
+Проверки CHECK: 10, индексы: 3, пользовательские триггеры: 2.
 
 ## core.module_settings
 
@@ -627,12 +628,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_module_settings_module`: `FOREIGN KEY (module_id) REFERENCES core.modules(id) ON DELETE CASCADE`.
 - `fk_module_settings_updated_by`: `FOREIGN KEY (updated_by_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 
-Проверок CHECK: 3; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 0.
 
 ## core.modules
 
@@ -653,9 +654,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 0.
 
 ## core.organization_memberships
 
@@ -672,12 +673,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `organization_memberships_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id) ON DELETE RESTRICT`.
 - `organization_memberships_person_id_fkey`: `FOREIGN KEY (person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
 
 ## core.organizations
 
@@ -693,9 +694,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 0.
 
 ## core.outbox_events
 
@@ -724,9 +725,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 5, пользовательские триггеры: 0.
 
 ## core.permissions
 
@@ -745,11 +746,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_permissions_module`: `FOREIGN KEY (module_id) REFERENCES core.modules(id) ON DELETE SET NULL`.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
 
 ## core.person_contacts
 
@@ -770,11 +771,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_person_contacts_person`: `FOREIGN KEY (person_id) REFERENCES core.persons(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 5; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 5, пользовательские триггеры: 0.
 
 ## core.persons
 
@@ -795,9 +796,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 7; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 7, пользовательские триггеры: 0.
 
 ## core.privacy_cleanup_runs
 
@@ -811,9 +812,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 2; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 1, пользовательские триггеры: 0.
 
 ## core.privacy_collection_notices
 
@@ -834,12 +835,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_collection_notices_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_collection_notices_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
 
 ## core.privacy_consents
 
@@ -867,14 +868,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `account_consents_account_id_fkey`: `FOREIGN KEY (granted_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_consents_granted_by_person_id_fkey`: `FOREIGN KEY (granted_by_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 - `privacy_consents_legal_representation_id_fkey`: `FOREIGN KEY (legal_representation_id) REFERENCES core.legal_representations(id) ON DELETE RESTRICT`.
 - `privacy_consents_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 9; индексов: 5; пользовательских триггеров: 2.
+Проверки CHECK: 9, индексы: 5, пользовательские триггеры: 2.
 
 ## core.privacy_destruction_evidence
 
@@ -896,13 +897,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_destruction_evidence_case_id_fkey`: `FOREIGN KEY (case_id) REFERENCES core.privacy_erasure_cases(id) ON DELETE RESTRICT`.
 - `privacy_destruction_evidence_executor_account_id_fkey`: `FOREIGN KEY (executor_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_destruction_evidence_item_id_fkey`: `FOREIGN KEY (item_id) REFERENCES core.privacy_erasure_items(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 1.
 
 ## core.privacy_distribution_consents
 
@@ -926,14 +927,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_distribution_consents_granted_by_account_id_fkey`: `FOREIGN KEY (granted_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_distribution_consents_granted_by_person_id_fkey`: `FOREIGN KEY (granted_by_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 - `privacy_distribution_consents_legal_representation_id_fkey`: `FOREIGN KEY (legal_representation_id) REFERENCES core.legal_representations(id) ON DELETE RESTRICT`.
 - `privacy_distribution_consents_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 7; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 7, индексы: 2, пользовательские триггеры: 1.
 
 ## core.privacy_erasure_cases
 
@@ -952,13 +953,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_erasure_cases_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_erasure_cases_source_request_id_fkey`: `FOREIGN KEY (source_request_id) REFERENCES core.data_subject_requests(id) ON DELETE RESTRICT`.
 - `privacy_erasure_cases_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 4, пользовательские триггеры: 0.
 
 ## core.privacy_erasure_item_purposes
 
@@ -973,11 +974,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (item_id, purpose_code, contributor_code)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_erasure_item_purposes_item_id_fkey`: `FOREIGN KEY (item_id) REFERENCES core.privacy_erasure_items(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## core.privacy_erasure_items
 
@@ -999,11 +1000,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_erasure_items_case_id_fkey`: `FOREIGN KEY (case_id) REFERENCES core.privacy_erasure_cases(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 8; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 8, индексы: 3, пользовательские триггеры: 0.
 
 ## core.privacy_incident_categories
 
@@ -1014,11 +1015,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (incident_id, category_code)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_incident_categories_incident_id_fkey`: `FOREIGN KEY (incident_id) REFERENCES core.privacy_incidents(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## core.privacy_incident_events
 
@@ -1035,12 +1036,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_incident_events_actor_account_id_fkey`: `FOREIGN KEY (actor_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_incident_events_incident_id_fkey`: `FOREIGN KEY (incident_id) REFERENCES core.privacy_incidents(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 1.
 
 ## core.privacy_incident_subject_scope
 
@@ -1051,12 +1052,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (incident_id, subject_person_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_incident_subject_scope_incident_id_fkey`: `FOREIGN KEY (incident_id) REFERENCES core.privacy_incidents(id) ON DELETE RESTRICT`.
 - `privacy_incident_subject_scope_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## core.privacy_incidents
 
@@ -1081,11 +1082,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_incidents_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 7; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 7, индексы: 2, пользовательские триггеры: 0.
 
 ## core.privacy_legal_destruction_packages
 
@@ -1114,14 +1115,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_legal_destruction_packages_case_id_fkey`: `FOREIGN KEY (case_id) REFERENCES core.privacy_erasure_cases(id) ON DELETE RESTRICT`.
 - `privacy_legal_destruction_packages_evidence_id_fkey`: `FOREIGN KEY (evidence_id) REFERENCES core.privacy_destruction_evidence(id) ON DELETE CASCADE`.
 - `privacy_legal_destruction_packages_executor_account_id_fkey`: `FOREIGN KEY (executor_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_legal_destruction_packages_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 1.
 
 ## core.privacy_legal_destruction_signatures
 
@@ -1135,12 +1136,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (package_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_legal_destruction_signature_attested_by_account_id_fkey`: `FOREIGN KEY (attested_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_legal_destruction_signatures_package_id_fkey`: `FOREIGN KEY (package_id) REFERENCES core.privacy_legal_destruction_packages(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 1.
 
 ## core.privacy_legal_holds
 
@@ -1164,13 +1165,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_legal_holds_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_legal_holds_released_by_account_id_fkey`: `FOREIGN KEY (released_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_legal_holds_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 5; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 0.
 
 ## core.privacy_processing_blocks
 
@@ -1194,14 +1195,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_processing_blocks_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_processing_blocks_released_by_account_id_fkey`: `FOREIGN KEY (released_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_processing_blocks_source_request_id_fkey`: `FOREIGN KEY (source_request_id) REFERENCES core.data_subject_requests(id) ON DELETE RESTRICT`.
 - `privacy_processing_blocks_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 1.
 
 ## core.privacy_retention_decisions
 
@@ -1224,13 +1225,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_retention_decisions_legal_hold_id_fkey`: `FOREIGN KEY (legal_hold_id) REFERENCES core.privacy_legal_holds(id) ON DELETE RESTRICT`.
 - `privacy_retention_decisions_source_request_id_fkey`: `FOREIGN KEY (source_request_id) REFERENCES core.data_subject_requests(id) ON DELETE RESTRICT`.
 - `privacy_retention_decisions_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 1, индексы: 3, пользовательские триггеры: 1.
 
 ## core.role_permissions
 
@@ -1245,13 +1246,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (role_id, permission_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_role_permissions_granted_by`: `FOREIGN KEY (granted_by_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 - `fk_role_permissions_permission`: `FOREIGN KEY (permission_id) REFERENCES core.permissions(id) ON DELETE CASCADE`.
 - `fk_role_permissions_role`: `FOREIGN KEY (role_id) REFERENCES core.roles(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## core.roles
 
@@ -1270,9 +1271,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
 
 ## core.service_credentials
 
@@ -1293,12 +1294,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `service_credentials_account_id_fkey`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `service_credentials_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 
-Проверок CHECK: 5; индексов: 4; пользовательских триггеров: 1.
+Проверки CHECK: 5, индексы: 4, пользовательские триггеры: 1.
 
 ## core.system_settings
 
@@ -1317,11 +1318,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `fk_system_settings_updated_by`: `FOREIGN KEY (updated_by_account_id) REFERENCES core.accounts(id) ON DELETE SET NULL`.
 
-Проверок CHECK: 3; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 0.
 
 ## platform_runtime.background_job_status
 
@@ -1341,9 +1342,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (job_code)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 6; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 6, индексы: 1, пользовательские триггеры: 0.
 
 ## platform_runtime.entitlement_documents
 
@@ -1365,11 +1366,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `entitlement_documents_installation_id_fkey`: `FOREIGN KEY (installation_id) REFERENCES platform_runtime.installations(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 7; индексов: 4; пользовательских триггеров: 1.
+Проверки CHECK: 7, индексы: 4, пользовательские триггеры: 1.
 
 ## platform_runtime.installations
 
@@ -1390,9 +1391,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.audit_events
 
@@ -1413,11 +1414,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `audit_events_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 5; индексов: 3; пользовательских триггеров: 2.
+Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 2.
 
 ## commercial.background_job_status
 
@@ -1437,9 +1438,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (job_code)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 6; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 6, индексы: 1, пользовательские триггеры: 0.
 
 ## commercial.billing_notification_recipients
 
@@ -1457,12 +1458,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `billing_notification_recipients_deployment_id_fkey`: `FOREIGN KEY (deployment_id) REFERENCES commercial.deployments(id) ON DELETE RESTRICT`.
 - `billing_notification_recipients_owner_user_id_fkey`: `FOREIGN KEY (owner_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 4, пользовательские триггеры: 0.
 
 ## commercial.billing_profiles
 
@@ -1483,11 +1484,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `billing_profiles_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 6; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 6, индексы: 3, пользовательские триггеры: 0.
 
 ## commercial.catalog_operators
 
@@ -1500,11 +1501,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (control_user_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `catalog_operators_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## commercial.commercial_account_invitations
 
@@ -1529,13 +1530,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `commercial_account_invitations_accepted_by_fkey`: `FOREIGN KEY (accepted_by) REFERENCES commercial.control_users(id)`.
 - `commercial_account_invitations_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id)`.
 - `commercial_account_invitations_invited_by_fkey`: `FOREIGN KEY (invited_by) REFERENCES commercial.control_users(id)`.
 
-Проверок CHECK: 4; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 5, пользовательские триггеры: 0.
 
 ## commercial.commercial_account_memberships
 
@@ -1550,12 +1551,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `commercial_account_memberships_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `commercial_account_memberships_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 1, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.commercial_accounts
 
@@ -1573,9 +1574,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 6; индексов: 2; пользовательских триггеров: 3.
+Проверки CHECK: 6, индексы: 2, пользовательские триггеры: 3.
 
 ## commercial.control_auth_challenges
 
@@ -1593,11 +1594,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `control_auth_challenges_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 5; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 4, пользовательские триггеры: 0.
 
 ## commercial.control_session_refresh_history
 
@@ -1609,11 +1610,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (token_hash)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `control_session_refresh_history_control_session_id_fkey`: `FOREIGN KEY (control_session_id) REFERENCES commercial.control_sessions(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## commercial.control_sessions
 
@@ -1641,11 +1642,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `control_sessions_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 9; индексов: 6; пользовательских триггеров: 0.
+Проверки CHECK: 9, индексы: 6, пользовательские триггеры: 0.
 
 ## commercial.control_user_email_verifications
 
@@ -1661,11 +1662,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `control_user_email_verifications_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 3; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 0.
 
 ## commercial.control_user_password_resets
 
@@ -1681,11 +1682,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `control_user_password_resets_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 3; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 0.
 
 ## commercial.control_user_recovery_codes
 
@@ -1701,12 +1702,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `control_user_recovery_codes_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `control_user_recovery_codes_factor_id_fkey`: `FOREIGN KEY (factor_id) REFERENCES commercial.control_user_totp_factors(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 0.
 
 ## commercial.control_user_totp_factors
 
@@ -1725,11 +1726,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `control_user_totp_factors_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 3; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 0.
 
 ## commercial.control_users
 
@@ -1749,9 +1750,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.deployment_domains
 
@@ -1768,11 +1769,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `deployment_domains_deployment_id_fkey`: `FOREIGN KEY (deployment_id) REFERENCES commercial.deployments(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.deployment_entitlement_documents
 
@@ -1795,12 +1796,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `deployment_entitlement_documents_deployment_id_fkey`: `FOREIGN KEY (deployment_id) REFERENCES commercial.deployments(id) ON DELETE RESTRICT`.
 - `deployment_entitlement_documents_signing_key_id_fkey`: `FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.deployment_operations
 
@@ -1821,11 +1822,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `deployment_operations_deployment_id_fkey`: `FOREIGN KEY (deployment_id) REFERENCES commercial.deployments(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 5; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 0.
 
 ## commercial.deployments
 
@@ -1847,13 +1848,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `deployments_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `deployments_current_release_id_fkey`: `FOREIGN KEY (current_release_id) REFERENCES commercial.releases(id) ON DELETE RESTRICT`.
 - `deployments_desired_release_id_fkey`: `FOREIGN KEY (desired_release_id) REFERENCES commercial.releases(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 6; индексов: 4; пользовательских триггеров: 2.
+Проверки CHECK: 6, индексы: 4, пользовательские триггеры: 2.
 
 ## commercial.external_compensation_attestations
 
@@ -1876,14 +1877,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `external_compensation_attestations_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `external_compensation_attestations_plan_change_id_fkey`: `FOREIGN KEY (plan_change_id) REFERENCES commercial.subscription_plan_changes(id) ON DELETE RESTRICT`.
 - `external_compensation_attestations_proposed_by_fkey`: `FOREIGN KEY (proposed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `external_compensation_attestations_reviewed_by_fkey`: `FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 7; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 7, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.features
 
@@ -1899,9 +1900,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.financial_operators
 
@@ -1914,11 +1915,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (control_user_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `financial_operators_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 1, пользовательские триггеры: 0.
 
 ## commercial.idempotency_keys
 
@@ -1935,9 +1936,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.invoice_lines
 
@@ -1959,13 +1960,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `invoice_lines_invoice_id_fkey`: `FOREIGN KEY (invoice_id) REFERENCES commercial.invoices(id) ON DELETE RESTRICT`.
 - `invoice_lines_plan_price_id_fkey`: `FOREIGN KEY (plan_price_id) REFERENCES commercial.plan_prices(id) ON DELETE RESTRICT`.
 - `invoice_lines_subscription_item_id_fkey`: `FOREIGN KEY (subscription_item_id) REFERENCES commercial.subscription_items(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 8; индексов: 4; пользовательских триггеров: 1.
+Проверки CHECK: 8, индексы: 4, пользовательские триггеры: 1.
 
 ## commercial.invoices
 
@@ -1995,13 +1996,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `invoices_billing_profile_id_fkey`: `FOREIGN KEY (billing_profile_id) REFERENCES commercial.billing_profiles(id) ON DELETE RESTRICT`.
 - `invoices_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `invoices_subscription_id_fkey`: `FOREIGN KEY (subscription_id) REFERENCES commercial.subscriptions(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 12; индексов: 6; пользовательских триггеров: 1.
+Проверки CHECK: 12, индексы: 6, пользовательские триггеры: 1.
 
 ## commercial.issued_entitlement_documents
 
@@ -2023,12 +2024,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `issued_entitlement_documents_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
 - `issued_entitlement_documents_signing_key_id_fkey`: `FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.license_installations
 
@@ -2041,11 +2042,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (license_id, installation_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `license_installations_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 1.
 
 ## commercial.licenses
 
@@ -2064,11 +2065,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `licenses_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 6; индексов: 2; пользовательских триггеров: 2.
+Проверки CHECK: 6, индексы: 2, пользовательские триггеры: 2.
 
 ## commercial.maintenance_contracts
 
@@ -2082,11 +2083,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `maintenance_contracts_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.outbox_events
 
@@ -2110,9 +2111,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 8; индексов: 4; пользовательских триггеров: 1.
+Проверки CHECK: 8, индексы: 4, пользовательские триггеры: 1.
 
 ## commercial.payment_attempts
 
@@ -2131,12 +2132,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `payment_attempts_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 6; индексов: 5; пользовательских триггеров: 1.
+Проверки CHECK: 6, индексы: 5, пользовательские триггеры: 1.
 
 ## commercial.payment_provider_accounts
 
@@ -2156,9 +2157,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 5, индексы: 1, пользовательские триггеры: 1.
 
 ## commercial.payment_provider_events
 
@@ -2177,11 +2178,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `payment_provider_events_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 7; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 7, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.payments
 
@@ -2200,12 +2201,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `payments_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `payments_invoice_id_fkey`: `FOREIGN KEY (invoice_id) REFERENCES commercial.invoices(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.plan_features
 
@@ -2217,12 +2218,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (plan_id, feature_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `plan_features_feature_id_fkey`: `FOREIGN KEY (feature_id) REFERENCES commercial.features(id) ON DELETE RESTRICT`.
 - `plan_features_plan_id_fkey`: `FOREIGN KEY (plan_id) REFERENCES commercial.plans(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.plan_prices
 
@@ -2237,11 +2238,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `plan_prices_plan_id_fkey`: `FOREIGN KEY (plan_id) REFERENCES commercial.plans(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 3; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.plans
 
@@ -2258,9 +2259,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.privacy_erasure_cases
 
@@ -2276,11 +2277,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_erasure_cases_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 2, индексы: 1, пользовательские триггеры: 1.
 
 ## commercial.privacy_export_events
 
@@ -2295,12 +2296,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_export_events_actor_id_fkey`: `FOREIGN KEY (actor_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `privacy_export_events_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 1.
 
 ## commercial.privacy_holds
 
@@ -2314,11 +2315,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_holds_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 0.
 
 ## commercial.privacy_incident_events
 
@@ -2333,12 +2334,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_incident_events_actor_user_id_fkey`: `FOREIGN KEY (actor_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `privacy_incident_events_incident_id_fkey`: `FOREIGN KEY (incident_id) REFERENCES commercial.privacy_incidents(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 1.
 
 ## commercial.privacy_incidents
 
@@ -2361,11 +2362,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_incidents_created_by_user_id_fkey`: `FOREIGN KEY (created_by_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
 
 ## commercial.privacy_lifecycle_runs
 
@@ -2380,9 +2381,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## commercial.privacy_operators
 
@@ -2394,11 +2395,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (control_user_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_operators_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## commercial.privacy_subject_holds
 
@@ -2412,11 +2413,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_subject_holds_billing_profile_id_fkey`: `FOREIGN KEY (billing_profile_id) REFERENCES commercial.billing_profiles(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## commercial.privacy_subject_requests
 
@@ -2441,14 +2442,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `privacy_subject_requests_billing_profile_id_fkey`: `FOREIGN KEY (billing_profile_id) REFERENCES commercial.billing_profiles(id) ON DELETE RESTRICT`.
 - `privacy_subject_requests_invoice_id_fkey`: `FOREIGN KEY (invoice_id) REFERENCES commercial.invoices(id) ON DELETE RESTRICT`.
 - `privacy_subject_requests_operator_user_id_fkey`: `FOREIGN KEY (operator_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `privacy_subject_requests_receipt_id_fkey`: `FOREIGN KEY (receipt_id) REFERENCES commercial.receipts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 6; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 6, индексы: 2, пользовательские триггеры: 0.
 
 ## commercial.rate_limit_counters
 
@@ -2462,9 +2463,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (scope, key_hash, window_started_at)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
 
 ## commercial.receipt_items
 
@@ -2485,12 +2486,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `receipt_items_invoice_line_id_fkey`: `FOREIGN KEY (invoice_line_id) REFERENCES commercial.invoice_lines(id) ON DELETE RESTRICT`.
 - `receipt_items_receipt_id_fkey`: `FOREIGN KEY (receipt_id) REFERENCES commercial.receipts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 5; индексов: 3; пользовательских триггеров: 2.
+Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 2.
 
 ## commercial.receipts
 
@@ -2522,7 +2523,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `receipts_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `receipts_invoice_id_fkey`: `FOREIGN KEY (invoice_id) REFERENCES commercial.invoices(id) ON DELETE RESTRICT`.
@@ -2531,7 +2532,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `receipts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `receipts_refund_id_fkey`: `FOREIGN KEY (refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 11; индексов: 6; пользовательских триггеров: 2.
+Проверки CHECK: 11, индексы: 6, пользовательские триггеры: 2.
 
 ## commercial.refund_items
 
@@ -2552,12 +2553,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `refund_items_invoice_line_id_fkey`: `FOREIGN KEY (invoice_line_id) REFERENCES commercial.invoice_lines(id) ON DELETE RESTRICT`.
 - `refund_items_refund_id_fkey`: `FOREIGN KEY (refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 5; индексов: 3; пользовательских триггеров: 2.
+Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 2.
 
 ## commercial.refunds
 
@@ -2582,13 +2583,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `refunds_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `refunds_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `refunds_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 9; индексов: 6; пользовательских триггеров: 2.
+Проверки CHECK: 9, индексы: 6, пользовательские триггеры: 2.
 
 ## commercial.release_entitlements
 
@@ -2600,12 +2601,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (release_id, feature_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `release_entitlements_feature_id_fkey`: `FOREIGN KEY (feature_id) REFERENCES commercial.features(id) ON DELETE RESTRICT`.
 - `release_entitlements_release_id_fkey`: `FOREIGN KEY (release_id) REFERENCES commercial.releases(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.releases
 
@@ -2627,11 +2628,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `releases_signing_key_id_fkey`: `FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 9; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 9, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.renewal_collection_states
 
@@ -2653,7 +2654,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `renewal_collection_account_subscription_fk`: `FOREIGN KEY (commercial_account_id, subscription_id) REFERENCES commercial.subscriptions(commercial_account_id, id) ON DELETE RESTRICT`.
 - `renewal_collection_invoice_identity_fk`: `FOREIGN KEY (commercial_account_id, subscription_id, invoice_id) REFERENCES commercial.invoices(commercial_account_id, subscription_id, id) ON DELETE RESTRICT`.
@@ -2661,7 +2662,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `renewal_collection_states_invoice_id_fkey`: `FOREIGN KEY (invoice_id) REFERENCES commercial.invoices(id) ON DELETE RESTRICT`.
 - `renewal_collection_states_subscription_id_fkey`: `FOREIGN KEY (subscription_id) REFERENCES commercial.subscriptions(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.saved_payment_methods
 
@@ -2687,13 +2688,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `saved_payment_methods_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `saved_payment_methods_created_from_payment_attempt_id_fkey`: `FOREIGN KEY (created_from_payment_attempt_id) REFERENCES commercial.payment_attempts(id) ON DELETE RESTRICT`.
 - `saved_payment_methods_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 5; индексов: 4; пользовательских триггеров: 1.
+Проверки CHECK: 5, индексы: 4, пользовательские триггеры: 1.
 
 ## commercial.service_credentials
 
@@ -2713,11 +2714,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `service_credentials_deployment_id_fkey`: `FOREIGN KEY (deployment_id) REFERENCES commercial.deployments(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 5; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 4, пользовательские триггеры: 0.
 
 ## commercial.signing_keys
 
@@ -2736,9 +2737,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (key_id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 8; индексов: 1; пользовательских триггеров: 2.
+Проверки CHECK: 8, индексы: 1, пользовательские триггеры: 2.
 
 ## commercial.subscription_items
 
@@ -2754,12 +2755,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `subscription_items_plan_price_id_fkey`: `FOREIGN KEY (plan_price_id) REFERENCES commercial.plan_prices(id) ON DELETE RESTRICT`.
 - `subscription_items_subscription_id_fkey`: `FOREIGN KEY (subscription_id) REFERENCES commercial.subscriptions(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.subscription_plan_changes
 
@@ -2792,7 +2793,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `subscription_plan_changes_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `subscription_plan_changes_invoice_id_fkey`: `FOREIGN KEY (invoice_id) REFERENCES commercial.invoices(id) ON DELETE RESTRICT`.
@@ -2801,7 +2802,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `subscription_plan_changes_source_subscription_id_fkey`: `FOREIGN KEY (source_subscription_id) REFERENCES commercial.subscriptions(id) ON DELETE RESTRICT`.
 - `subscription_plan_changes_target_subscription_id_fkey`: `FOREIGN KEY (target_subscription_id) REFERENCES commercial.subscriptions(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 11; индексов: 7; пользовательских триггеров: 1.
+Проверки CHECK: 11, индексы: 7, пользовательские триггеры: 1.
 
 ## commercial.subscriptions
 
@@ -2822,12 +2823,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `subscriptions_billing_profile_id_fkey`: `FOREIGN KEY (billing_profile_id) REFERENCES commercial.billing_profiles(id) ON DELETE RESTRICT`.
 - `subscriptions_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 7; индексов: 6; пользовательских триггеров: 2.
+Проверки CHECK: 7, индексы: 6, пользовательские триггеры: 2.
 
 ## commercial.usage_counters
 
@@ -2840,12 +2841,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (usage_period_id, feature_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `usage_counters_feature_id_fkey`: `FOREIGN KEY (feature_id) REFERENCES commercial.features(id) ON DELETE RESTRICT`.
 - `usage_counters_usage_period_id_fkey`: `FOREIGN KEY (usage_period_id) REFERENCES commercial.usage_periods(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 1.
 
 ## commercial.usage_periods
 
@@ -2861,11 +2862,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `usage_periods_subscription_id_fkey`: `FOREIGN KEY (subscription_id) REFERENCES commercial.subscriptions(id) ON DELETE RESTRICT`.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 2.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 2.
 
 ## education.achievement_definitions
 
@@ -2882,9 +2883,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 0.
 
 ## education.achievement_events
 
@@ -2901,11 +2902,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `achievement_events_student_id_organization_id_fkey`: `FOREIGN KEY (student_id, organization_id) REFERENCES education.students(id, organization_id)`.
 
-Проверок CHECK: 2; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 4, пользовательские триггеры: 0.
 
 ## education.achievement_unlocks
 
@@ -2921,13 +2922,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `achievement_unlocks_definition_id_fkey`: `FOREIGN KEY (definition_id) REFERENCES education.achievement_definitions(id)`.
 - `achievement_unlocks_source_event_id_organization_id_studen_fkey`: `FOREIGN KEY (source_event_id, organization_id, student_id) REFERENCES education.achievement_events(id, organization_id, student_id)`.
 - `achievement_unlocks_student_id_organization_id_fkey`: `FOREIGN KEY (student_id, organization_id) REFERENCES education.students(id, organization_id)`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## education.activity_assignments
 
@@ -2947,13 +2948,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `activity_assignments_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES education.activity_definitions(id)`.
 - `activity_assignments_group_id_organization_id_owner_accoun_fkey`: `FOREIGN KEY (group_id, organization_id, owner_account_id) REFERENCES education.groups(id, organization_id, owner_account_id)`.
 - `activity_assignments_student_id_organization_id_owner_acco_fkey`: `FOREIGN KEY (student_id, organization_id, owner_account_id) REFERENCES education.students(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## education.activity_attempts
 
@@ -2981,13 +2982,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `activity_attempts_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES education.activity_definitions(id)`.
 - `activity_attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES education.activity_assignments(id)`.
 - `activity_attempts_student_id_fkey`: `FOREIGN KEY (student_id) REFERENCES education.students(id)`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 0.
 
 ## education.activity_definitions
 
@@ -3006,9 +3007,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
 
 ## education.activity_exercise_sets
 
@@ -3025,11 +3026,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (code, version)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `activity_exercise_sets_activity_code_fkey`: `FOREIGN KEY (activity_code) REFERENCES education.activity_definitions(code)`.
 
-Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
 
 ## education.activity_journal_sync
 
@@ -3052,13 +3053,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `activity_journal_sync_lesson_id_fkey`: `FOREIGN KEY (lesson_id) REFERENCES education.lessons(id) ON DELETE SET NULL`.
 - `activity_journal_sync_lesson_result_id_fkey`: `FOREIGN KEY (lesson_result_id) REFERENCES education.lesson_results(id) ON DELETE SET NULL`.
 - `activity_journal_sync_student_id_fkey`: `FOREIGN KEY (student_id) REFERENCES education.students(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 4, пользовательские триггеры: 0.
 
 ## education.activity_results
 
@@ -3076,11 +3077,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (attempt_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `activity_results_attempt_id_organization_id_student_id_fkey`: `FOREIGN KEY (attempt_id, organization_id, student_id) REFERENCES education.activity_attempts(id, organization_id, student_id)`.
 
-Проверок CHECK: 3; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 0.
 
 ## education.assessment_attempts
 
@@ -3111,13 +3112,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `assessment_attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES education.activity_assignments(id) ON DELETE SET NULL`.
 - `assessment_attempts_student_id_fkey`: `FOREIGN KEY (student_id) REFERENCES education.students(id) ON DELETE CASCADE`.
 - `assessment_attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES education.assessment_versions(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 6; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 6, индексы: 3, пользовательские триггеры: 0.
 
 ## education.assessment_versions
 
@@ -3140,11 +3141,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `assessment_versions_assessment_id_fkey`: `FOREIGN KEY (assessment_id) REFERENCES education.assessments(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 8; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 8, индексы: 3, пользовательские триггеры: 0.
 
 ## education.assessments
 
@@ -3163,11 +3164,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `assessments_latest_version_fkey`: `FOREIGN KEY (latest_version_id) REFERENCES education.assessment_versions(id) ON DELETE SET NULL`.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 0.
 
 ## education.attendance
 
@@ -3182,12 +3183,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (lesson_id, student_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `attendance_lesson_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (lesson_id, organization_id, owner_account_id) REFERENCES education.lessons(id, organization_id, owner_account_id)`.
 - `attendance_student_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (student_id, organization_id, owner_account_id) REFERENCES education.students(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## education.curriculum_lessons
 
@@ -3206,11 +3207,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `curriculum_lessons_module_id_organization_id_fkey`: `FOREIGN KEY (module_id, organization_id) REFERENCES education.curriculum_modules(id, organization_id)`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 0.
 
 ## education.curriculum_modules
 
@@ -3229,11 +3230,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `curriculum_modules_program_id_organization_id_fkey`: `FOREIGN KEY (program_id, organization_id) REFERENCES education.programs(id, organization_id)`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 0.
 
 ## education.curriculum_revisions
 
@@ -3250,9 +3251,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## education.events
 
@@ -3270,9 +3271,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 0.
 
 ## education.family_history
 
@@ -3290,13 +3291,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `family_history_actor_account_id_fkey`: `FOREIGN KEY (actor_account_id) REFERENCES core.accounts(id)`.
 - `family_history_guardian_person_id_fkey`: `FOREIGN KEY (guardian_person_id) REFERENCES core.persons(id)`.
 - `family_history_student_id_organization_id_fkey`: `FOREIGN KEY (student_id, organization_id) REFERENCES education.students(id, organization_id)`.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 1.
 
 ## education.file_transfers
 
@@ -3324,13 +3325,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `file_transfers_account_id_fkey`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id)`.
 - `file_transfers_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id)`.
 - `file_transfers_person_id_fkey`: `FOREIGN KEY (person_id) REFERENCES core.persons(id)`.
 
-Проверок CHECK: 6; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 6, индексы: 4, пользовательские триггеры: 0.
 
 ## education.files
 
@@ -3351,11 +3352,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `files_lesson_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (lesson_id, organization_id, owner_account_id) REFERENCES education.lessons(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 0.
 
 ## education.group_links
 
@@ -3367,12 +3368,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (organization_id, first_group_id, second_group_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `group_links_first_group_id_organization_id_fkey`: `FOREIGN KEY (first_group_id, organization_id) REFERENCES education.groups(id, organization_id) ON DELETE CASCADE`.
 - `group_links_second_group_id_organization_id_fkey`: `FOREIGN KEY (second_group_id, organization_id) REFERENCES education.groups(id, organization_id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## education.group_programs
 
@@ -3390,12 +3391,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `group_programs_group_id_organization_id_fkey`: `FOREIGN KEY (group_id, organization_id) REFERENCES education.groups(id, organization_id)`.
 - `group_programs_program_id_organization_id_fkey`: `FOREIGN KEY (program_id, organization_id) REFERENCES education.programs(id, organization_id)`.
 
-Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 4, пользовательские триггеры: 0.
 
 ## education.group_students
 
@@ -3408,12 +3409,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (group_id, student_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `group_students_group_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (group_id, organization_id, owner_account_id) REFERENCES education.groups(id, organization_id, owner_account_id)`.
 - `group_students_student_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (student_id, organization_id, owner_account_id) REFERENCES education.students(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## education.group_teachers
 
@@ -3427,12 +3428,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (group_id, account_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `group_teachers_group_id_organization_id_fkey`: `FOREIGN KEY (group_id, organization_id) REFERENCES education.groups(id, organization_id)`.
 - `group_teachers_organization_id_account_id_fkey`: `FOREIGN KEY (organization_id, account_id) REFERENCES education.teachers(organization_id, account_id)`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## education.groups
 
@@ -3448,9 +3449,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 4, пользовательские триггеры: 0.
 
 ## education.homework_assignments
 
@@ -3482,13 +3483,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_assignments_activity_code_fkey`: `FOREIGN KEY (activity_code) REFERENCES education.activity_definitions(code)`.
 - `homework_assignments_group_id_organization_id_fkey`: `FOREIGN KEY (group_id, organization_id) REFERENCES education.groups(id, organization_id)`.
 - `homework_assignments_lesson_id_organization_id_fkey`: `FOREIGN KEY (lesson_id, organization_id) REFERENCES education.lessons(id, organization_id)`.
 
-Проверок CHECK: 10; индексов: 6; пользовательских триггеров: 0.
+Проверки CHECK: 10, индексы: 6, пользовательские триггеры: 0.
 
 ## education.homework_attempt_links
 
@@ -3502,12 +3503,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (attempt_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_attempt_links_attempt_id_fkey`: `FOREIGN KEY (attempt_id) REFERENCES activity.attempts(id)`.
 - `homework_attempt_links_recipient_id_fkey`: `FOREIGN KEY (recipient_id) REFERENCES education.homework_recipients(id)`.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 1.
 
 ## education.homework_draft_files
 
@@ -3518,12 +3519,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (recipient_id, file_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_draft_files_file_id_fkey`: `FOREIGN KEY (file_id) REFERENCES education.homework_files(id)`.
 - `homework_draft_files_recipient_id_fkey`: `FOREIGN KEY (recipient_id) REFERENCES education.homework_recipients(id)`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 1.
 
 ## education.homework_files
 
@@ -3544,12 +3545,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_files_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES education.homework_assignments(id)`.
 - `homework_files_recipient_id_fkey`: `FOREIGN KEY (recipient_id) REFERENCES education.homework_recipients(id)`.
 
-Проверок CHECK: 3; индексов: 4; пользовательских триггеров: 1.
+Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 1.
 
 ## education.homework_idempotency
 
@@ -3566,9 +3567,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (organization_id, actor_account_id, operation, idempotency_key)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## education.homework_recipients
 
@@ -3584,13 +3585,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_recipients_activity_assignment_id_fkey`: `FOREIGN KEY (activity_assignment_id) REFERENCES activity.assignments(id)`.
 - `homework_recipients_assignment_id_organization_id_fkey`: `FOREIGN KEY (assignment_id, organization_id) REFERENCES education.homework_assignments(id, organization_id)`.
 - `homework_recipients_student_id_organization_id_fkey`: `FOREIGN KEY (student_id, organization_id) REFERENCES education.students(id, organization_id)`.
 
-Проверок CHECK: 0; индексов: 5; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 5, пользовательские триггеры: 1.
 
 ## education.homework_reviews
 
@@ -3609,11 +3610,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_reviews_submission_version_id_submission_id_organ_fkey`: `FOREIGN KEY (submission_version_id, submission_id, organization_id) REFERENCES education.homework_submission_versions(id, submission_id, organization_id)`.
 
-Проверок CHECK: 4; индексов: 3; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 3, пользовательские триггеры: 1.
 
 ## education.homework_revisions
 
@@ -3629,11 +3630,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (assignment_id, version)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_revisions_assignment_id_organization_id_fkey`: `FOREIGN KEY (assignment_id, organization_id) REFERENCES education.homework_assignments(id, organization_id)`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 1.
 
 ## education.homework_submission_versions
 
@@ -3653,12 +3654,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_submission_versions_activity_attempt_id_fkey`: `FOREIGN KEY (activity_attempt_id) REFERENCES activity.attempts(id)`.
 - `homework_submission_versions_submission_id_organization_id_fkey`: `FOREIGN KEY (submission_id, organization_id) REFERENCES education.homework_submissions(id, organization_id)`.
 
-Проверок CHECK: 4; индексов: 5; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 5, пользовательские триггеры: 1.
 
 ## education.homework_submissions
 
@@ -3676,12 +3677,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_submissions_recipient_id_organization_id_fkey`: `FOREIGN KEY (recipient_id, organization_id) REFERENCES education.homework_recipients(id, organization_id)`.
 - `homework_submissions_selected_activity_attempt_id_fkey`: `FOREIGN KEY (selected_activity_attempt_id) REFERENCES activity.attempts(id)`.
 
-Проверок CHECK: 3; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 0.
 
 ## education.homework_version_files
 
@@ -3692,12 +3693,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (version_id, file_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `homework_version_files_file_id_fkey`: `FOREIGN KEY (file_id) REFERENCES education.homework_files(id)`.
 - `homework_version_files_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES education.homework_submission_versions(id)`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 1.
 
 ## education.lesson_reports
 
@@ -3715,11 +3716,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `lesson_reports_lesson_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (lesson_id, organization_id, owner_account_id) REFERENCES education.lessons(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 3; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 0.
 
 ## education.lesson_results
 
@@ -3736,12 +3737,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `lesson_results_lesson_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (lesson_id, organization_id, owner_account_id) REFERENCES education.lessons(id, organization_id, owner_account_id)`.
 - `lesson_results_student_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (student_id, organization_id, owner_account_id) REFERENCES education.students(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 0.
 
 ## education.lessons
 
@@ -3766,13 +3767,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `lesson_curriculum_lesson_fk`: `FOREIGN KEY (curriculum_lesson_id, organization_id) REFERENCES education.curriculum_lessons(id, organization_id)`.
 - `lesson_group_program_fk`: `FOREIGN KEY (group_program_id, organization_id) REFERENCES education.group_programs(id, organization_id)`.
 - `lessons_group_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (group_id, organization_id, owner_account_id) REFERENCES education.groups(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 4; индексов: 7; пользовательских триггеров: 1.
+Проверки CHECK: 4, индексы: 7, пользовательские триггеры: 1.
 
 ## education.logic_results
 
@@ -3789,11 +3790,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (attempt_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `logic_results_attempt_id_fkey`: `FOREIGN KEY (attempt_id) REFERENCES education.activity_results(attempt_id)`.
 
-Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 0.
 
 ## education.module_migrations
 
@@ -3805,9 +3806,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## education.object_cleanup
 
@@ -3821,9 +3822,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (object_key)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## education.parent_accounts
 
@@ -3837,13 +3838,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (organization_id, guardian_person_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `parent_accounts_account_id_fkey`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id)`.
 - `parent_accounts_guardian_person_id_fkey`: `FOREIGN KEY (guardian_person_id) REFERENCES core.persons(id)`.
 - `parent_accounts_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id)`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 1.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 1.
 
 ## education.parent_invites
 
@@ -3863,7 +3864,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `parent_invites_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id)`.
 - `parent_invites_guardian_person_id_fkey`: `FOREIGN KEY (guardian_person_id) REFERENCES core.persons(id)`.
@@ -3871,7 +3872,7 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 - `parent_invites_student_id_organization_id_fkey`: `FOREIGN KEY (student_id, organization_id) REFERENCES education.students(id, organization_id)`.
 - `parent_invites_used_account_id_fkey`: `FOREIGN KEY (used_account_id) REFERENCES core.accounts(id)`.
 
-Проверок CHECK: 3; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 4, пользовательские триггеры: 0.
 
 ## education.privacy_receipts
 
@@ -3883,9 +3884,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (item_id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## education.profiles
 
@@ -3899,11 +3900,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `profiles_avatar_file_id_account_id_fkey`: `FOREIGN KEY (avatar_file_id, account_id) REFERENCES education.files(id, owner_account_id)`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## education.programs
 
@@ -3921,9 +3922,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
 
 ## education.question_bank
 
@@ -3946,9 +3947,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 0.
 
 ## education.result_revisions
 
@@ -3966,11 +3967,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `result_revisions_result_id_fkey`: `FOREIGN KEY (result_id) REFERENCES education.lesson_results(id)`.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 0.
 
 ## education.student_accounts
 
@@ -3985,11 +3986,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (student_id, organization_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `student_accounts_student_id_fkey`: `FOREIGN KEY (student_id) REFERENCES education.students(id)`.
 
-Проверок CHECK: 0; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 3, пользовательские триггеры: 0.
 
 ## education.student_guardians
 
@@ -4009,14 +4010,14 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (student_id, guardian_person_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `student_guardians_confirmed_by_account_id_fkey`: `FOREIGN KEY (confirmed_by_account_id) REFERENCES core.accounts(id)`.
 - `student_guardians_guardian_person_id_fkey`: `FOREIGN KEY (guardian_person_id) REFERENCES core.persons(id)`.
 - `student_guardians_revoked_by_account_id_fkey`: `FOREIGN KEY (revoked_by_account_id) REFERENCES core.accounts(id)`.
 - `student_guardians_student_id_organization_id_fkey`: `FOREIGN KEY (student_id, organization_id) REFERENCES education.students(id, organization_id)`.
 
-Проверок CHECK: 3; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 0.
 
 ## education.student_invites
 
@@ -4034,11 +4035,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `student_invites_student_id_organization_id_owner_account_i_fkey`: `FOREIGN KEY (student_id, organization_id, owner_account_id) REFERENCES education.students(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## education.students
 
@@ -4052,9 +4053,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 4, пользовательские триггеры: 0.
 
 ## education.teachers
 
@@ -4068,9 +4069,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 3, пользовательские триггеры: 0.
 
 ## education.typing_results
 
@@ -4090,12 +4091,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (attempt_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `typing_results_attempt_id_fkey`: `FOREIGN KEY (attempt_id) REFERENCES education.activity_attempts(id)`.
 - `typing_results_student_id_fkey`: `FOREIGN KEY (student_id) REFERENCES education.students(id)`.
 
-Проверок CHECK: 7; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 7, индексы: 2, пользовательские триггеры: 0.
 
 ## device_management.classrooms
 
@@ -4111,9 +4112,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## device_management.device_commands
 
@@ -4132,11 +4133,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `device_commands_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## device_management.device_credentials
 
@@ -4150,11 +4151,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `device_credentials_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
 
-Проверок CHECK: 0; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 3, пользовательские триггеры: 0.
 
 ## device_management.device_enrollments
 
@@ -4169,11 +4170,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `device_enrollments_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## device_management.device_events
 
@@ -4187,11 +4188,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `device_events_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## device_management.device_heartbeats
 
@@ -4203,11 +4204,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (device_id, received_at)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `device_heartbeats_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## device_management.device_sessions
 
@@ -4228,11 +4229,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `device_sessions_device_id_fkey`: `FOREIGN KEY (device_id) REFERENCES device_management.devices(id)`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 0.
 
 ## device_management.devices
 
@@ -4255,12 +4256,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `devices_classroom_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (classroom_id, organization_id, owner_account_id) REFERENCES device_management.classrooms(id, organization_id, owner_account_id)`.
 - `devices_workstation_id_fkey`: `FOREIGN KEY (workstation_id) REFERENCES device_management.workstations(id)`.
 
-Проверок CHECK: 2; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 5, пользовательские триггеры: 0.
 
 ## device_management.module_migrations
 
@@ -4272,9 +4273,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## device_management.privacy_receipts
 
@@ -4286,9 +4287,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (item_id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## device_management.workstations
 
@@ -4303,11 +4304,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `workstations_classroom_id_organization_id_owner_account_id_fkey`: `FOREIGN KEY (classroom_id, organization_id, owner_account_id) REFERENCES device_management.classrooms(id, organization_id, owner_account_id)`.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## media.assets
 
@@ -4342,13 +4343,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `assets_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id)`.
 - `assets_owner_account_id_fkey`: `FOREIGN KEY (owner_account_id) REFERENCES core.accounts(id)`.
 - `assets_owner_person_id_fkey`: `FOREIGN KEY (owner_person_id) REFERENCES core.persons(id)`.
 
-Проверок CHECK: 7; индексов: 6; пользовательских триггеров: 0.
+Проверки CHECK: 7, индексы: 6, пользовательские триггеры: 0.
 
 ## media.processing_jobs
 
@@ -4375,11 +4376,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `processing_jobs_asset_id_fkey`: `FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 8; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 8, индексы: 5, пользовательские триггеры: 0.
 
 ## media.upload_sessions
 
@@ -4394,11 +4395,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `upload_sessions_asset_id_fkey`: `FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 4, пользовательские триггеры: 0.
 
 ## media.variants
 
@@ -4422,11 +4423,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `variants_asset_id_fkey`: `FOREIGN KEY (asset_id) REFERENCES media.assets(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 3; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 5, пользовательские триггеры: 0.
 
 ## storage.binary_cleanup
 
@@ -4440,9 +4441,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (storage_key)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## storage.conflicts
 
@@ -4462,12 +4463,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `conflicts_manifest_id_fkey`: `FOREIGN KEY (manifest_id) REFERENCES storage.manifests(id)`.
 - `conflicts_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## storage.files
 
@@ -4483,11 +4484,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `files_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
 
-Проверок CHECK: 1; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 4, пользовательские триггеры: 0.
 
 ## storage.manifest_entries
 
@@ -4508,13 +4509,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (manifest_id, path)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `manifest_entries_manifest_id_fkey`: `FOREIGN KEY (manifest_id) REFERENCES storage.manifests(id) ON DELETE CASCADE`.
 - `manifest_entries_ticket_id_fkey`: `FOREIGN KEY (ticket_id) REFERENCES storage.tickets(id)`.
 - `manifest_entries_verified_version_id_fkey`: `FOREIGN KEY (verified_version_id) REFERENCES storage.versions(id)`.
 
-Проверок CHECK: 4; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
 
 ## storage.manifests
 
@@ -4535,11 +4536,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `manifests_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
 
-Проверок CHECK: 2; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 0.
 
 ## storage.module_migrations
 
@@ -4551,9 +4552,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## storage.object_cleanup
 
@@ -4570,9 +4571,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (object_key)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## storage.object_migrations
 
@@ -4587,9 +4588,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (module, storage_key)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 1, пользовательские триггеры: 0.
 
 ## storage.privacy_receipts
 
@@ -4601,9 +4602,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (item_id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## storage.spaces
 
@@ -4620,9 +4621,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 2; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 2, пользовательские триггеры: 0.
 
 ## storage.sync_sessions
 
@@ -4638,11 +4639,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `sync_sessions_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
 
-Проверок CHECK: 2; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 1, пользовательские триггеры: 0.
 
 ## storage.tickets
 
@@ -4667,12 +4668,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `tickets_file_version_id_fkey`: `FOREIGN KEY (file_version_id) REFERENCES storage.versions(id)`.
 - `tickets_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
 
 ## storage.transfer_parts
 
@@ -4686,11 +4687,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (transfer_id, part_number)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `transfer_parts_transfer_id_fkey`: `FOREIGN KEY (transfer_id) REFERENCES storage.transfers(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 3; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 1, пользовательские триггеры: 0.
 
 ## storage.transfers
 
@@ -4722,12 +4723,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `transfers_space_id_fkey`: `FOREIGN KEY (space_id) REFERENCES storage.spaces(id)`.
 - `transfers_ticket_id_fkey`: `FOREIGN KEY (ticket_id) REFERENCES storage.tickets(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 12; индексов: 6; пользовательских триггеров: 0.
+Проверки CHECK: 12, индексы: 6, пользовательские триггеры: 0.
 
 ## storage.versions
 
@@ -4743,11 +4744,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `versions_file_id_fkey`: `FOREIGN KEY (file_id) REFERENCES storage.files(id)`.
 
-Проверок CHECK: 2; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 4, пользовательские триггеры: 0.
 
 ## activity.assignments
 
@@ -4772,12 +4773,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `assignments_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE`.
 - `assignments_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
 
-Проверок CHECK: 3; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
 
 ## activity.attempt_events
 
@@ -4794,11 +4795,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `attempt_events_attempt_id_fkey`: `FOREIGN KEY (attempt_id) REFERENCES activity.attempts(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## activity.attempts
 
@@ -4839,13 +4840,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `attempts_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE`.
 - `attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL`.
 - `attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
 
-Проверок CHECK: 7; индексов: 6; пользовательских триггеров: 0.
+Проверки CHECK: 7, индексы: 6, пользовательские триггеры: 0.
 
 ## activity.items
 
@@ -4870,12 +4871,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `activity_items_active_version_fkey`: `FOREIGN KEY (active_version_id) REFERENCES activity.versions(id) ON DELETE SET NULL`.
 - `items_plugin_code_fkey`: `FOREIGN KEY (plugin_code) REFERENCES activity.plugins(code)`.
 
-Проверок CHECK: 4; индексов: 6; пользовательских триггеров: 0.
+Проверки CHECK: 4, индексы: 6, пользовательские триггеры: 0.
 
 ## activity.module_migrations
 
@@ -4887,9 +4888,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## activity.plugins
 
@@ -4909,9 +4910,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (code)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 1, пользовательские триггеры: 0.
 
 ## activity.question_bank
 
@@ -4934,9 +4935,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 0.
 
 ## activity.versions
 
@@ -4961,11 +4962,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `versions_activity_id_fkey`: `FOREIGN KEY (activity_id) REFERENCES activity.items(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 9; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 9, индексы: 4, пользовательские триггеры: 0.
 
 ## chat.delivery_receipts
 
@@ -4979,11 +4980,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (message_id, person_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `delivery_receipts_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 3, пользовательские триггеры: 0.
 
 ## chat.members
 
@@ -5010,11 +5011,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (room_id, person_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `members_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
 
-Проверок CHECK: 1; индексов: 5; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 5, пользовательские триггеры: 0.
 
 ## chat.message_deletions
 
@@ -5026,11 +5027,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (message_id, person_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `message_deletions_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## chat.message_edits
 
@@ -5045,11 +5046,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `message_edits_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 0; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 0.
 
 ## chat.messages
 
@@ -5079,12 +5080,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `messages_reply_to_id_fkey`: `FOREIGN KEY (reply_to_id) REFERENCES chat.messages(id) ON DELETE SET NULL`.
 - `messages_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
 
-Проверок CHECK: 2; индексов: 10; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 10, пользовательские триггеры: 0.
 
 ## chat.module_migrations
 
@@ -5096,9 +5097,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## chat.reactions
 
@@ -5113,11 +5114,11 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `reactions_message_id_fkey`: `FOREIGN KEY (message_id) REFERENCES chat.messages(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 4, пользовательские триггеры: 0.
 
 ## chat.rooms
 
@@ -5143,9 +5144,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 7; пользовательских триггеров: 0.
+Проверки CHECK: 3, индексы: 7, пользовательские триггеры: 0.
 
 ## realtime.connections
 
@@ -5164,9 +5165,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 1; индексов: 2; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 0.
 
 ## realtime.module_migrations
 
@@ -5178,9 +5179,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## realtime.outbox_events
 
@@ -5208,9 +5209,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (seq)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 2; индексов: 7; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 7, пользовательские триггеры: 0.
 
 ## notifications.billing_feed_cursor
 
@@ -5223,9 +5224,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (installation_id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## notifications.billing_recipient_consents
 
@@ -5240,13 +5241,13 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (binding_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `billing_recipient_consents_account_id_fkey`: `FOREIGN KEY (account_id) REFERENCES core.accounts(id) ON DELETE CASCADE`.
 - `billing_recipient_consents_installation_id_fkey`: `FOREIGN KEY (installation_id) REFERENCES platform_runtime.installations(id) ON DELETE RESTRICT`.
 - `billing_recipient_consents_organization_id_fkey`: `FOREIGN KEY (organization_id) REFERENCES core.organizations(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 4, пользовательские триггеры: 0.
 
 ## notifications.delivery_settings
 
@@ -5263,9 +5264,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (account_id, organization_id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 1; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 1, пользовательские триггеры: 0.
 
 ## notifications.items
 
@@ -5295,9 +5296,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 3; индексов: 9; пользовательских триггеров: 1.
+Проверки CHECK: 3, индексы: 9, пользовательские триггеры: 1.
 
 ## notifications.module_migrations
 
@@ -5309,9 +5310,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## notifications.preferences
 
@@ -5329,9 +5330,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (account_id, organization_id, category)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## notifications.push_deliveries
 
@@ -5352,12 +5353,12 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (notification_id, subscription_id)`.
 
-**Реальные внешние ключи:**
+**Внешние ключи:**
 
 - `push_deliveries_notification_id_fkey`: `FOREIGN KEY (notification_id) REFERENCES notifications.items(id) ON DELETE CASCADE`.
 - `push_deliveries_subscription_id_fkey`: `FOREIGN KEY (subscription_id) REFERENCES notifications.push_subscriptions(id) ON DELETE CASCADE`.
 
-Проверок CHECK: 2; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 2, индексы: 4, пользовательские триггеры: 0.
 
 ## notifications.push_subscriptions
 
@@ -5382,9 +5383,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 4; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 4, пользовательские триггеры: 0.
 
 ## workspace.module_migrations
 
@@ -5396,9 +5397,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## workspace.operations
 
@@ -5426,9 +5427,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 6; пользовательских триггеров: 0.
+Проверки CHECK: 5, индексы: 6, пользовательские триггеры: 0.
 
 ## workspace.preferences
 
@@ -5443,9 +5444,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 1; индексов: 3; пользовательских триггеров: 0.
+Проверки CHECK: 1, индексы: 3, пользовательские триггеры: 0.
 
 ## workspace.privacy_receipts
 
@@ -5457,9 +5458,9 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (item_id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 0; индексов: 1; пользовательских триггеров: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## workspace.trash_items
 
@@ -5484,7 +5485,6 @@ SQL-комментарии приводятся из PostgreSQL; отсутст�
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
-Внешние ключи SQL из этой таблицы отсутствуют.
+У этой таблицы нет внешних ключей.
 
-Проверок CHECK: 5; индексов: 5; пользовательских триггеров: 0.
-
+Проверки CHECK: 5, индексы: 5, пользовательские триггеры: 0.

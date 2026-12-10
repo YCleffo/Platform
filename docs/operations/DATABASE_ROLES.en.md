@@ -1,0 +1,63 @@
+# PostgreSQL roles and minimum privileges
+
+[Русский](DATABASE_ROLES.md) · English
+
+The local Compose uses PostgreSQL users for initial setup to facilitate development. This is not a production model: the web application and background processes should not be accessible to superusers, and they should not have the ability to perform DDL operations.
+
+## Role separation
+
+| Role | Purpose | Rights |
+| --- | --- | --- |
+| Owner (`owner`) | Mastery of the database and role management | `CREATEDB`, membership management; not used by application |
+| Migrator (`migrator`) | Application of migrations | `CREATE`/`USAGE` on schemas, object ownership, `ALTER DEFAULT PRIVILEGES` |
+| Application (`runtime`) | HTTP, handlers, and scheduler | `CONNECT`, `USAGE` on diagrams, `SELECT/INSERT/UPDATE/DELETE`, `USAGE/SELECT` on sequences, `EXECUTE` on application functions |
+| Maintenance (`maintenance`) | Controlled life cycle and cleaning commands | Individual credentials; inherits the application role and receives limited lifecycle rights for auditing; not the owner or migrator |
+| Backup (`backup`) | Backup copying | `CONNECT`, reading; separate account data |
+
+Application role does not receive `CREATE`, `TRUNCATE`, `REFERENCES`, `REPLICATION`, `BYPASSRLS`, owner/migrator role membership, access to `pg_read_file`, `doctrine_migration_versions` modification, and migration history table. The script explicitly revokes all application role memberships and requires `RUNTIME_ROLE != MIGRATION_ROLE`.
+
+`MAINTENANCE_ROLE` and `MAINTENANCE_PASSWORD` are set together and separately from the application role and owner. A regular application role does not receive UPDATE/DELETE/TRUNCATE for immutable audit; administrative access is used only with lifecycle policy checks and CLI authority. `commercial.catalog_operators` is available to the application role only for reading; issuance and revocation are performed by the migrator/administerer role, not the HTTP process.
+
+## New Commercial database
+
+1. Create the database and roles for owner, migrator, and application using the administrator.
+2. Issue membership in the owner role of the schema to the migrator and perform migrations.
+3. Check and, if necessary, revoke `SECURITY DEFINER` from functions created by a non-migrator.
+4. Start `scripts/operations/provision-db-role.sh` for schemas `commercial` and `public`. `public` contains `doctrine_migration_versions`; the application role receives only `USAGE` and `SELECT`, without DML and DDL.
+5. Connect the application with an application role, migrator only for the migration step.
+
+Example:
+
+```bash
+PGHOST=db PGPORT=5432 PGADMIN_USER=platform_owner PGDATABASE=platform_commercial \
+SCHEMAS=commercial,public RUNTIME_ROLE=platform_commercial_runtime \
+RUNTIME_PASSWORD='...' MIGRATION_ROLE=platform_commercial_migrator \
+bash ./scripts/operations/provision-db-role.sh
+```
+
+For Core, schemas `core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace` and individual roles are used. Passwords and membership are not stored in the repository; `RUNTIME_PASSWORD` is transferred from the secret store. The script reads the password inside `psql` through `\getenv`, not as process arguments; production DDL logs must not include text `CREATE/ALTER ROLE ... PASSWORD`.
+
+After installation of Education, add `education,device_management` in `SCHEMAS` and repeat the permission issuance with the previous owner's account data, application roles, and service roles. The application role has access only to read all logs in `module_migrations`. Installation order: [server side of Education](../architecture/EDUCATION_BACKEND.en.md).
+
+## Verification of rejection
+
+On a isolated copy, perform the operation from the application role:
+
+```sql
+CREATE TABLE commercial.should_fail (id int); -- ERROR: permission denied for schema commercial
+TRUNCATE commercial.commercial_accounts;       -- ERROR: permission denied
+ALTER TABLE commercial.commercial_accounts ADD COLUMN x int; -- ERROR
+DELETE FROM public.doctrine_migration_versions; -- ERROR
+SELECT pg_read_file('/etc/passwd');            -- ERROR
+```
+
+Then repeat the business operations (account creation, invitations, membership, payments) from the application role. The result is recorded in the issuance evidence, not in the working database.
+
+Commercial: `SELECT` script has been verified on a separate Commercial: `commercial` database, while `CREATE TABLE`, `TRUNCATE` and `DELETE FROM public.doctrine_migration_versions` complete `permission denied`. CI `scripts/ci/db-role-gate.sh core|commercial` verification performs this on isolated databases: it creates a separate application role, verifies `rolsuper/rolcreatedb/rolcreaterole/rolbypassrls = 0`, explicitly verifies `has_schema_privilege`/`has_database_privilege`/`has_table_privilege`, allows reading of the application table, and requires `TRUNCATE`, deletion of migration history (`public.platform_migrations` in Core, `public.doctrine_migration_versions` in Commercial) and `pg_read_file`. Each rejection must be `SQLSTATE 42501` and executed in a rollback transaction; `0A000` (e.g., FK constraint), syntax/connection errors, and unexpected success make the verification fail. This is a role verification, not a proof of all HTTP/processors scenarios; the full lifecycle under the application role remains a mandatory release verification.
+
+## Limitations
+
+- The local Compose still uses the initial setup superuser. This is a development model, not production credentials; before production launch, both databases must be switched to the application role.
+- The script does not automatically switch the working installation: this is an operator’s conscious action.
+- Existing objects must belong to the migrator or owner; `REASSIGN OWNED` is not executed automatically. ```
+- User password for initial Compose setup remains a local secret and should not be used in a production application.

@@ -15,6 +15,7 @@ import { useConfigCollection } from './useConfigCollection';
 import { draftValue, readDraft } from './valueDraft';
 import ConfigValueEditor from './ConfigValueEditor.vue';
 import ConfigValueView from './ConfigValueView.vue';
+import ConfigEntryCard from './ConfigEntryCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -255,12 +256,15 @@ watch(
         {{ $t('configuration.emptyFlags') }}
       </p>
       <div class="config-grid">
-        <article
+        <ConfigEntryCard
           v-for="row in filtered"
           :key="row.code"
-          class="config-card"
+          :title="row.code"
+          :editable="canManage"
+          :disabled="busy || detailBusy || !ready || uncertain"
+          @details="edit(row)"
+          @remove="edit(row, true)"
         >
-          <h3>{{ row.code }}</h3>
           <p
             v-if="row.description"
             class="config-note"
@@ -272,24 +276,7 @@ watch(
             {{ row.rolloutPercent }}% · {{ row.moduleCode || $t('configuration.allModules') }}
           </p>
           <ConfigValueView :value="row.config" />
-          <div class="config-actions">
-            <AppButton
-              :icon="canManage ? 'pencil' : 'info'"
-              :label="$t(canManage ? 'configuration.edit' : 'configuration.details')"
-              variant="secondary"
-              :disabled="!ready || busy || uncertain || detailBusy"
-              @click="edit(row)"
-            />
-            <AppButton
-              icon="trash"
-              :label="$t('configuration.delete')"
-              v-if="canManage"
-              variant="danger"
-              :disabled="!ready || busy || uncertain || detailBusy"
-              @click="edit(row, true)"
-            />
-          </div>
-        </article>
+        </ConfigEntryCard>
       </div>
     </template>
     <AppDialog

@@ -136,6 +136,7 @@ function add(field: Field): void {
         :id="uid + field.name"
         :label="t('workbench.fields.' + field.name)"
         :type="field.kind === 'datetime' ? 'datetime-local' : (field.kind ?? 'text')"
+        :stepper="field.kind === 'number' && (field.min !== undefined || field.max !== undefined)"
         :required="!field.optional"
         :disabled="disabled"
         :model-value="inputValue(field.name)"

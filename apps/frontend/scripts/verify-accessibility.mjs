@@ -93,7 +93,10 @@ async function verifySettingsRanges() {
 }
 
 async function verifySettingsNavigation() {
-  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'reduce',
+  });
   try {
     await context.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
     const page = await context.newPage();

@@ -20,12 +20,12 @@ final readonly class ChangeOwnPasswordAction
     public function __invoke(ServerRequestInterface $request, ChangePassword $passwords, ResponseFactory $responses): ResponseInterface
     {
         $body = $request->getParsedBody();
-        if (!is_array($body) || count($body) !== 2) {
+        if (!is_array($body) || array_diff(array_keys($body), ['currentPassword', 'newPassword']) !== []) {
             return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
         }
         $currentPassword = $body['currentPassword'] ?? null;
         $newPassword = $body['newPassword'] ?? null;
-        if (!is_string($currentPassword) || !is_string($newPassword)) {
+        if ((array_key_exists('currentPassword', $body) && !is_string($currentPassword)) || !is_string($newPassword)) {
             return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
         }
         $identity = AuthenticatedIdentity::fromRequest($request);

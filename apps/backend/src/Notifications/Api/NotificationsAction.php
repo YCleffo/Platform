@@ -10,6 +10,8 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Security\Application\RateLimiterInterface;
 use App\Core\Security\Application\RateLimiterUnavailableException;
 use App\Notifications\Application\NotificationsService;
+use App\Notifications\Application\NotificationsAvailability;
+use App\Notifications\Application\NotificationAccess;
 use App\Shared\Application\HttpError;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -23,6 +25,8 @@ final readonly class NotificationsAction
         NotificationsService $notifications,
         ResponseFactory $responses,
         RateLimiterInterface $rateLimiter,
+        NotificationsAvailability $availability,
+        NotificationAccess $access,
     ): ResponseInterface {
         try {
             $identity = AuthenticatedIdentity::fromRequest($request);
@@ -50,6 +54,10 @@ final readonly class NotificationsAction
             }
             if ($orgId === '') {
                 throw new HttpError(400, 'missing_organization_header');
+            }
+            if (!$availability->ready()) {
+                $access->assertAccess($identity, $orgId);
+                return $responses->error(ApiMessage::HTTP_SERVICE_UNAVAILABLE, 503);
             }
 
             $student = $request->getHeaderLine('X-Platform-Student');

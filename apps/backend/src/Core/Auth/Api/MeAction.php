@@ -13,9 +13,13 @@ final readonly class MeAction
 {
     public function __invoke(ServerRequestInterface $request, ResponseFactory $responses): ResponseInterface
     {
-        $identity = AuthenticatedIdentity::fromRequest($request);
+        return $responses->success(self::data(AuthenticatedIdentity::fromRequest($request)));
+    }
 
-        return $responses->success([
+    /** @return array<string,mixed> */
+    public static function data(AuthenticatedIdentity $identity): array
+    {
+        return [
             'account' => [
                 'id' => $identity->accountId,
                 'personId' => $identity->personId,
@@ -25,6 +29,6 @@ final readonly class MeAction
             'locale' => $identity->locale,
             'timezone' => $identity->timezone,
             'sessionId' => $identity->sessionId,
-        ]);
+        ];
     }
 }

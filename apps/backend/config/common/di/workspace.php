@@ -31,6 +31,7 @@ use App\Workspace\Infrastructure\Dashboard\CoreDashboardProvider;
 use App\Workspace\Infrastructure\Dashboard\DeviceDashboardProvider;
 use App\Workspace\Infrastructure\Dashboard\EducationDashboardProvider;
 use App\Workspace\Infrastructure\Dashboard\NotificationsDashboardProvider;
+use App\Notifications\Application\NotificationsAvailability;
 use App\Workspace\Infrastructure\Dashboard\StorageMediaDashboardProvider;
 use App\Workspace\Infrastructure\Dashboard\WorkspaceOperationsDashboardProvider;
 use App\Workspace\Infrastructure\EducationHomeworkTrashProvider;
@@ -67,7 +68,7 @@ return [
         }
         return new DashboardProviderRegistry([
             new CoreDashboardProvider($db),
-            new NotificationsDashboardProvider($notifications),
+            new NotificationsDashboardProvider($notifications, $container->get(NotificationsAvailability::class)),
             new WorkspaceOperationsDashboardProvider($db),
             new StorageMediaDashboardProvider($db),
             new ActivityDashboardProvider($db, $activityPolicy),

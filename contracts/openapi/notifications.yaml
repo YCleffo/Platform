@@ -66,6 +66,7 @@ paths:
         '200': { description: Data contains unreadCount for the selected inbox. }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /api/notifications/delivery-settings:
     parameters:
       - $ref: '#/components/parameters/Organization'
@@ -73,6 +74,7 @@ paths:
       operationId: notificationDeliverySettings
       responses:
         '200': { $ref: '#/components/responses/DeliverySettings' }
+        '503': { $ref: '#/components/responses/Error' }
     put:
       operationId: updateNotificationDeliverySettings
       requestBody:

@@ -1,0 +1,16 @@
+flowchart TD
+  Request[HTTP request] --> Context[Client context and credential type]
+  Context --> Kind{Human or service?}
+  Kind -->|Human| Session[Human session and Person/Account status]
+  Kind -->|Service| Service[Service secret hash, expiry, and grants]
+  Session --> Permission[RBAC permission]
+  Permission --> Organization{Organization scope required?}
+  Organization -->|Yes| Membership[Active membership and authorized organization]
+  Organization -->|No| Allowed
+  Membership --> Allowed[Business operation]
+  Service --> Scope[Check service permissions]
+  Scope --> Allowed
+  Session --> Guard[Protect the last active superadmin]
+  Guard --> RoleChange[Critical role or account lifecycle change]
+  Permission -->|No permission| Forbidden[403 without modifying data]
+  Scope -->|No grant| Forbidden

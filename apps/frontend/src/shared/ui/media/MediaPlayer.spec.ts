@@ -6,7 +6,7 @@ import MediaPlayer from './MediaPlayer.vue';
 import AudioPlayer from './AudioPlayer.vue';
 import VoiceMessagePlayer from './VoiceMessagePlayer.vue';
 import VideoPlayer from './VideoPlayer.vue';
-import ImageViewer from './ImageViewer.vue';
+import AppMediaCarousel from './AppMediaCarousel.vue';
 import DocumentPreview from './DocumentPreview.vue';
 import AudioWaveform from './AudioWaveform.vue';
 import VideoNotePlayer from './VideoNotePlayer.vue';
@@ -219,29 +219,128 @@ describe('Media UI Kit', () => {
     expect(wrapper.find('.app-video-player__controls').exists()).toBe(true);
   });
 
-  it('navigates and zooms in the shared image gallery', async () => {
-    const wrapper = mount(ImageViewer, {
+  it('navigates between photos and video and keeps the shared video controls', async () => {
+    const wrapper = mount(AppMediaCarousel, {
       props: {
-        selectedId: '1',
+        modelValue: '1',
+        thumbnails: true,
         items: [
-          { id: '1', src: '/img1.png', name: 'First' },
-          { id: '2', src: '/img2.png', name: 'Second' },
+          { id: '1', src: '/img1.png', name: 'First', kind: 'image' },
+          { id: '2', src: '/clip.mp4', name: 'Second.mp4' },
         ],
       },
     });
     await flushPromises();
     expect(wrapper.text()).toContain('1 / 2');
-    expect(wrapper.get('.app-image-viewer__stage img').attributes('src')).toMatch(/img1.png$/);
-
-    await wrapper.get('button[aria-label="Second"]').trigger('click');
-    expect(wrapper.emitted('change')).toEqual([['2']]);
-    await wrapper.setProps({ selectedId: '2' });
-    expect(wrapper.text()).toContain('2 / 2');
-    expect(wrapper.get('.app-image-viewer__stage img').attributes('src')).toMatch(/img2.png$/);
-
-    await wrapper.get('.app-image-viewer__stage').trigger('keydown', { key: '+' });
+    const stage = wrapper.get('.app-media-carousel__stage');
+    const img = stage.get('img');
+    expect(img.attributes('src')).toMatch(/img1.png$/);
+    await img.trigger('load');
+    await stage.trigger('keydown', { key: '+' });
     expect(wrapper.text()).toContain('125%');
+
+    await wrapper.get('button[aria-label="Second.mp4"]').trigger('click');
+    expect(wrapper.emitted('update:modelValue')).toEqual([['2']]);
+    await wrapper.setProps({ modelValue: '2' });
+    expect(wrapper.text()).toContain('2 / 2');
+    expect(wrapper.findComponent(VideoPlayer).exists()).toBe(true);
+    expect(wrapper.find('.app-video-player__controls').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('125%');
     wrapper.unmount();
+  });
+
+  it('allows disabling the carousel chrome and only resolves nearby photos', async () => {
+    const distant = vi.fn(async () => ({ url: '/photo3.png' }));
+    const wrapper = mount(AppMediaCarousel, {
+      props: {
+        arrows: false,
+        counter: false,
+        zoom: false,
+        swipe: false,
+        fullscreen: false,
+        slideshow: false,
+        items: [
+          { id: '1', name: 'Photo 1.png', src: '/photo1.png' },
+          { id: '2', name: 'Photo 2.png', src: '/photo2.png' },
+          { id: '3', name: 'Photo 3.png', resolveSource: distant },
+          { id: '4', name: 'Notes.txt', src: '/notes.txt' },
+        ],
+      },
+    });
+    await flushPromises();
+    expect(distant).not.toHaveBeenCalled();
+    expect(wrapper.find('output').exists()).toBe(false);
+    expect(wrapper.find('button').exists()).toBe(false);
+    await wrapper.get('.app-media-carousel__stage').trigger('keydown', { key: 'End' });
+    await flushPromises();
+    expect(wrapper.emitted('update:modelValue')).toEqual([['3']]);
+    expect(distant).toHaveBeenCalledOnce();
+    expect(wrapper.get('.app-media-carousel__slide--current img').attributes('src')).toMatch(
+      /photo3.png$/,
+    );
+    wrapper.unmount();
+  });
+
+  it('handles Ctrl-wheel locally and mirrors only the current photo', async () => {
+    const wrapper = mount(AppMediaCarousel, {
+      props: { thumbnails: true, items: [{ id: '1', name: 'Photo.png', src: '/photo.png' }] },
+    });
+    await flushPromises();
+    const root = wrapper.get('.app-media-carousel');
+    const img = root.get('img');
+    await img.trigger('load');
+    const wheel = new WheelEvent('wheel', { deltaY: -120, cancelable: true });
+    // Happy DOM does not populate modifier properties on WheelEvent.
+    Object.defineProperty(wheel, 'ctrlKey', { value: true });
+    root.element.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    const scroll = new WheelEvent('wheel', { deltaY: -120, cancelable: true });
+    root.element.dispatchEvent(scroll);
+    expect(scroll.defaultPrevented).toBe(false);
+    expect(wrapper.find('.app-media-carousel__thumbs').exists()).toBe(false);
+    expect(wrapper.find('output').exists()).toBe(false);
+    const mirror = wrapper.get('button[aria-label="media.mirrorImage"]');
+    await mirror.trigger('click');
+    expect(mirror.attributes('aria-pressed')).toBe('true');
+    expect(img.attributes('style')).toContain('scaleX(-1)');
+    expect(wrapper.text()).toContain('127%');
+    await wrapper.get('button[aria-label="media.resetZoom"]').trigger('click');
+    expect(mirror.attributes('aria-pressed')).toBe('false');
+    expect(wrapper.text()).toContain('100%');
+    wrapper.unmount();
+  });
+
+  it('starts on demand, pauses without advancing, and stops on a video', async () => {
+    const wrapper = mount(AppMediaCarousel, {
+      props: {
+        loop: true,
+        items: [
+          { id: '1', name: 'First.png', src: '/first.png' },
+          { id: '2', name: 'Second.png', src: '/second.png' },
+          { id: '3', name: 'Video.mp4', src: '/video.mp4' },
+        ],
+      },
+    });
+    await flushPromises();
+    vi.useFakeTimers();
+    try {
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(wrapper.text()).toContain('1 / 3');
+      await wrapper.get('button[aria-label="media.startSlideshow"]').trigger('click');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(wrapper.text()).toContain('2 / 3');
+      await wrapper.get('button[aria-label="media.pauseSlideshow"]').trigger('click');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(wrapper.text()).toContain('2 / 3');
+      await wrapper.get('button[aria-label="media.startSlideshow"]').trigger('click');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(wrapper.text()).toContain('3 / 3');
+      expect(wrapper.findComponent(VideoPlayer).exists()).toBe(true);
+      expect(wrapper.find('button[aria-label="media.pauseSlideshow"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
   });
 
   it('sends an attachment to the global viewer', async () => {

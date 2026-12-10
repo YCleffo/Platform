@@ -96,6 +96,60 @@ describe('AppInput', () => {
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['hello']);
   });
 
+  it('steps a native number while keeping bounds, form data and change events', async () => {
+    const Host = defineComponent({
+      components: { AppInput },
+      data: () => ({ value: 0.25, changes: 0 }),
+      template: `
+        <form>
+          <AppInput id="quantity" v-model="value" label="Quantity" type="number"
+            name="quantity" min="0" max="0.5" step="0.25" stepper @change="changes++" />
+        </form>`,
+    });
+    const wrapper = mount(Host, { global: { plugins: [i18n] }, attachTo: document.body });
+    try {
+      const up = wrapper.get<HTMLButtonElement>('[aria-label="Increase Quantity"]');
+      const down = wrapper.get<HTMLButtonElement>('[aria-label="Decrease Quantity"]');
+      const input = wrapper.get('input');
+      up.element.focus();
+      await up.trigger('click');
+      expect(wrapper.vm.value).toBe(0.5);
+      expect(wrapper.vm.changes).toBe(1);
+      expect(document.activeElement).toBe(input.element);
+      expect(up.element.disabled).toBe(true);
+      expect(new FormData(wrapper.get('form').element).get('quantity')).toBe('0.5');
+      await down.trigger('click');
+      await down.trigger('click');
+      expect(wrapper.vm.value).toBe(0);
+      expect(down.element.disabled).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('does not expose steps for unbounded decimal entry and blocks editing when read-only', async () => {
+    const wrapper = mount(AppInput, {
+      props: { id: 'value', type: 'number', label: 'Value', stepper: true, step: 'any' },
+      global: { plugins: [i18n] },
+    });
+    try {
+      expect(wrapper.findAll('button')).toHaveLength(0);
+      await wrapper.setProps({ step: 0.5, readonly: true });
+      expect(wrapper.get('input').element.readOnly).toBe(true);
+      expect(wrapper.findAll('button').map((button) => button.element.disabled)).toEqual([
+        true,
+        true,
+      ]);
+      await wrapper.setProps({ readonly: false, disabled: true });
+      expect(wrapper.findAll('button').map((button) => button.element.disabled)).toEqual([
+        true,
+        true,
+      ]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('marks the control invalid and disabled', () => {
     const wrapper = mount(AppInput, {
       props: { id: 'x', modelValue: '', error: 'Bad', disabled: true },

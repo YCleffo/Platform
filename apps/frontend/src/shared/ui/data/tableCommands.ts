@@ -1,5 +1,5 @@
 import { Copy, Paste, Pencil, Scissors, Trash2 } from '@/shared/ui/icons';
-import { shortcutLabel, type ShortcutAction } from '@/shared/navigation/shortcuts';
+import type { ShortcutAction } from '@/shared/navigation/shortcuts';
 import type { MenuItem } from '@/shared/ui/menus/types';
 
 const commands = {
@@ -27,6 +27,6 @@ export function tableRowCommand(
     icon: item.icon,
     danger: 'danger' in item,
     disabled,
-    shortcut: 'shortcut' in item ? shortcutLabel(item.shortcut) : undefined,
+    shortcutAction: 'shortcut' in item ? item.shortcut : undefined,
   };
 }

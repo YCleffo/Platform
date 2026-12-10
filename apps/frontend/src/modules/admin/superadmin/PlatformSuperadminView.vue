@@ -21,7 +21,11 @@ onMounted(loadHealth);
     width="wide"
   >
     <template #header>
-      <AppPageHeader :title="t('platformAdmin.title')">
+      <AppPageHeader
+        :title="t('platformAdmin.title')"
+        title-visually-hidden
+        inline-actions
+      >
         <template #actions>
           <AppButton
             variant="secondary"

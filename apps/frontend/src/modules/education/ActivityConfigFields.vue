@@ -123,6 +123,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
         :model-value="modelValue.passingScorePercent ?? 60"
         :label="t('education.assessmentPassingScore')"
         type="number"
+        stepper
         min="0"
         max="100"
         step="5"
@@ -172,6 +173,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
         :model-value="modelValue.maxAttempts ?? 1"
         :label="t('education.homeworkMaxAttempts')"
         type="number"
+        stepper
         min="1"
         max="20"
         @update:model-value="setNumber('maxAttempts', $event)"
@@ -228,6 +230,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
             :model-value="modelValue.minAccuracy ?? 0"
             :label="t('education.minAccuracy')"
             type="number"
+            stepper
             min="0"
             max="100"
             step="1"
@@ -239,6 +242,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
             :model-value="modelValue.targetWpm ?? 0"
             :label="t('education.targetWpm')"
             type="number"
+            stepper
             min="0"
             max="500"
             @update:model-value="setNumber('targetWpm', $event)"
@@ -264,6 +268,7 @@ function setNumber(key: keyof ActivityConfig, value: string | string[] | number)
         :model-value="modelValue.maxAttempts ?? 5"
         :label="t('education.homeworkMaxAttempts')"
         type="number"
+        stepper
         min="1"
         max="20"
         @update:model-value="setNumber('maxAttempts', $event)"

@@ -505,8 +505,8 @@ onBeforeUnmount(() => {
   line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
   z-index: 4;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(calc(4px * var(--ui-backdrop-blur-scale)));
+  -webkit-backdrop-filter: blur(calc(4px * var(--ui-backdrop-blur-scale)));
 }
 
 .app-video-note-recorder__dot {

@@ -18,4 +18,25 @@ describe('account interface policy', () => {
     expect(document.documentElement.dataset.transparency).toBeUndefined();
     stop();
   });
+
+  it('keeps the personal choice for solid surfaces independent from workspace restrictions', () => {
+    const stop = initAppearance();
+    const browser = useAppearance();
+    try {
+      browser.updateAppearance({ reduceTransparency: true });
+      setAccountInterfacePolicy({ animations: true, transparency: true });
+      expect(document.documentElement.dataset.transparency).toBe('opaque');
+      expect(browser.transparencyRestricted.value).toBe(false);
+
+      setAccountInterfacePolicy({ animations: true, transparency: false });
+      browser.updateAppearance({ reduceTransparency: false });
+      expect(document.documentElement.dataset.transparency).toBe('opaque');
+      expect(browser.transparencyRestricted.value).toBe(true);
+      expect(browser.appearance.reduceTransparency).toBe(false);
+    } finally {
+      setAccountInterfacePolicy(null);
+      stop();
+    }
+    expect(document.documentElement.dataset.transparency).toBeUndefined();
+  });
 });

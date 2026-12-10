@@ -201,7 +201,7 @@ const message = computed(() =>
 .app-entity-page__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-20);
+  gap: var(--gap-blocks);
   align-items: start;
   min-width: 0;
 }
@@ -210,7 +210,7 @@ const message = computed(() =>
 .app-entity-page__aside {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-20);
+  gap: var(--gap-blocks);
   min-width: 0;
 }
 

@@ -82,6 +82,19 @@ final readonly class WorkspaceAccess
         );
     }
 
+    /** @return list<array{id: string, name: string}> */
+    public function organizationOptions(AuthenticatedIdentity $identity): array
+    {
+        // A system identity must never reach listFor(null), which is the admin-wide list.
+        if ($identity->personId === null || $identity->personId === '') {
+            return [];
+        }
+        return array_map(
+            static fn(Organization $organization): array => ['id' => $organization->id, 'name' => $organization->name],
+            $this->organizations->listFor($identity->personId),
+        );
+    }
+
     /**
      * Resolves Education actor roles within the organization without leaking or failing when Education is absent.
      *

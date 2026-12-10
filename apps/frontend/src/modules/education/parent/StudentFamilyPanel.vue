@@ -431,7 +431,7 @@ onScopeDispose(() => {
         />
         <ol
           v-else
-          class="edu-list edu-family-history"
+          class="edu-list edu-family-history app-scroll-surface"
         >
           <li
             v-for="entry in data.history.items"

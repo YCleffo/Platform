@@ -87,6 +87,7 @@ export function useEducationError() {
 export function useEducationResource<T>(
   load: (org: string, signal: AbortSignal) => Promise<T>,
   dependencies: WatchSource[] = [],
+  enabled: () => boolean = () => true,
 ) {
   const workspace = useEducationWorkspace();
   const data = shallowRef<T | null>(null);
@@ -109,6 +110,13 @@ export function useEducationResource<T>(
   );
   async function refresh(): Promise<void> {
     controller?.abort();
+    if (!enabled()) {
+      generation++;
+      data.value = null;
+      error.value = null;
+      loading.value = false;
+      return;
+    }
     controller = new AbortController();
     const signal = controller.signal;
     const version = ++generation;
@@ -153,7 +161,7 @@ export function useEducationResource<T>(
     }
   }
   watch(
-    [() => workspace.organizationId, () => workspace.revision, ...dependencies],
+    [() => workspace.organizationId, () => workspace.revision, enabled, ...dependencies],
     () => {
       void refresh();
     },

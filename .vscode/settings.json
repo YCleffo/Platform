@@ -4,6 +4,9 @@
     "editor.formatOnSave": true
   },
   "prettier.prettierPath": "./apps/frontend/node_modules/prettier",
+  "js/ts.tsdk.path": "apps/frontend/node_modules/typescript/lib",
+  "js/ts.tsdk.promptToUseWorkspaceVersion": true,
+  "js/ts.experimental.useTsgo": false,
   "vitest.configSearchPatternInclude": "apps/frontend/vitest.config.ts",
   "yaml.customTags": [
     "!override sequence:array",

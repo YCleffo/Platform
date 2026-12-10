@@ -171,7 +171,7 @@ final readonly class TotpManager
         string $code,
         ClientContext $context,
     ): array {
-        $this->recentAuthentication->require($accountId, $sessionId, true);
+        $this->recentAuthentication->requireForTotpMutation($accountId, $sessionId);
         $this->consumeLimit('recovery-code:regenerate', $accountId, $this->ratePolicy->recoveryCodeLimit);
         $codes = $this->recovery->generate();
         $this->db->transaction(function () use ($accountId, $code, $codes, $context): void {
@@ -200,12 +200,14 @@ final readonly class TotpManager
         string $code,
         ClientContext $context,
     ): void {
-        $this->recentAuthentication->require($accountId, $sessionId, true);
+        $session = $this->recentAuthentication->requireForTotpMutation($accountId, $sessionId);
         $this->consumeLimit('totp:disable', $accountId, $this->ratePolicy->recoveryCodeLimit);
         $credential = $this->passwords->findByAccountId($accountId);
-        if ($credential !== null
-            && ($password === null || !$this->passwordHasher->verify($password, $credential->passwordHash))
-        ) {
+        if ($credential !== null && (
+            $password === null
+                ? $this->recentAuthentication->passwordConfirmationExpiresAt($session) === null
+                : !$this->passwordHasher->verify($password, $credential->passwordHash)
+        )) {
             throw new MfaManagementException();
         }
         $this->db->transaction(function () use ($accountId, $sessionId, $code, $context): void {

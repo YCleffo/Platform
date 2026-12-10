@@ -1,84 +1,55 @@
-# Assessment Studio & Question Bank Architecture
+# Оценивание и банк вопросов
 
-Assessment authoring, delivery and results are part of the universal Activity Engine. The Education
-module consumes the same canonical contracts as every other activity plugin; there is no separate
-Education assessment API.
+Русский · [English](ASSESSMENT_ARCHITECTURE.en.md)
 
-## Canonical contracts
+Конструктор, прохождение и результаты тестов принадлежат движку Activity. Education использует тот же контракт, что другие плагины. Отдельного API тестов Education нет.
 
-Frontend and API clients use `/api/activity`:
+## API
 
-- `GET/POST /api/activity/items` and `GET/PUT /api/activity/items/{id}` for authoring, publishing and
-  listing. List items include `questionsCount`, `attemptsCount` and `avgScore` for authoring views.
-- `GET /api/activity/items/{id}/versions`, `POST /api/activity/items/{id}/duplicate` for immutable
-  version history.
-- `POST /api/activity/items/{id}/assignments` for assignment to a group, student or homework.
-- `POST /api/activity/items/{id}/attempts`, draft, submit and result endpoints for delivery.
-- `/api/activity/question-bank` for the reusable question bank.
-- `/api/activity/attempts/{id}/review` for manual grading overrides.
+- `GET/POST /api/activity/items` и `GET/PUT /api/activity/items/{id}` — список и редактирование активностей. В списке доступны `questionsCount`, `attemptsCount` и `avgScore`.
+- `GET /api/activity/items/{id}/versions` и `POST /api/activity/items/{id}/duplicate` — история неизменяемых версий и копирование.
+- `POST /api/activity/items/{id}/assignments` — назначение группе, ученику или домашнему заданию.
+- `POST /api/activity/items/{id}/attempts` — начало попытки. Маршруты попытки обслуживают черновик, сдачу и результат.
+- `/api/activity/question-bank` — банк вопросов. `/api/activity/attempts/{id}/review` — ручной пересмотр результата.
 
-The Education plugin is selected with `pluginCode: "platform-assessment"`. The Activity Engine applies
-the Education domain policy when `EDUCATION_ENABLED=1`, so organization membership, student ownership
-and teacher permissions are enforced by the canonical Activity modules.
+Плагин выбирается через `pluginCode: "platform-assessment"`. При `EDUCATION_ENABLED=1` проверяются членство в организации, доступ ученика к своей попытке и права преподавателя.
 
-## Data model
+## Данные
 
-Canonical persistence lives in the `activity` schema:
+| Таблица | Назначение |
+| --- | --- |
+| `activity.items` | Описание, статус и активная версия |
+| `activity.versions` | Неизменяемые снимки `content.questions`, срока, числа попыток, проходного балла и правил проверки и показа ответов |
+| `activity.question_bank` | Переиспользуемые вопросы, категории, теги, сложности, ответы и пояснения |
+| `activity.attempts` | Состояние, версия записи, ответы, телеметрия, итог и заметки ручной проверки |
+| `activity.assignments` | Назначения группам, ученикам и домашним заданиям |
 
-- `activity.items` - assessment descriptor, status and active version.
-- `activity.versions` - immutable published snapshots with `content.questions`, time limit, passing
-  score, attempt limit, grading and disclosure policies.
-- `activity.question_bank` - reusable questions with category, tags, difficulty, answer key and
-  explanation.
-- `activity.attempts` - per-participant attempt state, revision, answers, telemetry, evaluation and
-  manual review notes.
-- `activity.assignments` - group, student and homework assignment targets.
+Миграции `002_activity_consolidation.sql` и `004_activity_final_consolidation.sql` перенесли прежние версии, попытки и банк из `education.assessment_*`, сохранив идентификаторы и историю. Работающие маршруты не читают старые таблицы.
 
-The historical `education.assessment_*` tables remain in place only as upgraded installation data.
-Migrations `002_activity_consolidation.sql` and `004_activity_final_consolidation.sql` copy their
-versions, attempts and question-bank rows into the canonical Activity tables, preserving identifiers
-and historical results. No runtime endpoint reads those legacy tables.
+## Конструктор и версии
 
-## Authoring and versions
+`AssessmentConstructor.vue` собирает редактор. Черновики, изменения, сохранение и защита несохранённых правок находятся в `useAssessmentEditorModel.ts`, `useAssessmentQuestions.ts`, `useAssessmentPersistence.ts` и `useUnsavedChangesGuard.ts`. Общие части — `AssessmentEditorHeader.vue`, `AssessmentMetadataForm.vue`, `AssessmentQuestionList.vue`, `AssessmentQuestionCard.vue`, `AssessmentSettingsPanel.vue`, `AssessmentVersionPanel.vue` и `AssessmentPreviewPane.vue`.
 
-`AssessmentConstructor.vue` is a view orchestrator. Draft state, question mutations, persistence and
-the unsaved-changes guard live in `composables/useAssessmentEditorModel.ts`,
-`useAssessmentQuestions.ts`, `useAssessmentPersistence.ts` and `useUnsavedChangesGuard.ts`. The
-constructor renders `components/AssessmentEditorHeader.vue`, `AssessmentMetadataForm.vue`,
-`AssessmentQuestionList.vue`, `AssessmentQuestionCard.vue`, `AssessmentSettingsPanel.vue`,
-`AssessmentVersionPanel.vue` and `AssessmentPreviewPane.vue`. Question editors are selected by one
-typed registry (`single_choice` and `multi_choice` share the answer-options editor), so constructor,
-preview, runner and results use the same question model instead of parallel implementations.
+Один типизированный реестр выбирает редактор вопросов. `single_choice` и `multi_choice` используют общий редактор вариантов. Редактор, предпросмотр, прохождение и результаты работают с одной моделью.
 
-The constructor edits the draft through `activityApi`. Publishing creates a new immutable
-version. Existing attempts keep their `versionId`, so editing or republishing never changes historical
-questions, answers or grades. Duplicating an item creates a new draft copy; published versions cannot
-be edited in place.
+Черновик редактируется через `activityApi`. Публикация создаёт неизменяемую версию. Старая попытка сохраняет свой `versionId`, вопросы, ответы и оценки. Дубликат становится новым черновиком.
 
-Question types are `single_choice`, `multi_choice`, `true_false`, `short_text`, `numeric`, `matching`,
-`ordering` and `long_text`.
+## Прохождение и оценка
 
-## Delivery and grading
+Движок выдаёт упражнение без `answerKey` и `explanation`, пока правила `revealAnswersPolicy` не разрешат показ результата.
 
-The runner receives the exercise from the Activity Engine. Question content is masked for participants:
-`answerKey` and `explanation` are removed until results are published according to
-`revealAnswersPolicy`. The Assessment plugin grades deterministically:
+| Тип вопроса | Проверка |
+| --- | --- |
+| `single_choice` | Совпадение ID варианта |
+| `multi_choice` | Совпадение набора вариантов |
+| `true_false` | Равенство логического значения |
+| `short_text` | Сравнение после удаления крайних пробелов без учёта регистра |
+| `numeric` | Абсолютная разница в пределах допуска |
+| `matching`, `ordering` | Точное совпадение пар или порядка |
+| `long_text` | Ручная проверка |
 
-1. Single choice: the selected option id must equal the answer key.
-2. Multi choice: the selected set must equal the answer key set.
-3. True/false: boolean equality.
-4. Short text: trimmed, case-insensitive comparison against accepted answers.
-5. Numeric: absolute difference within tolerance.
-6. Matching and ordering: exact pair/sequence comparison.
-7. Long text: manual review.
+При записи проверяются `revision` и серверный срок. Просроченный черновик или ответ отклоняется. Ручная проверка сохраняет альтернативную оценку и примечания в той же попытке.
 
-Attempt writes use optimistic concurrency (`revision`) and server deadlines. Server time is
-authoritative; late drafts and submissions are rejected, and the saved state is evaluated
-deterministically. Manual review stores an override and notes against the canonical attempt.
+## Результаты и домашние задания
 
-## Results and homework
-
-Results are read from `/api/activity/attempts/{id}` and the results workspace. The Education journal
-adapter consumes the same canonical attempt evaluation, so teacher, student and parent views share one
-result representation. When an assessment is started from homework, `HomeworkAttemptLinker` matches the
-attempt to its assignment and records completion without duplicating assessment logic.
+`/api/activity/attempts/{id}` и экран результатов показывают один канонический итог. На него же опирается журнал преподавателя, учащегося и родителя. `HomeworkAttemptLinker` сопоставляет попытку назначению и отмечает завершение домашнего задания.

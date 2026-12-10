@@ -169,27 +169,41 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         // Session was replaced or cleared while the request was in flight.
         throw error;
       }
-      const outcome = await refreshOnce(startEpoch);
-      if (outcome.status === 'refreshed') {
-        if (config.getSessionEpoch() !== startEpoch) {
-          throw error;
-        }
+      if (options.signal?.aborted) throw new RequestAbortedError();
+
+      async function retryWith(accessToken: string): Promise<T> {
         try {
-          return await send<T>(path, options, outcome.tokens.access_token);
+          return await send<T>(path, options, accessToken);
         } catch (retryError) {
-          // The refreshed token is still rejected: the session is unusable.
           if (
             retryError instanceof ApiError &&
             retryError.status === 401 &&
-            config.getSessionEpoch() === startEpoch
+            config.getSessionEpoch() === startEpoch &&
+            config.getAccessToken() === accessToken &&
+            refreshInFlight?.epoch !== startEpoch
           ) {
             config.onUnauthorized();
           }
           throw retryError;
         }
       }
+
+      // Another response may already have rotated the credential sent with
+      // this request. A late 401 must not rotate that newer token again.
+      const currentToken = config.getAccessToken();
+      if (currentToken !== token) {
+        if (currentToken === null) throw error;
+        return retryWith(currentToken);
+      }
+      const outcome = await refreshOnce(startEpoch);
+      if (outcome.status === 'refreshed') {
+        if (config.getSessionEpoch() !== startEpoch) {
+          throw error;
+        }
+        return retryWith(outcome.tokens.access_token);
+      }
       if (outcome.status === 'expired') {
-        if (config.getSessionEpoch() === startEpoch) {
+        if (config.getSessionEpoch() === startEpoch && config.getAccessToken() === token) {
           config.onUnauthorized();
         }
         throw error;

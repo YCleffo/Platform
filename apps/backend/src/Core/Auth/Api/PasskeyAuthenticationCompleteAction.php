@@ -44,6 +44,6 @@ final readonly class PasskeyAuthenticationCompleteAction
                 ->withHeader('WWW-Authenticate', 'Bearer');
         }
 
-        return $responses->success($result->toArray());
+        return BrowserRefreshCookie::success($request, $responses, $result->toArray());
     }
 }

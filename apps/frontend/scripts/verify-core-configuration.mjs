@@ -136,6 +136,9 @@ await context.route('**/api/**', async (route) => {
   return ok({ items: [], pagination: { total: 0, limit: 25, offset: 0 } });
 });
 async function inspect(name) {
+  await page.waitForFunction(
+    () => !document.querySelector('.dialog-enter-active, .dialog-leave-active'),
+  );
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
     false,
@@ -150,6 +153,10 @@ async function inspect(name) {
     name,
   );
   states.push(name);
+}
+async function cardAction(card, name) {
+  await card.getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
 }
 const button = (name, dialog = false) =>
   (dialog ? page.getByRole('dialog') : page).getByRole('button', { name, exact: true });
@@ -218,11 +225,9 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   assert.equal(module.enabled, true);
   await setting('ui.limit', '25');
-  await page
+  await cardAction(page
     .locator('.config-card')
-    .filter({ has: page.getByRole('heading', { name: 'ui.limit', exact: true }) })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
+    .filter({ has: page.getByRole('heading', { name: 'ui.limit', exact: true }) }), 'Edit');
   await page.getByRole('dialog', { name: 'Edit setting', exact: true }).waitFor();
   const type = await page.locator('button[id^="value-type-"]').getAttribute('id');
   await selectDropdown(page, type, 'number');
@@ -251,7 +256,9 @@ try {
   await inspect(
     'feature form uses related module, switch, keyboard range and structured properties',
   );
-  await click('Edit');
+  await cardAction(page
+    .locator('.config-card')
+    .filter({ has: page.getByRole('heading', { name: 'ui.feature', exact: true }) }), 'Edit');
   await inspect('feature edit retains current values');
   await click('Cancel', true);
   for (const width of [320, 393, 768, 1440]) {
@@ -262,11 +269,9 @@ try {
   await page.getByRole('tab', { name: 'System settings', exact: true }).click();
   await page.getByRole('heading', { name: 'ui.title', exact: true }).waitFor();
   uncertain = true;
-  await page
+  await cardAction(page
     .locator('.config-card')
-    .filter({ has: page.getByRole('heading', { name: 'ui.title', exact: true }) })
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click();
+    .filter({ has: page.getByRole('heading', { name: 'ui.title', exact: true }) }), 'Edit');
   await page.getByRole('dialog', { name: 'Edit setting', exact: true }).waitFor();
   await textValue('Changed but response lost');
   await page.locator('#config-ack').check();
@@ -284,11 +289,9 @@ try {
   );
   assert.equal(await button('Add setting').isDisabled(), false);
   await inspect('unknown write is not repeated and requires authoritative list review');
-  await page
+  await cardAction(page
     .locator('.config-card')
-    .filter({ has: page.getByRole('heading', { name: 'ui.internal', exact: true }) })
-    .getByRole('button', { name: 'Delete', exact: true })
-    .click();
+    .filter({ has: page.getByRole('heading', { name: 'ui.internal', exact: true }) }), 'Delete');
   assert.equal(await button('Delete', true).isDisabled(), true);
   await page.locator('#config-ack').check();
   await click('Delete', true);

@@ -1,8 +1,29 @@
 # Уведомления Platform
 
+Русский · [English](NOTIFICATIONS.en.md)
+
 `NotificationsService` — единый движок уведомлений Core. Он создаёт запись в `notifications.items`, применяет серверные настройки получателя, публикует Realtime-событие и ставит транспортные задания. Приложение использует `/api/notifications` для истории, счётчика, настроек, массовых действий и управления Push-подписками. В семейном кабинете `X-Platform-Student` выбирает отдельную аудиторию после проверки действующей связи с ребёнком и ограничений обработки. [OpenAPI](../../contracts/openapi/notifications.yaml)
 
 Канонические типы и категории описаны в `NotificationTypeRegistry`: `message`, `homework`, `assessment`, `activity`, `schedule`, `family`, `security`, `system`, `storage`, `media`, `devices`, `billing`, `general`. Новый тип добавляется в реестр, а не создаёт отдельную инфраструктуру доставки. Неизвестная категория заменяется категорией типа, поэтому контроллер не может придумать произвольную категорию.
+
+## HTTP API
+
+Все пути в таблице начинаются с `/api/notifications`. Получатель и область доступа определяются на сервере. [Полный контракт](../../contracts/openapi/notifications.yaml)
+
+| Метод и суффикс пути | Назначение |
+| --- | --- |
+| `GET` без суффикса | История с фильтрами и пагинацией |
+| `GET /summary` | Счётчики |
+| `POST /{id}/read`, `POST /read-all`, `POST /bulk-read` | Прочитать одну запись, все или отмеченные |
+| `POST /bulk-archive` | Архивировать выбранные записи |
+| `GET, PUT /preferences` | Настройки категорий и каналов |
+| `GET, PUT /delivery-settings` | Тихие часы, часовой пояс и параметры доставки |
+| `GET /push-status` | Доступность Web Push и состояние подписок |
+| `GET, POST /push-subscriptions`, `DELETE /push-subscriptions/{id}` | Посмотреть, зарегистрировать или отозвать подписку устройства |
+| `GET /push-click/{id}` | Разрешить целевой маршрут по токену из Push |
+| `PUT, DELETE /billing-recipients/{organizationId}/{bindingId}` | Подтвердить или отозвать получение уведомлений Commercial |
+
+Короткие сообщения о результате действия выводит глобальный `AppToast` через `useToast`. Копирование и успешное удаление не записываются в инбокс через этот механизм. Всплывающий показ входящих Realtime-уведомлений использует тот же компонент и зависит от `displayToasts`. Отмена действия Workspace использует ту же нижнюю область, сохраняя свой срок и состояние запроса.
 
 ## Получатели и политика
 
@@ -16,9 +37,9 @@
 
 ## История и счётчики
 
-История, read state и архив живут в PostgreSQL. Кнопка оболочки открывает общую панель; полный центр и настройки используют те же серверные данные. Кнопка в шапке, боковая панель, мобильная навигация и центр читают один store `useNotifications`; локальные списки не создают второй источник истины. Realtime-события содержат unread count и ограничены аккаунтом и семьёй. После переподключения вкладка сверяет состояние с сервером. Push не является источником истины: успешная отправка в браузерный Push Service не означает прочтение.
+История, read state и архив живут в PostgreSQL. Кнопка в шапке открывает последние пять уведомлений. Кнопка «Все уведомления» ведёт на полную страницу текущего кабинета, где доступны фильтры, архив, массовые действия и настройки доставки. Оба представления используют один API, общий список и состояние `useNotifications`. Realtime-события содержат unread count и ограничены аккаунтом и семьёй. После переподключения вкладка сверяет состояние с сервером. Push не является источником истины: успешная отправка в браузерный Push Service не означает прочтение.
 
-`NotificationsCenterView.vue` — оркестратор. `useNotificationInbox.ts` владеет списком, пагинацией, фильтрами, выбором и массовыми действиями; `usePushSubscription.ts` — разрешением, подпиской и устройствами; `useNotificationPreferences.ts` — настройками доставки. Презентационные границы: `NotificationsHeader.vue`, `PushStatusPanel.vue`, `NotificationCategoryTabs.vue`, `NotificationToolbar.vue`, `NotificationPreferencesPanel.vue`, `NotificationGroupList.vue`, `NotificationItemRow.vue`, `NotificationPagination.vue`.
+`NotificationsCenterView.vue` собирает центр уведомлений. `useNotificationInbox.ts` ведёт список, пагинацию, фильтры, выбор и массовые действия. `usePushSubscription.ts` ведёт разрешение и устройства, `useNotificationPreferences.ts` — настройки доставки. Разметку делят `NotificationsHeader.vue`, `PushStatusPanel.vue`, `NotificationToolbar.vue`, `NotificationPreferencesPanel.vue`, `NotificationGroupList.vue` и `NotificationItemRow.vue`.
 
 ## Web Push
 

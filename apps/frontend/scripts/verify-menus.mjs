@@ -13,7 +13,7 @@ async function bounds(page) {
   // Resize and drill/cascade replacement schedule layout on the next frame.
   // Measure the positioned panels, including their entrance animation.
   await page.waitForFunction(() => {
-    const panels = [...document.querySelectorAll('.app-menu__panel')];
+    const panels = [...document.querySelectorAll('.app-menu:not([inert]) .app-menu__panel')];
     return (
       panels.length > 0 &&
       panels.every((panel) => {
@@ -27,7 +27,7 @@ async function bounds(page) {
       })
     );
   });
-  for (const panel of await page.locator('.app-menu__panel').all()) {
+  for (const panel of await page.locator('.app-menu:not([inert]) .app-menu__panel').all()) {
     const box = await panel.boundingBox();
     const size = page.viewportSize();
     check(
@@ -52,6 +52,7 @@ try {
     localStorage.setItem('platform.theme', 'dark');
   });
   const page = await context.newPage();
+  const activeMenu = page.locator('.app-menu:not([inert])');
   activePage = page;
   page.on('pageerror', (error) => errors.push(error.stack || String(error)));
   page.on('console', (message) => {
@@ -67,7 +68,7 @@ try {
   await page.locator('#demo-single').focus();
   await page.keyboard.press('ArrowUp');
   check(
-    await page.locator('[data-menu-id="disabled"]').evaluate((el) => el === document.activeElement),
+    await activeMenu.locator('[data-menu-id="disabled"]').evaluate((el) => el === document.activeElement),
     'ArrowUp did not focus the final item',
   );
   await page.keyboard.press('Enter');
@@ -96,7 +97,7 @@ try {
   check(!searchFocus.native, 'Search input must not draw a second focus ring');
   check(searchFocus.field === 'solid', 'Search field keeps the shared input focus ring');
   await page.locator('.app-menu').getByRole('searchbox').fill('deu');
-  check((await page.locator('[data-menu-id]').count()) === 1, 'Search did not filter');
+  check((await activeMenu.locator('[data-menu-id]').count()) === 1, 'Search did not filter the open menu');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   check(
@@ -108,13 +109,13 @@ try {
   await page.getByRole('status').filter({ hasText: 'Nothing found' }).waitFor();
   await page.keyboard.press('Escape');
   await page.locator('#demo-multiple').click();
-  await page.locator('[data-menu-id="en"]').click();
+  await activeMenu.locator('[data-menu-id="en"]').click();
   check(
-    (await page.locator('[data-menu-id="ru"]').getAttribute('aria-checked')) === 'true' &&
-      (await page.locator('[data-menu-id="en"]').getAttribute('aria-checked')) === 'true',
+    (await activeMenu.locator('[data-menu-id="ru"]').getAttribute('aria-checked')) === 'true' &&
+      (await activeMenu.locator('[data-menu-id="en"]').getAttribute('aria-checked')) === 'true',
     'Multiple selection did not persist',
   );
-  for (const id of ['de', 'es', 'fr', 'ja']) await page.locator(`[data-menu-id="${id}"]`).click();
+  for (const id of ['de', 'es', 'fr', 'ja']) await activeMenu.locator(`[data-menu-id="${id}"]`).click();
   await page.keyboard.press('Escape');
   // The gallery uses five lanes on wide screens. Give the actual card room for
   // at least three chips before testing what happens when its field narrows.
@@ -146,11 +147,11 @@ try {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   check(
-    (await page.locator('.app-menu__panel').count()) === 3,
+    (await page.locator('.app-menu:not([inert]) .app-menu__panel').count()) === 3,
     'Desktop hierarchy is not a three-panel cascade',
   );
   await bounds(page);
-  const panels = await page.locator('.app-menu__panel').all();
+  const panels = await page.locator('.app-menu:not([inert]) .app-menu__panel').all();
   const boxes = await Promise.all(panels.map((panel) => panel.boundingBox()));
   for (let index = 1; index < boxes.length; index++) {
     const [left, right] = [boxes[index - 1], boxes[index]].sort((a, b) => a.x - b.x);
@@ -163,7 +164,7 @@ try {
   const opensRight = child.x > parent.x;
   const parentEdge = opensRight ? parent.x + parent.width : parent.x;
   const childEdge = opensRight ? child.x : child.x + child.width;
-  const toolsRow = await page.locator('[data-menu-id="tools"]').boundingBox();
+  const toolsRow = await activeMenu.locator('[data-menu-id="tools"]').boundingBox();
   const crossingY = (Math.max(toolsRow.y, child.y) + Math.min(toolsRow.y + toolsRow.height, child.y + child.height)) / 2;
   const crossingX = (parentEdge + childEdge) / 2;
   check(await page.evaluate(({ x, y }) =>
@@ -174,7 +175,7 @@ try {
   // Dwell longer than the intentional leave delay. The seam isn't outside the menu.
   await page.waitForTimeout(240);
   await page.mouse.move(childEdge + (opensRight ? 3 : -3), crossingY, { steps: 8 });
-  check((await page.locator('.app-menu__panel').count()) === 3, 'A slow move across the seam keeps the full cascade open');
+  check((await page.locator('.app-menu:not([inert]) .app-menu__panel').count()) === 3, 'A slow move across the seam keeps the full cascade open');
   await page.screenshot({ path: 'screenshots/menus-desktop-cascade.png', animations: 'disabled' });
   // Keep the trigger in view during the resize test, independently of the gallery's
   // responsive grid reflow. A separate test below scrolls the trigger out of view.
@@ -184,7 +185,7 @@ try {
     position: 'fixed', top: '128px', right: '24px', width: 'min(320px, calc(100vw - 48px))',
   }));
   await page.setViewportSize({ width: 393, height: 852 });
-  await page.waitForFunction(() => document.querySelectorAll('.app-menu__panel').length === 1);
+  await page.waitForFunction(() => document.querySelectorAll('.app-menu:not([inert]) .app-menu__panel').length === 1);
   await bounds(page);
   const popupId = await page.locator('#demo-hierarchy').getAttribute('aria-controls');
   check(
@@ -192,13 +193,13 @@ try {
     'Popup controls reference broke in mobile hierarchy',
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.waitForFunction(() => document.querySelectorAll('.app-menu__panel').length === 3);
+  await page.waitForFunction(() => document.querySelectorAll('.app-menu:not([inert]) .app-menu__panel').length === 3);
   // Keep a nested menu open across cascade/drill replacement. Its new height
   // must be measured, including on the smallest supported viewport.
   for (const width of [320, 393, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 852 });
     await page.waitForFunction(() =>
-      [...document.querySelectorAll('.app-menu__panel')].every((panel) => {
+      [...document.querySelectorAll('.app-menu:not([inert]) .app-menu__panel')].every((panel) => {
         const rect = panel.getBoundingClientRect();
         return (
           rect.left >= 0 &&
@@ -212,7 +213,7 @@ try {
   }
   await page.keyboard.press('ArrowLeft');
   check(
-    await page.locator('[data-menu-id="design"]').evaluate((el) => el === document.activeElement),
+    await activeMenu.locator('[data-menu-id="design"]').evaluate((el) => el === document.activeElement),
     'Back did not restore parent focus',
   );
   await page.keyboard.press('ArrowLeft');
@@ -223,7 +224,7 @@ try {
   }, resizeCardStyle);
   await page.locator('#demo-hierarchy').click();
   await page.locator('.app-menu').getByRole('searchbox').fill('hex');
-  await page.locator('[data-menu-id="colors"]').click();
+  await activeMenu.locator('[data-menu-id="colors"]').click();
   check(
     (await page.locator('#demo-hierarchy').innerText()) === 'Colors',
     'Deep search did not select leaf',
@@ -240,6 +241,25 @@ try {
   );
   await page.keyboard.press('Escape');
   check(await page.getByRole('dialog').isVisible(), 'Menu Escape closed parent dialog');
+  const dialogMenuLayer = page.locator('#demo-dialog-menu-layer');
+  await dialogMenuLayer.waitFor({ state: 'detached' });
+  await page.locator('#demo-dialog').click();
+  await dialogMenuLayer.waitFor();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#demo-dialog-menu-layer')).opacity === '1');
+  check(await dialogMenuLayer.locator('.app-menu__surface').evaluate(el => getComputedStyle(el).boxShadow === 'none'),
+    'Dropdown surfaces have no shadow');
+  await dialogMenuLayer.evaluate(element => {
+    window.__outsideMenuFade = false;
+    element.addEventListener('transitionrun', event => {
+      if (event.target === element && event.propertyName === 'opacity') {
+        window.__outsideMenuFade = element.hasAttribute('inert');
+      }
+    });
+  });
+  await page.mouse.click(8, 8);
+  await dialogMenuLayer.waitFor({ state: 'detached' });
+  check(await page.evaluate(() => window.__outsideMenuFade) && await page.getByRole('dialog').isVisible(),
+    'Outside click fades the now-inert menu without dismissing the dialog behind it');
   await selectDropdown(page, 'demo-dialog', 'en');
   await page.keyboard.press('Tab');
   check(
@@ -251,7 +271,7 @@ try {
 
   await page.locator('#demo-context').focus();
   await page.keyboard.press('Shift+F10');
-  await page.locator('[data-menu-id="message"]').click();
+  await activeMenu.locator('[data-menu-id="message"]').click();
   check(
     (await page.locator('#demo-context [role="status"]').innerText()) ===
       'Context action completed.',
@@ -274,7 +294,7 @@ try {
         }),
       ),
   );
-  await page.locator('[data-menu-id="nested"]').hover();
+  await activeMenu.locator('[data-menu-id="nested"]').hover();
   await page.locator('[data-menu-depth="1"]').waitFor();
   await bounds(page);
   await page.mouse.move(10, 10);
@@ -338,42 +358,42 @@ try {
       trigger.scrollIntoView({ block: 'center', behavior: 'instant' });
     });
     await hierarchyTrigger.click();
-    await page.locator('[data-menu-id="tools"]').click();
+    await activeMenu.locator('[data-menu-id="tools"]').click();
     if (width === 1024) {
       // Resizing or painting an overlapping panel may retarget a stationary cursor.
-      await page.locator('[data-menu-id="languages"]').dispatchEvent('pointerenter', { pointerType: 'mouse' });
-      await page.locator('[data-menu-id="languages"]').dispatchEvent('pointermove', { pointerType: 'mouse' });
-      check(await page.locator('[data-menu-id="design"]').isVisible(), 'A stationary pointer must not switch the open branch');
+      await activeMenu.locator('[data-menu-id="languages"]').dispatchEvent('pointerenter', { pointerType: 'mouse' });
+      await activeMenu.locator('[data-menu-id="languages"]').dispatchEvent('pointermove', { pointerType: 'mouse' });
+      check(await activeMenu.locator('[data-menu-id="design"]').isVisible(), 'A stationary pointer must not switch the open branch');
       // This centered field has room for the first cascade but not the third panel.
       // Hovering must leave the parent available for a click into the Back view.
-      await page.locator('[data-menu-id="design"]').hover();
-      check(await page.locator('[data-menu-id="design"]').isVisible(), 'A hover must not remove the parent row when the next panel cannot fit');
+      await activeMenu.locator('[data-menu-id="design"]').hover();
+      check(await activeMenu.locator('[data-menu-id="design"]').isVisible(), 'A hover must not remove the parent row when the next panel cannot fit');
     }
-    await page.locator('[data-menu-id="design"]').click();
+    await activeMenu.locator('[data-menu-id="design"]').click();
     await bounds(page);
     if (width < 768) {
       check(
-        (await page.locator('.app-menu__panel').count()) === 1,
+        (await page.locator('.app-menu:not([inert]) .app-menu__panel').count()) === 1,
         `${width}px hierarchy did not switch to Back navigation`,
       );
       await page.locator('.app-menu__back').click();
-      await page.locator('[data-menu-id="development"]').waitFor();
+      await activeMenu.locator('[data-menu-id="development"]').waitFor();
     }
-    await page.locator('[data-menu-id]').first().focus();
+    await activeMenu.locator('[data-menu-id]').first().focus();
     // Close all levels explicitly, even after a responsive drill transition.
     for (let count = 0; count < 4 && (await page.locator('.app-menu').count()); count++)
       await page.keyboard.press('Escape');
   }
   await page.setViewportSize({ width: 393, height: 852 });
   await page.locator('#demo-hierarchy').click();
-  await page.locator('[data-menu-id="tools"]').click();
+  await activeMenu.locator('[data-menu-id="tools"]').click();
   await page.screenshot({ path: 'screenshots/menus-mobile-back.png', animations: 'disabled' });
   await page.locator('.app-menu').getByRole('searchbox').pressSequentially('typography');
   check(
     (await page.locator('.app-menu').getByRole('searchbox').inputValue()) === 'typography',
     'Typing in a nested search lost focus',
   );
-  await page.locator('[data-menu-id="typography"]').click();
+  await activeMenu.locator('[data-menu-id="typography"]').click();
   check(
     (await page.locator('#demo-hierarchy').innerText()) === 'Typography',
     'Nested search failed',
@@ -383,7 +403,7 @@ try {
   await page.goto(`${base}/settings/appearance`, { waitUntil: 'domcontentloaded' });
   const languageLabel = page.locator('label[for="appearance-language"]');
   await languageLabel.click();
-  await page.locator('.app-menu__panel').waitFor();
+  await page.locator('.app-menu:not([inert]) .app-menu__panel').waitFor();
   check(
     (await page.locator('.app-menu').getByRole('searchbox').count()) === 0,
     'Short language dropdown must not show search',
@@ -391,7 +411,7 @@ try {
   await languageLabel.click();
   await page.waitForTimeout(400);
   check(
-    (await page.locator('.app-menu__panel').count()) === 0,
+    (await page.locator('.app-menu:not([inert]) .app-menu__panel').count()) === 0,
     'Label click must close an open dropdown without replaying its open animation',
   );
   await page.locator('#appearance-sizing-controls > button').click();
@@ -405,18 +425,18 @@ try {
   await page.goto(`${base}/__dev/components`);
   await page.setViewportSize({ width: 320, height: 852 });
   await page.locator('#demo-hierarchy').click();
-  await page.locator('[data-menu-id="tools"]').click();
+  await activeMenu.locator('[data-menu-id="tools"]').click();
   await bounds(page);
-  await page.locator('[data-menu-id="design"]').click();
+  await activeMenu.locator('[data-menu-id="design"]').click();
   await bounds(page);
-  await page.locator('[data-menu-id="colors"]').click();
+  await activeMenu.locator('[data-menu-id="colors"]').click();
   check(
     (await page.locator('#demo-hierarchy').innerText()) === 'Colors',
     'Largest font/density broke nested selection',
   );
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('#demo-hierarchy').click();
-  const motion = await page.locator('.app-menu').evaluate((el) => ({
+  const motion = await activeMenu.evaluate((el) => ({
     name: getComputedStyle(el).animationName,
     duration: getComputedStyle(el).transitionDuration,
   }));
@@ -530,7 +550,9 @@ try {
   const font = appearance.locator('#appearance-font-family');
   const placeFont = (distance) => font.evaluate((el, delta) => {
     const header = document.querySelector('header[data-overlay-occluder]');
-    el.closest('[data-app-scroll]').scrollBy({ top: el.getBoundingClientRect().bottom - header.getBoundingClientRect().bottom - delta, behavior: 'instant' });
+    const scrollport = el.closest('[data-app-scroll-panel], [data-app-scroll]');
+    const visibleTop = Math.max(header.getBoundingClientRect().bottom, scrollport.getBoundingClientRect().top);
+    scrollport.scrollBy({ top: el.getBoundingClientRect().bottom - visibleTop - delta, behavior: 'instant' });
   }, distance);
   await placeFont(350);
   await font.click();
@@ -552,12 +574,13 @@ try {
 
   await placeFont(-4);
   await fontPanel.waitFor({ state: 'hidden' });
-  const hiddenBehindHeader = await font.evaluate(el => {
+  const hiddenAtTop = await font.evaluate(el => {
     const edge = el.getBoundingClientRect().bottom;
     const header = document.querySelector('header[data-overlay-occluder]').getBoundingClientRect();
-    return edge > 0 && edge <= header.bottom;
+    const scrollport = el.closest('[data-app-scroll-panel], [data-app-scroll]').getBoundingClientRect();
+    return edge > 0 && edge <= Math.max(header.bottom, scrollport.top);
   });
-  check(hiddenBehindHeader && (await font.getAttribute('aria-expanded')) === 'false', 'A field hidden behind the sticky header dismisses its menu without scrolling back');
+  check(hiddenAtTop && (await font.getAttribute('aria-expanded')) === 'false', 'A field clipped at the top dismisses its menu without scrolling back');
 
   // Shrink the section into its own scrollport. A field outside that scrollport is
   // invisible even while the surrounding page and the section remain on screen.

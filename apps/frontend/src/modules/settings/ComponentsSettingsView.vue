@@ -17,6 +17,7 @@ import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppRange from '@/shared/ui/fields/AppRange.vue';
 import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppSortableList from '@/shared/ui/fields/AppSortableList.vue';
 import AppDataTable, {
@@ -24,6 +25,7 @@ import AppDataTable, {
   type AppDataTableSort,
 } from '@/shared/ui/data/AppDataTable.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppMediaCarousel from '@/shared/ui/media/AppMediaCarousel.vue';
 import { tableRowCommand } from '@/shared/ui/data/tableCommands';
 import { useTableRowClipboard } from '@/shared/ui/data/useTableRowClipboard';
 import { shortcutLabel } from '@/shared/navigation/shortcuts';
@@ -34,6 +36,10 @@ import type { DropdownOption, MenuItem } from '@/shared/ui/menus/types';
 const { t, locale } = useI18n();
 const toast = useToast();
 const demoGrid = useTemplateRef<HTMLDivElement>('demoGrid');
+const carouselItems = [
+  { id: 'icon', src: '/platform-icon-512.png', name: 'Platform', kind: 'image' },
+  { id: 'maskable', src: '/platform-maskable-512.png', name: 'Platform PWA', kind: 'image' },
+] as const;
 
 watch(
   demoGrid,
@@ -73,6 +79,9 @@ const dialog = ref(false);
 const dateExample = ref('2026-11-05');
 const timeExample = ref('13:30');
 const dateTimeExample = ref('2026-11-05T13:30');
+const countExample = ref(1);
+const decimalExample = ref(0.5);
+const rangeExample = ref(50);
 const message = ref('');
 const selectedExamples = ref([true, false]);
 const allExamples = computed({
@@ -150,6 +159,7 @@ function saveTableRow(): void {
     row.id === id ? { id, label: label.trim(), value: value.trim() } : row,
   );
   tableEditOpen.value = false;
+  toast.success(t('dataTable.rowSaved'));
 }
 
 function askToDeleteTableRow(row: TableLanguage): void {
@@ -183,16 +193,18 @@ function runDemoTableCommand(item: MenuItem, row: TableLanguage): void {
   ) {
     tableSort.value = null;
     tableFilter.value = 'all';
+    toast.success(t(item.id === 'duplicate' ? 'dataTable.rowDuplicated' : 'dataTable.rowPasted'));
   }
 }
 
 async function deleteTableRow(): Promise<void> {
-  if (!rowToDelete.value) return;
-  const { id } = rowToDelete.value;
+  const id = rowToDelete.value?.id;
+  if (!id || !tableLanguages.value.some((row) => row.id === id)) return;
   tableLanguages.value = tableLanguages.value.filter((row) => row.id !== id);
   if (tableFilter.value === id) tableFilter.value = 'all';
   tableDeleteOpen.value = false;
   await nextTick();
+  toast.success(t('dataTable.rowDeleted'));
   document.getElementById('demo-table-filter')?.focus({ preventScroll: true });
 }
 const options = computed<DropdownOption[]>(() => [
@@ -495,6 +507,42 @@ const contextItems = computed<MenuItem[]>(() => [
         </form>
       </AppPageSection>
       <AppPageSection
+        id="demo-number-controls"
+        :title="$t('controls.numberControls')"
+      >
+        <div class="components-view__number-fields">
+          <AppInput
+            id="demo-counter"
+            v-model="countExample"
+            :label="$t('controls.counter')"
+            type="number"
+            min="0"
+            max="10"
+            stepper
+          />
+          <AppInput
+            id="demo-decimal"
+            v-model="decimalExample"
+            :label="$t('controls.decimalNumber')"
+            type="number"
+            min="0"
+            max="2"
+            step="0.25"
+            stepper
+          />
+          <AppRange
+            id="demo-stepped-range"
+            v-model="rangeExample"
+            :label="$t('controls.steppedRange')"
+            :min="0"
+            :max="100"
+            :step="10"
+            :default-value="50"
+            suffix="%"
+          />
+        </div>
+      </AppPageSection>
+      <AppPageSection
         id="demo-article-card"
         as="article"
         :title="$t('controls.actions')"
@@ -669,6 +717,13 @@ const contextItems = computed<MenuItem[]>(() => [
         </AppButton>
       </AppCard>
     </div>
+    <AppPageSection :title="$t('media.carousel')">
+      <AppMediaCarousel
+        :items="carouselItems"
+        thumbnails
+        loop
+      />
+    </AppPageSection>
     <AppDialog
       v-model="dialog"
       :title="$t('menus.dialogTitle')"
@@ -709,7 +764,8 @@ const contextItems = computed<MenuItem[]>(() => [
   letter-spacing: var(--type-h3-tracking);
   line-height: var(--type-h3-line);
 }
-.components-view__temporal-fields {
+.components-view__temporal-fields,
+.components-view__number-fields {
   display: grid;
   gap: var(--space-12);
   min-width: 0;

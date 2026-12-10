@@ -40,7 +40,71 @@ function fitsVisibleViewport({ bounds, visibleTop, visibleBottom }) {
   return bounds.every(box => box && box.top >= visibleTop && box.bottom <= visibleBottom);
 }
 
+async function verifyCarouselSwipe(pointer) {
+  const context = await browser.newContext({
+    viewport: { width: pointer === 'touch' ? 393 : 960, height: 820 },
+    hasTouch: pointer === 'touch',
+    isMobile: pointer === 'touch',
+  });
+  try {
+    await context.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
+    const page = await context.newPage();
+    await page.goto(base + '/__dev/components');
+    const carousel = page.locator('.app-media-carousel');
+    const stage = carousel.locator('.app-media-carousel__stage');
+    const track = stage.locator('.app-media-carousel__track');
+    const active = stage.locator('.app-media-carousel__slide--current img');
+    await carousel.getByRole('button', { name: /Reset zoom|Сбросить/i }).waitFor();
+    await stage.scrollIntoViewIfNeeded();
+    const box = await stage.boundingBox();
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + box.height / 2);
+    const original = await active.evaluate((img) => img.getBoundingClientRect().left);
+    const url = page.url();
+    const session = pointer === 'touch' ? await context.newCDPSession(page) : null;
+    const gesture = async (type, shiftedX) => {
+      if (session) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touch' + type[0].toUpperCase() + type.slice(1),
+          touchPoints: type === 'end' || type === 'cancel' ? [] : [{ x: shiftedX, y }],
+        });
+      } else if (type === 'start') {
+        await page.mouse.move(shiftedX, y);
+        await page.mouse.down();
+      } else if (type === 'move') await page.mouse.move(shiftedX, y);
+      else await page.mouse.up();
+    };
+    await gesture('start', x);
+    await gesture('move', x - 140);
+    await page.waitForFunction(
+      (left) => document.querySelector('.app-media-carousel__slide--current img').getBoundingClientRect().left < left - 100,
+      original,
+    );
+    assert.match(await carousel.locator('output').innerText(), /1\s*\/\s*2/);
+    const incoming = await stage.locator('.app-media-carousel__slide:not(.app-media-carousel__slide--current) img').last().elementHandle();
+    await gesture('end');
+    await page.waitForFunction(() => document.querySelector('.app-media-carousel output')?.textContent?.trim() === '2 / 2');
+    assert.ok(await incoming.evaluate((img) => img.isConnected && img.closest('.app-media-carousel__slide--current') !== null));
+    assert.equal(page.url(), url, 'A gallery swipe must not become page navigation');
+    await track.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    const settled = await active.evaluate((img) => img.getBoundingClientRect().left);
+    await gesture('start', x);
+    await gesture('move', x - 19);
+    await gesture(pointer === 'touch' ? 'cancel' : 'end');
+    await page.waitForFunction(
+      (left) => Math.abs(document.querySelector('.app-media-carousel__slide--current img').getBoundingClientRect().left - left) < 1,
+      settled,
+    );
+    assert.match(await carousel.locator('output').innerText(), /2\s*\/\s*2/);
+    assert.equal(page.url(), url);
+  } finally {
+    await context.close();
+  }
+}
+
 try {
+  await verifyCarouselSwipe('touch');
+  await verifyCarouselSwipe('mouse');
   // The compact desktop fixture reproduces the combined picker inside a dialog,
   // where neither side of the field alone has room for the full calendar.
   {
@@ -64,9 +128,35 @@ try {
     assert.ok(await dialog.isVisible(), 'Outside click dismisses a dropdown without dismissing its dialog');
 
     const field = dialog.locator('#demo-dialog-date').locator('..');
+    const clear = field.locator('.temporal-clear');
+    await clear.hover();
+    const tooltip = page.locator('.app-tooltip__bubble').filter({ hasText: 'Clear' });
+    await tooltip.waitFor();
+    assert.equal(await tooltip.evaluate(el => getComputedStyle(el).boxShadow), 'none');
+    const clearCenter = await clear.evaluate(button => {
+      const field = button.parentElement.getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
+      return (rect.left + rect.width / 2 - field.left) / field.width;
+    });
+    const borderSamples = await page.evaluate(async ({ shot, clearCenter }) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + shot;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const paint = canvas.getContext('2d');
+      paint.drawImage(image, 0, 0);
+      return [0, canvas.height - 1].map(y => [.25, clearCenter].map(x =>
+        [...paint.getImageData(Math.floor(x * canvas.width), y, 1, 1).data]));
+    }, { shot: (await field.screenshot({ scale: 'css' })).toString('base64'), clearCenter });
+    for (const [aboveText, aboveButton] of borderSamples) {
+      assert.deepEqual(aboveButton, aboveText, 'Hover paint on the clear button does not erase the field stroke');
+    }
     await field.locator('.temporal-trigger').click();
     const calendar = dialog.locator('.app-temporal');
     await page.waitForFunction(() => document.querySelector('.app-temporal')?.getAttribute('aria-modal') === 'true');
+    assert.equal(await calendar.evaluate(el => getComputedStyle(el).boxShadow), 'none');
     const calendarBox = await calendar.boundingBox();
     const fieldBox = await field.boundingBox();
     assert.ok(Math.abs(calendarBox.x - fieldBox.x) < 1 && Math.abs(calendarBox.width - fieldBox.width) < 1);
@@ -83,8 +173,19 @@ try {
     await page.mouse.click(8, 8);
     await menu.waitFor({ state: 'hidden' });
     assert.ok(await dialog.isVisible() && await calendar.isVisible(), 'Only the nested year menu closes');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const scrim = dialog.locator('.app-temporal__scrim');
+    await scrim.evaluate(el => {
+      window.__calendarScrimFade = false;
+      el.addEventListener('transitionrun', (event) => {
+        if (event.propertyName === 'opacity') window.__calendarScrimFade = true;
+      });
+    });
     await page.mouse.click(8, 8);
     await calendar.waitFor({ state: 'hidden' });
+    await scrim.waitFor({ state: 'detached' });
+    assert.ok(await page.evaluate(() => window.__calendarScrimFade), 'The backdrop fades out with the calendar');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.ok(await dialog.isVisible(), 'The second outside click closes only the date and time picker');
     await page.mouse.click(8, 8);
     await dialog.waitFor({ state: 'hidden' });
@@ -294,6 +395,15 @@ try {
       assert.equal(await close.count(), 1, 'There is only one close control');
       assert.equal(await dialog.locator('.app-dialog__footer').count(), 0);
       const session = await context.newCDPSession(page);
+      const layer = page.locator('.app-dialog');
+      await layer.evaluate(element => {
+        window.__dragBlurTransitions = 0;
+        element.addEventListener('transitionrun', event => {
+          if (event.pseudoElement === '::before' && event.propertyName === 'backdrop-filter') {
+            window.__dragBlurTransitions++;
+          }
+        });
+      });
       const drag = async (fraction) => {
         await grip.waitFor();
         await grip.hover();
@@ -305,9 +415,19 @@ try {
         const y = Math.round(box.y + box.height / 2);
         await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
         const dragTo = async (pixels) => {
+          const transitions = await page.evaluate(() => window.__dragBlurTransitions);
           await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + pixels }] });
           await page.waitForFunction((top) => Math.abs(document.querySelector('.app-dialog__panel').getBoundingClientRect().top - top) < 2, panel.y + pixels);
-          return await page.locator('.app-dialog').evaluate(el => parseFloat(getComputedStyle(el, '::before').backdropFilter.match(/[\d.]+/)[0]));
+          await page.waitForFunction(({ pixels, transitions }) => {
+            const sheet = document.querySelector('.app-dialog');
+            const panel = sheet.querySelector('.app-dialog__panel');
+            const blur = parseFloat(getComputedStyle(sheet, '::before').backdropFilter.slice(5));
+            const strength = 1 - pixels / panel.offsetHeight;
+            const shade = Number(getComputedStyle(sheet.querySelector('.app-dialog__shade')).opacity);
+            return window.__dragBlurTransitions > transitions &&
+              Math.abs(blur - 6 * strength) < .06 && Math.abs(shade - strength) < .01;
+          }, { pixels, transitions });
+          return await layer.evaluate(el => parseFloat(getComputedStyle(el, '::before').backdropFilter.slice(5)));
         };
         const firstBlur = await dragTo(Math.round(distance / 2));
         const draggedBlur = await dragTo(distance);

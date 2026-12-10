@@ -500,8 +500,12 @@ final readonly class ActivityAttemptService
             }
         }
 
-        $isAuthorOrReviewer = $authorPersonId === $personId
-            || $policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId);
+        // Practice bootstrap can make the participant the item author. Their own attempt still follows
+        // the participant disclosure policy, even when they can review other people's attempts.
+        $isAuthorOrReviewer = $personId !== $participantId && (
+            $authorPersonId === $personId
+            || $policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)
+        );
 
         $versionCfg = ActivityPayload::decodeObject((string) ($row['versionConfigJson'] ?? '{}'));
         $revealPolicy = ActivityPayload::normalizeRevealPolicy($row['versionRevealPolicy'] ?? $versionCfg['revealAnswersPolicy'] ?? 'after_grading');

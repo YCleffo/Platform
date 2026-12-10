@@ -449,17 +449,17 @@ try {
   await page.getByRole('link', { name: 'Messenger' }).click();
   await page.getByRole('button', { name: 'Preview Picture A.png' }).click();
   await dialog.getByRole('heading', { name: 'Picture A.png' }).waitFor();
-  const stage = dialog.locator('.app-image-viewer__stage');
+  const stage = dialog.locator('.app-media-carousel__stage');
   await stage.getByRole('img').waitFor();
   await stage.focus();
   await page.keyboard.press('ArrowRight');
   await dialog.getByRole('heading', { name: 'Picture B.png' }).waitFor();
-  assert.equal(await dialog.getByRole('button', { name: 'Zoom in', exact: true }).count(), 0);
-  await useZoomAction(100, 'Zoom in');
+  const carouselZoom = dialog.getByRole('button', { name: 'Reset zoom', exact: true });
+  await dialog.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await dialog.getByText('125%', { exact: true }).waitFor();
-  await useAction('Rotate');
+  await dialog.getByRole('button', { name: 'Rotate', exact: true }).click();
   assert.match(await stage.getByRole('img').getAttribute('style'), /rotate\(90deg\)/);
-  await useZoomAction(125, 'Reset zoom');
+  await carouselZoom.click();
   const touch = await page.context().newCDPSession(page);
   const position = await stage.boundingBox();
   assert.ok(position);
@@ -477,7 +477,7 @@ try {
   await dispatch('touchStart', [x - 30, x + 30]);
   await dispatch('touchMove', [x - 75, x + 75]);
   await dispatch('touchEnd', []);
-  assert.ok(parseInt(await stage.locator('..').locator('output').innerText(), 10) > 100);
+  assert.ok(parseInt(await carouselZoom.innerText(), 10) > 100);
   await touch.detach();
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
@@ -611,6 +611,45 @@ try {
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await dialog.getByRole('heading', { name: 'Listening exercise' }).waitFor();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('link', { name: 'Carousel' }).click();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const inlineCarousel = page.getByRole('region', { name: 'Gallery' });
+  const inlineStage = inlineCarousel.locator('.app-media-carousel__stage');
+  await inlineStage.getByRole('img', { name: 'Inline picture A.png' }).waitFor();
+  const inlineFrame = await inlineStage.boundingBox();
+  assert.ok(inlineFrame);
+  const inlineCenter = {
+    x: Math.round(inlineFrame.x + inlineFrame.width / 2),
+    y: Math.round(inlineFrame.y + inlineFrame.height / 2),
+  };
+  await page.touchscreen.tap(inlineCenter.x, inlineCenter.y);
+  await page.touchscreen.tap(inlineCenter.x, inlineCenter.y);
+  const inlineZoom = inlineCarousel.getByRole('button', { name: 'Reset zoom', exact: true });
+  assert.equal(await inlineZoom.innerText(), '200%');
+  await inlineZoom.click();
+  assert.equal(await inlineCarousel.getByRole('button', { name: 'Previous', exact: true }).isDisabled(), true);
+  assert.equal(await inlineCarousel.locator('video').count(), 0);
+  await inlineCarousel.getByRole('button', { name: 'Next', exact: true }).click();
+  assert.equal(await inlineCarousel.locator('output').innerText(), '2 / 3');
+  await inlineCarousel.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForFunction(() => {
+    const video = document.querySelector('.app-media-carousel .app-global-media-video');
+    return video && !video.paused && video.currentTime > 0;
+  });
+  await inlineCarousel.getByRole('button', { name: 'Next', exact: true }).click();
+  await inlineStage.getByRole('img', { name: 'Inline picture B.png' }).waitFor();
+  await page.waitForFunction(() => document.querySelector('.app-global-media-video')?.paused);
+  assert.equal(await inlineCarousel.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+  await inlineCarousel.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+  await dialog.getByRole('img', { name: 'Inline picture B.png' }).waitFor();
+  await dialog.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await inlineStage.getByRole('img', { name: 'Inline picture B.png' }).waitFor();
+  await page.evaluate(() => Reflect.deleteProperty(document, 'fullscreenEnabled'));
+  await page.setViewportSize(viewerViewport);
+
   await page.getByRole('link', { name: 'Other section' }).click();
   await page.getByRole('button', { name: 'Russian dark theme' }).click();
   await mini.getByRole('button', { name: 'Развернуть плеер' }).click();
@@ -648,6 +687,7 @@ try {
         pdfRanges,
         viewer: [
           'Messenger gallery with keyboard, swipe and pinch',
+          'Inline mixed gallery, playback pause on slide change, fullscreen fallback at 320px',
           'Activity media',
           'Storage PDF/DOCX/XLSX/PPTX/JSON',
           'invalid PDF',

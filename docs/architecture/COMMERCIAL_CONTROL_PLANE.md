@@ -1,5 +1,7 @@
 # Commercial Control Plane
 
+Русский · [English](COMMERCIAL_CONTROL_PLANE.en.md)
+
 `apps/control-plane` — отдельное приложение Symfony. Оно владеет БД `platform_commercial`, схемой `commercial`, центральными пользователями, коммерческими аккаунтами, каталогом и расчётами. Yii Core имеет отдельные учётные записи и БД. Совпадение почты или UUID не связывает записи систем.
 
 [Схема БД](../database/README.md) · [Процессы](../processes/README.md) · [HTTP-контракт](../../contracts/openapi/control-plane.yaml)

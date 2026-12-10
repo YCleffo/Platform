@@ -11,16 +11,13 @@ import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 import { setLocale } from '@/shared/i18n';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import {
-  isConfirmationRequiredError,
-  workspaceApi,
-  type WorkspaceSearchItem,
-} from '@/shared/api/workspaceApi';
+import { isConfirmationRequiredError } from '@/shared/api/workspaceApi';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { useOperationsCenter } from './useOperationsCenter';
+import { useWorkspaceSearch } from './useWorkspaceSearch';
 import { buildStaticCommands, filterCommands, type CommandEntry } from './commandRegistry';
 
 const router = useRouter();
@@ -34,16 +31,19 @@ const toast = useToast();
 const paletteId = useId();
 const query = ref('');
 const selectedIndex = ref(0);
-const searchLoading = ref(false);
-const searchError = ref('');
-const entityResults = ref<WorkspaceSearchItem[]>([]);
+const {
+  response,
+  loading: searchLoading,
+  error: searchError,
+  search,
+  reset,
+} = useWorkspaceSearch();
+const PALETTE_RESULT_LIMIT = 8;
+const entityResults = computed(() => response.value?.items.slice(0, PALETTE_RESULT_LIMIT) ?? []);
 
 const confirmOpen = ref(false);
 const confirmBusy = ref(false);
 const pendingCommand = ref<CommandEntry | null>(null);
-
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-let searchController: AbortController | null = null;
 
 const open = computed({
   get: () => operations.commandPaletteOpen,
@@ -118,49 +118,12 @@ watch(
   ],
   ([isOpen, val, organizationId, authenticated]) => {
     selectedIndex.value = 0;
-    if (searchTimer) {
-      clearTimeout(searchTimer);
-      searchTimer = null;
-    }
-    searchController?.abort();
-    searchController = null;
-
     const trimmed = val.trim();
-    searchError.value = '';
-    entityResults.value = [];
-    if (!isOpen || !trimmed || !authenticated) {
-      searchLoading.value = false;
+    if (!isOpen || !trimmed || !authenticated || !organizationId) {
+      reset();
       return;
     }
-
-    searchLoading.value = true;
-    searchTimer = setTimeout(async () => {
-      const controller = new AbortController();
-      searchController = controller;
-      try {
-        const res = await workspaceApi.search(
-          {
-            q: trimmed,
-            limit: 8,
-            organizationId,
-          },
-          controller.signal,
-        );
-        if (!controller.signal.aborted) {
-          entityResults.value = res.items ?? [];
-          searchError.value = '';
-        }
-      } catch (caught) {
-        if (!controller.signal.aborted) {
-          entityResults.value = [];
-          searchError.value = resolveErrorMessage(caught);
-        }
-      } finally {
-        if (searchController === controller) {
-          searchLoading.value = false;
-        }
-      }
-    }, 200);
+    search({ q: trimmed });
   },
 );
 
@@ -261,8 +224,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onGlobalKeydown);
-  searchController?.abort();
-  if (searchTimer) clearTimeout(searchTimer);
 });
 </script>
 
@@ -274,32 +235,24 @@ onBeforeUnmount(() => {
     data-testid="command-palette-dialog"
   >
     <template #header-content>
-      <AppInput
+      <AppSearchField
         :id="`${paletteId}-query`"
         autofocus
         :model-value="query"
-        type="search"
         class="cmd-palette__input"
         :placeholder="$t('workspace.palettePlaceholder')"
         :label="$t('workspace.palettePlaceholder')"
-        hide-label
+        :loading="searchLoading"
         role="combobox"
         :aria-controls="`${paletteId}-options`"
         :aria-activedescendant="combinedCommands.length ? optionId(selectedIndex) : undefined"
         aria-expanded="true"
         aria-autocomplete="list"
         data-testid="command-palette-input"
-        @update:model-value="query = String($event)"
+        @update:model-value="query = $event"
         @keydown="onInputKeydown"
         :aria-keyshortcuts="shortcutAria('spotlight')"
-      >
-        <template #leading>
-          <Search
-            :size="18"
-            aria-hidden="true"
-          />
-        </template>
-      </AppInput>
+      />
     </template>
 
     <div class="cmd-palette__body">

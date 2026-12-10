@@ -9,6 +9,7 @@ import { initAppearance } from './app/appearance';
 import { loadPlatformBranding } from './shared/branding';
 import { sessionEpoch, setUnauthorizedHandler } from './core/auth/session';
 import { useAuthStore } from './core/auth/authStore';
+import { useAdminAuthStore } from './core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from './core/admin/session';
 import { clearToasts } from './shared/composables/useToast';
 import { studentSession } from './modules/education/student/session';
@@ -30,7 +31,12 @@ app.use(i18n);
 initAppearance();
 initTheme();
 initLocale();
-void router.isReady().then(() => initPageMetadata(router.currentRoute));
+void router.isReady().then(() => {
+  initPageMetadata(router.currentRoute);
+  if (router.currentRoute.value.name !== 'core-recovery-callback') {
+    void useAdminAuthStore(pinia).restoreBrowserSession();
+  }
+});
 if (import.meta.env.VITE_CORE_BRANDING_ENABLED !== '0') {
   void loadPlatformBranding().catch(() => undefined);
 }
@@ -86,7 +92,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     const rawToken: unknown = event.data.token;
     const token =
       typeof rawToken === 'string' &&
-      /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(rawToken)
+        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(rawToken)
         ? rawToken
         : undefined;
     void router.push({ name: 'universal-notifications', query: { delivery: token } });

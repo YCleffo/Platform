@@ -149,6 +149,11 @@ export function fileCapability(
   return 'unsupported';
 }
 
+export function isCarouselMedia(file: ViewerFile): boolean {
+  const kind = fileCapability(file);
+  return kind === 'image' || kind === 'video' || kind === 'video_note';
+}
+
 export function safeFileUrl(source: MediaSource): URL {
   const url = new URL(source.url, window.location.href);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);

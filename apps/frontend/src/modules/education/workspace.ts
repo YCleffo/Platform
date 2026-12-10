@@ -12,9 +12,10 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
   const header = ref<Header | null>(null);
   const revision = ref(0);
   const loading = ref(false);
+  const headerLoading = ref(false);
   const error = ref<unknown>(null);
   const headerError = ref<unknown>(null);
-  let contextController: AbortController | null = null;
+  let contextRequest: { controller: AbortController; result: Promise<void> } | null = null;
   let headerController: AbortController | null = null;
   let headerReceivedAt = 0;
 
@@ -24,9 +25,12 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
   }
 
   function cancelRequests(): void {
-    contextController?.abort();
+    contextRequest?.controller.abort();
+    contextRequest = null;
     headerController?.abort();
+    headerController = null;
     loading.value = false;
+    headerLoading.value = false;
   }
   function reset(): void {
     clearEducationCache();
@@ -41,29 +45,38 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
   }
   watch(coreAdminSessionEpoch, reset, { flush: 'sync' });
   function chooseOrganization(id: string): void {
-    if (!context.value?.organizations.some((item) => item.id === id)) return;
+    if (id === organizationId.value) return;
+    if (
+      id &&
+      !context.value?.organizations.some((item) => item.id === id && (item.teacher || item.student))
+    )
+      return;
     scopeEducationCache(id);
     headerController?.abort();
+    headerController = null;
+    headerLoading.value = false;
     revision.value++;
     header.value = null;
     headerError.value = null;
     organizationId.value = id;
   }
   async function refreshHeader(force = false): Promise<void> {
-    if (force) invalidateEducationCache(['header', 'lessons', 'profile']);
-    headerController?.abort();
-    const controller = new AbortController();
-    headerController = controller;
     const org = organizationId.value;
-    const version = revision.value;
-    const epoch = coreAdminSession.epoch();
     if (!org) return;
     if (
       context.value?.organizations.find((item) => item.id === org)?.parent &&
       !context.value.organizations.some((item) => item.id === org && (item.teacher || item.student))
     )
       return;
+    if (headerController && !force) return;
+    if (force) invalidateEducationCache(['header', 'lessons', 'profile']);
+    headerController?.abort();
+    const controller = new AbortController();
+    headerController = controller;
+    const version = revision.value;
+    const epoch = coreAdminSession.epoch();
     scopeEducationCache(org);
+    headerLoading.value = true;
     headerError.value = null;
     try {
       const result = await educationApi.header(org, controller.signal);
@@ -84,6 +97,11 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
       ) {
         headerError.value = caught;
       }
+    } finally {
+      if (headerController === controller) {
+        headerController = null;
+        headerLoading.value = false;
+      }
     }
   }
   watch(
@@ -94,29 +112,36 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
     },
     { flush: 'sync' },
   );
-  async function loadContext(): Promise<void> {
-    contextController?.abort();
+  function loadContext(): Promise<void> {
+    if (contextRequest) return contextRequest.result;
     const controller = new AbortController();
-    contextController = controller;
     const epoch = coreAdminSession.epoch();
     loading.value = true;
     error.value = null;
-    context.value = null;
-    header.value = null;
-    try {
-      const result = await educationApi.context(controller.signal);
-      if (controller.signal.aborted || epoch !== coreAdminSession.epoch()) return;
-      context.value = result;
-      applyContextLocale(result.locale);
-      if (result.organizations.some((item) => item.id === organizationId.value)) {
-        await refreshHeader();
-      } else if (result.organizations.length === 1) chooseOrganization(result.organizations[0]!.id);
-      else organizationId.value = '';
-    } catch (caught) {
-      if (!controller.signal.aborted && epoch === coreAdminSession.epoch()) error.value = caught;
-    } finally {
-      if (!controller.signal.aborted && epoch === coreAdminSession.epoch()) loading.value = false;
-    }
+    const result = educationApi
+      .context(controller.signal)
+      .then((loaded) => {
+        if (controller.signal.aborted || epoch !== coreAdminSession.epoch()) return;
+        context.value = loaded;
+        applyContextLocale(loaded.locale);
+        const workspaces = loaded.organizations.filter((item) => item.teacher || item.student);
+        if (workspaces.some((item) => item.id === organizationId.value)) {
+          void refreshHeader();
+        } else {
+          chooseOrganization(workspaces.length === 1 ? workspaces[0]!.id : '');
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!controller.signal.aborted && epoch === coreAdminSession.epoch()) error.value = caught;
+      })
+      .finally(() => {
+        if (contextRequest?.controller === controller) {
+          contextRequest = null;
+          loading.value = false;
+        }
+      });
+    contextRequest = { controller, result };
+    return result;
   }
   return {
     context,
@@ -124,6 +149,7 @@ export const useEducationWorkspace = defineStore('educationWorkspace', () => {
     header,
     revision,
     loading,
+    headerLoading,
     error,
     headerError,
     reset,

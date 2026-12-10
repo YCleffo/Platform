@@ -1,0 +1,156 @@
+openapi: 3.0.3
+info:
+  title: Сессия и подтверждение личности Core
+  version: 1.0.0
+paths:
+  /api/auth/refresh:
+    post:
+      summary: Ротация учётных данных существующей сессии
+      description: >
+        Явный токен обновления сохраняет прежний контракт. В своей вкладке браузер
+        может использовать привязанную к вкладке защищённую HttpOnly cookie.
+        Сервер принимает её только при Sec-Fetch-Site со значением same-origin.
+        Восстановление не создаёт новую сессию и не меняет абсолютный срок её жизни.
+      parameters:
+        - in: header
+          name: X-Platform-Browser-Tab
+          description: Несекретный случайный UUID вкладки, обязательный для режима browserSession.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [refreshToken]
+                  properties:
+                    refreshToken: { type: string }
+                  additionalProperties: false
+                - type: object
+                  required: [browserSession]
+                  properties:
+                    browserSession: { type: boolean, enum: [true] }
+                  additionalProperties: false
+      responses:
+        '200':
+          description: Обновлённые учётные данные. Режим browserSession также возвращает текущие данные пользователя, как /api/auth/me.
+          headers:
+            Set-Cookie:
+              description: Обновлённая cookie вкладки, если браузер передал допустимый заголовок.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    type: object
+                    required: [accessToken, refreshToken, accessExpiresAt, sessionExpiresAt, sessionId]
+                    properties:
+                      accessToken: { type: string }
+                      refreshToken: { type: string }
+                      accessExpiresAt: { type: string, format: date-time }
+                      sessionExpiresAt: { type: string, format: date-time }
+                      sessionId: { type: string, format: uuid }
+                      identity:
+                        type: object
+                        description: Проверенные сервером данные и разрешения текущего аккаунта. Только для browserSession.
+        '401':
+          description: Сессия отсутствует, истекла, отозвана или учётные данные не подходят.
+  /api/auth/me/security-confirmation:
+    get:
+      summary: Получить состояние подтверждения личности для текущей сессии
+      security:
+        - CoreBearer: []
+      responses:
+        '200':
+          $ref: '#/components/responses/SecurityConfirmation'
+        '401':
+          description: Активная сессия Core обязательна.
+        '403':
+          description: Текущая сессия или учётная запись не подходит для подтверждения.
+    post:
+      summary: Подтвердить личность текущим паролем
+      description: >
+        Подтверждение действует только для текущей сессии и текущей версии её учётных
+        данных. Дополнительную проверку MFA не заменяет. Без пароля используется
+        недавний вход существующим способом.
+      security:
+        - CoreBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 1, maxLength: 4096, format: password }
+              additionalProperties: false
+      responses:
+        '200':
+          $ref: '#/components/responses/SecurityConfirmation'
+        '401':
+          description: Активная сессия Core обязательна.
+        '403':
+          description: Текущая сессия или учётная запись не подходит для подтверждения.
+        '422':
+          description: Запрос не прошёл валидацию или пароль неверен.
+        '429':
+          description: Достигнут предел попыток проверки пароля.
+        '503':
+          description: Временно невозможно безопасно проверить пароль.
+  /api/auth/me/password/change:
+    post:
+      summary: Изменить свой пароль Core
+      description: >
+        Если текущий пароль не передан, сервер требует действующее подтверждение
+        текущим паролем для этой сессии. Переданный текущий пароль проверяется по
+        прежнему контракту с требованием недавней аутентификации. При смене пароля
+        другие сессии отзываются, а версия учётных данных текущей меняется.
+      security:
+        - CoreBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newPassword]
+              properties:
+                currentPassword: { type: string, format: password }
+                newPassword: { type: string, format: password }
+              additionalProperties: false
+      responses:
+        '200':
+          description: Пароль изменён, подтверждение в текущей сессии больше не действует.
+        '401':
+          description: Активная сессия Core обязательна.
+        '403':
+          description: Требуется недавнее подтверждение личности.
+        '422':
+          description: Пароль неверен или не соответствует требованиям.
+components:
+  securitySchemes:
+    CoreBearer:
+      type: http
+      scheme: bearer
+  responses:
+    SecurityConfirmation:
+      description: Состояние подтверждения личности.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, data]
+            properties:
+              status: { type: string, enum: [success] }
+              data:
+                type: object
+                required: [passwordRequired, confirmedUntil]
+                properties:
+                  passwordRequired: { type: boolean }
+                  confirmedUntil: { type: string, nullable: true, format: date-time }

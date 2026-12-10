@@ -6,15 +6,27 @@ import {
   isOverlayAnchorVisible,
   readOverlayViewport,
 } from '@/shared/ui/overlays/overlayViewport';
-import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import {
+  computed,
+  getCurrentInstance,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  Teleport,
+  useId,
+  watch,
+} from 'vue';
 import type { Router } from 'vue-router';
 import { Check, ChevronLeft, ChevronRight, X } from '@/shared/ui/icons';
-import { searchMenu, type MenuItem } from './types';
+import { CONTEXT_MENU_MODAL_QUERY, searchMenu, type MenuItem } from './types';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import { registerOverlay, type ReleaseOverlay } from '@/shared/ui/overlays/overlayStack';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
+import { shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 import { useAppearance } from '@/app/appearance';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 
 const props = withDefaults(
   defineProps<{
@@ -34,6 +46,7 @@ const props = withDefaults(
     previewAfterScroll?: boolean;
     closeOnAnchor?: boolean;
     contextMenu?: boolean;
+    source?: HTMLElement | null;
   }>(),
   {
     quickActions: () => [],
@@ -50,18 +63,19 @@ const props = withDefaults(
     previewAfterScroll: false,
     closeOnAnchor: false,
     contextMenu: false,
+    source: null,
   },
 );
 const router = (getCurrentInstance()?.appContext.config.globalProperties.$router ??
   null) as Router | null;
 const open = defineModel<boolean>({ default: false });
-const { appearance } = useAppearance();
+const { appearance, reducedMotion } = useAppearance();
 const emit = defineEmits<{ select: [item: MenuItem]; hover: [item: MenuItem | null] }>();
 const uid = useId();
 const menuId = computed(() => props.id ?? `menu-${uid}`);
+const mobile = useMediaQuery(CONTEXT_MENU_MODAL_QUERY);
+const isModal = computed(() => props.contextMenu && mobile.value);
 const layer = ref<HTMLElement | null>(null);
-const rendered = ref(false);
-const closing = ref(false);
 const query = ref('');
 const path = ref<MenuItem[]>([]);
 const viewport = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
@@ -74,7 +88,9 @@ const cascadeOverlap = 3;
 const cascadeStride = (width: number) => Math.max(0, width - cascadeOverlap);
 const fitsFieldCascade = (depth: number) =>
   depth * cascadeStride(panelWidth.value) <= fieldCascadeRoom.value + 0.5;
-const drill = computed(() => viewport.value < 768 || !fitsFieldCascade(path.value.length));
+const drill = computed(
+  () => isModal.value || viewport.value < 768 || !fitsFieldCascade(path.value.length),
+);
 const levels = computed(() => {
   if (query.value.trim())
     return [{ items: searchMenu(props.items, query.value), label: props.label, depth: 0 }];
@@ -89,6 +105,19 @@ const levels = computed(() => {
   return drill.value ? all.slice(-1) : all;
 });
 const teleportTarget = computed(() => props.anchor?.closest('[role="dialog"]') ?? 'body');
+const host = computed(() => (isModal.value ? AppDialog : Teleport));
+const hostProps = computed(() =>
+  isModal.value
+    ? {
+        id: `${menuId.value}-dialog`,
+        title: props.label,
+        previewSource: props.source,
+        centered: true,
+        size: 's' as const,
+        modelValue: open.value,
+      }
+    : { to: teleportTarget.value },
+);
 let previousFocus: HTMLElement | null = null;
 let observer: ResizeObserver | undefined;
 let frame = 0;
@@ -96,7 +125,7 @@ let checkAnchorOnLayout = false;
 let typeAhead = '';
 let typeTime = 0;
 let keyboardNavigation = false;
-let focusedItemId = '';
+const focusedItemId = ref('');
 let disposed = false;
 let historyPushed = false;
 let historyToken = '';
@@ -109,7 +138,6 @@ let touchStartY = 0;
 let touchDepth = 0;
 let unregisterOverlay: ReleaseOverlay | undefined;
 let branchTimer: ReturnType<typeof setTimeout> | undefined;
-let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function panels(): HTMLElement[] {
   return Array.from(layer.value?.querySelectorAll<HTMLElement>('.app-menu__panel') ?? []);
@@ -123,6 +151,10 @@ function focusMenuItem(item: HTMLElement | undefined | null): void {
   revealMenuItem(item);
 }
 function revealMenuItem(item: HTMLElement): void {
+  if (isModal.value) {
+    item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return;
+  }
   const list = item.closest<HTMLElement>('.app-menu__list');
   if (!list) return;
   const row = item.getBoundingClientRect();
@@ -204,11 +236,14 @@ function releaseHistory(afterRelease?: () => void): void {
 function close(restore = true, afterRelease?: () => void): void {
   releaseHistory(afterRelease);
   open.value = false;
-  if (restore) {
+  if (restore && !isModal.value) {
     (props.anchor && props.anchor.tabIndex >= 0 ? props.anchor : previousFocus)?.focus({
       preventScroll: true,
     });
   }
+}
+function dismissModal(value: boolean): void {
+  if (!value) close(false);
 }
 function closeFromHistory(): void {
   if (Date.now() < historyReleaseUntil) {
@@ -368,6 +403,7 @@ function hover(item: MenuItem, depth: number, event: PointerEvent): void {
   if (path.value[depth]?.id !== item.id) void enter(item, depth, false);
 }
 function layout(): void {
+  if (isModal.value) return;
   const { left: viewportLeft, top: viewportTop, width, height } = readOverlayViewport();
   const margin = ANCHORED_PANEL_MARGIN;
   const maxHeight = Math.max(1, height - 2 * margin);
@@ -464,7 +500,6 @@ function scheduleLayout(event?: Event): void {
     checkAnchorOnLayout = false;
     if (check && !props.point && anchor && !isOverlayAnchorVisible(anchor)) {
       close(Boolean(layer.value?.contains(document.activeElement)));
-      finishClose();
       return;
     }
     layout();
@@ -489,8 +524,14 @@ function onKeydown(event: KeyboardEvent): void {
   if (!target || !layer.value?.contains(target)) return;
   cancelBranchDismiss();
   keyboardNavigation = true;
-  focusedItemId = target.dataset.menuId ?? focusedItemId;
+  focusedItemId.value = target.dataset.menuId ?? focusedItemId.value;
+  if (isModal.value && event.key === 'Escape' && path.value.length && !query.value) {
+    event.preventDefault();
+    void back(path.value.length);
+    return;
+  }
   if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey) {
+    if (isModal.value) return;
     const quickButtons = Array.from(
       layer.value.querySelectorAll<HTMLElement>('.app-menu__quick-actions button:not(:disabled)'),
     );
@@ -572,52 +613,24 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault();
   focusMenuItem(items[index]);
 }
-function clearCloseTimer(): void {
-  if (closeTimer !== undefined) {
-    clearTimeout(closeTimer);
-    closeTimer = undefined;
-  }
-}
-function finishClose(): void {
+function releaseOverlay(): void {
   unregisterOverlay?.();
   unregisterOverlay = undefined;
-  clearCloseTimer();
-  closing.value = false;
-  rendered.value = false;
 }
-function transitionDuration(value: string): number {
-  return value.split(',').reduce((longest, part) => {
-    const trimmed = part.trim();
-    const numeric = Number.parseFloat(trimmed) || 0;
-    const duration = trimmed.endsWith('ms') ? numeric : numeric * 1000;
-    return Math.max(longest, duration);
-  }, 0);
+function markEntering(element: Element): void {
+  element.removeAttribute('inert');
+  element.removeAttribute('aria-hidden');
 }
-function beginClose(): void {
-  if (!rendered.value) {
-    finishClose();
-    return;
-  }
-  closing.value = true;
-  void nextTick(() => {
-    if (open.value || !rendered.value) return;
-    const duration =
-      layer.value === null
-        ? 120
-        : transitionDuration(getComputedStyle(layer.value).transitionDuration);
-    if (duration <= 0) {
-      finishClose();
-      return;
-    }
-    closeTimer = setTimeout(finishClose, duration + 40);
-  });
+function markLeaving(element: Element): void {
+  element.setAttribute('inert', '');
+  element.setAttribute('aria-hidden', 'true');
 }
 function replace(): boolean {
   const reuse = ownsHistoryEntry();
   historyPushed = false;
   historyToken = '';
   if (open.value) open.value = false;
-  finishClose();
+  releaseOverlay();
   return reuse;
 }
 function cleanup(): void {
@@ -639,46 +652,45 @@ watch(
     if (!value) {
       stopPreviewDelay();
       previewOption(null);
-      unregisterOverlay?.(true);
+      releaseOverlay();
       releaseHistory();
-      beginClose();
       return;
     }
-    clearCloseTimer();
-    unregisterOverlay?.();
-    closing.value = false;
+    releaseOverlay();
     selectionCommitted = false;
-    unregisterOverlay = registerOverlay({
-      kind: 'menu',
-      content: () => layer.value,
-      anchor: () => props.anchor,
-      inside: (target) =>
-        !props.closeOnAnchor && Boolean(props.anchor?.contains(target) || isAnchorLabel(target)),
-      outside: (blocked) => {
-        close(blocked);
-        finishClose();
-      },
-      escape,
-      replace,
-    });
+    if (isModal.value && props.anchor && props.anchor.tabIndex >= 0) {
+      props.anchor.focus({ preventScroll: true });
+    }
+    if (!isModal.value) {
+      unregisterOverlay = registerOverlay({
+        kind: 'menu',
+        content: () => layer.value,
+        anchor: () => props.anchor,
+        inside: (target) =>
+          !props.closeOnAnchor && Boolean(props.anchor?.contains(target) || isAnchorLabel(target)),
+        outside: (blocked) => close(blocked),
+        escape,
+        replace,
+      });
+    }
     // A temporary entry would discard the browser's Forward entries.
     if (
-      unregisterOverlay.reusesHistoryEntry ||
+      unregisterOverlay?.reusesHistoryEntry ||
       (window.innerWidth < 768 && !props.quickActions.length)
     ) {
-      claimHistory(unregisterOverlay.reusesHistoryEntry);
+      claimHistory(unregisterOverlay?.reusesHistoryEntry ?? false);
     }
-    rendered.value = true;
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     query.value = '';
     path.value = [];
     typeAhead = '';
     keyboardNavigation = false;
-    focusedItemId = '';
+    focusedItemId.value = '';
     await nextTick();
     if (!open.value || disposed) return;
     layout();
     await nextTick();
+    if (!open.value || disposed) return;
     layout();
     if (props.searchable && props.initialFocus !== 'last')
       layer.value?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
@@ -691,9 +703,10 @@ watch(
       else focusItem(0, props.initialFocus === 'last');
     }
     document.addEventListener('keydown', onKeydown, true);
+    window.addEventListener('popstate', closeFromHistory);
+    if (isModal.value) return;
     window.addEventListener('resize', scheduleLayout);
     window.addEventListener('scroll', scheduleLayout, true);
-    window.addEventListener('popstate', closeFromHistory);
     window.visualViewport?.addEventListener('resize', scheduleLayout);
     window.visualViewport?.addEventListener('scroll', scheduleLayout);
     if (typeof ResizeObserver !== 'undefined') {
@@ -704,6 +717,9 @@ watch(
   },
   { immediate: true },
 );
+watch(isModal, () => {
+  if (open.value) close();
+});
 // A resize can replace the cascade with a taller drill panel. Measure the new
 // DOM before clamping its position, and observe the replacement panel as well.
 watch(levels, async () => {
@@ -714,7 +730,7 @@ watch(levels, async () => {
   panels().forEach((panel) => observer?.observe(panel));
   if (props.anchorBox) observer?.observe(props.anchorBox);
   if (keyboardNavigation && !layer.value?.contains(document.activeElement)) {
-    const item = focusedItemId ? row(focusedItemId) : undefined;
+    const item = focusedItemId.value ? row(focusedItemId.value) : undefined;
     if (item) focusMenuItem(item);
     else focusItem(panels().length - 1);
   }
@@ -756,225 +772,246 @@ watch(
 onBeforeUnmount(() => {
   stopPreviewDelay();
   disposed = true;
-  unregisterOverlay?.();
+  releaseOverlay();
   pendingSelection?.abort();
   dropHistory();
-  clearCloseTimer();
   cleanup();
 });
 </script>
 
 <template>
-  <Teleport :to="teleportTarget">
-    <div
-      v-if="rendered"
-      :id="`${menuId}-layer`"
-      ref="layer"
-      class="app-menu"
-      :class="{ 'app-menu--closing': closing }"
-      :aria-hidden="closing ? 'true' : undefined"
-      :inert="closing || undefined"
-      @contextmenu.prevent
-      @pointerenter="cancelBranchDismiss"
-      @pointerleave="leaveBranch"
-      @touchstart.passive="touchStart"
-      @touchend="touchEnd"
+  <component
+    :is="host"
+    v-bind="hostProps"
+    @update:model-value="dismissModal"
+  >
+    <Transition
+      name="menu"
+      appear
+      :css="!reducedMotion && !isModal"
+      @before-enter="markEntering"
+      @before-leave="markLeaving"
     >
-      <section
-        v-for="(level, index) in levels"
-        :key="level.depth"
-        class="app-menu__panel"
-        :class="{
-          'app-menu__panel--s': size === 's',
-          'app-menu__panel--context': contextMenu,
-        }"
-        :data-menu-depth="level.depth"
+      <div
+        v-if="open || isModal"
+        :id="`${menuId}-layer`"
+        ref="layer"
+        class="app-menu"
+        :class="{ 'app-menu--modal': isModal }"
         @pointerenter="cancelBranchDismiss"
-        :style="{
-          '--menu-list-max': visibleRows
-            ? `calc(${visibleRows} * var(--control-size-${size}))`
-            : undefined,
-          width: `${panelWidth}px`,
-          maxHeight: panelMaxHeight === undefined ? undefined : `${panelMaxHeight}px`,
-          left: `${positions[index]?.left ?? 12}px`,
-          top: `${positions[index]?.top ?? 12}px`,
-        }"
+        @pointerleave="leaveBranch"
+        @touchstart.passive="touchStart"
+        @touchend="touchEnd"
       >
-        <div
-          v-if="!level.depth && quickActions.length"
-          class="app-menu__quick-actions"
-          role="group"
-          :aria-label="$t('menus.navigationActions')"
+        <section
+          v-for="(level, index) in levels"
+          :key="level.depth"
+          class="app-menu__panel"
+          :class="{
+            'app-menu__panel--s': size === 's',
+            'app-menu__panel--context': contextMenu,
+          }"
+          :data-menu-depth="level.depth"
+          @pointerenter="cancelBranchDismiss"
+          :style="{
+            '--menu-list-max': visibleRows
+              ? `calc(${visibleRows} * var(--control-size-${size}))`
+              : undefined,
+            width: isModal ? undefined : `${panelWidth}px`,
+            maxHeight: isModal || panelMaxHeight === undefined ? undefined : `${panelMaxHeight}px`,
+            left: isModal ? undefined : `${positions[index]?.left ?? 12}px`,
+            top: isModal ? undefined : `${positions[index]?.top ?? 12}px`,
+          }"
         >
-          <AppIconButton
-            v-for="action in quickActions"
-            :key="action.id"
-            :label="action.label"
-            :disabled="action.disabled"
-            :data-menu-action="action.id"
-            variant="secondary"
-            @click="activate(action, level.depth, $event)"
+          <div
+            v-if="!level.depth && quickActions.length"
+            class="app-menu__quick-actions"
+            role="group"
+            :aria-label="$t('menus.navigationActions')"
           >
-            <component
-              :is="action.icon"
-              :size="18"
-              aria-hidden="true"
-            />
-          </AppIconButton>
-        </div>
-        <div class="app-menu__surface">
-          <header
-            v-if="(level.depth && drill) || (searchable && (!level.depth || drill))"
-            class="app-menu__header"
-            :class="{ 'app-menu__header--nested': level.depth }"
-          >
-            <button
-              v-if="level.depth && drill"
-              type="button"
-              class="app-menu__back"
-              @click="back(level.depth)"
+            <AppIconButton
+              v-for="action in quickActions"
+              :key="action.id"
+              :label="action.label"
+              :disabled="action.disabled"
+              :data-menu-action="action.id"
+              variant="secondary"
+              @click="activate(action, level.depth, $event)"
             >
-              <ChevronLeft
+              <component
+                :is="action.icon"
                 :size="18"
                 aria-hidden="true"
               />
-              <span>
-                {{ $t('menus.back') }}
-                <small>{{ level.label }}</small>
-              </span>
-            </button>
-            <AppInput
-              v-if="searchable && (!level.depth || drill)"
-              class="app-menu__search"
-              :id="`${menuId}-search-${level.depth}`"
-              v-model="query"
-              type="search"
-              :label="$t('menus.search')"
-              :placeholder="$t('menus.search')"
-              autocomplete="off"
-              size="s"
-              hide-label
+            </AppIconButton>
+          </div>
+          <div class="app-menu__surface">
+            <header
+              v-if="(level.depth && drill) || (searchable && (!level.depth || drill))"
+              class="app-menu__header"
+              :class="{ 'app-menu__header--nested': level.depth }"
             >
-              <template #trailing>
-                <AppIconButton
-                  :class="{ 'layout-hidden': !query }"
-                  :disabled="!query"
-                  :aria-hidden="!query || undefined"
-                  :label="$t('menus.clearSearch')"
-                  size="xs"
-                  @click="clearSearch"
-                >
-                  <X :size="16" />
-                </AppIconButton>
-              </template>
-            </AppInput>
-          </header>
-          <ul
-            :id="index === 0 ? menuId : `${menuId}-${level.depth}`"
-            role="menu"
-            :aria-label="level.label"
-            class="app-menu__list"
-            @pointerleave="leavePreview"
-            @scroll.passive="scrollPreview"
-          >
-            <li
-              v-for="item in level.items"
-              :key="item.id"
-              :role="item.kind === 'separator' ? 'separator' : 'none'"
-              :class="{
-                'app-menu__separator': item.kind === 'separator',
-                'app-menu__group-row': item.kind === 'group',
-              }"
+              <button
+                v-if="level.depth && drill"
+                type="button"
+                class="app-menu__back"
+                @click="back(level.depth)"
+              >
+                <ChevronLeft
+                  :size="18"
+                  aria-hidden="true"
+                />
+                <span>
+                  {{ $t('menus.back') }}
+                  <small>{{ level.label }}</small>
+                </span>
+              </button>
+              <AppInput
+                v-if="searchable && (!level.depth || drill)"
+                class="app-menu__search"
+                :id="`${menuId}-search-${level.depth}`"
+                v-model="query"
+                type="search"
+                :label="$t('menus.search')"
+                :placeholder="$t('menus.search')"
+                autocomplete="off"
+                size="s"
+                hide-label
+              >
+                <template #trailing>
+                  <AppIconButton
+                    :class="{ 'layout-hidden': !query }"
+                    :disabled="!query"
+                    :aria-hidden="!query || undefined"
+                    :label="$t('menus.clearSearch')"
+                    size="xs"
+                    @click="clearSearch"
+                  >
+                    <X :size="16" />
+                  </AppIconButton>
+                </template>
+              </AppInput>
+            </header>
+            <ul
+              :id="index === 0 ? menuId : `${menuId}-${level.depth}`"
+              role="menu"
+              :aria-label="level.label"
+              class="app-menu__list app-scroll-surface--compact"
+              @pointerleave="leavePreview"
+              @scroll.passive="scrollPreview"
             >
-              <span
-                v-if="item.kind === 'group'"
-                class="app-menu__group"
+              <li
+                v-for="item in level.items"
+                :key="item.id"
+                :role="item.kind === 'separator' ? 'separator' : 'none'"
+                :class="{
+                  'app-menu__separator': item.kind === 'separator',
+                  'app-menu__group-row': item.kind === 'group',
+                }"
               >
-                {{ item.label }}
-              </span>
-              <component
-                v-else-if="item.kind !== 'separator'"
-                :is="isLink(item) ? 'a' : 'button'"
-                v-tooltip.right.delayed="
-                  open && appearance.menuShortcutHints ? item.shortcut : undefined
-                "
-                :type="isLink(item) ? undefined : 'button'"
-                :href="linkHref(item)"
-                :data-menu-id="item.id"
-                tabindex="-1"
-                :role="item.checkType ? `menuitem${item.checkType}` : 'menuitem'"
-                :aria-checked="item.checkType ? !!item.checked : undefined"
-                :aria-disabled="item.disabled || undefined"
-                :aria-haspopup="item.children?.length ? 'menu' : undefined"
-                :aria-expanded="
-                  item.children?.length ? path[level.depth]?.id === item.id : undefined
-                "
-                :aria-controls="
-                  item.children?.length && path[level.depth]?.id === item.id
-                    ? `${menuId}-${level.depth + 1}`
-                    : undefined
-                "
-                :aria-owns="
-                  item.children?.length && path[level.depth]?.id === item.id && !drill
-                    ? `${menuId}-${level.depth + 1}`
-                    : undefined
-                "
-                class="app-menu__item"
-                :class="{ 'app-menu__item--danger': item.danger }"
-                @click="activate(item, level.depth, $event)"
-                @keydown.space="isLink(item) && activate(item, level.depth, $event)"
-                @pointermove="hover(item, level.depth, $event)"
-                @focus="focusedItemId = item.id"
-              >
-                <slot
-                  name="item-leading"
-                  :item="item"
+                <span
+                  v-if="item.kind === 'group'"
+                  class="app-menu__group"
                 >
-                  <component
-                    :is="item.icon"
-                    v-if="item.icon"
+                  {{ item.label }}
+                </span>
+                <component
+                  v-else-if="item.kind !== 'separator'"
+                  :is="isLink(item) ? 'a' : 'button'"
+                  v-tooltip.right.delayed="
+                    open && appearance.menuShortcutHints
+                      ? item.shortcutAction
+                        ? shortcutLabel(item.shortcutAction)
+                        : item.shortcut
+                      : undefined
+                  "
+                  :type="isLink(item) ? undefined : 'button'"
+                  :href="linkHref(item)"
+                  :data-menu-id="item.id"
+                  :tabindex="isModal && focusedItemId === item.id ? 0 : -1"
+                  :role="item.checkType ? `menuitem${item.checkType}` : 'menuitem'"
+                  :aria-checked="item.checkType ? !!item.checked : undefined"
+                  :aria-disabled="item.disabled || undefined"
+                  :aria-keyshortcuts="
+                    !item.disabled && item.shortcutAction
+                      ? shortcutAria(item.shortcutAction)
+                      : undefined
+                  "
+                  :aria-haspopup="item.children?.length ? 'menu' : undefined"
+                  :aria-expanded="
+                    item.children?.length ? path[level.depth]?.id === item.id : undefined
+                  "
+                  :aria-controls="
+                    item.children?.length && path[level.depth]?.id === item.id
+                      ? `${menuId}-${level.depth + 1}`
+                      : undefined
+                  "
+                  :aria-owns="
+                    item.children?.length && path[level.depth]?.id === item.id && !drill
+                      ? `${menuId}-${level.depth + 1}`
+                      : undefined
+                  "
+                  class="app-menu__item"
+                  :class="{ 'app-menu__item--danger': item.danger }"
+                  @click="activate(item, level.depth, $event)"
+                  @keydown.space="isLink(item) && activate(item, level.depth, $event)"
+                  @pointermove="hover(item, level.depth, $event)"
+                  @focus="focusedItemId = item.id"
+                >
+                  <slot
+                    name="item-leading"
+                    :item="item"
+                  >
+                    <component
+                      :is="item.icon"
+                      v-if="item.icon"
+                      :size="18"
+                      aria-hidden="true"
+                    />
+                  </slot>
+                  <span class="app-menu__text">
+                    <span class="app-menu__label">{{ item.label }}</span>
+                    <small v-if="item.description">{{ item.description }}</small>
+                  </span>
+                  <Check
+                    v-if="item.checked"
+                    class="app-menu__check"
                     :size="18"
                     aria-hidden="true"
                   />
-                </slot>
-                <span class="app-menu__text">
-                  <span class="app-menu__label">{{ item.label }}</span>
-                  <small v-if="item.description">{{ item.description }}</small>
-                </span>
-                <Check
-                  v-if="item.checked"
-                  class="app-menu__check"
-                  :size="18"
-                  aria-hidden="true"
-                />
-                <ChevronRight
-                  v-if="item.children?.length"
-                  :size="18"
-                  aria-hidden="true"
-                />
-              </component>
-            </li>
-          </ul>
-          <p
-            v-if="!level.items.length"
-            class="app-menu__empty"
-            role="status"
-          >
-            {{ $t('menus.noResults') }}
-          </p>
-          <slot name="footer" />
-        </div>
-      </section>
-    </div>
-  </Teleport>
+                  <ChevronRight
+                    v-if="item.children?.length"
+                    :size="18"
+                    aria-hidden="true"
+                  />
+                </component>
+              </li>
+            </ul>
+            <p
+              v-if="!level.items.length"
+              class="app-menu__empty"
+              role="status"
+            >
+              {{ $t('menus.noResults') }}
+            </p>
+            <slot name="footer" />
+          </div>
+        </section>
+      </div>
+    </Transition>
+  </component>
 </template>
 
 <style scoped>
 .app-menu {
+  --app-menu-transition-duration: var(--motion-enter-duration);
   position: fixed;
   inset: 0;
   z-index: var(--z-menu);
   pointer-events: none;
+  transition-property: opacity;
+  transition-duration: var(--app-menu-transition-duration);
+  transition-timing-function: var(--motion-ease);
 }
 .app-menu__panel {
   --menu-list-max: none;
@@ -984,6 +1021,12 @@ onBeforeUnmount(() => {
   max-height: calc(100dvh - 24px);
   pointer-events: auto;
   gap: var(--space-6);
+  transition:
+    var(--theme-transition),
+    transform var(--app-menu-transition-duration) var(--motion-ease);
+}
+.app-menu__panel:not([data-menu-depth='0']) {
+  animation: menu-branch-enter var(--motion-enter-duration) var(--motion-ease);
 }
 .app-menu__quick-actions {
   display: flex;
@@ -999,40 +1042,41 @@ onBeforeUnmount(() => {
   background: var(--overlay-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control-l);
-  box-shadow: var(--shadow-popover);
   transition: var(--theme-transition);
 }
-.app-menu {
-  animation: menu-layer-enter var(--motion-enter-duration) var(--motion-ease);
+.app-menu--modal,
+.app-menu--modal .app-menu__panel {
+  position: static;
+  max-height: none;
+  pointer-events: auto;
 }
-.app-menu__panel {
-  animation: menu-panel-enter var(--motion-enter-duration) var(--motion-ease);
+.app-menu--modal .app-menu__surface {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
-.app-menu--closing {
-  pointer-events: none;
+.menu-leave-active {
+  --app-menu-transition-duration: var(--motion-leave-duration);
+}
+.menu-enter-from,
+.menu-leave-to {
   opacity: 0;
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-leave-duration) var(--motion-ease);
 }
-.app-menu--closing .app-menu__panel {
-  pointer-events: none;
-  opacity: 0;
+.menu-enter-from .app-menu__panel,
+.menu-leave-to .app-menu__panel {
   transform: translateY(var(--space-4));
-  transition:
-    var(--theme-transition),
-    opacity var(--motion-leave-duration) var(--motion-ease),
-    transform var(--motion-leave-duration) var(--motion-ease);
 }
-@keyframes menu-layer-enter {
-  from {
-    opacity: 0;
-  }
+.menu-leave-active .app-menu__panel {
+  pointer-events: none;
 }
-@keyframes menu-panel-enter {
+@keyframes menu-branch-enter {
   from {
     opacity: 0;
     transform: translateY(var(--space-4));
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 .app-menu__header {

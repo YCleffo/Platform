@@ -41,13 +41,15 @@ const targetResourceTitle = ref('');
 const hasClipboard = ref(false);
 const clipboardText = ref('');
 const canCut = ref(false);
+let contextVersion = 0;
 
 const shareDialogOpen = ref(false);
 const shareUrl = ref('');
 const shareTitle = ref('');
 const qrContainerRef = ref<HTMLElement | null>(null);
 
-async function prepareItems({ target }: { target: HTMLElement }): Promise<void> {
+function prepareItems({ target }: { target: HTMLElement }): void {
+  const version = ++contextVersion;
   if (typeof window !== 'undefined' && window.getSelection) {
     selectedText.value = window.getSelection()?.toString().trim() ?? '';
   } else {
@@ -74,25 +76,22 @@ async function prepareItems({ target }: { target: HTMLElement }): Promise<void> 
 
   hasClipboard.value = false;
   clipboardText.value = '';
+  const isEditable = target.isContentEditable;
+  canCut.value = isEditable && selectedText.value.length > 0;
   if (
     typeof navigator !== 'undefined' &&
     navigator.clipboard &&
     typeof navigator.clipboard.readText === 'function'
   ) {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text && text.length > 0) {
+    void navigator.clipboard
+      .readText()
+      .then((text) => {
+        if (version !== contextVersion || !target.isConnected || !text) return;
         hasClipboard.value = true;
         clipboardText.value = text;
-      }
-    } catch {
-      // Clipboard permission denied or unavailable in sandbox
-    }
+      })
+      .catch(() => undefined);
   }
-
-  const isEditable =
-    target.isContentEditable || Boolean(target.closest('[contenteditable="true"]'));
-  canCut.value = isEditable && selectedText.value.length > 0;
 }
 
 const navigationActions = computed<MenuItem[]>(() => [
@@ -302,6 +301,7 @@ async function shareViaNavigator(): Promise<void> {
 
 <template>
   <AppContextMenu
+    document-wide
     :items="items"
     :quick-actions="navigationActions"
     :label="$t('menus.siteContext')"

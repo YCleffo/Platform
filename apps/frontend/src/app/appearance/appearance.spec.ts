@@ -17,6 +17,22 @@ afterEach(() => {
 });
 
 describe('appearance preferences', () => {
+  it('defaults to no card outlines, persists enabling them and resets back to off', () => {
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ cardOutlines: 'true' }));
+    stop = initAppearance();
+    const root = document.documentElement;
+    const prefs = useAppearance();
+    expect(prefs.appearance.cardOutlines).toBe(false);
+    expect(root.hasAttribute('data-card-outlines')).toBe(false);
+    prefs.updateAppearance({ cardOutlines: true });
+    expect(root.hasAttribute('data-card-outlines')).toBe(true);
+    stop = initAppearance();
+    expect(prefs.appearance.cardOutlines).toBe(true);
+    prefs.resetAppearance();
+    expect(prefs.appearance.cardOutlines).toBe(false);
+    expect(root.hasAttribute('data-card-outlines')).toBe(false);
+  });
+
   it('previews palettes without persisting a choice or creating undo entries', () => {
     localStorage.removeItem(APPEARANCE_KEY);
     stop = initAppearance();
@@ -134,6 +150,7 @@ describe('appearance preferences', () => {
     const value = normalizeAppearance({
       fontScale: 99,
       spacingScale: -1,
+      blockGap: 999,
       themeDuration: 'url(https://invalid)',
       radiusScale: NaN,
       density: 'unknown',
@@ -142,6 +159,7 @@ describe('appearance preferences', () => {
     });
     expect(value.fontScale).toBe(1.4);
     expect(value.spacingScale).toBe(0.75);
+    expect(value.blockGap).toBe(24);
     expect(value.themeDuration).toBe(DEFAULT_APPEARANCE.themeDuration);
     expect(value.radiusScale).toBe(1);
     expect(value.density).toBe('comfortable');
@@ -153,6 +171,7 @@ describe('appearance preferences', () => {
     const value = normalizeAppearance({
       fontScale: 1.03,
       spacingScale: 1.03,
+      blockGap: 7.6,
       radiusScale: 0.12,
       buttonPaddingX: 16.6,
       buttonPaddingY: 9.4,
@@ -162,6 +181,7 @@ describe('appearance preferences', () => {
     expect(value).toMatchObject({
       fontScale: 1.05,
       spacingScale: 1.05,
+      blockGap: 8,
       radiusScale: 0.1,
       buttonPaddingX: 17,
       buttonPaddingY: 9,
@@ -174,6 +194,24 @@ describe('appearance preferences', () => {
     const prefs = useAppearance();
     expect(prefs.appearance.fontScale).toBe(1.05);
     expect(document.documentElement.style.getPropertyValue('--ui-font-scale')).toBe('1.05');
+  });
+
+  it('persists and resets the block gap independently of overall spacing', () => {
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ spacingScale: 0.75 }));
+    stop = initAppearance();
+    const prefs = useAppearance();
+    const style = document.documentElement.style;
+    expect(prefs.appearance.blockGap).toBe(12);
+    expect(style.getPropertyValue('--gap-blocks')).toBe('12px');
+    prefs.updateAppearance({ blockGap: 4 });
+    expect(style.getPropertyValue('--gap-blocks')).toBe('4px');
+    expect(style.getPropertyValue('--ui-spacing-scale')).toBe('0.75');
+    stop = initAppearance();
+    expect(prefs.appearance.blockGap).toBe(4);
+    prefs.applyPreset('compact');
+    expect(prefs.appearance.blockGap).toBe(8);
+    prefs.resetAppearance();
+    expect(style.getPropertyValue('--gap-blocks')).toBe('12px');
   });
 
   it('restores and synchronizes CSS, persists changes and resets defaults', () => {

@@ -83,18 +83,16 @@ def migrate(plane: str) -> None:
             "--entrypoint", "php", "backend", "/app/bin/migrate-database.php",
         ]).strip())
     else:
-        # The HTTP container carries only the runtime login. Resolve owner credentials
-        # from the database container for this one migration process, never its workers.
+        # Use the Commercial image with the database owner's credentials for this process.
         owner_url = ("postgresql://" + quote(database_env["POSTGRES_USER"], safe="") + ":"
                      + quote(database_env["POSTGRES_PASSWORD"], safe="") + "@control-postgres:5432/"
                      + quote(database_env["POSTGRES_DB"], safe="") + "?serverVersion=18&charset=utf8")
         output = command(
             [
                 "docker",
-                "exec",
+                "compose", "--profile", "control", "run", "--rm", "--no-deps", "-T",
                 "-e", "CONTROL_DATABASE_URL=" + owner_url,
-                container("control-plane"),
-                "php",
+                "--entrypoint", "php", "control-plane",
                 "bin/console",
                 "doctrine:migrations:migrate",
                 "--no-interaction",

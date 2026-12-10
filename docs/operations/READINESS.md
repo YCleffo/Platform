@@ -1,5 +1,7 @@
 # Условия выпуска Platform
 
+Русский · [English](READINESS.en.md)
+
 `/health/live` проверяет только процесс. `/health/ready` проверяет схему БД, Redis и свежесть heartbeat
 включённых scheduler/email/media workers; он не выполняет S3-запросы и не должен зависеть от доступности
 объектного хранилища. Готовность S3 проверяется отдельно через `/health/storage`, чтобы деградация Storage

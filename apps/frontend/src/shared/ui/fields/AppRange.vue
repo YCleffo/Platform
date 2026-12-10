@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import { AppIcon, RotateCw } from '@/shared/ui/icons';
+import { RotateCw } from '@/shared/ui/icons';
 import { computed, ref, watch } from 'vue';
+import AppStepButton from './AppStepButton.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -97,19 +98,13 @@ function change(delta: number): void {
       </AppIconButton>
     </div>
     <div class="app-range__track">
-      <AppIconButton
+      <AppStepButton
         class="app-range__step"
-        variant="secondary"
-        size="xs"
-        :label="$t('appearance.decrease', { label })"
+        direction="down"
+        :field-label="label"
         :disabled="disabled || model <= min"
         @click="change(-1)"
-      >
-        <AppIcon
-          name="minus"
-          :size="16"
-        />
-      </AppIconButton>
+      />
       <div class="app-range__slider">
         <span
           class="app-range__rail"
@@ -140,6 +135,7 @@ function change(delta: number): void {
           class="app-range__value-track"
           aria-hidden="true"
         >
+          <span class="app-range__thumb" />
           <output
             class="app-range__value"
             :for="id"
@@ -148,19 +144,13 @@ function change(delta: number): void {
           </output>
         </span>
       </div>
-      <AppIconButton
+      <AppStepButton
         class="app-range__step"
-        variant="secondary"
-        size="xs"
-        :label="$t('appearance.increase', { label })"
+        direction="up"
+        :field-label="label"
         :disabled="disabled || model >= max"
         @click="change(1)"
-      >
-        <AppIcon
-          name="plus"
-          :size="16"
-        />
-      </AppIconButton>
+      />
     </div>
     <p
       v-if="description"
@@ -201,18 +191,38 @@ function change(delta: number): void {
   font-weight: var(--type-body-medium-emphasis-weight);
 }
 .app-range__value-track {
+  --range-thumb-scale: 1;
+  --range-value-scale: 1;
+  --range-value-visibility: hidden;
+  --range-value-opacity: 0;
   position: absolute;
   z-index: 1;
   inset: 50% var(--range-thumb-inset) auto;
   pointer-events: none;
+}
+.app-range__thumb {
+  position: absolute;
+  left: var(--range-progress);
+  inline-size: var(--range-thumb-size);
+  block-size: var(--range-thumb-size);
+  translate: -50% -50%;
+  scale: var(--range-thumb-scale);
+  border: var(--range-thumb-stroke) solid var(--focus-border);
+  border-radius: var(--radius-circle);
+  background: var(--surface);
+  transition:
+    var(--theme-transition),
+    scale var(--motion-fast-duration) var(--motion-ease);
 }
 .app-range__value {
   position: absolute;
   left: var(--range-progress);
   bottom: calc(var(--range-thumb-inset) + var(--space-4));
   translate: -50% 0;
-  visibility: hidden;
-  opacity: 0;
+  scale: var(--range-value-scale);
+  transform-origin: center bottom;
+  visibility: var(--range-value-visibility);
+  opacity: var(--range-value-opacity);
   padding: var(--space-4) var(--space-6);
   background: var(--surface-2);
   border: var(--control-stroke) solid var(--border);
@@ -227,19 +237,24 @@ function change(delta: number): void {
   white-space: nowrap;
   transition:
     var(--theme-transition),
+    scale var(--motion-fast-duration) var(--motion-ease),
     opacity var(--motion-fast-duration) var(--motion-ease),
     visibility var(--motion-fast-duration) var(--motion-ease);
 }
-.app-range--pressed .app-range__value,
-.app-range__slider:has(input:enabled:is(:focus-visible, :active)) .app-range__value {
-  visibility: visible;
-  opacity: 1;
-}
 @media (hover: hover) {
-  .app-range__slider:hover:has(input:enabled) .app-range__value {
-    visibility: visible;
-    opacity: 1;
+  :where(.app-range__slider:hover:has(input:enabled)) .app-range__value-track {
+    --range-thumb-scale: 1.16;
+    --range-value-scale: 1.07;
+    --range-value-visibility: visible;
+    --range-value-opacity: 1;
   }
+}
+.app-range--pressed .app-range__value-track,
+.app-range__slider:has(input:enabled:is(:focus-visible, :active)) .app-range__value-track {
+  --range-thumb-scale: 1.3;
+  --range-value-scale: 1.15;
+  --range-value-visibility: visible;
+  --range-value-opacity: 1;
 }
 .app-range__track {
   display: flex;
@@ -301,16 +316,14 @@ function change(delta: number): void {
   width: var(--range-thumb-size);
   height: var(--range-thumb-size);
   margin-top: calc((var(--range-rail-size) - var(--range-thumb-size)) / 2);
-  border: var(--range-thumb-stroke) solid var(--focus-border);
-  border-radius: var(--radius-circle);
-  background: var(--surface);
+  border: 0;
+  background: transparent;
 }
 .app-range input::-moz-range-thumb {
-  width: calc(var(--range-thumb-size) - 2 * var(--range-thumb-stroke));
-  height: calc(var(--range-thumb-size) - 2 * var(--range-thumb-stroke));
-  border: var(--range-thumb-stroke) solid var(--focus-border);
-  border-radius: var(--radius-circle);
-  background: var(--surface);
+  width: var(--range-thumb-size);
+  height: var(--range-thumb-size);
+  border: 0;
+  background: transparent;
 }
 .app-range input:focus-visible {
   outline: var(--focus-outline);
@@ -339,7 +352,8 @@ function change(delta: number): void {
   }
 }
 @media (forced-colors: active) {
-  .app-range__rail {
+  .app-range__rail,
+  .app-range__thumb {
     display: none;
   }
   .app-range input {

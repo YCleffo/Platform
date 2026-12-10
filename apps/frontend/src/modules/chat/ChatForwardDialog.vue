@@ -21,7 +21,7 @@ const emit = defineEmits<{
     :title="chatT('forwardingTitle')"
     size="s"
   >
-    <div class="uchat__contact-list">
+    <div class="uchat__contact-list app-scroll-surface--compact">
       <AppButton
         v-for="room in rooms"
         :key="room.id"

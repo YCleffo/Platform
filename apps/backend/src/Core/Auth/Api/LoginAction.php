@@ -37,6 +37,6 @@ final readonly class LoginAction
                 ->withHeader('WWW-Authenticate', 'Bearer');
         }
 
-        return $responses->success($result->toArray());
+        return BrowserRefreshCookie::success($request, $responses, $result->toArray());
     }
 }

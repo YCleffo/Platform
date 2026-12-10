@@ -16,6 +16,7 @@ use App\Activity\Application\ActivityPayload;
 use App\Activity\Application\ActivityPluginCatalogService;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityQuestionBankService;
+use App\Activity\Application\TypingIncentive;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionRepository;
@@ -469,9 +470,16 @@ final class Platform10And11DomainTest extends TestCase
         $student = $this->identity(self::STUDENT_ACCOUNT_ID, self::STUDENT_PERSON_ID);
         $author = $this->identity(self::TEACHER_ACCOUNT_ID, self::TEACHER_PERSON_ID);
 
-        $makeEngineForAttempt = function (string $state, string $policyName, ?string $dueAt, bool $published = false): ActivityEngineService {
+        $makeEngineForAttempt = function (
+            string $state,
+            string $policyName,
+            ?string $dueAt,
+            bool $published = false,
+            bool $selfAuthored = false,
+        ): ActivityEngineService {
             $policy = $this->createMock(ActivityDomainPolicyInterface::class);
             $policy->method('canAccessParticipantAttempt')->willReturn(true);
+            $policy->method('canReviewParticipantAttempt')->willReturn($selfAuthored);
 
             $db = $this->makeRoutingDb(
                 oneHandler: static fn(string $sql): ?array => str_contains($sql, 'FROM activity.attempts a')
@@ -479,7 +487,7 @@ final class Platform10And11DomainTest extends TestCase
                         'id' => self::ATTEMPT_ID,
                         'activityId' => self::ACTIVITY_ID,
                         'versionId' => self::VERSION_PINNED_ID,
-                        'assignmentId' => self::ASSIGNMENT_ID,
+                        'assignmentId' => $selfAuthored ? null : self::ASSIGNMENT_ID,
                         'participantPersonId' => self::STUDENT_PERSON_ID,
                         'state' => $state,
                         'revision' => 2,
@@ -516,7 +524,7 @@ final class Platform10And11DomainTest extends TestCase
                         'reviewNotes' => null,
                         'pluginCode' => 'platform-logic',
                         'activityTitle' => 'Logic',
-                        'authorPersonId' => self::TEACHER_PERSON_ID,
+                        'authorPersonId' => $selfAuthored ? self::STUDENT_PERSON_ID : self::TEACHER_PERSON_ID,
                         'versionRevealPolicy' => $policyName,
                         'versionConfigJson' => json_encode(['revealAnswersPolicy' => $policyName], JSON_THROW_ON_ERROR),
                         'assignmentDueAt' => $dueAt,
@@ -545,6 +553,13 @@ final class Platform10And11DomainTest extends TestCase
         $authorBreakdown = $this->firstBreakdown($resAuthor);
         $this->assertArrayHasKey('_answerKey', $authorEx);
         $this->assertSame('8', $authorBreakdown['expected']);
+
+        // A self-authored practice attempt does not inherit reviewer disclosure.
+        $resSelfAuthored = $makeEngineForAttempt('IN_PROGRESS', 'after_grading', null, selfAuthored: true)
+            ->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
+        $selfExercise = ActivityPayload::assoc($resSelfAuthored['exercise'] ?? null);
+        $this->assertArrayNotHasKey('_answerKey', $selfExercise);
+        $this->assertArrayNotHasKey('_explanations', $selfExercise);
 
         // 3. 'after_grading' reveals answers when evaluated results are published.
         $resPending = $makeEngineForAttempt('PENDING_REVIEW', 'after_grading', null)->getAttempt($student, self::ORG_ID, self::ATTEMPT_ID);
@@ -671,11 +686,29 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertSame('Needs more detail', $meta['notes']);
     }
 
+    public function testTypingIncentiveUsesVerifiedCharactersAndConfiguredAmount(): void
+    {
+        $metrics = ['mode' => 'words', 'submode' => 'time', 'correctChars' => 28];
+        $result = ['passed' => true, 'metrics' => $metrics];
+        self::assertSame(1, TypingIncentive::award(null, $result));
+        self::assertSame(3, TypingIncentive::award(3, $result));
+        self::assertSame(0, TypingIncentive::award(0, $result));
+        self::assertSame(0, TypingIncentive::award('3', $result));
+        self::assertSame(0, TypingIncentive::award(3, [
+            'passed' => true, 'metrics' => array_replace($metrics, ['submode' => 'custom']),
+        ]));
+        self::assertSame(0, TypingIncentive::award(3, [
+            'passed' => true, 'metrics' => array_replace($metrics, ['correctChars' => 19]),
+        ]));
+    }
+
     public function testGate03ExpiredAttemptPersistsBeforeThrowingAndCasRevisionIsRequired(): void
     {
         $student = $this->identity(self::STUDENT_ACCOUNT_ID, self::STUDENT_PERSON_ID);
         $committedSql = [];
         $txCommitted = false;
+        $evaluations = [];
+        $typed = 'an example saved from the typing exercise';
 
         $db = $this->makeRoutingDb(
             oneHandler: static fn(string $sql): ?array => str_contains($sql, 'FROM activity.attempts')
@@ -685,8 +718,8 @@ final class Platform10And11DomainTest extends TestCase
                     'expires_at' => '2020-01-01T00:00:00+00:00',
                     'activityId' => self::ACTIVITY_ID,
                     'cfgJson' => '{}',
-                    'exJson' => '{}',
-                    'ansJson' => '{}',
+                    'exJson' => json_encode(['promptText' => $typed, 'mode' => 'words', 'submode' => 'time']),
+                    'ansJson' => json_encode(['typedText' => $typed, 'elapsedSeconds' => 8]),
                     'telJson' => '{}',
                     'pluginCode' => 'platform-typing',
                     'authorPersonId' => self::TEACHER_PERSON_ID,
@@ -694,8 +727,11 @@ final class Platform10And11DomainTest extends TestCase
                     'passingScorePercent' => 60,
                 ]
                 : null,
-            executeHandler: static function (string $sql, array $params) use (&$committedSql): int {
+            executeHandler: static function (string $sql, array $params) use (&$committedSql, &$evaluations): int {
                 $committedSql[] = $sql;
+                if (str_contains($sql, "state = 'EXPIRED'") && is_string($params[':ev'] ?? null)) {
+                    $evaluations[] = json_decode($params[':ev'], true, flags: JSON_THROW_ON_ERROR);
+                }
                 return 1;
             },
             txCallback: static function (callable $fn) use (&$txCommitted): mixed {
@@ -738,6 +774,9 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertTrue(
             array_reduce($committedSql, static fn(bool $carry, string $s): bool => $carry || str_contains($s, "state = 'EXPIRED'"), false),
         );
+        $this->assertCount(1, $evaluations);
+        $this->assertSame(strlen($typed), $evaluations[0]['metrics']['correctChars']);
+        $this->assertSame(1, $evaluations[0]['metrics']['incentiveCurrency']);
 
         // 3. Expired submitAttempt commits EXPIRED update BEFORE throwing 409 attempt_expired
         $txCommitted = false;

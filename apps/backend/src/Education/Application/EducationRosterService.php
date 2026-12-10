@@ -29,7 +29,7 @@ final readonly class EducationRosterService
     ) {}
 
     /** @return array<string,mixed> */
-    public function header(Scope $scope, DateTimeImmutable $now): array
+    public function header(Scope $scope, DateTimeImmutable $now, bool $includeUnread = true): array
     {
         $profile = $this->store->profile($scope);
         if ($profile !== null) {
@@ -40,7 +40,7 @@ final readonly class EducationRosterService
             $avatarId = null;
         }
         $hour = (int) $now->format('G');
-        return [
+        $header = [
             'displayName' => $profile['displayName'] ?? $this->access->personName($scope->personId),
             'avatarFileId' => $avatarId,
             'personId' => $scope->personId,
@@ -49,8 +49,11 @@ final readonly class EducationRosterService
             'greeting' => $hour < 6 ? 'night' : ($hour < 12 ? 'morning' : ($hour < 18 ? 'afternoon' : 'evening')),
             'locale' => $scope->locale,
             'timezone' => $scope->timezone,
-            'unreadCount' => $this->notificationEngine?->unreadCount($scope->organizationId, $scope->personId, $scope->accountId) ?? 0,
         ];
+        if ($includeUnread) {
+            $header['unreadCount'] = $this->notificationEngine?->unreadCount($scope->organizationId, $scope->personId, $scope->accountId) ?? 0;
+        }
+        return $header;
     }
 
     /**

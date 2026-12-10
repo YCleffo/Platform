@@ -1,0 +1,16 @@
+flowchart TD
+  Request[Data subject request] --> Identity[Verify identity or representation]
+  Identity --> Scope[Check permissions, purposes, and scope]
+  Scope --> Register[Request, deadlines, and audit history]
+  Register --> Kind{Processing type}
+  Kind --> Export[Export or correct data through contributors]
+  Kind --> Consent[Grant or withdraw consent with immutable evidence]
+  Kind --> Termination[Block or terminate processing]
+  Kind --> Retention[Evaluate retention under explicit policy]
+  Retention --> Hold{Legal hold or duty to retain?}
+  Hold -->|Yes| Preserve[Preserve protected history]
+  Hold -->|No| Erasure[Durable erasure case and items]
+  Erasure --> Policy{Authorized executor and evidence policy?}
+  Policy -->|No| Blocked[Block execution until configured]
+  Policy -->|Yes| Execute[Bounded operation, evidence, and legal package]
+  Execute --> Complete[Complete, retry, or recover without duplicate effects]

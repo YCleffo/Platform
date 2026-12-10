@@ -9,6 +9,8 @@ final class SecurityAction
     public const LOGIN_SUCCESS = 'auth.login.succeeded';
     public const LOGIN_FAILED = 'auth.login.failed';
     public const PASSWORD_CHANGED = 'auth.password.changed';
+    public const PASSWORD_CONFIRMED = 'auth.password.confirmed';
+    public const PASSWORD_CONFIRMATION_FAILED = 'auth.password.confirmation_failed';
     public const SESSION_CREATED = 'auth.session.created';
     public const SESSION_REVOKED = 'auth.session.revoked';
     public const SESSION_REVOKED_ALL = 'auth.session.revoked_all';
@@ -72,6 +74,8 @@ final class SecurityAction
             self::LOGIN_SUCCESS,
             self::LOGIN_FAILED,
             self::PASSWORD_CHANGED,
+            self::PASSWORD_CONFIRMED,
+            self::PASSWORD_CONFIRMATION_FAILED,
             self::SESSION_CREATED,
             self::SESSION_REVOKED,
             self::SESSION_REVOKED_ALL,

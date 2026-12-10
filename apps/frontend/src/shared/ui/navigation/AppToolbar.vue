@@ -82,9 +82,9 @@ const props = withDefaults(defineProps<Props>(), {
   min-width: 0;
 }
 
-.app-toolbar__filters--equal {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+.app-toolbar__filters--equal > :slotted(*) {
+  flex: 1 1 min(100%, 12rem);
+  min-inline-size: 0;
 }
 
 .app-toolbar__summary {

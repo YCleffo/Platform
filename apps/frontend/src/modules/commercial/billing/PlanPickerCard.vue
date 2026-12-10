@@ -64,6 +64,7 @@ const savePaymentMethod = defineModel<boolean>('savePaymentMethod', { required: 
         :model-value="subscription ? changeQuantity : quantity"
         :label="$t('billing.quantity')"
         type="number"
+        stepper
         min="1"
         size="m"
         :disabled="!canManage || actionBusy"

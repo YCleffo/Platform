@@ -1,5 +1,7 @@
 # Конфигурация и секреты
 
+Русский · [English](ENVIRONMENT.en.md)
+
 Корневой `.env` хранит локальную конфигурацию и исключён из Git и проектного архива. `scripts/init-env.ps1` сохраняет заполненные значения, генерирует отсутствующие секреты криптографическим генератором и ограничивает доступ к файлу текущим пользователем Windows и SYSTEM.
 
 Для staging и production используйте шаблон [.env.prod.example](../../.env.prod.example) вместе с переопределением [compose.prod.yaml](../../compose.prod.yaml) (неизменяемые `prod`/`app` образы, `APP_DEBUG=0`, отключённый Mailpit, снятые host-порты БД/Redis, Redis с обязательным паролем и ограничения CPU/RAM/pids) и примером обратного прокси [infra/proxy/Caddyfile.example](../../infra/proxy/Caddyfile.example) с HSTS, CSP и лимитами тела. Не переносите development-ключи, `TRUSTED_PROXIES=""` или `LOCAL_MAIL_ENABLED=true` в промышленное окружение.
@@ -52,10 +54,11 @@ CI генерирует собственные значения на каждо�
 
 | Скрипт | Когда использовать |
 | --- | --- |
-| `scripts/first-start.ps1` | Первичная сборка и запуск постоянных сервисов, установка зависимостей и миграции |
+| `scripts/first-start.ps1` | Первичная подготовка, миграции, запуск постоянных сервисов и Vite |
+| `scripts/start-frontend.ps1` | Запустить Vite в фоне на `127.0.0.1:5173`. Параметр `-InstallDependencies` устанавливает зависимости, если они отсутствуют |
 | `scripts/init-env.ps1` | Дополнить `.env` недостающими параметрами и секретами, сохранив существующие значения |
 | `scripts/db-status.ps1` | Прочитать состояние сервисов и сверить обе живые схемы, историю миграций и DBML |
-| `scripts/database/migrate.py` | Применить миграции для аргумента `core`, `commercial` или `all` через постоянные контейнеры |
+| `scripts/database/migrate.py` | Применить миграции для аргумента `core`, `commercial` или `all` в одноразовых контейнерах |
 | `scripts/change-platform-db-password.ps1` | Согласованно сменить пароль Core и обновить зависимые сервисы |
 | `scripts/change-control-db-password.ps1` | Согласованно сменить пароль Commercial и обновить зависимые сервисы |
 | `scripts/restore-db.ps1` | Явно восстановить указанную БД из конкретного дампа специального формата PostgreSQL |

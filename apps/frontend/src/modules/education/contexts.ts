@@ -1,7 +1,7 @@
 import type { EducationContext } from './api';
 
 const EDUCATION_REDIRECT_PATTERN =
-  /^\/(parent|education\/parent-activate|education\/contexts|today|calendar|people|messages|more|lessons|groups|students|student|programs|devices|materials|notifications|attention|homework)(?:[/?#]|$)/;
+  /^\/(parent|education\/(?:parent-activate|contexts|profile)|today|calendar|people|messages|more|lessons|groups|students|student|programs|devices|materials|notifications|attention|homework)(?:[/?#]|$)/;
 
 export function isEducationActivationTarget(path: string): boolean {
   return /^\/(parent\/activate|education\/student-activate)(?:[?#]|$)/.test(path);

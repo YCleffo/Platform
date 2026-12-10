@@ -10,6 +10,7 @@ import {
   watchEffect,
 } from 'vue';
 import AppTemporalPicker from './AppTemporalPicker.vue';
+import AppStepButton from './AppStepButton.vue';
 import type { TemporalMode } from '@/shared/formatting/temporal';
 import { matchesShortcut, shortcutAria } from '@/shared/navigation/shortcuts';
 import { defaultTextLimit } from '@/shared/validation/textLimits';
@@ -29,7 +30,12 @@ interface Props {
   invalid?: boolean;
   required?: boolean;
   disabled?: boolean;
+  readonly?: boolean;
   size?: 's' | 'm' | 'l';
+  min?: number | string;
+  max?: number | string;
+  step?: number | string;
+  stepper?: boolean;
   multiline?: boolean;
   ruled?: boolean;
   maxlength?: number | string;
@@ -50,7 +56,12 @@ const props = withDefaults(defineProps<Props>(), {
   invalid: false,
   required: false,
   disabled: false,
+  readonly: false,
   size: 'm',
+  min: undefined,
+  max: undefined,
+  step: undefined,
+  stepper: false,
   multiline: false,
   ruled: false,
   maxlength: undefined,
@@ -82,6 +93,37 @@ const temporal = computed<TemporalMode | null>(() =>
 const controlEl = computed<HTMLInputElement | HTMLTextAreaElement | null>(() =>
   props.multiline ? textareaEl.value : inputEl.value,
 );
+const showStepper = computed(
+  () => props.stepper && !props.multiline && props.type === 'number' && props.step !== 'any',
+);
+
+function atLimit(direction: 'down' | 'up', value: number): boolean {
+  const limit = direction === 'down' ? props.min : props.max;
+  if (limit === undefined || limit === '' || !Number.isFinite(value)) return false;
+  return direction === 'down' ? value <= Number(limit) : value >= Number(limit);
+}
+
+function stepDisabled(direction: 'down' | 'up'): boolean {
+  return (
+    props.disabled ||
+    props.readonly ||
+    atLimit(direction, model.value === '' ? NaN : Number(model.value))
+  );
+}
+
+function stepNumber(direction: 'down' | 'up', event: MouseEvent): void {
+  const element = inputEl.value;
+  if (!element || stepDisabled(direction) || !showStepper.value) return;
+  const previous = element.value;
+  if (direction === 'down') element.stepDown();
+  else element.stepUp();
+  if (element.value === previous) return;
+  element.dispatchEvent(new Event('input', { bubbles: true }));
+  element.dispatchEvent(new Event('change', { bubbles: true }));
+  if (event.currentTarget === document.activeElement && atLimit(direction, element.valueAsNumber)) {
+    element.focus({ preventScroll: true });
+  }
+}
 
 function syncRules(): void {
   if (ruleHeight.value && textareaEl.value) {
@@ -282,8 +324,10 @@ onBeforeUnmount(() => {
           'app-input__control--error': controlInvalid,
           'app-input__control--disabled': disabled,
           'app-input__control--multiline': multiline,
+          'app-input__control--temporal': temporal,
           'app-input__control--ruled': showRules,
           'app-input__control--autogrow': multiline && autoGrow,
+          'app-input__control--stepper': showStepper,
         },
       ]"
     >
@@ -316,6 +360,15 @@ onBeforeUnmount(() => {
       >
         <slot name="leading" />
       </span>
+      <AppStepButton
+        v-if="showStepper"
+        class="app-input__step"
+        direction="down"
+        variant="ghost"
+        :field-label="label"
+        :disabled="stepDisabled('down')"
+        @click="stepNumber('down', $event)"
+      />
       <input
         v-if="!multiline"
         ref="inputEl"
@@ -325,6 +378,9 @@ onBeforeUnmount(() => {
         class="app-input__native"
         :type="temporal ? 'text' : type"
         :maxlength="textLimit"
+        :min="min"
+        :max="max"
+        :step="step"
         :placeholder="
           placeholder ??
           picker?.placeholder ??
@@ -340,6 +396,7 @@ onBeforeUnmount(() => {
         :inputmode="inputmode ?? (temporal ? 'numeric' : undefined)"
         :required="required"
         :disabled="disabled"
+        :readonly="readonly"
         :aria-invalid="controlInvalid ? 'true' : 'false'"
         :aria-describedby="ariaDescribedBy"
         @beforeinput="separateTemporalDigits"
@@ -367,6 +424,7 @@ onBeforeUnmount(() => {
         :autocomplete="autocomplete"
         :required="required"
         :disabled="disabled"
+        :readonly="readonly"
         :aria-invalid="controlInvalid ? 'true' : 'false'"
         :aria-describedby="ariaDescribedBy"
         @input="resizeTextarea"
@@ -381,10 +439,19 @@ onBeforeUnmount(() => {
         :input="inputEl"
         :mode="temporal"
         :disabled="disabled"
-        :readonly="attrs.readonly !== undefined && attrs.readonly !== false"
-        :min="typeof attrs.min === 'string' ? attrs.min : undefined"
-        :max="typeof attrs.max === 'string' ? attrs.max : undefined"
-        :step="attrs.step === undefined ? undefined : Number(attrs.step)"
+        :readonly="readonly"
+        :min="typeof min === 'string' ? min : undefined"
+        :max="typeof max === 'string' ? max : undefined"
+        :step="step === undefined ? undefined : Number(step)"
+      />
+      <AppStepButton
+        v-if="showStepper"
+        class="app-input__step"
+        direction="up"
+        variant="ghost"
+        :field-label="label"
+        :disabled="stepDisabled('up')"
+        @click="stepNumber('up', $event)"
       />
       <span
         v-if="$slots.trailing"
@@ -580,6 +647,32 @@ onBeforeUnmount(() => {
 
 input.app-input__native {
   padding: var(--app-input-padding-block) 0;
+}
+
+.app-input__control--stepper {
+  gap: var(--space-4);
+  padding-inline: var(--space-4);
+}
+
+.app-input__control--temporal {
+  /* Affix targets can extend to the outer field edge, but their paint stays inside the stroke. */
+  overflow: clip;
+}
+
+.app-input__step {
+  margin-block: calc(-1 * var(--control-stroke));
+}
+
+.app-input__control--stepper input {
+  appearance: textfield;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-input__control--stepper input::-webkit-inner-spin-button,
+.app-input__control--stepper input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 .app-input__control:has(> .app-input__affix--trailing)

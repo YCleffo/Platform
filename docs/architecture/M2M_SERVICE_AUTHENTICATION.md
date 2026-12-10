@@ -1,5 +1,7 @@
 # Сервисная аутентификация M2M
 
+Русский · [English](M2M_SERVICE_AUTHENTICATION.en.md)
+
 Человеческие и машинные субъекты безопасности разделены. Человеческий `Account` использует существующие сессии и требует активного `Person`; аккаунты `service` и `system` не могут использовать этот вход. Машинная аутентификация Core возвращает `ServiceIdentity`, а не `AuthenticatedIdentity`. Машинная аутентификация Control Plane возвращает `DeploymentIdentity`, а не сессию Control User. Core Account и Control User — разные субъекты безопасности.
 
 ## Учётные данные и транспорт

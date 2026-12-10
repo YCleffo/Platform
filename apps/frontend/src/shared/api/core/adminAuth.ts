@@ -1,6 +1,7 @@
 import { ApiError, ApiResponseError, NetworkError, RequestAbortedError } from '@/shared/api/errors';
 import type { CoreAdminTokens } from '@/core/admin/session';
 import { coreClientHeaders } from '@/core/admin/clientInstance';
+import { browserTab } from '@/core/admin/browserSession';
 import { i18n } from '@/shared/i18n';
 import { isRequestOptions, type RequestOptionsJson } from '@/shared/webauthn';
 
@@ -17,6 +18,9 @@ export interface CoreAdminLoginResult extends Partial<CoreAdminTokens> {
   status: 'authenticated' | 'mfa_required' | 'password_change_required';
   challengeToken?: string;
   allowedFactors?: string[];
+}
+export interface CoreBrowserSession extends CoreAdminTokens {
+  identity: CoreAdminIdentity;
 }
 
 export type CoreMfaRecoveryResult =
@@ -65,18 +69,38 @@ function validTokens(data: unknown): boolean {
     )
   );
 }
+function validIdentity(value: unknown): value is CoreAdminIdentity {
+  return (
+    object(value) &&
+    object(value.account) &&
+    typeof value.account.id === 'string' &&
+    (value.account.personId === null || typeof value.account.personId === 'string') &&
+    Array.isArray(value.roles) &&
+    value.roles.every((role) => typeof role === 'string') &&
+    Array.isArray(value.permissions) &&
+    value.permissions.every((permission) => typeof permission === 'string') &&
+    typeof value.sessionId === 'string'
+  );
+}
 
 interface CoreEnvelope<T> {
   status: 'success';
   data: T;
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+async function request<T>(path: string, init: RequestInit, browserId?: string | null): Promise<T> {
   const headers = new Headers(init.headers);
   for (const [key, value] of Object.entries(coreClientHeaders())) headers.set(key, value);
+  const tab = browserId === undefined ? await browserTab() : browserId;
+  if (tab) headers.set('X-Platform-Browser-Tab', tab);
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, { ...init, headers });
+    response = await fetch(`/api${path}`, {
+      ...init,
+      headers,
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
   } catch {
     if (init.signal?.aborted) throw new RequestAbortedError();
     throw new NetworkError();
@@ -303,32 +327,39 @@ export const coreAdminAuth = {
       method: 'GET',
       headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
       signal,
-    }).then((data) =>
-      expectData(
-        data,
-        (value) =>
-          object(value) &&
-          object(value.account) &&
-          typeof value.account.id === 'string' &&
-          (value.account.personId === null || typeof value.account.personId === 'string') &&
-          Array.isArray(value.roles) &&
-          value.roles.every((role) => typeof role === 'string') &&
-          Array.isArray(value.permissions) &&
-          value.permissions.every((permission) => typeof permission === 'string') &&
-          typeof value.sessionId === 'string',
-        '/auth/me',
-      ),
-    );
+    }).then((data) => expectData(data, validIdentity, '/auth/me'));
   },
   refresh(refreshToken: string): Promise<CoreAdminTokens> {
     return request<CoreAdminTokens>('/auth/refresh', jsonInit('POST', { refreshToken })).then(
       (data) => expectData(data, validTokens, '/auth/refresh'),
     );
   },
-  logout(accessToken: string): Promise<void> {
-    return request<void>('/auth/logout', {
-      method: 'POST',
-      headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
-    });
+  async restoreBrowserSession(signal?: AbortSignal): Promise<CoreBrowserSession | null> {
+    const tab = await browserTab(false);
+    if (!tab || signal?.aborted) return null;
+    const tokens = await request<unknown>(
+      '/auth/refresh',
+      { ...jsonInit('POST', { browserSession: true }), signal },
+      tab,
+    );
+    return expectData(
+      tokens,
+      (data) =>
+        object(data) &&
+        validTokens(data) &&
+        validIdentity(data.identity) &&
+        data.identity.sessionId === data.sessionId,
+      '/auth/refresh',
+    );
+  },
+  logout(accessToken: string, tab: string | null = null): Promise<void> {
+    return request<void>(
+      '/auth/logout',
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
+      },
+      tab,
+    );
   },
 };

@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppMfaFields from '@/shared/ui/fields/AppMfaFields.vue';
 import AppAuthFrame from '@/shared/ui/surfaces/AppAuthFrame.vue';
 import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
-import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -38,7 +37,9 @@ const { t, te, locale } = useI18n();
 const email = ref('');
 const password = ref('');
 const code = ref('');
-const recovery = ref(false);
+const recovery = ref('');
+const mfaMode = ref<'totp' | 'recovery'>('totp');
+const mfaFields = ref<InstanceType<typeof AppMfaFields> | null>(null);
 const error = ref('');
 const busy = ref(false);
 const listBusy = ref(false);
@@ -156,18 +157,35 @@ function selectRowAction(row: Record<string, unknown>, item: MenuItem): void {
 }
 async function login(): Promise<void> {
   if (busy.value) return;
+  const isRecovery = mfaMode.value === 'recovery';
+  const value = (isRecovery ? recovery.value : code.value).trim();
+  if (operatorChallenge.value && (isRecovery ? !value : !/^\d{6}$/.test(value))) {
+    error.value = t(isRecovery ? 'validation.required' : 'coreAuth.totpInvalid');
+    mfaFields.value?.focus();
+    return;
+  }
   busy.value = true;
   error.value = '';
   try {
-    if (operatorChallenge.value) await verifyOperator(code.value, recovery.value);
+    if (operatorChallenge.value) await verifyOperator(value, isRecovery);
     else await loginOperator(email.value, password.value);
   } catch (e) {
     error.value = resolveErrorMessage(e);
   } finally {
     password.value = '';
     code.value = '';
+    recovery.value = '';
     busy.value = false;
+    if (operatorChallenge.value) await nextTick(() => mfaFields.value?.focus());
   }
+}
+
+function restartLogin(): void {
+  clearOperator();
+  code.value = '';
+  recovery.value = '';
+  mfaMode.value = 'totp';
+  error.value = '';
 }
 async function load(): Promise<void> {
   controller?.abort();
@@ -267,6 +285,7 @@ onBeforeUnmount(() => {
   controller?.abort();
   password.value = '';
   code.value = '';
+  recovery.value = '';
   rows.value = [];
 });
 </script>
@@ -275,9 +294,9 @@ onBeforeUnmount(() => {
     <AppSignInForm
       v-model:email="email"
       v-model:password="password"
-      :title="t('operator.signIn')"
+      :title="t(operatorChallenge ? 'auth.mfaTitle' : 'operator.signIn')"
       :context="operatorChallenge ? undefined : t('operator.boundary')"
-      :submit-label="operatorChallenge ? t('admin.verify') : undefined"
+      :submit-label="operatorChallenge ? t('auth.mfaSubmit') : undefined"
       :email-id="operatorChallenge ? undefined : 'operator-email'"
       :password-id="operatorChallenge ? undefined : 'operator-password'"
       :submitting="busy"
@@ -286,19 +305,17 @@ onBeforeUnmount(() => {
       @submit="login"
     >
       <template #challenge>
-        <AppInput
-          id="operator-code"
-          v-model="code"
-          :label="t('operator.mfaCode')"
-          :autocomplete="recovery ? 'off' : 'one-time-code'"
-          required
+        <AppMfaFields
+          ref="mfaFields"
+          v-model:mode="mfaMode"
+          v-model:code="code"
+          v-model:recovery="recovery"
+          totp-id="operator-code"
+          recovery-id="operator-recovery-code"
+          toggle-recovery-id="operator-recovery"
+          :invalid="Boolean(error)"
           :disabled="busy"
-        />
-        <AppCheckbox
-          id="operator-recovery"
-          v-model="recovery"
-          :label="t('operator.useRecovery')"
-          :disabled="busy"
+          @edit="error = ''"
         />
       </template>
       <template
@@ -309,7 +326,7 @@ onBeforeUnmount(() => {
           block
           variant="ghost"
           :disabled="busy"
-          @click="clearOperator"
+          @click="restartLogin"
         >
           {{ t('common.cancel') }}
         </AppButton>

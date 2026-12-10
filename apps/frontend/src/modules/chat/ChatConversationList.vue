@@ -127,7 +127,7 @@ function roomPreview(room: ChatRoomSummary): string {
       @load-more="emit('load-more-search')"
     />
 
-    <ul class="uchat__rooms">
+    <ul class="uchat__rooms app-scroll-surface">
       <li
         v-if="roomsLoading && rooms.length === 0"
         class="uchat__empty"

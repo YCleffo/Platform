@@ -14,6 +14,7 @@ interface Props {
   width?: AppPageWidth;
   as?: 'section' | 'div' | 'article';
   compact?: boolean;
+  compactStates?: boolean;
   /** For title-only headers when persistent navigation already names the page. */
   headerVisuallyHidden?: boolean;
   loading?: boolean;
@@ -98,6 +99,7 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
       :kind="props.errorKind"
       :title="props.errorTitle"
       :message="props.error ?? undefined"
+      :compact="props.compactStates"
       retry
       @retry="emit('retry')"
     >
@@ -115,6 +117,7 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
       :title="props.empty"
       :description="props.emptyDescription"
       :icon="props.emptyIcon"
+      :compact="props.compactStates"
     >
       <slot name="empty-action" />
     </AppEmptyState>
@@ -136,27 +139,31 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
 .app-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-20);
+  gap: var(--gap-blocks);
   width: 100%;
   min-width: 0;
   margin-inline: auto;
   align-items: start;
 }
 
+.app-page__header:not(.visually-hidden):has(> .visually-hidden:only-child) {
+  display: contents;
+}
+
 .app-page--standard {
-  max-width: 1120px;
+  max-inline-size: var(--page-width-standard);
 }
 
 .app-page--wide {
-  max-width: 1440px;
+  max-inline-size: var(--page-width-wide);
 }
 
 .app-page--narrow {
-  max-width: 720px;
+  max-inline-size: var(--page-width-narrow);
 }
 
 .app-page--full {
-  max-width: none;
+  max-inline-size: var(--app-shell-max-width);
 }
 
 .app-page__header,
@@ -178,13 +185,7 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   display: contents;
 }
 
-@media (min-width: 768px) {
-  .app-page {
-    gap: var(--space-24);
-  }
-}
-
 .app-page--compact {
-  gap: var(--space-12);
+  gap: calc(var(--gap-blocks) * 0.75);
 }
 </style>

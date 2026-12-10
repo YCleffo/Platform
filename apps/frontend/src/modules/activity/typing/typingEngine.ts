@@ -52,6 +52,7 @@ export interface TypingCanonicalResult {
   errorCount: number;
   corrections: number;
   elapsedSeconds: number;
+  currency: number;
   passed: boolean | null;
   telemetryVerified: boolean;
   wpmSamples: WpmSample[];
@@ -245,6 +246,7 @@ export function normalizeTypingAttemptResult(attempt: ActivityAttempt): TypingCa
     errorCount: Number(m.errorCount ?? 0),
     corrections: Number(m.corrections ?? tel.backspaceCount ?? 0),
     elapsedSeconds: Number(m.elapsedSeconds ?? tel.elapsedSeconds ?? 0),
+    currency: Number(m.incentiveCurrency ?? 0),
     passed: attempt.passed,
     telemetryVerified: Boolean(attempt.evaluation?.telemetryVerified ?? false),
     wpmSamples,
@@ -281,9 +283,11 @@ export interface WpmChartGeometry {
 
 export interface TypingHistoryRow {
   id: string;
-  wpm: unknown;
-  accuracy: unknown;
-  cpm: unknown;
+  wpm: number;
+  accuracy: number;
+  cpm: number | null;
+  currency: number;
+  currencyTotal: number | null;
   language: string;
   submode: string;
   completedAt: string;
@@ -380,12 +384,14 @@ export function mapTypingHistoryRows(
     ) as Record<string, unknown>;
     return {
       id: String(row.id),
-      wpm: ('wpm' in metrics ? metrics.wpm : undefined) ?? row.rawScore ?? 0,
-      accuracy: ('accuracy' in metrics ? metrics.accuracy : undefined) ?? row.percentage ?? 0,
-      cpm: ('cpm' in metrics ? metrics.cpm : undefined) ?? '—',
+      wpm: Number(metrics.wpm ?? row.rawScore ?? 0),
+      accuracy: Number(metrics.accuracy ?? row.percentage ?? 0),
+      cpm: typeof metrics.cpm === 'number' ? metrics.cpm : null,
+      currency: Number(metrics.incentiveCurrency ?? 0),
+      currencyTotal: typeof row.currencyTotal === 'number' ? row.currencyTotal : null,
       language: String('language' in metrics ? (metrics.language ?? '') : '').toUpperCase(),
       submode: String('submode' in metrics ? (metrics.submode ?? 'time') : 'time'),
-      completedAt: row.completedAt ? new Date(String(row.completedAt)).toLocaleString() : '',
+      completedAt: typeof row.completedAt === 'string' ? row.completedAt : '',
     };
   });
 }

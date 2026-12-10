@@ -34,33 +34,30 @@ const close = () => emit('select');
       class="mobile-menu__scroll"
     >
       <div class="mobile-menu__content">
-        <nav
+        <AppMobileMenuSection
           v-if="primaryLinks.length"
-          :aria-label="$t('nav.primary')"
-        >
-          <AppMobileMenuSection
-            :links="primaryLinks"
-            :active-route="activePrimaryRoute"
-            @select="close"
-          />
-        </nav>
+          :label="$t('nav.primary')"
+          :links="primaryLinks"
+          :active-route="activePrimaryRoute"
+          @select="close"
+        />
         <slot
           name="account"
           :close="close"
         />
-        <nav
+        <div
           v-for="group in groups"
           :key="group.key"
           class="mobile-menu__section"
-          :aria-label="group.title"
         >
           <p class="mobile-menu__section-title">{{ group.title }}</p>
           <AppMobileMenuSection
             :links="group.links"
+            :label="group.title"
             :active-route="group.activeRoute ?? activePrimaryRoute"
             @select="close"
           />
-        </nav>
+        </div>
         <AppMobileMenuPreferences
           class="mobile-menu__preference-dock"
           :is-dark="isDark"

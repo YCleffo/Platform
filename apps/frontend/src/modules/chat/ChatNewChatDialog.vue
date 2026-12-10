@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
         hide-label
       />
       <div
-        class="uchat__contact-list"
+        class="uchat__contact-list app-scroll-surface--compact"
         :aria-busy="contactsLoading"
       >
         <p

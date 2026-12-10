@@ -21,6 +21,7 @@ export function useDriveContextMenu(actions: DriveContextMenuActions) {
   const open = ref(false);
   const anchor = ref<HTMLElement | null>(null);
   const point = ref<{ x: number; y: number } | null>(null);
+  const source = ref<HTMLElement | null>(null);
 
   const items = computed<MenuItem[]>(() => {
     const asset = target.value;
@@ -39,14 +40,19 @@ export function useDriveContextMenu(actions: DriveContextMenuActions) {
   });
 
   function openMenu(asset: MediaAsset, event?: MouseEvent): void {
+    if (event?.type === 'contextmenu') {
+      if (event.shiftKey || event.defaultPrevented) return;
+      event.preventDefault();
+    }
     target.value = asset;
     anchor.value = null;
     point.value = null;
+    const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    source.value =
+      trigger?.closest<HTMLElement>('[data-row-key], .cloud-drive__grid-card') ?? trigger;
     if (event?.type === 'contextmenu') {
       point.value = { x: event.clientX, y: event.clientY };
-    } else if (event?.currentTarget instanceof HTMLElement) {
-      anchor.value = event.currentTarget;
-    }
+    } else anchor.value = trigger;
     open.value = true;
   }
 
@@ -67,6 +73,7 @@ export function useDriveContextMenu(actions: DriveContextMenuActions) {
     open,
     anchor,
     point,
+    source,
     items,
     openMenu,
     select,

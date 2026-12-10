@@ -32,6 +32,9 @@ final readonly class WorkspaceAction
         try {
             $identity = AuthenticatedIdentity::fromRequest($request);
             $operation = (string) $route->getArgument('operation');
+            if ($operation === 'context') {
+                return $responses->success($dashboard->getContext($identity));
+            }
             $idArg = $route->getArgument('id');
             $id = is_string($idArg) ? $idArg : '';
 

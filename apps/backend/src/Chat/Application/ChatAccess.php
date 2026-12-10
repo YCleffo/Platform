@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Chat\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Organization\Application\Organization;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Realtime\Application\RealtimeService;
@@ -41,6 +42,12 @@ final readonly class ChatAccess
             throw new HttpError(403, 'access_denied');
         }
         return $personId;
+    }
+
+    /** @return list<Organization> */
+    public function organizationMemberships(string $personId): array
+    {
+        return $this->organizations->listFor($personId);
     }
 
     /** @return array{role: string, canWrite: bool} */

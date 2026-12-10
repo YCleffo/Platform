@@ -1,6 +1,8 @@
 # SIL Open Font License 1.1 — русский перевод
 
-Ниже дан перевод для чтения. Оригинальные лицензионные уведомления и сведения об авторах сохранены в [Inter-OFL.txt](../../apps/frontend/public/licenses/Inter-OFL.txt) и [SpaceMono-OFL.txt](../../apps/frontend/public/licenses/SpaceMono-OFL.txt). Они поставляются со шрифтами; этот перевод их не заменяет.
+Русский · [English](OFL-1.1.en.md)
+
+Ниже дан неофициальный перевод. Лицензия на английском и сведения об авторах поставляются со шрифтами [Inter](../../apps/frontend/public/licenses/Inter-OFL.txt), [Roboto](../../apps/frontend/public/licenses/Roboto-OFL.txt) и [Space Mono](../../apps/frontend/public/licenses/SpaceMono-OFL.txt). Перевод не заменяет оригинал.
 
 Версия 1.1, 26 февраля 2007 года.
 

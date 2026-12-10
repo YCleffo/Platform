@@ -3,6 +3,7 @@ import { nextTick, reactive } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/errors';
 import { i18n, setLocale } from '@/shared/i18n';
+import EducationContextView from '../EducationContextView.vue';
 import EducationLoginView from '../EducationLoginView.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -64,9 +65,15 @@ describe('existing Core parent login', () => {
     await fillCredentials(wrapper);
     await wrapper.get('form').trigger('submit');
     await flushPromises();
-    expect(mocks.context).toHaveBeenCalledOnce();
-    expect(mocks.replace).toHaveBeenCalledWith('/parent/home');
+    expect(mocks.context).not.toHaveBeenCalled();
+    expect(mocks.replace).toHaveBeenNthCalledWith(1, { name: 'education-contexts' });
     wrapper.unmount();
+
+    const destination = mount(EducationContextView, { global });
+    await flushPromises();
+    expect(mocks.context).toHaveBeenCalledOnce();
+    expect(mocks.replace).toHaveBeenNthCalledWith(2, '/parent/home');
+    destination.unmount();
   });
 
   it('retranslates the current login error without losing form input or retrying', async () => {

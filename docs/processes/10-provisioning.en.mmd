@@ -1,0 +1,18 @@
+flowchart TD
+  Reserve[Reserve installation and durable operation] --> Start[Provision with limited bootstrap credentials]
+  Start --> Infrastructure[Allocate infrastructure through the provider interface]
+  Infrastructure --> Migrate[Core migrations, application, and worker startup]
+  Migrate --> Issue[Commercial issues a signed entitlement document]
+  Issue --> Pull[Core fetches the document via M2M]
+  Pull --> Verify{Signature, trust, installation, expiry, and sequence valid?}
+  Verify -->|Allowed| Apply[Apply verified snapshot]
+  Verify -->|Denied| Fail[Not ready; no unverified entitlements]
+  Pull -->|Unavailable| Fail
+  Apply --> Ready{Database, Redis, and fresh worker heartbeats?}
+  Ready -->|No| Fail
+  Ready -->|Yes| Report[Report readiness and applied sequence]
+  Report --> Accept{Operation, credentials, and sequence match?}
+  Accept -->|No| Fail
+  Accept -->|Yes| Active[Installation active, operation succeeded, bootstrap grants revoked]
+  Fail --> Retry[Retry or fail permanently under policy]
+  Retry --> Start

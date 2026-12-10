@@ -16,6 +16,8 @@ const session = (id, current) => ({ id, current, clientType: 'web', deviceName: 
   browser: { name: 'Chrome', version: null }, os: { name: 'Windows', version: null }, ipAddress: '192.0.2.20',
   approximateLocation: { countryCode: 'RU', region: null, city: null, approximate: true }, createdAt: now, lastSeenAt: now, expiresAt: '2099-01-01T00:00:00Z' });
 let sessions = [session('current', true), session('other', false), session('untouched', false)]; let enabled = false; let recent = false; let invalidCode = false; let remaining = 0;
+const correctPassword = 'Synthetic-fixture-password';
+let confirmedUntil = null;
 let statusRefreshGate;
 await context.route('**/api/**', async route => {
   const request = route.request(); const path = new URL(request.url()).pathname; if (!path.startsWith('/api/')) return route.continue();
@@ -24,6 +26,16 @@ await context.route('**/api/**', async route => {
   if (path === '/api/auth/login') data = { status: 'authenticated', accessToken: 'fixture-access', refreshToken: 'fixture-refresh', sessionId: 'current', accessExpiresAt: '2099-01-01T00:00:00Z', sessionExpiresAt: '2099-01-01T00:00:00Z' };
   else if (path === '/api/auth/me') data = { account: { id: 'core-fixture', personId: null }, roles: ['core.superadmin'], permissions: [], locale: 'en', timezone: 'UTC', sessionId: 'current' };
   else if (path === '/api/auth/providers') data = { items: [] };
+  else if (path === '/api/auth/me/security-confirmation') {
+    if (request.method() === 'POST') {
+      if (request.postDataJSON().password !== correctPassword) return respond(422, {
+        status: 'error', error: { code: 'auth.invalid_credentials', message: 'invalid credentials' },
+      });
+      recent = false;
+      confirmedUntil = new Date(Date.now() + 600_000).toISOString();
+    }
+    data = { passwordRequired: true, confirmedUntil };
+  }
   else if (path === '/api/auth/mfa') {
     if (enabled && statusRefreshGate) await statusRefreshGate.promise;
     data = { totpEnabled: enabled, verifiedAt: enabled ? now : null, recoveryCodesRemaining: remaining };
@@ -45,12 +57,25 @@ await context.route('**/api/**', async route => {
 });
 mkdirSync('screenshots', { recursive: true });
 async function inspect(label) {
+  await page.waitForFunction(() => !document.querySelector('.dialog-enter-active, .dialog-leave-active'));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, label + ' overflow');
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze(); assert.deepEqual(axe.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => ({ target: n.target, reason: n.failureSummary })) })), [], label + ' axe'); states.push(label);
 }
 try {
   await page.goto(base + '/admin/login'); await page.locator('#admin-identifier').fill('synthetic@example.test'); await page.locator('#admin-password').fill('Synthetic-fixture-password'); await page.locator('form button[type=submit]').click(); await page.waitForURL(url => url.pathname === '/admin');
-  await navigateClientSide(page, '/admin/security/sessions'); await page.locator('.core-sessions__item[data-session-id="other"]').waitFor();
+  await navigateClientSide(page, '/admin/security/sessions');
+  const passwordGate = page.locator('#core-security-confirm-password');
+  await passwordGate.waitFor();
+  assert.equal(await page.locator('.core-sessions__item').count(), 0);
+  await page.setViewportSize({ width: 320, height: 1000 }); await inspect('password confirmation width 320');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await passwordGate.fill('Wrong-synthetic-password');
+  await page.getByRole('button', { name: 'Confirm password', exact: true }).click();
+  await page.getByText('The current password is incorrect.', { exact: true }).waitFor();
+  assert.equal(await page.locator('.core-sessions__item').count(), 0);
+  await passwordGate.fill(correctPassword);
+  await page.getByRole('button', { name: 'Confirm password', exact: true }).click();
+  await page.locator('.core-sessions__item[data-session-id="other"]').waitFor();
   assert.equal(await page.locator('.core-sessions__item').count(), 3); assert.equal(await page.locator('.core-sessions__item button').count(), 2);
   await inspect('sessions desktop; current device cannot be revoked');
   const targetSession = page.locator('.core-sessions__item[data-session-id="other"]');
@@ -67,7 +92,8 @@ try {
   assert.deepEqual(mutations.at(-1), { path: '/api/auth/sessions/other', method: 'DELETE' });
   states.push('session confirmation cancel and exact-ID revoke survive a differently ordered API read; unrelated session remains');
   await stableScreenshot(page, 'screenshots/core-security-sessions-desktop.png');
-  await navigateClientSide(page, '/admin/security'); await page.locator('#admin-current-password').waitFor();
+  await navigateClientSide(page, '/admin/security'); await page.locator('#admin-new-password').waitFor();
+  assert.equal(await page.locator('#admin-current-password').count(), 0);
   await navigateClientSide(page, '/admin/security/sessions'); await page.getByText('Another laptop', { exact: true }).waitFor();
   for (const width of [320, 393, 768]) { await page.setViewportSize({ width, height: 1000 }); await inspect('sessions width ' + width); }
   await page.getByRole('button', { name: 'Revoke other sessions', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Revoke', exact: true }).click();
@@ -107,11 +133,19 @@ try {
   await page.getByRole('button', { name: 'New recovery codes', exact: true }).click(); await page.locator('#core-mfa-code').fill('123456'); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByText('FIXTURE-ONLY-CODE-ONE', { exact: true }).waitFor(); await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
   await page.getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.locator('#core-mfa-code').fill('123456'); await page.getByRole('dialog').getByRole('button', { name: 'Disable MFA', exact: true }).click(); await page.getByText('Two-factor authentication disabled.', { exact: true }).waitFor();
   assert.deepEqual(mutations.find(item => item.method === 'DELETE' && item.path === '/api/auth/mfa/totp')?.body, { password: null, code: '123456' });
-  recent = true; await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click(); await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).waitFor(); await inspect('expired recent authentication has a safe explicit sign-in action');
+  recent = true; confirmedUntil = null;
+  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm your identity', exact: true }).click();
+  await passwordGate.waitFor();
+  await inspect('expired recent authentication returns to password confirmation without signing out');
   const storage = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
   assert.ok(!storage.includes('FIXTURE-ONLY') && !storage.includes('JBSWY3DP') && !storage.includes('654321'));
-  const mutationCount = mutations.length; await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).click();
-  await page.waitForURL(url => url.pathname === '/admin/login' && url.searchParams.get('redirect') === '/admin/security/mfa'); assert.equal(mutations.length, mutationCount);
+  const mutationCount = mutations.length;
+  await passwordGate.fill(correctPassword);
+  await page.getByRole('button', { name: 'Confirm password', exact: true }).click();
+  await page.getByRole('button', { name: 'Connect authenticator', exact: true }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/admin/security/mfa');
+  assert.equal(mutations.length, mutationCount);
   assert.deepEqual(errors, []); writeFileSync('screenshots/core-security-results.json', JSON.stringify({ fixtureOnly: true, passed: true, states }, null, 2)); console.log(JSON.stringify({ fixtureOnly: true, passed: true, states }));
 } catch (error) { await stableScreenshot(page, 'screenshots/core-security-failure.png'); throw error; }
 finally { statusRefreshGate?.resolve(); await context.close(); await browser.close(); }

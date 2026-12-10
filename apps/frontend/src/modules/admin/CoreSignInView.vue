@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { ApiError } from '@/shared/api/errors';
@@ -17,7 +17,7 @@ import { i18n } from '@/shared/i18n';
 import { passkeyAvailability } from '@/shared/webauthn';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppSignInForm from '@/shared/ui/surfaces/AppSignInForm.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppMfaFields from '@/shared/ui/fields/AppMfaFields.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import './auth/core-auth.css';
 
@@ -50,7 +50,7 @@ const fieldIds = {
 };
 const destination = computed(() => safeCoreAdminRedirect(route.query.redirect, router));
 const title = computed(() => {
-  if (step.value === 'mfa_required') return i18n.global.t('admin.mfaTitle');
+  if (step.value === 'mfa_required') return i18n.global.t('auth.mfaTitle');
   if (step.value === 'password_change_required') return i18n.global.t('coreAuth.changeTitle');
   return (
     props.title ??
@@ -64,6 +64,7 @@ const mode = ref<'totp' | 'recovery'>('totp');
 const code = ref('');
 const recoveryCode = ref('');
 const mfaError = ref<string | null>(null);
+const mfaFields = ref<InstanceType<typeof AppMfaFields> | null>(null);
 const loginMethod = ref<'password' | 'passkey'>('password');
 const passkeySupport = passkeyAvailability();
 let active = true;
@@ -131,13 +132,37 @@ const { submitting, message, error, run, clearError } = useAsyncAction(async () 
   }
 });
 
+const retryingRestore = ref(false);
+async function retryRestore(): Promise<void> {
+  if (retryingRestore.value) return;
+  retryingRestore.value = true;
+  try {
+    await auth.restoreBrowserSession(true);
+    if (active && auth.isAuthenticated) {
+      if (props.onSignedIn) await props.onSignedIn();
+      else await router.replace(destination.value);
+    }
+  } finally {
+    retryingRestore.value = false;
+  }
+}
+
 const visibleError = computed(() =>
-  step.value === 'password_change_required' &&
-  error.value instanceof ApiError &&
-  error.value.code === 'auth.invalid_credentials'
-    ? i18n.global.t('coreAuth.changeRejected')
-    : message.value,
+  auth.restoreUnavailable && step.value === 'login'
+    ? i18n.global.t('coreAuth.sessionRestoreFailed')
+    : step.value === 'password_change_required' &&
+        error.value instanceof ApiError &&
+        error.value.code === 'auth.invalid_credentials'
+      ? i18n.global.t('coreAuth.changeRejected')
+      : mfaError.value
+        ? i18n.global.t(mfaError.value)
+        : message.value,
 );
+
+function editMfa(): void {
+  clearError();
+  mfaError.value = null;
+}
 
 watch(
   () => auth.status,
@@ -147,17 +172,19 @@ watch(
       status === 'password_change_required' ||
       status === 'anonymous'
     ) {
-      step.value = status === 'anonymous' ? 'login' : status;
-      clearError();
-      mfaError.value = null;
+      const next = status === 'anonymous' ? 'login' : status;
+      if (step.value !== next) {
+        mode.value = 'totp';
+        code.value = '';
+        recoveryCode.value = '';
+        step.value = next;
+      }
+      editMfa();
+      if (status === 'mfa_required') void nextTick(() => mfaFields.value?.focus());
     }
   },
   { immediate: true },
 );
-watch(mode, () => {
-  clearError();
-  mfaError.value = null;
-});
 onBeforeUnmount(() => {
   active = false;
   providerController.abort();
@@ -173,7 +200,8 @@ function restart(): void {
   change.reset();
   code.value = '';
   recoveryCode.value = '';
-  clearError();
+  mode.value = 'totp';
+  editMfa();
 }
 
 async function onSubmit(): Promise<void> {
@@ -203,7 +231,7 @@ async function onSubmit(): Promise<void> {
           ? null
           : 'validation.required';
     if (mfaError.value) {
-      document.getElementById(mode.value === 'totp' ? fieldIds.totp : fieldIds.recovery)?.focus();
+      mfaFields.value?.focus();
       return;
     }
   }
@@ -229,20 +257,34 @@ async function signInWithPasskey(): Promise<void> {
     :password-error="login.errors.password ? $t(login.errors.password) : undefined"
     :submit-label="
       step === 'mfa_required'
-        ? $t('admin.verify')
+        ? $t('auth.mfaSubmit')
         : step === 'password_change_required'
           ? $t('coreAuth.changeSubmit')
           : undefined
     "
     :submitting="submitting && loginMethod !== 'passkey'"
-    :disabled="(submitting && loginMethod === 'passkey') || providerAction.submitting.value"
+    :disabled="
+      retryingRestore ||
+      (submitting && loginMethod === 'passkey') ||
+      providerAction.submitting.value
+    "
     @submit="onSubmit"
   >
     <template
-      v-if="step === 'login' && additionalMethods"
+      v-if="step === 'login' && (additionalMethods || auth.restoreUnavailable || retryingRestore)"
       #alternatives
     >
       <AppButton
+        v-if="auth.restoreUnavailable || retryingRestore"
+        variant="secondary"
+        block
+        :loading="retryingRestore"
+        @click="retryRestore"
+      >
+        {{ $t('coreAuth.retrySessionRestore') }}
+      </AppButton>
+      <AppButton
+        v-if="additionalMethods"
         leading-icon="login"
         variant="secondary"
         block
@@ -253,7 +295,7 @@ async function signInWithPasskey(): Promise<void> {
         {{ $t('coreCredentials.signIn') }}
       </AppButton>
       <p
-        v-if="passkeySupport !== 'available'"
+        v-if="additionalMethods && passkeySupport !== 'available'"
         class="core-auth-hint"
       >
         {{ $t(`coreCredentials.${passkeySupport}`) }}
@@ -317,52 +359,19 @@ async function signInWithPasskey(): Promise<void> {
           required
         />
       </template>
-      <template v-else>
-        <div
-          class="admin-login__mode"
-          role="group"
-          :aria-label="$t('admin.mfaTitle')"
-        >
-          <AppButton
-            variant="secondary"
-            :aria-pressed="mode === 'totp'"
-            :disabled="submitting"
-            @click="mode = 'totp'"
-          >
-            {{ $t('admin.totp') }}
-          </AppButton>
-          <AppButton
-            variant="secondary"
-            :aria-pressed="mode === 'recovery'"
-            :disabled="submitting"
-            @click="mode = 'recovery'"
-          >
-            {{ $t('admin.recoveryCode') }}
-          </AppButton>
-        </div>
-        <AppInput
-          v-if="mode === 'totp'"
-          :id="fieldIds.totp"
-          v-model="code"
-          :label="$t('admin.totpCode')"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          maxlength="6"
-          :error="mfaError ? $t(mfaError) : undefined"
-          :disabled="submitting"
-          required
-        />
-        <AppInput
-          v-else
-          :id="fieldIds.recovery"
-          v-model="recoveryCode"
-          :label="$t('admin.recoveryCode')"
-          autocomplete="off"
-          :error="mfaError ? $t(mfaError) : undefined"
-          :disabled="submitting"
-          required
-        />
-      </template>
+      <AppMfaFields
+        v-else
+        ref="mfaFields"
+        v-model:mode="mode"
+        v-model:code="code"
+        v-model:recovery="recoveryCode"
+        :totp-id="fieldIds.totp"
+        :recovery-id="fieldIds.recovery"
+        :toggle-recovery-id="`${fieldPrefix}-mfa-toggle-recovery`"
+        :disabled="submitting"
+        :invalid="Boolean(mfaError ?? visibleError)"
+        @edit="editMfa"
+      />
     </template>
     <template #footer>
       <AppButton
@@ -389,17 +398,3 @@ async function signInWithPasskey(): Promise<void> {
     </template>
   </AppSignInForm>
 </template>
-
-<style scoped>
-.admin-login__mode {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-8);
-}
-
-.admin-login__mode [aria-pressed='true'] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-</style>

@@ -48,7 +48,7 @@ function formatBytes(bytes: number): string {
   <article
     class="cloud-drive__grid-card"
     data-testid="drive-file-card"
-    @contextmenu.prevent="emit('menu', props.asset, $event)"
+    @contextmenu="emit('menu', props.asset, $event)"
   >
     <div class="cloud-drive__grid-card-top">
       <AppCheckbox

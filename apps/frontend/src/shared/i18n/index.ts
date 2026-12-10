@@ -5,6 +5,10 @@ import ru from './messages/ru';
 
 export const SUPPORTED_LOCALES = ['en', 'ru'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
+export const LOCALE_NATIVE_NAMES = {
+  en: 'English',
+  ru: 'Русский',
+} as const satisfies Record<SupportedLocale, string>;
 
 const storageKey = 'platform.locale';
 const fallbackLocale = 'en';

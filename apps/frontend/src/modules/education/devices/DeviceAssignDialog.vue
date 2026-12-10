@@ -54,7 +54,7 @@ const title = computed(() =>
       />
       <div
         v-if="students.length"
-        class="edu-roster-list"
+        class="edu-roster-list app-scroll-surface--compact"
       >
         <button
           v-for="student in students"
@@ -103,7 +103,6 @@ const title = computed(() =>
   max-height: 220px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control-m);
   margin: var(--space-12) 0;
 }
 

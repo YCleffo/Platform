@@ -21,16 +21,20 @@ export interface Appearance {
   density: Density;
   fontScale: number;
   spacingScale: number;
+  blockGap: number;
   radiusScale: number;
   buttonPaddingX: number;
   buttonPaddingY: number;
   shadows: Shadows;
+  cardOutlines: boolean;
   surfaceContrast: number;
   animations: boolean;
+  reduceTransparency: boolean;
   animationSpeed: number;
   themeDuration: number;
   menuShortcutHints: boolean;
   mobileNavLabel: boolean;
+  mobilePageSwipe: boolean;
   shortcutRecordingHint: boolean;
   noteRules: boolean;
   fontFamily: FontFamilyKey;
@@ -41,19 +45,24 @@ export interface Appearance {
 }
 
 export const APPEARANCE_KEY = 'platform.appearance.v1';
+export const BLOCK_GAP = { min: 4, max: 24, step: 2, defaultValue: 12 } as const;
 export const DEFAULT_APPEARANCE: Readonly<Appearance> = Object.freeze({
   density: 'comfortable',
   fontScale: 1,
   spacingScale: 1,
+  blockGap: BLOCK_GAP.defaultValue,
   radiusScale: 1,
   buttonPaddingX: 16,
   buttonPaddingY: 10,
   shadows: 'normal',
+  cardOutlines: false,
   animations: true,
+  reduceTransparency: false,
   animationSpeed: 1,
   themeDuration: 200,
   menuShortcutHints: true,
   mobileNavLabel: true,
+  mobilePageSwipe: true,
   shortcutRecordingHint: true,
   noteRules: true,
   fontFamily: 'inter',
@@ -65,6 +74,7 @@ export const APPEARANCE_PRESETS = {
     density: 'comfortable',
     fontScale: 1,
     spacingScale: 1,
+    blockGap: BLOCK_GAP.defaultValue,
     buttonPaddingX: 16,
     buttonPaddingY: 10,
   },
@@ -72,6 +82,7 @@ export const APPEARANCE_PRESETS = {
     density: 'compact',
     fontScale: 1,
     spacingScale: 1,
+    blockGap: 8,
     buttonPaddingX: 16,
     buttonPaddingY: 10,
   },
@@ -79,6 +90,7 @@ export const APPEARANCE_PRESETS = {
     density: 'comfortable',
     fontScale: 1.2,
     spacingScale: 1.1,
+    blockGap: 16,
     buttonPaddingX: 20,
     buttonPaddingY: 12,
   },
@@ -164,6 +176,7 @@ export function normalizeAppearance(value: unknown): Appearance {
     density: v.density === 'compact' || v.density === 'spacious' ? v.density : d.density,
     fontScale: stepped(v.fontScale, d.fontScale, NUMERIC_STEPS.fontScale),
     spacingScale: stepped(v.spacingScale, d.spacingScale, NUMERIC_STEPS.spacingScale),
+    blockGap: stepped(v.blockGap, d.blockGap, BLOCK_GAP),
     radiusScale: stepped(v.radiusScale, d.radiusScale, NUMERIC_STEPS.radiusScale),
     buttonPaddingX: stepped(v.buttonPaddingX, d.buttonPaddingX, NUMERIC_STEPS.buttonPaddingX),
     buttonPaddingY: stepped(v.buttonPaddingY, d.buttonPaddingY, NUMERIC_STEPS.buttonPaddingY),
@@ -172,12 +185,16 @@ export function normalizeAppearance(value: unknown): Appearance {
       v.shadows === 'none' || v.shadows === 'subtle' || v.shadows === 'strong'
         ? v.shadows
         : d.shadows,
+    cardOutlines: typeof v.cardOutlines === 'boolean' ? v.cardOutlines : d.cardOutlines,
     animations: typeof v.animations === 'boolean' ? v.animations : d.animations,
+    reduceTransparency:
+      typeof v.reduceTransparency === 'boolean' ? v.reduceTransparency : d.reduceTransparency,
     animationSpeed: stepped(v.animationSpeed, d.animationSpeed, NUMERIC_STEPS.animationSpeed),
     themeDuration: stepped(v.themeDuration, d.themeDuration, NUMERIC_STEPS.themeDuration),
     menuShortcutHints:
       typeof v.menuShortcutHints === 'boolean' ? v.menuShortcutHints : d.menuShortcutHints,
     mobileNavLabel: typeof v.mobileNavLabel === 'boolean' ? v.mobileNavLabel : d.mobileNavLabel,
+    mobilePageSwipe: typeof v.mobilePageSwipe === 'boolean' ? v.mobilePageSwipe : d.mobilePageSwipe,
     shortcutRecordingHint:
       typeof v.shortcutRecordingHint === 'boolean'
         ? v.shortcutRecordingHint
@@ -220,6 +237,7 @@ const reducedMotion = computed(
   () =>
     !state.animations || systemReduced.value || accountInterfacePolicy.value?.animations === false,
 );
+const transparencyRestricted = computed(() => accountInterfacePolicy.value?.transparency === false);
 /** Session-only policy; never writes account data into browser appearance preferences. */
 export function setAccountInterfacePolicy(
   policy: { animations: boolean; transparency: boolean } | null,
@@ -284,14 +302,17 @@ function apply(): void {
   const root = document.documentElement;
   root.dataset.density = state.density;
   root.dataset.shadows = state.shadows;
+  root.toggleAttribute('data-card-outlines', state.cardOutlines);
   const reduced = reducedMotion.value;
   root.dataset.motion = reduced ? 'reduced' : 'full';
-  if (accountInterfacePolicy.value?.transparency === false) root.dataset.transparency = 'opaque';
+  if (state.reduceTransparency || transparencyRestricted.value)
+    root.dataset.transparency = 'opaque';
   else delete root.dataset.transparency;
   const values: Record<string, string> = {
     '--ui-density-scale': String({ compact: 0.85, comfortable: 1, spacious: 1.15 }[state.density]),
     '--ui-font-scale': String(state.fontScale),
     '--ui-spacing-scale': String(state.spacingScale),
+    '--gap-blocks': `${state.blockGap}px`,
     '--ui-radius-scale': String(state.radiusScale),
     '--ui-button-padding-x': `${state.buttonPaddingX}px`,
     '--ui-button-padding-y': `${state.buttonPaddingY}px`,
@@ -430,6 +451,7 @@ export function useAppearance() {
     appearance: readonly(state),
     systemReduced: readonly(systemReduced),
     reducedMotion,
+    transparencyRestricted,
     storageAvailable: readonly(storageAvailable),
     updateAppearance,
     beginEdit,

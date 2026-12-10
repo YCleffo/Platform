@@ -15,12 +15,10 @@ import { educationApi, type Lesson } from './api';
 import { useEducationI18n } from './i18n';
 import { useEducationResource } from './resources';
 import { lessonDisplayStatus } from './status';
-import EducationAvatar from './EducationAvatar.vue';
 import EducationState from './EducationState.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppCalendarGrid from '@/shared/ui/fields/AppCalendarGrid.vue';
-import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
 
 interface DashboardGroupItem {
   id: string;
@@ -74,20 +72,22 @@ watch(
 );
 const resource = useEducationResource(
   async (org, signal) => {
-    const [timeline, next, attention, dashboard] = await Promise.all([
+    const [timeline, next, attention] = await Promise.all([
       educationApi.timeline(org, selected.value, signal),
       educationApi.next(org, signal),
       educationApi.attention(org, signal),
-      workspaceApi.getDashboard(org).catch(() => null),
     ]);
-    return { timeline, next, attention, dashboard };
+    return { timeline, next, attention };
   },
   [selected, () => workspace.header?.now.slice(0, 16)],
 );
 const { data, loading, error, refresh } = resource;
+const { data: dashboard } = useEducationResource((org, signal) =>
+  workspaceApi.getDashboard(org, signal),
+);
 
 const educationWidgetData = computed(() => {
-  const widget = data.value?.dashboard?.widgets.find((w) => w.id === 'education.overview') as
+  const widget = dashboard.value?.widgets.find((w) => w.id === 'education.overview') as
     | {
         data?: {
           upcomingLessons?: DashboardUpcomingLesson[];
@@ -105,7 +105,7 @@ const pendingReviews = computed(() => educationWidgetData.value.pendingReviews ?
 const pendingManualGrading = computed(() => educationWidgetData.value.pendingManualGrading ?? []);
 const upcomingLessons = computed(() => educationWidgetData.value.upcomingLessons ?? []);
 const recentNotifications = computed<DashboardNotificationItem[]>(() => {
-  const widget = data.value?.dashboard?.widgets.find((w) => w.id === 'notifications.unread') as
+  const widget = dashboard.value?.widgets.find((w) => w.id === 'notifications.unread') as
     { data?: { items?: DashboardNotificationItem[] } } | undefined;
   return widget?.data?.items ?? [];
 });
@@ -172,18 +172,6 @@ const dateLine = computed(() =>
             {{ dateLine }}
           </time>
         </template>
-        <template #actions>
-          <span class="edu-today__notifications">
-            <WorkspaceShellControls
-              show-notifications
-              notifications-variant="secondary"
-              :show-spotlight="false"
-              :show-operations="false"
-              compact
-            />
-          </span>
-          <EducationAvatar />
-        </template>
       </AppPageHeader>
     </template>
     <div class="edu-week">
@@ -197,7 +185,7 @@ const dateLine = computed(() =>
         @select="selected = $event"
       />
       <AppIconButton
-        :to="`/calendar?date=${selected}`"
+        :to="{ name: 'education-calendar', query: { date: selected } }"
         :label="t('education.calendar')"
         variant="secondary"
         size="s"
@@ -292,11 +280,7 @@ const dateLine = computed(() =>
             </div>
           </AppCard>
           <AppPageSection
-            :title="
-              selected === workspace.header!.date
-                ? t('education.today')
-                : formatCalendarDate(selected, locale, { day: 'numeric', month: 'long' })
-            "
+            :title="t('education.filterEvents')"
             padding="compact"
           >
             <template #actions>
@@ -314,6 +298,7 @@ const dateLine = computed(() =>
             <EducationState
               v-if="!data.timeline.items.length"
               :empty="t('education.emptyDay')"
+              compact
             />
             <ol
               v-else

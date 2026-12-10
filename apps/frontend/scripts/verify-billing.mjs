@@ -164,7 +164,12 @@ try {
   await page.getByRole('heading', { name: `Payment ${payment.id}`, exact: true }).waitFor();
   await page.getByRole('button', { name: 'Refund payment', exact: true }).click();
   const refundDialog = page.getByRole('dialog').filter({ hasText: 'Choose items and quantities' });
-  await refundDialog.locator('input[type=number]').fill('1'); await refundDialog.getByRole('button', { name: 'Refund payment', exact: true }).click();
+  const decrementRefund = refundDialog.getByRole('button', { name: 'Decrease Fixture seats' });
+  await decrementRefund.waitFor();
+  assert.equal(await refundDialog.getByRole('button', { name: 'Increase Fixture seats' }).isDisabled(), true);
+  await decrementRefund.click(); await decrementRefund.click();
+  assert.equal(await refundDialog.locator('input[type=number]').inputValue(), '1');
+  await refundDialog.getByRole('button', { name: 'Refund payment', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Refund payment', exact: true }).click();
   await page.getByText('Refund created.', { exact: true }).waitFor(); assert.equal(refundPayload.items[0].quantity, 1);
   await page.getByRole('button', { name: 'Refund payment', exact: true }).click();

@@ -1,24 +1,58 @@
 /* Runtime preferences layer. Generated design tokens keep the canonical values. */
+.app-segmented-track {
+  padding: var(--space-4);
+  border: var(--control-stroke) solid var(--border);
+  border-radius: var(--radius-control-m);
+  background: var(--surface-2);
+  transition: var(--theme-transition);
+}
+
+.app-segmented-indicator {
+  position: absolute;
+  pointer-events: none;
+  border-radius: var(--radius-control-m);
+}
+
+.app-segmented-indicator::before {
+  position: absolute;
+  inset: 0;
+  border: var(--control-stroke) solid var(--accent);
+  border-radius: inherit;
+  background: var(--accent-soft);
+  content: '';
+  transition: var(--theme-transition);
+}
+
 :root {
+  --app-shell-max-width: 2560px;
+  --app-shell-gutter: var(--pad-page-mobile-horizontal);
+  --page-width-narrow: 720px;
+  --page-width-standard: 1120px;
+  --page-width-wide: 1440px;
   --z-sticky-header: 900;
   --z-shell-overlay: 950;
   --z-modal: 1000;
   --z-menu: 1200;
+  --z-toast: 1300;
+  --z-tooltip: 1400;
   --ui-density-scale: 1;
   --ui-font-scale: 1;
   --viewport-font-scale: 1;
   --effective-font-scale: calc(var(--ui-font-scale) * var(--viewport-font-scale));
   --ui-spacing-scale: 1;
+  --gap-blocks: var(--gap-l);
   --ui-radius-scale: 1;
   --ui-shadow-strength: 1;
   --ui-shadow-depth: 1;
   --ui-button-padding-x: 16px;
   --ui-button-padding-y: 10px;
   --ui-motion-scale: 1;
+  --ui-backdrop-blur-scale: 1;
   --ui-theme-duration: 200ms;
   --motion-theme-duration: calc(var(--ui-theme-duration) * var(--ui-motion-scale));
   --motion-color-duration: var(--motion-theme-duration);
   --motion-fast-duration: calc(120ms * var(--ui-motion-scale));
+  --motion-gesture-follow-duration: calc(var(--motion-fast-duration) / 2);
   --motion-page-offset: 64px;
   --motion-control-duration: calc(240ms * var(--ui-motion-scale));
   --motion-spring-ease: cubic-bezier(0.22, 1.35, 0.36, 1);
@@ -33,6 +67,9 @@
   --motion-pulse-ease: ease-in-out;
   --action-touch-min: 44px;
   --control-stroke: 1px;
+  --radius-scroll-clip: var(--radius-control-m);
+  --card-outline: transparent;
+  --card-outline-hover: transparent;
   --media-stage: #000;
   --media-control-scrim: rgb(0 0 0 / 0.65);
   --media-control-scrim-strong: rgb(0 0 0 / 0.85);
@@ -49,6 +86,22 @@
     color var(--motion-color-duration) var(--motion-ease),
     border-color var(--motion-color-duration) var(--motion-ease),
     box-shadow var(--motion-color-duration) var(--motion-ease);
+}
+
+@media (min-width: 768px) {
+  :root {
+    --app-shell-gutter: var(--pad-page-tablet);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --app-shell-gutter: clamp(
+      var(--pad-page-desktop),
+      2.5vi,
+      max(var(--pad-page-desktop), var(--space-64))
+    );
+  }
 }
 
 @media (max-width: 479px) {
@@ -90,9 +143,17 @@
   --shadow-modal: none;
 }
 
+:root[data-card-outlines] {
+  --card-outline: var(--border);
+  --card-outline-hover: var(--border-strong);
+}
+
 :root[data-transparency='opaque'] {
+  --ui-backdrop-blur-scale: 0;
   --overlay-surface: var(--card);
   --backdrop: var(--bg);
+  --media-control-scrim: var(--media-stage);
+  --media-control-scrim-strong: var(--media-stage);
 }
 
 html[data-motion='reduced'] *,
@@ -133,9 +194,32 @@ html[data-motion='reduced'] *::after {
   }
 }
 
+/* Inset scrollports and their flush actions use the same clipping radius. */
+:is(.app-scroll-surface, [data-app-scroll-panel]) {
+  --radius-scroll-clip: var(--radius-card-m);
+  border-radius: var(--radius-scroll-clip);
+}
+
+.app-scroll-surface--compact {
+  --radius-scroll-clip: var(--radius-control-m);
+  border-radius: var(--radius-scroll-clip);
+}
+
+[data-app-scroll-panel] {
+  position: relative;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+}
+
+[data-app-scroll-locked] {
+  pointer-events: none;
+}
+
 /* Page swipe transitions */
 .page-slide-left-enter-active,
-.page-slide-right-enter-active {
+.page-slide-right-enter-active,
+.page-slide-up-enter-active,
+.page-slide-down-enter-active {
   transition:
     var(--theme-transition),
     transform var(--motion-control-duration) var(--motion-ease),
@@ -143,7 +227,9 @@ html[data-motion='reduced'] *::after {
 }
 
 .page-slide-left-leave-active,
-.page-slide-right-leave-active {
+.page-slide-right-leave-active,
+.page-slide-up-leave-active,
+.page-slide-down-leave-active {
   transition:
     var(--theme-transition),
     transform var(--motion-fast-duration) var(--motion-ease),
@@ -168,4 +254,43 @@ html[data-motion='reduced'] *::after {
 .page-slide-right-leave-to {
   opacity: 0;
   transform: translateX(var(--motion-page-offset));
+}
+
+.page-slide-up-enter-from,
+.page-slide-down-leave-to {
+  opacity: 0;
+  transform: translateY(var(--motion-page-offset));
+}
+
+.page-slide-down-enter-from,
+.page-slide-up-leave-to {
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--motion-page-offset)));
+}
+
+/* Reveal the solid surface without fading its contrast against the page. */
+.toast-enter-active,
+.toast-leave-active {
+  clip-path: inset(calc(-1 * var(--space-24)));
+}
+
+.toast-enter-active {
+  transition:
+    translate var(--motion-enter-duration) var(--motion-segment-ease),
+    clip-path var(--motion-enter-duration) var(--motion-segment-ease);
+}
+
+.toast-leave-active {
+  transition:
+    translate var(--motion-leave-duration) var(--motion-segment-ease),
+    clip-path var(--motion-leave-duration) var(--motion-segment-ease);
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  clip-path: inset(
+    calc(-1 * var(--space-24)) calc(-1 * var(--space-24)) calc(100% + var(--space-24))
+      calc(-1 * var(--space-24))
+  );
+  translate: 0 var(--space-8);
 }

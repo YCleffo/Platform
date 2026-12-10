@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import type { ActivityAttempt } from '../activityApi';
 import { actT } from '../activityI18n';
@@ -19,6 +19,7 @@ const props = defineProps<{
   attempt?: ActivityAttempt | null;
   assigned?: boolean;
   history?: Array<Record<string, unknown>>;
+  submitting?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -26,8 +27,6 @@ const emit = defineEmits<{
   submit: [submission: Record<string, unknown>, telemetry: Record<string, unknown>];
   restart: [config: TypingArenaConfig];
 }>();
-
-const stageRef = ref<{ focusInput: () => void } | null>(null);
 
 const {
   localConfig,
@@ -52,12 +51,13 @@ const {
   remainingSeconds,
   isEvaluated,
   canonicalResult,
+  submittedLocally,
+  canSubmit,
   chartPoints,
   onInput,
   onCompositionStart,
   onCompositionUpdate,
   onCompositionEnd,
-  onKeyDown,
   finishTyping,
   updateConfigAndRestart,
   applyCustomText,
@@ -66,7 +66,6 @@ const {
   onUpdateSubmission: (submission, telemetry) => emit('update:submission', submission, telemetry),
   onSubmit: (submission, telemetry) => emit('submit', submission, telemetry),
   onRestart: (config) => emit('restart', config),
-  focusInput: () => stageRef.value?.focusInput(),
 });
 
 const dimmed = computed(() => zenFocusMode.value && hasStartedTyping.value && !props.readonly);
@@ -78,7 +77,7 @@ const dimmed = computed(() => zenFocusMode.value && hasStartedTyping.value && !p
     :class="{ 'uact-arena--zen-focus': dimmed }"
   >
     <TypingConfigToolbar
-      v-if="!isEvaluated"
+      v-if="!isEvaluated && !submittedLocally"
       :config="localConfig"
       :assigned="Boolean(assigned)"
       :language="language"
@@ -105,12 +104,11 @@ const dimmed = computed(() => zenFocusMode.value && hasStartedTyping.value && !p
       />
 
       <TypingStage
-        ref="stageRef"
         :typed-text="typedText"
         :prompt-words="promptWords"
         :character-states="characterStates"
         :cursor-index="cursorIndex"
-        :readonly="Boolean(readonly)"
+        :readonly="Boolean(readonly || submittedLocally)"
         :is-zen="isZen"
         :language="language"
         :has-started-typing="hasStartedTyping"
@@ -119,7 +117,6 @@ const dimmed = computed(() => zenFocusMode.value && hasStartedTyping.value && !p
         @composition-start="onCompositionStart"
         @composition-update="onCompositionUpdate"
         @composition-end="onCompositionEnd"
-        @keydown="onKeyDown"
       />
 
       <div class="uact-arena__footer">
@@ -128,12 +125,14 @@ const dimmed = computed(() => zenFocusMode.value && hasStartedTyping.value && !p
             v-if="!readonly"
             variant="primary"
             size="s"
+            :loading="submitting"
+            :disabled="!canSubmit"
             @click="finishTyping"
           >
-            {{ actT('submit') }}
+            {{ actT(submittedLocally ? 'typingRetryResult' : 'submit') }}
           </AppButton>
           <AppButton
-            v-if="!assigned && !readonly"
+            v-if="!assigned && !readonly && !submittedLocally"
             variant="secondary"
             size="s"
             @click="triggerRestart"
@@ -141,12 +140,6 @@ const dimmed = computed(() => zenFocusMode.value && hasStartedTyping.value && !p
             {{ actT('typingRestart') }}
           </AppButton>
         </div>
-        <span
-          v-if="!assigned"
-          class="uact-arena__hint"
-        >
-          {{ actT('typingRestartHint') }}
-        </span>
       </div>
     </template>
 
@@ -157,6 +150,13 @@ const dimmed = computed(() => zenFocusMode.value && hasStartedTyping.value && !p
       :chart-points="chartPoints"
       @restart="triggerRestart"
     />
+    <p
+      v-else
+      role="status"
+      class="uact-arena__hint"
+    >
+      {{ actT('typingPendingResult') }}
+    </p>
 
     <TypingHistory
       v-if="historyRows.length > 0"

@@ -645,7 +645,7 @@ components:
     Unauthorized:
       description: Требуется аутентификация
     RecentRequired:
-      description: "auth.recent_required: явно войдите заново перед повтором"
+      description: "auth.recent_required: подтвердите текущий пароль или войдите заново доступным способом, если у аккаунта нет пароля"
     LastMethod:
       description: "auth.identity.last_method: сохраните хотя бы один действующий способ входа"
     RateLimited:

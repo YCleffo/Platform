@@ -31,6 +31,7 @@ const props = withDefaults(
     timezone?: string;
     parentStudentId?: string;
     showHeader?: boolean;
+    preview?: boolean;
     headingLevel?: 1 | 2;
     backTo?: RouteLocationRaw;
     backLabel?: string;
@@ -51,11 +52,14 @@ const push = usePushSubscription({
 });
 
 const inbox = useNotificationInbox({
+  pageSize: props.preview ? 5 : undefined,
   organizationId: () => props.organizationId,
   personId: () => props.personId,
   parentStudentId: () => props.parentStudentId,
-  getSubscriptionId: () => push.subscriptionId.value,
-  onPushStatus: push.acceptServerStatus,
+  getSubscriptionId: () => (props.preview ? null : push.subscriptionId.value),
+  onPushStatus: (status) => {
+    if (!props.preview) push.acceptServerStatus(status);
+  },
   onAccessDenied: () => emit('accessDenied'),
 });
 
@@ -160,7 +164,8 @@ function itemTitle(item: NotificationItem): string {
 }
 
 function itemMeta(item: NotificationItem): string {
-  return `${chatT(notificationCategoryLabelKey(item.category))} · ${formatZonedTime(item.createdAt, locale.value, timezone.value)}`;
+  const time = formatZonedTime(item.createdAt, locale.value, timezone.value);
+  return props.preview ? time : `${chatT(notificationCategoryLabelKey(item.category))} · ${time}`;
 }
 
 function resourceTarget(item: NotificationItem): string | null {
@@ -236,7 +241,7 @@ watch(
     coreAdminSessionEpoch,
   ],
   () => {
-    push.reset();
+    if (!props.preview) push.reset();
     inbox.reset();
     prefs.reset();
   },
@@ -254,6 +259,7 @@ onBeforeUnmount(() => {
   <AppPage
     width="full"
     compact
+    :compact-states="preview"
     data-testid="notifications-center"
     :loading="loading && items.length === 0"
     loading-variant="list"
@@ -268,7 +274,7 @@ onBeforeUnmount(() => {
     @retry="refresh"
   >
     <template
-      v-if="showHeader"
+      v-if="showHeader && !preview"
       #header
     >
       <NotificationsHeader
@@ -281,17 +287,24 @@ onBeforeUnmount(() => {
       />
     </template>
 
-    <template #navigation>
+    <template
+      v-if="!preview"
+      #navigation
+    >
       <slot name="context" />
       <AppTabs
         v-model="categoryFilter"
         :items="categoryTabs"
         :label="t('common.notifications')"
         size="s"
+        scrollable
       />
     </template>
 
-    <template #toolbar>
+    <template
+      v-if="!preview"
+      #toolbar
+    >
       <NotificationToolbar
         v-model:grouped-view="groupedView"
         v-model:unread-only="unreadOnly"
@@ -325,6 +338,7 @@ onBeforeUnmount(() => {
 
     <NotificationGroupList
       :groups="displayedGroups"
+      :preview="preview"
       :grouped-view="groupedView"
       :selected-ids="selectedIds"
       :title-for="itemTitle"
@@ -335,7 +349,10 @@ onBeforeUnmount(() => {
       @mark-read="markRead"
     />
 
-    <template #footer>
+    <template
+      v-if="!preview"
+      #footer
+    >
       <div class="unotif__footer">
         <AppPagination
           :offset="offset"

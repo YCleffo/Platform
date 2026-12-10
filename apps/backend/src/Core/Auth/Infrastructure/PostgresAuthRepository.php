@@ -1498,6 +1498,28 @@ final readonly class PostgresAuthRepository implements
         )->execute() === 1;
     }
 
+    public function findActiveForTarget(string $type, string $accountId, string $target): ?AuthChallenge
+    {
+        $row = $this->db->createCommand(
+            self::CHALLENGE_COLUMNS . <<<'SQL'
+
+            FROM core.auth_challenges
+            WHERE account_id = CAST(:account_id AS uuid)
+                AND challenge_type = :type
+                AND target_normalized = :target
+                AND consumed_at IS NULL
+                AND cancelled_at IS NULL
+                AND expires_at > now()
+                AND attempts < max_attempts
+            ORDER BY expires_at DESC, id DESC
+            LIMIT 1
+            SQL,
+            [':type' => $type, ':account_id' => $accountId, ':target' => $target],
+        )->queryOne();
+
+        return is_array($row) ? self::challenge($row) : null;
+    }
+
     public function cancel(string $id): bool
     {
         return $this->db->createCommand(

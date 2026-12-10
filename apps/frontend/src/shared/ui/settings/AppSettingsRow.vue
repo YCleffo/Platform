@@ -127,17 +127,10 @@ const describedBy = computed(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-8) var(--space-20);
+  gap: var(--space-4) var(--space-12);
+  min-block-size: var(--control-size-l);
   min-width: 0;
-  padding-block: var(--space-16);
-}
-
-.app-settings-row:first-child {
-  padding-top: 0;
-}
-
-.app-settings-row:last-child {
-  padding-bottom: 0;
+  padding-block: var(--space-6);
 }
 
 .app-settings-row__icon {
@@ -156,7 +149,7 @@ const describedBy = computed(
 .app-settings-row__copy {
   display: grid;
   gap: var(--space-4);
-  flex: 1 1 260px;
+  flex: 1 1 min(100%, 10rem);
   min-width: 0;
 }
 
@@ -241,15 +234,5 @@ const describedBy = computed(
 
 .app-settings-row--disabled {
   opacity: 0.6;
-}
-
-@media (max-width: 767px) {
-  .app-settings-row {
-    padding-block: var(--space-12);
-  }
-
-  .app-settings-row__copy {
-    flex-basis: min(100%, 10rem);
-  }
 }
 </style>

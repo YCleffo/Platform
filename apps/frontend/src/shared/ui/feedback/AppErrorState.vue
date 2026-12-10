@@ -30,6 +30,7 @@ interface Props {
   message?: string;
   headingLevel?: 1 | 2 | 3;
   retry?: boolean;
+  compact?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -63,11 +64,12 @@ const effectiveMessage = computed(() => {
 <template>
   <div
     class="app-error"
+    :class="{ 'app-error--compact': compact }"
     :role="announcementRole"
   >
     <div class="app-error__icon">
       <CircleAlert
-        :size="24"
+        :size="compact ? 18 : 24"
         aria-hidden="true"
       />
     </div>
@@ -89,6 +91,7 @@ const effectiveMessage = computed(() => {
         v-if="props.retry && isRetryableError(props.kind)"
         type="button"
         variant="secondary"
+        :size="compact ? 's' : 'm'"
         @click="emit('retry')"
       >
         {{ t('common.retry') }}
@@ -117,6 +120,13 @@ const effectiveMessage = computed(() => {
   background: var(--danger-soft);
   color: var(--danger);
   transition: var(--theme-transition);
+}
+.app-error--compact {
+  padding: var(--space-12);
+}
+.app-error--compact .app-error__icon {
+  inline-size: var(--control-size-s);
+  block-size: var(--control-size-s);
 }
 
 .app-error__title {

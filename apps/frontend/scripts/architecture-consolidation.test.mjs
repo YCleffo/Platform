@@ -150,7 +150,7 @@ test('appearance choices use shared radio fields and Education uses the same the
   );
   for (const path of [
     'apps/frontend/src/modules/settings/AppearanceThemeSection.vue',
-    'apps/frontend/src/modules/education/MoreView.vue',
+    'apps/frontend/src/modules/education/EducationProfileView.vue',
   ]) {
     assert.match(text(join(repo, path)), /<ThemePreferenceField\b/);
   }

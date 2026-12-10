@@ -39,6 +39,59 @@ async function verifySkipLink(path, landmarkId) {
   await page.waitForFunction(id => document.activeElement?.id === id, landmarkId);
 }
 
+async function verifyWideCanvas() {
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 980 }, reducedMotion: 'reduce' });
+  await mockDefaultBranding(desktop);
+  const screen = await desktop.newPage();
+  const header = screen.locator('.app-header');
+  const headerContent = header.locator('.app-header__inner');
+  const routeSurface = screen.locator('.app-layout__route');
+  const settings = screen.locator('.app-settings-page-frame--split');
+  const checkFrame = async (viewportWidth) => {
+    const band = await header.boundingBox();
+    const box = await headerContent.boundingBox();
+    const expected = Math.min(viewportWidth, 2560);
+    assert.equal(band.width, viewportWidth, 'The header surface covers the entire viewport');
+    assert.equal(band.x, 0);
+    assert.equal(box.width, expected, 'Only the header content shares the workspace width ceiling');
+    assert.equal(box.x, (viewportWidth - expected) / 2, 'The header content is centered');
+    assert.ok(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    return box;
+  };
+  try {
+    for (const width of [1440, 3840, 5120]) {
+      await screen.setViewportSize({ width, height: 980 });
+      await screen.goto(`${base}/__dev/components`);
+      const gallery = screen.locator('.components-view');
+      await gallery.waitFor();
+      const box = await checkFrame(width);
+      const galleryBox = await gallery.boundingBox();
+      const gutters = await headerContent.evaluate(el =>
+        parseFloat(getComputedStyle(el).paddingInlineStart));
+      assert.ok(gutters >= 32 && gutters <= 64);
+      assert.equal(await routeSurface.evaluate(el => parseFloat(getComputedStyle(el.closest('main')).paddingInlineStart)), gutters);
+      assert.ok(galleryBox.x >= box.x + gutters);
+      assert.ok(galleryBox.x + galleryBox.width <= box.x + box.width - gutters);
+      if (width >= 3840) assert.ok(galleryBox.width > 2300, 'Workspaces keep useful room at 4K');
+
+      await header.locator('a[href="/settings"]').click();
+      await settings.waitFor();
+      const settingsBox = await settings.boundingBox();
+      assert.equal(settingsBox.x, galleryBox.x);
+      assert.equal(settingsBox.width, galleryBox.width, 'Settings and gallery use the same canvas');
+      assert.deepEqual(await headerContent.boundingBox(), box);
+    }
+    await screen.goto(`${base}/operator`);
+    await screen.locator('#operator-email').waitFor();
+    await checkFrame(5120);
+    await screen.goto(`${base}/login`);
+    await screen.locator('#login-email').waitFor();
+    await checkFrame(5120);
+  } finally {
+    await desktop.close();
+  }
+}
+
 async function verifySmallScreenScaleAndLabels() {
   const fontSize = () => page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
   const override = await page.evaluate(() =>
@@ -209,6 +262,25 @@ async function verifyBarScrub() {
       return [pill.top - outer.top, outer.bottom - pill.bottom, outer.right - pill.right];
     });
     assert.ok(Math.max(...gaps) - Math.min(...gaps) < 1, 'The outermost capsule has equal vertical and side insets');
+
+    await page.goto(`${base}/settings/navigation`);
+    const swipe = page.locator('#settings-mobile-page-swipe');
+    await swipe.uncheck();
+    await page.reload();
+    assert.equal(await swipe.isChecked(), false, 'The navigation gesture preference is saved');
+    const drag = async (from, to, top) => {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y: top }] });
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to, y: top }] });
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const activeBox = await settings.boundingBox();
+    const catalogBox = await page.locator('.app-bottom-nav a[href="/"]').boundingBox();
+    await drag(activeBox.x + activeBox.width / 2, catalogBox.x + catalogBox.width / 2, activeBox.y + activeBox.height / 2);
+    await drag(90, 280, 565);
+    assert.equal(page.url(), `${base}/settings/navigation`, 'Dragging the page and bottom bar no longer changes sections');
+    assert.equal(await page.locator('.app-layout__page-preview').count(), 0);
+    await page.locator('.app-bottom-nav a[href="/"]').tap();
+    await page.waitForURL(`${base}/`);
   } finally {
     await client.detach();
   }
@@ -422,6 +494,7 @@ try {
     scroller.scrollTop = 200;
     return scroller.scrollTop;
   });
+  const widthBeforeMenu = await page.locator('[data-app-scroll]').evaluate(scroller => scroller.clientWidth);
   assert.ok(positionBeforeMenu > 0);
   await menuButton.tap();
   const menu = page.getByRole('dialog');
@@ -439,7 +512,11 @@ try {
   }), true, 'Only the menu and the original header should remain in the viewport');
   await noHorizontalOverflow();
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'hidden');
-  assert.equal(await page.locator('[data-app-scroll]').evaluate(scroll => getComputedStyle(scroll).overflowY), 'hidden');
+  assert.deepEqual(await page.locator('[data-app-scroll]').evaluate(scroll => [
+    getComputedStyle(scroll).overflowY,
+    scroll.clientWidth,
+    scroll.hasAttribute('data-app-scroll-locked'),
+  ]), ['auto', widthBeforeMenu, true], 'Locking the page keeps the app scrollbar and its layout');
   assert.equal(
     await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
     true,
@@ -600,6 +677,7 @@ try {
   await verifyOperatorShell();
   assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);
   await verifyRouteMotion();
+  await verifyWideCanvas();
   console.log('RESPONSIVE NAVIGATION CHECKS PASSED');
 } finally {
   await context.close();

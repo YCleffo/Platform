@@ -1,52 +1,46 @@
-# Education foundation
+# Основа модуля Education
 
-Education owns the organization-scoped learning catalog and teaching workflow. Core continues to own Person, Account, organization membership, authentication, RBAC and audit. `core.modules` describes installable Platform modules; `education.curriculum_modules` describes teaching content. Their IDs and lifecycles are independent.
+Русский · [English](EDUCATION_FOUNDATION.en.md)
 
-## Learning model
+Education владеет учебным каталогом и процессами в пределах организации. Люди, аккаунты, членство, аутентификация, RBAC и аудит принадлежат Core. `core.modules` — устанавливаемые модули платформы, `education.curriculum_modules` — разделы учебной программы. Их идентификаторы и жизненные циклы независимы.
 
-An organization has a shared catalog of programs, ordered curriculum modules and ordered curriculum lessons. A group has an immutable creator plus explicitly assigned teachers and a roster of Education students referencing Core Person. Assigning a program records its complete catalog snapshot. A scheduled lesson may reference a lesson from that assigned snapshot. Attendance, completed sessions and corrected student results remain separate facts.
+## Программы, занятия и прогресс
 
-Group completion counts distinct curriculum lessons with a completed scheduled session. Student completion counts distinct curriculum lessons with a saved `mastered` result in a completed session. Repeating a session cannot inflate the count. Correcting a result changes the derived student progress. The API also exposes module and program states (`not_started`, `in_progress`, `completed`). No manually writable progress counter exists.
+Каталог организации содержит программы с упорядоченными разделами и уроками. У группы есть неизменяемый создатель, назначенные преподаватели и список учеников, связанных с Person в Core. При назначении программы сохраняется снимок всего каталога программы. Занятие в расписании может ссылаться на урок из этого снимка. Посещаемость, проведённые занятия и исправленные результаты остаются отдельными фактами.
 
-Catalog changes create a revision. Editing, reordering or archiving a catalog item leaves existing group and scheduled lesson snapshots intact. Reassigning a changed program ends the previous assignment and creates a new snapshot. Old results retain their original assignment. Archived catalog content cannot be newly assigned.
+Прогресс группы считается по уникальным урокам программы с проведённым занятием. Прогресс ученика — по уникальным урокам с результатом `mastered` в проведённом занятии. Повтор урока не увеличивает счётчик, а исправление результата пересчитывает прогресс. Для разделов и программ API возвращает `not_started`, `in_progress` или `completed`. Счётчик нельзя установить вручную.
 
-## Ownership and access
+Изменение каталога создаёт ревизию и не меняет снимки назначенных программ и занятий. Повторное назначение обновлённой программы завершает прежнее назначение и создаёт новый снимок. Исторический результат остаётся связан со своим назначением. Архивное содержимое нельзя назначить заново.
 
-Existing `owner_account_id` fields and foreign keys are retained for compatibility. `group_teachers` adds collaboration without making every group visible to all organization members. Queries check the selected organization and the actual group assignment. For existing owner-keyed writes, the application resolves the record owner after checking the authenticated teacher's access. Audit events and result revisions retain the actual authenticated actor separately.
+## Владение и доступ
 
-Only a group owner can change its teacher assignments, and only active members with an Education teacher assignment from that organization are eligible. Removing an assignment removes access to the group's API. Cross-owner group moves remain explicitly rejected by the existing ownership contract; no learning history is moved silently between owners.
+Поля `owner_account_id` и внешние ключи сохранены для совместимости. `group_teachers` связывает группу с назначенными коллегами. Запрос проверяет выбранную организацию и назначение преподавателя. Для записей, которые привязаны к владельцу, его ID определяется после проверки прав пользователя. В аудите и истории результатов сохраняется фактический исполнитель.
 
-Related groups are navigation links, not delegated access. An actor with access to two groups in the same organization may link them even if they have different owners. Links never merge groups, expand permissions or copy student, schedule or curriculum records.
+Назначать преподавателей может владелец группы, только из активных участников с ролью преподавателя в этой организации. Отзыв назначения закрывает доступ к API группы. Контракт запрещает перенос группы между владельцами. Связать две группы одной организации можно при доступе к обеим, даже с разными владельцами. Связь нужна для навигации и не объединяет группы, не меняет права и не копирует учебные записи.
 
-`POST /students/new` checks `education.students.create`, active organization membership, teacher assignment and access to a mutable group. It calls Core `CreatePerson` and `OrganizationRepository.addMember`, then enrolls the new person within one transaction. It does not grant general Core administrator rights or create another identity system. Existing Core people can still be selected. Co-teachers use the same group-owned Education student records.
+`POST /students/new` проверяет `education.students.create`, активное членство, учебное назначение и право менять группу. В одной транзакции вызывает `CreatePerson` и `OrganizationRepository.addMember` в Core, затем зачисляет ученика. Общих администраторских прав это не выдаёт. Существующего человека из Core можно выбрать отдельно. Преподаватели работают с одной записью ученика группы.
 
-The student cabinet authenticates through Core. Its own curriculum progress derives `studentId` from `studentScope`; the request cannot supply another student's identity. The shared shell header accepts a verified student scope and returns only that person's metadata. Student sign-in opens the student cabinet. Teacher and student mobile navigation reuse Platform `AppBottomNav`.
+Ученик входит через Core. Для его кабинета `studentId` берётся только из проверенной области `studentScope`; запрос не может подставить чужого ученика. Шапка возвращает данные этой личности. Мобильная навигация ученика и преподавателя использует общий `AppBottomNav`.
 
-## Migrations and API
+## Схема и API
 
-`008_curriculum_foundation.sql` adds programs, modules, curriculum lessons, revisions, group teacher assignments, program snapshots and scheduled lesson bindings. Existing group owners are backfilled. It adds the bounded `education.students.create` permission to the teacher role.
+`008_curriculum_foundation.sql` добавляет программы, разделы, уроки, ревизии, назначенных преподавателей, снимки программ и связи занятий. Для существующих групп добавляются владельцы в таблицу назначений. Роль преподавателя получает ограниченное `education.students.create`.
 
-`009_curriculum_integrity.sql` enforces organization/group/assignment/curriculum-lesson consistency at PostgreSQL trigger level. Existing unbound lessons remain valid. No existing migration is modified.
+`009_curriculum_integrity.sql` проверяет согласованность организации, группы, назначения и урока триггерами PostgreSQL. Уже существующие несвязанные занятия остаются допустимыми. Применённые миграции не меняются.
 
-The [Education OpenAPI contract](../../contracts/openapi/education.yaml) documents the catalog, assignment, teacher, bounded person creation and progress endpoints, plus optional scheduled lesson bindings. All private HTTP responses retain `Cache-Control: no-store`.
+[Education OpenAPI](../../contracts/openapi/education.yaml) описывает каталог, назначения, преподавателей, ограниченное создание людей, прогресс и необязательную связь занятия с программой. Закрытые HTTP-ответы используют `Cache-Control: no-store`.
 
-Run the normal guarded Education migration command with the migration owner's connection before starting the new backend against an existing installation. Reapply that installation's existing runtime-role provisioning for the new Education tables. Local fixture startup does both schema initialization and fixture creation on its own PostgreSQL; it does not migrate the working installation.
+Перед запуском новой версии на существующей установке пройдите [безопасное обновление](../operations/SAFE_DATABASE_UPGRADE.md), примените миграции от роли мигратора и обновите права роли приложения. Изолированные фикстуры создают схему и данные только в своей базе.
 
-## Old product reference
+## Где работать
 
-The previous source was inspected at `C:\OSPanel6\OSPanel\home\platform.local`, including the six requested staff views/stores, Yii2 GroupModule/Lesson models and API controllers, and SQL structures. The specified ZIP archives were not supplied; current `C:\Platform` was used as the implementation source. Images were inspected at the user-provided `C:\OSPanel6\OSPanel\home\MyPortfolioNew\docs\Prototype\Platform` path.
-
-| Previous scenario | Current foundation |
+| Сценарий | Экран |
 | --- | --- |
-| Group module planned/active/completed | Versioned group program snapshot and fact-derived module progress |
-| Module lessons and lesson number | Ordered catalog lessons plus actual scheduled sessions |
-| Group/date attendance selection | Group weekly attendance matrix and individual lesson roster |
-| Module/group/student details | Program/module editor, group roster/teachers/program, student card/progress |
-| Calendar week and time cells | Day/week time grid, real lesson/event links and details |
-| Homework/results and training | Existing activities/attempts and lesson reports/results, preserved independently of attendance |
+| Программа группы | Снимки назначений и прогресс по фактам |
+| Разделы, уроки и занятия | Упорядоченный каталог и связанные занятия в расписании |
+| Посещаемость | Недельная матрица группы и список выбранного занятия |
+| Карточки группы и ученика | Состав, преподаватели, программа и прогресс |
+| Календарь | День и неделя, реальные занятия и события |
+| Задания и тренировки | Общие активности, попытки и результаты, независимо от отметок посещаемости |
 
-The old blanket blue background, swallowed API errors and manually completed progress flags were not carried into the new workflow. Layout, themes and accent colors use existing Platform semantic tokens.
-
-## Local verification
-
-See the [Windows deployment guide](../../apps/agent/VM_DEPLOYMENT.md) and [isolated environment instructions](../../scripts/dev/education/README.md).
+[Изолированный стенд Education](../../scripts/dev/education/README.md) · [Устройства Windows](../../apps/agent/VM_DEPLOYMENT.md)

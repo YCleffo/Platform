@@ -1,5 +1,8 @@
 import type { Component } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
+import type { ShortcutAction } from '@/shared/navigation/shortcuts';
+
+export const CONTEXT_MENU_MODAL_QUERY = '(max-width: 767px)';
 
 /** IDs must be unique throughout a menu tree. Labels are plain text, never HTML. */
 export interface MenuItem {
@@ -8,6 +11,7 @@ export interface MenuItem {
   kind?: 'item' | 'separator' | 'group';
   description?: string;
   shortcut?: string;
+  shortcutAction?: ShortcutAction;
   icon?: Component;
   disabled?: boolean;
   danger?: boolean;

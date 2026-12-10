@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, inject } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { AppIcon, ChevronLeft } from '@/shared/ui/icons';
@@ -6,6 +7,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
+import { shellPageLabel } from './pageHeading';
 
 interface Props {
   title: string;
@@ -35,6 +37,11 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const { t } = useI18n();
+const shellLabel = inject(shellPageLabel, undefined);
+const hideTitle = computed(
+  () =>
+    props.titleVisuallyHidden || (props.headingLevel === 1 && shellLabel?.value === props.title),
+);
 </script>
 
 <template>
@@ -45,7 +52,7 @@ const { t } = useI18n();
       {
         'app-page-header--inline': props.inlineActions,
         'visually-hidden':
-          props.titleVisuallyHidden &&
+          hideTitle &&
           !props.help &&
           !props.backTo &&
           !props.breadcrumbs?.length &&
@@ -84,7 +91,7 @@ const { t } = useI18n();
       class="app-page-header__main"
       :class="{
         'visually-hidden':
-          props.titleVisuallyHidden &&
+          hideTitle &&
           !props.help &&
           !$slots.status &&
           !$slots.description &&
@@ -96,12 +103,11 @@ const { t } = useI18n();
       <div
         class="app-page-header__identity"
         :class="{
-          'visually-hidden':
-            props.titleVisuallyHidden && !$slots.status && !$slots.description && !$slots.meta,
+          'visually-hidden': hideTitle && !$slots.status && !$slots.description && !$slots.meta,
         }"
       >
         <span
-          v-if="!props.titleVisuallyHidden && (props.icon || $slots.icon)"
+          v-if="!hideTitle && (props.icon || $slots.icon)"
           class="app-page-header__icon"
         >
           <slot name="icon">
@@ -119,7 +125,7 @@ const { t } = useI18n();
               :class="[
                 'app-page-header__title',
                 props.titleClass,
-                { 'visually-hidden': props.titleVisuallyHidden },
+                { 'visually-hidden': hideTitle },
               ]"
             >
               {{ props.title }}
@@ -212,6 +218,11 @@ const { t } = useI18n();
   width: auto;
   max-width: 50%;
   justify-content: flex-end;
+}
+
+.app-page-header__main:has(> .app-page-header__identity.visually-hidden)
+  > .app-page-header__actions {
+  margin-inline-start: auto;
 }
 
 .app-page-header__icon {

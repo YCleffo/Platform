@@ -35,8 +35,27 @@ describe('workspaceApi', () => {
     expect(res.roleContext).toBe('teacher');
     expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/dashboard', {
       method: 'GET',
+      retryTransient: false,
+      query: undefined,
       headers: { 'X-Education-Organization': 'org-1' },
       signal: undefined,
+    });
+  });
+
+  it('passes the chosen student view without changing the organization scope', async () => {
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({
+      organizationId: 'org-1',
+      roleContext: 'parent',
+      widgets: [],
+    });
+    const signal = new AbortController().signal;
+    await workspaceApi.getDashboard('org-1', { studentId: 'student-1', view: 'student', signal });
+    expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/dashboard', {
+      method: 'GET',
+      retryTransient: false,
+      query: { studentId: 'student-1', view: 'student' },
+      headers: { 'X-Education-Organization': 'org-1' },
+      signal,
     });
   });
 

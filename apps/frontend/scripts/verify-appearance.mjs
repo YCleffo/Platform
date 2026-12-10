@@ -63,6 +63,25 @@ try {
     page: parseFloat(getComputedStyle(document.querySelector('.app-layout__main')).paddingLeft),
     card: parseFloat(getComputedStyle(document.querySelector('.appearance-view .app-settings-section')).paddingLeft),
   }));
+  const blockSpacing = () => page.locator('.appearance-view').evaluate(view => {
+    const [first, second] = view.querySelectorAll('.app-settings-section');
+    return {
+      realGap: second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
+      sidebarGap: parseFloat(getComputedStyle(view.closest('.app-settings-page-frame')).columnGap),
+      padding: parseFloat(getComputedStyle(first).paddingLeft),
+    };
+  });
+  check((await blockSpacing()).realGap === 12, 'Settings cards use the smaller default gap');
+  await page.locator('#appearance-advanced > button').click();
+  const blockGap = page.getByRole('slider', { name: 'Gap between blocks' });
+  for (const [key, value] of [['Home', 4], ['End', 24]]) {
+    await blockGap.press(key);
+    const spacing = await blockSpacing();
+    check(spacing.realGap === value && spacing.sidebarGap === value && spacing.padding === initialSpacing.card,
+      `The block gap changes the actual space between cards and columns without changing padding: ${JSON.stringify(spacing)}`);
+  }
+  await page.getByRole('button', { name: 'Reset to default: Gap between blocks' }).click();
+  check((await blockSpacing()).realGap === 12, 'The independent gap reset restores the default layout');
   await page.evaluate(() => {
     window.__viewTransitionDurations = [];
     window.__themeTransitionCalls = 0;
@@ -122,6 +141,8 @@ try {
   ), 'Animations were not disabled for the settings disclosures');
   await range(page, 'appearance-font-scale', 1.4);
   await range(page, 'appearance-spacing-scale', 1.25);
+  check((await blockSpacing()).realGap === 12 && (await blockSpacing()).padding > initialSpacing.card,
+    'Overall spacing changes padding but does not rescale the selected block gap');
   await range(page, 'appearance-button-x', 32);
   await range(page, 'appearance-button-y', 16);
   await range(page, 'appearance-radius-scale', 0);
@@ -131,6 +152,8 @@ try {
   await reset.click();
   const resetConfirm = page.getByRole('dialog').getByRole('button', { name: 'Reset settings', exact: true });
   const confirmPadding = await resetConfirm.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft));
+  check(await page.locator('.appearance-view').isVisible(), 'A dialog locks scrolling without hiding the settings behind it');
+  check(!(await page.locator('.app-scroll-rail').isVisible()), 'Only the scroll rail is hidden during the lock');
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   const measured = await page.evaluate(() => ({
@@ -142,9 +165,15 @@ try {
   }));
   check(measured.font > initialFont && Math.abs(confirmPadding - 36.8) < .2, `Font/button settings not applied: ${JSON.stringify({ ...measured, confirmPadding })}`);
   check(measured.shadow === 'none' && measured.radius === '0px', 'Shadow/radius settings not applied');
-  check(measured.pagePadding > initialSpacing.page * 1.4 && measured.cardPadding > initialSpacing.card * 1.4, `Spacing settings do not scale page/card padding: ${JSON.stringify({ initialSpacing, measured })}`);
+  // The desktop gutter starts at the 2.5vi part of its clamp; increasing the
+  // spacing moves it to the scaled 32px minimum rather than scaling 2.5vi.
+  check(Math.abs(initialSpacing.page - 36) < .02 && Math.abs(measured.pagePadding - 46) < .02
+    && Math.abs(measured.cardPadding - 28.75) < .02,
+  `Spacing settings do not scale adaptive page/card padding: ${JSON.stringify({ initialSpacing, measured })}`);
   for (const width of [320, 393, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
+    await page.waitForFunction(desktop =>
+      Boolean(document.querySelector('[data-app-scroll-panel]')) === desktop, width >= 768);
     await overflow(page, `${width}px spacious + largest font`);
     await wholeLabels(page, `${width}px spacious + largest font`);
   }
@@ -370,6 +399,6 @@ try {
   }
 
   check(errors.length === 0, errors.join('\n'));
-  console.log('APPEARANCE CHECKS PASSED: synchronized theme, ten rapid changes, zero-duration and fallback switches, system/reduced motion, density/font/padding/radius/shadows, persistence, multi-tab RU/EN without dialog, draft or focus reset, 320вЂ“1440px, guards and blocked storage.');
+  console.log('APPEARANCE CHECKS PASSED: synchronized theme, ten rapid changes, zero-duration and fallback switches, system/reduced motion, density/font/padding/radius/shadows, persistence, multi-tab RU/EN without dialog, draft or focus reset, 320–1440px, guards and blocked storage.');
 } catch (error) { console.error(errors.join('\n')); throw error; }
 finally { await browser.close(); }

@@ -4,9 +4,9 @@ import { useI18n } from 'vue-i18n';
 import type { Appearance, Shadows } from '@/app/appearance';
 import AppSettingsRow from '@/shared/ui/settings/AppSettingsRow.vue';
 import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
+import AppSettingsSwitchRow from '@/shared/ui/settings/AppSettingsSwitchRow.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppRange from '@/shared/ui/fields/AppRange.vue';
-import AppSwitch from '@/shared/ui/fields/AppSwitch.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 
 const props = defineProps<{
@@ -38,22 +38,13 @@ function shadowChange(value: string | string[]): void {
     :title="$t('appearance.motionShadows')"
     :help="$t('appearance.motionNote')"
   >
-    <AppSettingsRow
+    <AppSettingsSwitchRow
+      id="appearance-animations"
       :label="$t('appearance.animations')"
       :help="systemReduced ? $t('appearance.systemReduced') : undefined"
-      label-for="appearance-animations"
-    >
-      <template #default="{ describedBy }">
-        <AppSwitch
-          id="appearance-animations"
-          :model-value="appearance.animations"
-          :label="$t('appearance.animations')"
-          :show-label="false"
-          :aria-describedby="describedBy"
-          @update:model-value="emit('update', { animations: $event })"
-        />
-      </template>
-    </AppSettingsRow>
+      :model-value="appearance.animations"
+      @update:model-value="emit('update', { animations: $event })"
+    />
     <AppDisclosure
       id="appearance-motion-controls"
       :label="$t('appearance.motionControls')"

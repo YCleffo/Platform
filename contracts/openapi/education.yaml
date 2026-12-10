@@ -151,6 +151,12 @@
         "summary": "Заголовок",
         "parameters": [
           {
+            "name": "includeUnread",
+            "in": "query",
+            "description": "При значении 0 поле unreadCount не возвращается. Интерфейс с общим центром уведомлений запрашивает счётчик отдельно.",
+            "schema": { "type": "string", "enum": ["0", "1"], "default": "1" }
+          },
+          {
             "name": "X-Education-Organization",
             "in": "header",
             "required": true,
@@ -240,7 +246,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 42 календарных дня для сетки из шести недель."
+            "description": "Включительная локальная дата в часовом поясе аккаунта. Допускается до 93 календарных дней вместе с начальной датой, чтобы покрыть период до трёх календарных месяцев."
           },
           {
             "name": "to",
@@ -7784,8 +7790,7 @@
           "now",
           "greeting",
           "locale",
-          "timezone",
-          "unreadCount"
+          "timezone"
         ]
       },
       "Group": {

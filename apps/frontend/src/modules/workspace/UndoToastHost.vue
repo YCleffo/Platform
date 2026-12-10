@@ -21,91 +21,75 @@ async function handleUndo(operationId: string): Promise<void> {
 </script>
 
 <template>
-  <Teleport to="body">
+  <div
+    v-if="operations.undoQueue.length > 0"
+    class="undo-toast-host"
+    data-testid="undo-toast-host"
+  >
     <div
-      v-if="operations.undoQueue.length > 0"
-      class="undo-toast-host"
-      aria-live="polite"
-      data-testid="undo-toast-host"
+      v-for="entry in operations.undoQueue"
+      :key="entry.operationId"
+      class="undo-toast"
+      :class="{ 'undo-toast--error': Boolean(entry.error) || entry.expired }"
+      role="status"
+      data-testid="undo-toast-item"
     >
-      <div
-        v-for="entry in operations.undoQueue"
-        :key="entry.operationId"
-        class="undo-toast"
-        :class="{ 'undo-toast--error': Boolean(entry.error) || entry.expired }"
-        role="status"
-        data-testid="undo-toast-item"
-      >
-        <div class="undo-toast__copy">
-          <strong class="undo-toast__title">{{ entry.title }}</strong>
-          <span
-            v-if="entry.error"
-            class="undo-toast__error"
-            data-testid="undo-toast-error"
-          >
-            {{ entry.error }}
-          </span>
-          <span
-            v-else-if="entry.expired || entry.remainingSeconds <= 0"
-            class="undo-toast__meta"
-          >
-            {{ $t('workspace.opsUndoExpired') }}
-          </span>
-          <span
-            v-else
-            class="undo-toast__meta"
-          >
-            {{ $t('workspace.opsUndoRemaining', { seconds: entry.remainingSeconds }) }}
-          </span>
-        </div>
+      <div class="undo-toast__copy">
+        <strong class="undo-toast__title">{{ entry.title }}</strong>
+        <span
+          v-if="entry.error"
+          class="undo-toast__error"
+          data-testid="undo-toast-error"
+        >
+          {{ entry.error }}
+        </span>
+        <span
+          v-else-if="entry.expired || entry.remainingSeconds <= 0"
+          class="undo-toast__meta"
+        >
+          {{ $t('workspace.opsUndoExpired') }}
+        </span>
+        <span
+          v-else
+          class="undo-toast__meta"
+        >
+          {{ $t('workspace.opsUndoRemaining', { seconds: entry.remainingSeconds }) }}
+        </span>
+      </div>
 
-        <div class="undo-toast__actions">
-          <AppButton
-            v-if="!entry.expired && entry.remainingSeconds > 0"
-            size="s"
-            variant="primary"
-            :loading="entry.busy"
-            data-testid="undo-toast-action"
-            @click="handleUndo(entry.operationId)"
-          >
-            <Undo2
-              :size="14"
-              aria-hidden="true"
-            />
-            {{ entry.busy ? $t('workspace.opsUndoing') : $t('workspace.opsUndo') }}
-          </AppButton>
-          <AppIconButton
-            :label="$t('common.close')"
-            @click="operations.dismissUndo(entry.operationId)"
-          >
-            <X
-              :size="16"
-              aria-hidden="true"
-            />
-          </AppIconButton>
-        </div>
+      <div class="undo-toast__actions">
+        <AppButton
+          v-if="!entry.expired && entry.remainingSeconds > 0"
+          size="s"
+          variant="primary"
+          :loading="entry.busy"
+          data-testid="undo-toast-action"
+          @click="handleUndo(entry.operationId)"
+        >
+          <Undo2
+            :size="14"
+            aria-hidden="true"
+          />
+          {{ entry.busy ? $t('workspace.opsUndoing') : $t('workspace.opsUndo') }}
+        </AppButton>
+        <AppIconButton
+          :label="$t('common.close')"
+          @click="operations.dismissUndo(entry.operationId)"
+        >
+          <X
+            :size="16"
+            aria-hidden="true"
+          />
+        </AppIconButton>
       </div>
     </div>
-  </Teleport>
+  </div>
 </template>
 
 <style scoped>
 .undo-toast-host {
-  position: fixed;
-  right: var(--space-16);
-  bottom: calc(var(--space-24) + 64px);
-  z-index: 1300;
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: var(--space-8);
-  width: min(calc(100vw - 32px), 420px);
-  pointer-events: none;
-}
-
-@media (min-width: 768px) {
-  .undo-toast-host {
-    bottom: var(--space-24);
-  }
 }
 
 .undo-toast {

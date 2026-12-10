@@ -153,11 +153,41 @@ describe('http client', () => {
     expect(refreshTokens).toHaveBeenCalledTimes(1);
   });
 
+  it('uses the current access token for a 401 arriving after a completed refresh', async () => {
+    let access = 'access-1';
+    let releaseLate!: (response: Response) => void;
+    const lateResponse = new Promise<Response>((resolve) => {
+      releaseLate = resolve;
+    });
+    const refreshTokens = vi.fn(async () => {
+      access = 'access-2';
+      return refreshed(access, 'r2');
+    });
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (new Headers(init?.headers).get('Authorization') === 'Bearer access-2')
+        return jsonResponse(200, { ok: true });
+      return url.endsWith('/late') ? lateResponse : unauthorized();
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { client, onUnauthorized } = makeClient({ getAccessToken: () => access, refreshTokens });
+
+    const late = client.get('/late');
+    await client.get('/first');
+    releaseLate(unauthorized());
+    await expect(late).resolves.toEqual({ ok: true });
+    expect(refreshTokens).toHaveBeenCalledOnce();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('does not refresh a second time when the retry also returns 401 and ends the session', async () => {
     const fetchMock = vi.fn(async () => unauthorized());
     vi.stubGlobal('fetch', fetchMock);
-    const refreshTokens = vi.fn(async () => refreshed('access-2', 'r2'));
-    const { client, onUnauthorized } = makeClient({ refreshTokens });
+    let access = 'access-1';
+    const refreshTokens = vi.fn(async () => {
+      access = 'access-2';
+      return refreshed(access, 'r2');
+    });
+    const { client, onUnauthorized } = makeClient({ getAccessToken: () => access, refreshTokens });
 
     await expect(client.get('/me')).rejects.toBeInstanceOf(ApiError);
     expect(refreshTokens).toHaveBeenCalledTimes(1);

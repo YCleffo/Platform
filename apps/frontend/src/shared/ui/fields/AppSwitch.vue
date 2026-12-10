@@ -49,7 +49,7 @@ onBeforeUnmount(() => {
 <template>
   <label
     class="app-switch"
-    :class="{ 'app-switch--disabled': disabled }"
+    :class="{ 'app-switch--disabled': disabled, 'app-switch--control-only': !showLabel }"
     :for="id"
   >
     <span :class="showLabel ? 'app-switch__copy' : 'visually-hidden'">
@@ -132,6 +132,13 @@ onBeforeUnmount(() => {
   flex: 0 0 var(--switch-width);
   width: var(--switch-width);
   height: var(--control-h-s);
+}
+.app-switch--control-only,
+.app-switch--control-only .app-switch__control {
+  min-block-size: var(--control-size-s);
+}
+.app-switch--control-only .app-switch__control {
+  block-size: var(--control-size-s);
 }
 .app-switch input {
   position: absolute;

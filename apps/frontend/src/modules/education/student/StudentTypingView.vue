@@ -97,7 +97,6 @@ async function finished(result: { attemptId: string }): Promise<void> {
       <AppPageHeader
         class="edu-page-title"
         title="Platform Typing"
-        :heading-level="2"
       >
         <template #actions>
           <RouterLink

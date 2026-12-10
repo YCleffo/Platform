@@ -67,7 +67,7 @@ function mediaStart(): void {
       'uchat__msg--highlighted': highlighted,
       'uchat__msg--continuation': !meta.dayLabel && !meta.showSender,
     }"
-    @contextmenu.prevent="emit('menu', $event)"
+    @contextmenu="emit('menu', $event)"
   >
     <div
       v-if="meta.showSender"

@@ -321,7 +321,7 @@ describe('shared menus', () => {
     }
   });
 
-  it('preserves native editing/link context menus and permits the browser escape hatch', async () => {
+  it('opens the shared menu on a link and preserves native text editing and Shift+right-click', async () => {
     const wrapper = mount(AppContextMenu, {
       attachTo: document.body,
       props: { items: [{ id: 'act', label: 'Action' }], label: 'Context' },
@@ -332,18 +332,20 @@ describe('shared menus', () => {
       global,
     });
     try {
-      for (const selector of ['#native', '#link']) {
-        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-        document.querySelector(selector)!.dispatchEvent(event);
-        expect(event.defaultPrevented).toBe(false);
-      }
+      expect(getNativeContext('#native').defaultPrevented).toBe(false);
+      expect(getNativeContext('#link').defaultPrevented).toBe(true);
+      await flush();
+      expect(document.querySelector('[data-menu-id="act"]')).not.toBeNull();
+      key('Escape');
+      await flush();
       const escape = new MouseEvent('contextmenu', {
         bubbles: true,
         cancelable: true,
         shiftKey: true,
       });
-      document.querySelector('#area')!.dispatchEvent(escape);
+      document.querySelector('#link')!.dispatchEvent(escape);
       expect(escape.defaultPrevented).toBe(false);
+      expect(document.querySelector('[data-menu-id="act"]')).toBeNull();
       const event = new KeyboardEvent('keydown', {
         key: 'F10',
         shiftKey: true,

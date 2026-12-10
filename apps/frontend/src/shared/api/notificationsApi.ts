@@ -109,6 +109,7 @@ export const notificationsApi = {
   ): Promise<NotificationDeliverySettings> {
     return coreAdminHttp.request('/notifications/delivery-settings', {
       method: 'GET',
+      retryTransient: false,
       headers: orgHeaders(organizationId),
       signal,
     });
@@ -142,6 +143,7 @@ export const notificationsApi = {
   ): Promise<{ unreadCount: number }> {
     return coreAdminHttp.request('/notifications/summary', {
       method: 'GET',
+      retryTransient: false,
       headers: orgHeaders(organizationId, studentId),
       signal,
     });
@@ -166,6 +168,7 @@ export const notificationsApi = {
       NotificationListResponse & { groups?: Array<NotificationGroup & { groupKey?: string }> }
     >(`/notifications${qs ? '?' + qs : ''}`, {
       method: 'GET',
+      retryTransient: false,
       headers: orgHeaders(organizationId, studentId),
       signal,
     });

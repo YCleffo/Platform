@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <div class="ops-drawer__body">
+        <div class="ops-drawer__body app-scroll-surface">
           <p
             v-if="operations.error"
             class="ops-drawer__error"

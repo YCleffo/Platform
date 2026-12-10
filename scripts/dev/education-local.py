@@ -111,13 +111,14 @@ class ContainerInfo(TypedDict):
     NetworkSettings: NetworkSettings
 
 
-def assert_destination() -> None:
+def assert_destination(*, backend_running: bool = True) -> None:
     volumes = {
         "postgres-test": {f"{PROJECT}_education_local_postgres"},
         "seaweedfs-test": {f"{PROJECT}_education_local_s3"},
         "redis-test": set[str](),
-        "backend": set[str](),
     }
+    if backend_running:
+        volumes["backend"] = set()
     networks = {f"{PROJECT}_education_local", f"{PROJECT}_education_browser"}
     for service, expected_volumes in volumes.items():
         container = compose("ps", "-q", service, capture=True).strip()
@@ -177,25 +178,19 @@ def main() -> None:
         return
     if args.command == "start":
         compose("config", "--quiet")
-        try:
-            compose("up", "-d", "--wait", "--wait-timeout", "110", "backend")
-        except subprocess.CalledProcessError as error:
-            compose("ps", "-a")
-            logs = compose("logs", "--no-log-prefix", "--tail", "8", "s3-init-test", capture=True)
-            for line in logs.splitlines():
-                if line.startswith("S3 initialization failed:"):
-                    print(line, file=sys.stderr)
-            raise RuntimeError("Education startup failed. Check the service status above and logs for s3-init-test.") from error
-        assert_destination()
-        wait_http(ports["api"], "/health/storage", "Isolated S3")
-        compose("exec", "-T", "backend", "php", "/education-tools/migrate.php")
-    else:
-        assert_destination()
-        wait_http(ports["api"], "/health/storage", "Isolated S3")
+        compose("up", "-d", "--wait", "--wait-timeout", "110", "postgres-test", "redis-test", "seaweedfs-test")
+        assert_destination(backend_running=False)
+        compose("run", "--rm", "--no-deps", "-T", "s3-init-test")
+        compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "php", "backend", "/education-tools/migrate.php")
+        compose("up", "-d", "--wait", "--wait-timeout", "110", "backend")
+    assert_destination()
+    wait_http(ports["api"], "/health/storage", "Isolated S3")
     wait_http(ports["api"], "/health/ready", "Education backend")
     compose("exec", "-T", "backend", "php", "/education-tools/seed.php")
     compose("exec", "-T", "backend", "php", "/education-tools/seed-homework.php")
     compose("exec", "-T", "backend", "php", "/education-tools/seed-parent.php")
+    if args.command == "start":
+        compose("--profile", "setup", "rm", "-f", "s3-init-test")
     print(f"Isolated Education API: http://127.0.0.1:{ports['api']}")
     print(f"Isolated S3 endpoint: http://127.0.0.1:{ports['s3']}")
     print("Credentials: runtime/education-local/data/access.json (local, ignored by Git)")

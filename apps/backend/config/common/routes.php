@@ -30,6 +30,7 @@ use App\Core\Audit\Api\ListAuditEventsAction;
 use App\Core\Auth\Api\ActivationAction;
 use App\Core\Auth\Api\ConfirmPasswordResetAction;
 use App\Core\Auth\Api\ChangeOwnPasswordAction;
+use App\Core\Auth\Api\OwnSecurityConfirmationAction;
 use App\Core\Auth\Api\CompleteRequiredPasswordChangeAction;
 use App\Core\Auth\Api\ExternalIdentitiesAction;
 use App\Core\Auth\Api\ExternalIdentityLinkCallbackAction;
@@ -263,6 +264,16 @@ return [
         ->middleware(RequireAuthentication::class)
         ->action(ChangeOwnPasswordAction::class)
         ->name('auth/me/password/change'),
+
+    Route::get('/api/auth/me/security-confirmation')
+        ->middleware(RequireAuthentication::class)
+        ->action(OwnSecurityConfirmationAction::class)
+        ->name('auth/me/security-confirmation/status'),
+
+    Route::post('/api/auth/me/security-confirmation')
+        ->middleware(RequireAuthentication::class)
+        ->action(OwnSecurityConfirmationAction::class)
+        ->name('auth/me/security-confirmation/confirm'),
 
     Route::get('/api/auth/me/settings')
         ->middleware(RequireAuthentication::class)

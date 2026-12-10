@@ -1,0 +1,15 @@
+flowchart TD
+  Supervisor[Start scheduler] --> Tick[Find due jobs and batch sizes]
+  Tick --> Lock{PostgreSQL advisory lock acquired?}
+  Lock -->|No| Skip[Another process owns the job]
+  Lock -->|Yes| Run[One bounded execution]
+  Run --> Outcome{Outcome}
+  Outcome -->|Succeeded| Status[Heartbeat and counters without secrets]
+  Outcome -->|Failed| Failed[Error code, retry rules, and other jobs continue]
+  Outcome -->|SIGKILL| Durable[Unfinished durable operation remains in the DB]
+  Durable --> Restart[New process reads saved state]
+  Restart --> Resume[Retry with the same operation ID]
+  Resume --> Run
+  Status --> Unlock[Release the lock]
+  Failed --> Unlock
+  Unlock --> Tick

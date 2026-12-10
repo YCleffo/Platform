@@ -1,21 +1,14 @@
 import { computed, type Component } from 'vue';
 import { useRoute, type RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import {
-  Bell,
-  Building2,
-  Eye,
-  Layers,
-  Message,
-  Search,
-  Settings,
-  ShieldCheck,
-  Tag,
-  Trash2,
-} from '@/shared/ui/icons';
+import { Building2, Eye, Layers, Message, Settings, ShieldCheck, Tag } from '@/shared/ui/icons';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useAccountStore } from '@/core/account/accountStore';
 import { useAuthStore } from '@/core/auth/authStore';
+import {
+  isWorkspaceDestination,
+  workspaceDestinations,
+} from '@/modules/workspace/workspaceNavigation';
 
 export interface MenuLink {
   label: string;
@@ -81,20 +74,13 @@ export function useMobileMenuLinks() {
   const workspaceLinks = computed<MenuLink[]>(() => {
     if (!adminAuth.isAuthenticated) return [];
     return [
-      {
-        label: t('nav.workspace'),
-        to: { name: 'workspace' },
-        routeName: 'workspace',
-        icon: Layers,
-      },
-      { label: t('nav.search'), to: { name: 'search' }, routeName: 'search', icon: Search },
-      {
-        label: t('nav.notifications'),
-        to: { name: 'universal-notifications' },
-        routeName: 'universal-notifications',
-        icon: Bell,
-      },
-      { label: t('nav.trash'), to: { name: 'trash' }, routeName: 'trash', icon: Trash2 },
+      ...(isWorkspaceDestination(route.name)
+        ? []
+        : workspaceDestinations.map(({ routeName, labelKey, menuLabelKey, icon }) => ({
+            label: t(menuLabelKey ?? labelKey),
+            routeName,
+            icon,
+          }))),
       {
         label: t('navigation.chat'),
         to: { name: 'universal-chat' },

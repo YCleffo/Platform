@@ -63,6 +63,7 @@ export const useNotifications = defineStore('notifications', () => {
     async (org, signal) => (await notificationsApi.getPreferences(org, signal)).items,
   );
   let summaryRequest: AbortController | null = null;
+  let activeSessionId: string | undefined;
   let stop: (() => void) | undefined;
   let tabs: BroadcastChannel | null = null;
 
@@ -148,6 +149,7 @@ export const useNotifications = defineStore('notifications', () => {
   ): void {
     if (matches(org, person, student)) {
       summaryRequest?.abort();
+      summaryRequest = null;
       unreadCount.value = count;
     }
   }
@@ -167,6 +169,8 @@ export const useNotifications = defineStore('notifications', () => {
       if (!request.signal.aborted) unreadCount.value = result.unreadCount;
     } catch {
       // Keep the last count for this scope during transient failures.
+    } finally {
+      if (summaryRequest === request) summaryRequest = null;
     }
   }
 
@@ -181,10 +185,17 @@ export const useNotifications = defineStore('notifications', () => {
   }
 
   function setScope(next: InboxScope | null, sessionId: string | undefined): void {
+    if (
+      activeSessionId === sessionId &&
+      (next ? matches(next.organizationId, next.personId, next.studentId) : scope.value === null)
+    )
+      return;
     stop?.();
     stop = undefined;
     summaryRequest?.abort();
+    summaryRequest = null;
     clearSettings();
+    activeSessionId = sessionId;
     scope.value = next;
     unreadCount.value = 0;
     panelOpen.value = false;
@@ -234,11 +245,15 @@ export const useNotifications = defineStore('notifications', () => {
           playNotificationSound();
       }
     });
+    let connectedBefore = false;
     const unsubscribeStatus = realtimeClient.onStatusChange((status) => {
-      if (status === 'connected') {
+      if (status !== 'connected') return;
+      if (connectedBefore) {
         invalidate();
         refreshSettings(true);
       }
+      // Initial reads already belong to this scope. Reconcile only on reconnect.
+      connectedBefore = true;
     });
     const recover = () => {
       if (

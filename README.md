@@ -1,114 +1,79 @@
 # Platform
 
-Platform состоит из Yii Core, опционального Yii-модуля Education и Symfony Commercial Control Plane. Core управляет идентичностями, доступом, организациями и персональными данными. Education реализует преподавательские сценарии в собственной схеме на учётных записях Core и по умолчанию выключен. Commercial управляет каталогом, подписками, платежами и жизненным циклом установок. У Core и Commercial раздельные базы и учётные данные.
+Русский · [English](README.en.md)
 
-[Руководство пользователя](docs/USER_GUIDE.md) · [Документация разработчика и администратора](docs/README.md)
-
-## Структура репозитория
-
-| Каталог | Назначение |
-| --- | --- |
-| `apps/backend` | Yii Core: HTTP, CLI, фоновые процессы, SQL-миграции и тесты |
-| `apps/control-plane` | Symfony Commercial: учётные записи, каталог, расчёты, подготовка установок и миграции Doctrine |
-| `apps/frontend` | Vue 3 SPA: Commercial, администрирование и самообслуживание Core, операторскую консоль Commercial и явно включаемый Education |
-| `contracts/openapi` | HTTP-контракты, используемые проверками совместимости |
-| `contracts/events` | Схемы событий между процессами |
-| `deployment` | Политики персональных данных и локальные точки подключения для подписания |
-| `infra` | Образы и скрипты инфраструктурных возможностей |
-| `scripts` | Ручные операции запуска, диагностики, смены паролей и восстановления |
-| `scripts/ci` | Изолированные сценарии только для CI |
-| `scripts/database` | Применение миграций в постоянных контейнерах и экспорт метаданных |
-| `scripts/documentation` | Детерминированные генераторы и проверки документации |
-| `docs` | Архитектура, эксплуатация, схема БД и процессы |
-| `compose.yaml` | Постоянные сервисы проекта `platform` |
-| `compose.ci.yaml` | Дополнительные сервисы проверки в CI |
-
-Создаваемые кэши, `.env`, секреты и локальные дампы не являются исходниками и не входят в Git. Рабочие PostgreSQL-тома управляются отдельно от файлов репозитория.
+Platform объединяет рабочее пространство организации, учебные кабинеты и управление подписками. Откройте [карту модулей](docs/PROJECT_GUIDE.md), [руководство пользователя](docs/USER_GUIDE.md) или [каталог документации](docs/README.md).
 
 ## Запуск
 
-Нужны Docker Compose, PowerShell и Python 3. Запуск из корня репозитория:
+Для локального запуска на Windows нужны работающий Docker с Compose v2, PowerShell, Python 3.12+ и Node.js 24 с npm. Из корня репозитория выполните:
 
 ```powershell
 ./scripts/first-start.ps1
 ```
 
-Скрипт создаёт `.env`, генерирует отсутствующие секреты, собирает образы, применяет миграции и запускает постоянные сервисы проекта `platform`. Существующие пароли и данные сохраняются. Для уже настроенной установки:
+Скрипт дополняет `.env` недостающими параметрами, собирает серверные образы, поднимает инфраструктуру, инициализирует S3 при подключённом SeaweedFS, применяет миграции Core и Commercial и назначает роли PostgreSQL. После проверки сервисов он запускает Vite. Существующие пароли и данные не сбрасываются. Для входа в пустую установку создайте первого администратора по [инструкции Core](docs/operations/ADMIN_CONSOLE.md#локальный-вход). Для коммерческого кабинета нужна отдельная учётная запись.
+
+| Адрес по умолчанию | Что открывается |
+| --- | --- |
+| [127.0.0.1:5173](http://127.0.0.1:5173) | Сайт, кабинеты и администрирование |
+| [127.0.0.1:8080/health/live](http://127.0.0.1:8080/health/live) | Проверка сервера Core разработки |
+| [127.0.0.1:8082/health/live](http://127.0.0.1:8082/health/live) | Проверка Core в быстром образе `backend-fast` |
+| [127.0.0.1:8090/health](http://127.0.0.1:8090/health) | Проверка Commercial Control Plane |
+| [127.0.0.1:8025](http://127.0.0.1:8025) | Mailpit, локальный приёмник писем |
+
+Если установка уже подготовлена и исходники серверных образов и схема БД не менялись:
 
 ```powershell
-docker compose --profile control up -d --wait
+docker compose --profile control up -d --wait --no-build --pull never
 docker compose --profile control ps
+./scripts/start-frontend.ps1 -InstallDependencies
 ```
 
-Core: `http://localhost:8080`, Commercial: `http://localhost:8090`, Mailpit: `http://localhost:8025`. Порты задаются в `.env`. Mailpit — локальный SMTP-приёмник; для внешней доставки настройте SMTP и `CONTROL_MAILER_DSN`.
+Если Vite не открылся, проверьте, что порт 5173 свободен, и посмотрите `platform-vite-5173.out.log` и `platform-vite-5173.err.log` в системном временном каталоге. Серверные ошибки ищите через `docker compose --profile control logs --tail 100 backend backend-fast control-plane`. Порты и дополнительные сервисы описаны в [справочнике конфигурации](docs/operations/ENVIRONMENT.md).
 
-Основной Compose содержит только рабочие сервисы и их зависимости. Все они сгруппированы в `platform`. Логи каждого контейнера ограничены двумя файлами по 10 МБ. Резервные копии и тестовые окружения автоматически не создаются.
+## Структура репозитория
+
+| Каталог | Назначение |
+| --- | --- |
+| [`apps/frontend`](apps/frontend/README.md) | Общий интерфейс на Vue 3, TypeScript и Vite |
+| [`apps/backend`](apps/backend/README.md) | Yii Core, Education, чат, файлы, медиа, уведомления, задания и фоновые процессы |
+| [`apps/control-plane`](apps/control-plane/README.md) | Symfony Commercial, каталог, подписки, платежи и жизненный цикл установок |
+| [`apps/agent`](apps/agent/README.md) | Windows Agent, служба и интерфейс для устройств |
+| `contracts/openapi`, `contracts/events` | HTTP-контракты и схемы событий |
+| `deployment`, `infra` | Конфигурация установки, контейнеры, инфраструктура и наблюдаемость |
+| `scripts`, `scripts/ci` | Запуск, миграции, восстановление и изолированные проверки |
+| [`docs`](docs/README.md) | Руководства, архитектура, эксплуатация и схемы PostgreSQL |
+| `compose.yaml`, `compose.ci.yaml` | Рабочие сервисы и отдельное дополнение для CI |
+
+Core и Commercial используют разные базы и учётные данные. Education работает на учётных записях Core и по умолчанию выключено. Байты файлов находятся в объектном хранилище, а не в PostgreSQL. Рабочие секреты, кэш и дампы в Git не входят.
 
 ## Пользовательский интерфейс
 
-SPA на Vue 3 + TypeScript со строгой проверкой типов + Vite, подключается к Commercial Control Plane по
-реальному API. Запускается отдельно от Compose (без своей БД/Redis/контейнера):
+В разработке Vite проксирует `/api/control/*` в Commercial на `:8090`, а остальные `/api/*` — в Core на `:8082`. Переопределения находятся в `apps/frontend/.env.local`, пример — [`.env.example`](apps/frontend/.env.example). Включение Education на сервере и во фронтенде не заменяет членство и права в организации. [Подключение Education](docs/architecture/EDUCATION_BACKEND.md)
+
+Действующий сеанс Core может восстановиться после обновления той же вкладки. Новая независимая вкладка и Commercial эту сессию не наследуют. Интерфейс поставляет Inter, Roboto, Space Mono и Solar SVG локально. Подробности — в [руководстве по интерфейсу](docs/frontend/README.md) и [перечне сторонних компонентов](THIRD_PARTY_NOTICES.md).
+
+Для локального входа ключом доступа откройте `http://localhost:5173`, если адрес WebAuthn не менялся. `localhost` и `127.0.0.1` — разные источники для браузера.
+
+## Конфигурация и обновление
+
+`./scripts/init-env.ps1` добавляет недостающие параметры, не сбрасывая имеющиеся секреты. Значения для внешних провайдеров задаёт оператор. Пароль существующей роли PostgreSQL меняют и в БД, и в конфигурации. Изменения `.env` недостаточно. Для существующей базы используйте [безопасное обновление](docs/operations/SAFE_DATABASE_UPGRADE.md), для промышленной установки — [порядок выпуска](docs/operations/RELEASE.md) и [восстановление](docs/operations/BACKUP_RESTORE.md).
+
+## Проверки
 
 ```powershell
 cd apps/frontend
 npm ci
-npm run dev        # http://localhost:5173
-```
-
-Прокси разработки: `/api/control/*` → Commercial (`:8090`), `/api/*` → Core `backend-fast`
-(`:8082`, текущее значение Vite по умолчанию). Цели задаются в `apps/frontend/.env.local`
-(пример — `apps/frontend/.env.example`); обычный Core разработки доступен отдельно на `:8080`.
-
-Проверки интерфейса:
-
-```powershell
-cd apps/frontend
-npm run check:icons    # локальный SVG-спрайт соответствует исходникам
-npm run check:tokens   # токены соответствуют design/design-tokens.json
+npm run check:icons
+npm run check:tokens
+npm run check:styles
+npm run check:i18n
 npm run typecheck
 npm run lint
-npm run test           # Vitest, без БД
-node --test scripts/*.test.mjs  # архитектурные границы и проверки исходников
+npm test
+node --test scripts/*.test.mjs
 npm run build
 ```
 
-Токены хранятся только в памяти (после перезагрузки нужен повторный вход). Подробности:
-[руководство по интерфейсу](docs/frontend/README.md) и [README приложения](apps/frontend/README.md).
-
-Education включается отдельно по [инструкции установки](docs/architecture/EDUCATION_BACKEND.md).
-Наличие кода модуля не включает его маршруты и не выдаёт существующим пользователям доступ.
-
-Шрифты Inter/Space Mono и используемые Solar SVG поставляются локально. Полные исходные
-библиотеки иконок и шрифтов сохранены для дальнейшей разработки; в сборку попадают только
-выбранный спрайт и WOFF2. CDN для них не используется.
-
-## Конфигурация и обновление
-
-`./scripts/init-env.ps1` дополняет `.env` недостающими ключами. Обязательные секреты не имеют запасных значений в Compose. Внешние OAuth и платёжные учётные данные выдаются провайдерами и заполняются оператором. Изменение существующего пароля PostgreSQL требует синхронной смены пароля роли; простое редактирование `.env` этого не делает.
-
-[Обновление БД](docs/operations/SAFE_DATABASE_UPGRADE.md) · [Ротация секретов](docs/operations/ENVIRONMENT.md)
-
-## Проверки
-
-`.github/workflows/ci.yml` запускает Core, Commercial, межсервисные и инфраструктурные проверки в GitHub Actions. `compose.ci.yaml` дополняет основной файл только для CI; сценарии `scripts/ci` отказываются запускаться без `CI=true`. На локальных рабочих базах интеграционные тесты и команды сброса не запускаются.
-
-CI можно запустить вручную: **Actions → Platform CI → Run workflow** — «Действия → Platform CI → Запустить проверку». Сообщение коммита с `[skip ci]` пропускает автоматический запуск при отправке изменений, но не ручной запуск.
-
-Имена тестовых томов и сетей учитывают `COMPOSE_PROJECT_NAME`; отдельный проверочный проект
-можно удалить независимо от рабочей установки. Кэш сборки Docker и результаты сквозных браузерных проверок
-не являются данными приложения. Рабочие тома PostgreSQL и исходные библиотеки при чистке
-сохраняются.
-
-Проверка сохранённых схем и документации без дополнительных контейнеров:
-
-```powershell
-python scripts/database/export_schema.py --plane core --from-snapshot --check
-python scripts/database/export_schema.py --plane commercial --from-snapshot --check
-python scripts/documentation/build-reference.py --check
-python scripts/documentation/build-coverage.py --check
-python scripts/documentation/check-links.py
-npm ci --prefix scripts/documentation --ignore-scripts
-npm run check:dbml --prefix scripts/documentation
-```
-
-Состояние требований к промышленной эксплуатации описано в [критериях выпуска](docs/operations/READINESS.md).
+Из корня репозитория проверьте ссылки и сгенерированные справочники по [инструкции](scripts/documentation/README.md#проверка). GitHub Actions запускает Core, Commercial, межсервисные и инфраструктурные проверки через [Platform CI](.github/workflows/ci.yml). Вручную — **Actions → Platform CI → Run workflow**. Маркер `[skip ci]` пропускает автоматический, но не ручной запуск. Интеграционные тесты, нагрузку и сбросы выполняют только в одноразовых окружениях, не на рабочей БД. [Критерии выпуска](docs/operations/READINESS.md)

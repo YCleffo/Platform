@@ -1,0 +1,20 @@
+flowchart TD
+  Start[Create Person and a separate human Account] --> Invite[Invitation or credential activation]
+  Invite --> Login[Sign in with a verified identifier]
+  External[Verified external identity or passkey] --> Policy
+  Login --> Rate{Rate limit, password, and status}
+  Rate -->|Denied| Denied[Generic credential error and audit]
+  Rate -->|Allowed| Policy{MFA or password change required?}
+  Policy -->|Yes| Challenge[One-time challenge]
+  Challenge --> MFA{TOTP, recovery code, or required action}
+  MFA -->|Failed| Denied
+  MFA -->|Passed| Session
+  Policy -->|No| Session[Access and refresh tokens; DB stores hashes only]
+  Session --> Access[Expiry, status, and security stamp]
+  Access --> Permission[Check permission and scope separately]
+  Session --> Refresh[Rotate refresh token]
+  Refresh --> Replay{Old token replayed?}
+  Replay -->|Yes| Reject[Reject under the applicable session policy]
+  Replay -->|No| Session
+  Session --> Logout[Sign-out, revocation, or security stamp change]
+  Logout --> Inactive[Session no longer authorizes requests]

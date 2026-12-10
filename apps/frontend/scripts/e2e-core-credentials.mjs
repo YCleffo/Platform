@@ -40,8 +40,13 @@ await context.route(/^https:\/\/(accounts\.google\.com|oauth\.telegram\.org)\//,
   await route.fulfill({ status:302,headers:{ location:target.href },body:'' });
 });
 const state=()=>fixture('credentials-state',actor.email);
+async function confirmIdentity(){
+  await page.locator('#core-security-confirm-password').fill(actor.password);
+  await page.getByRole('button',{name:'Confirm password',exact:true}).click();
+  await page.getByRole('button',{name:'Add a passkey',exact:true}).waitFor();
+}
 async function passwordLogin(){
-  await page.goto(env.APP_URL+'/admin/login?redirect=/admin/security/passkeys'); await page.locator('#admin-identifier').fill(actor.email); await page.locator('#admin-password').fill(actor.password); await page.locator('form button[type=submit]').click(); await page.waitForURL(url=>url.pathname==='/admin/security/passkeys'); await page.getByRole('button',{name:'Add a passkey',exact:true}).waitFor();
+  await page.goto(env.APP_URL+'/admin/login?redirect=/admin/security/passkeys'); await page.locator('#admin-identifier').fill(actor.email); await page.locator('#admin-password').fill(actor.password); await page.locator('form button[type=submit]').click(); await page.waitForURL(url=>url.pathname==='/admin/security/passkeys'); await confirmIdentity();
 }
 async function add(label){
   await page.getByRole('button',{name:'Add a passkey',exact:true}).click(); await page.locator('#core-passkey-label').fill(label);
@@ -62,7 +67,7 @@ try {
   await passwordLogin(); await add('Personal laptop');
   let persisted=state(); assert.equal(persisted.passkeys.length,1); assert.equal(persisted.passkeys[0].label,'Personal laptop'); assert.equal(persisted.passkeys[0].revoked_at,null);
   await page.getByRole('button',{name:'Rename Personal laptop',exact:true}).click(); await page.locator('#core-passkey-label').fill('Work laptop'); await page.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click(); await page.getByText('Passkey renamed.',{exact:true}).waitFor(); assert.equal(state().passkeys[0].label,'Work laptop');
-  await page.getByRole('button',{name:'Sign out',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin(); assert.ok(state().passkeys[0].last_used_at);
+  await page.getByRole('button',{name:'Sign out',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin(); await confirmIdentity(); assert.ok(state().passkeys[0].last_used_at);
   states.push('native registration and cryptographic passkey login, rename and durable PostgreSQL state');
   fixture('remove-password',actor.email);
   await page.getByRole('button',{name:'Remove passkey Work laptop',exact:true}).click(); const refused=page.waitForResponse(response=>response.request().method()==='DELETE'&&new URL(response.url()).pathname.includes('/auth/me/passkeys/')); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); assert.equal((await refused).status(),409); await page.getByText('This is your last sign-in method. Add another method before removing it.',{exact:true}).waitFor(); await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click(); assert.equal(state().passkeys[0].revoked_at,null);
@@ -96,7 +101,7 @@ try {
   }}));
   durations.sort((a,b)=>a-b); const load={requests:100,concurrency:20,errors:0,p95Ms:Math.round(durations[Math.ceil(durations.length*0.95)-1])};
   states.push('100 authenticated read requests at concurrency 20 preserve credential/account isolation without retries');
-  fixture('age-session',actor.email); await page.getByRole('button',{name:'Remove passkey Replacement key',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); await page.getByRole('button',{name:'Sign out and sign in again',exact:true}).waitFor(); assert.equal(state().passkeys.filter(key=>key.revoked_at===null).length,1);
+  fixture('age-session',actor.email); await page.getByRole('button',{name:'Remove passkey Replacement key',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); await page.getByRole('button',{name:'Confirm your identity',exact:true}).click(); await page.getByRole('button',{name:'Sign out and sign in again',exact:true}).waitFor(); assert.equal(state().passkeys.filter(key=>key.revoked_at===null).length,1);
   await page.getByRole('button',{name:'Sign out and sign in again',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin(); states.push('expired recent authentication rejects mutation; explicit reauthentication restores the same account');
   assert.deepEqual(errors,[]); writeFileSync('screenshots/core-credentials-real-results.json',JSON.stringify({passed:true,realBackend:true,virtualAuthenticator:true,syntheticOidcTransport:true,load,states},null,2)); console.log(JSON.stringify({passed:true,realBackend:true,virtualAuthenticator:true,syntheticOidcTransport:true,load,states}));
 } catch(error){await page.screenshot({path:'screenshots/core-credentials-real-failure.png'}).catch(()=>{});throw error;}

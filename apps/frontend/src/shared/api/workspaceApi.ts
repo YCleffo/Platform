@@ -1,4 +1,4 @@
-import { ApiError } from '@/shared/api/errors';
+import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 
 export interface WorkspaceSummaryItem {
@@ -65,6 +65,12 @@ export interface WorkspaceDashboardResponse {
   widgets: WorkspaceDashboardWidget[];
   quickActions: WorkspaceQuickAction[];
   recentActivity: WorkspaceActivityEntry[];
+}
+
+export interface WorkspaceContext {
+  organizations: { id: string; name: string }[];
+  availableModules: string[];
+  notificationsAvailable?: boolean;
 }
 
 export type WorkspaceSearchCategory =
@@ -469,6 +475,26 @@ export function isUndoWindowExpiredError(error: unknown): boolean {
 }
 
 export const workspaceApi = {
+  async getContext(signal?: AbortSignal): Promise<WorkspaceContext> {
+    const path = '/workspace/context';
+    const context = await coreAdminHttp.request<WorkspaceContext | null>(path, {
+      method: 'GET',
+      signal,
+      retryTransient: false,
+    });
+    if (
+      !context ||
+      !Array.isArray(context.organizations) ||
+      !Array.isArray(context.availableModules) ||
+      !context.organizations.every(
+        (item) => item && typeof item.id === 'string' && typeof item.name === 'string',
+      ) ||
+      !context.availableModules.every((code) => typeof code === 'string') ||
+      (context.notificationsAvailable !== undefined && typeof context.notificationsAvailable !== 'boolean')
+    )
+      throw new ApiResponseError(path);
+    return context;
+  },
   async getDashboard(
     organizationId?: string | null,
     signalOrOptions?: AbortSignal | { signal?: AbortSignal; studentId?: string; view?: 'student' },
@@ -483,6 +509,7 @@ export const workspaceApi = {
     const view = opts?.view;
     const raw = await coreAdminHttp.request<WorkspaceDashboardResponse>('/workspace/dashboard', {
       method: 'GET',
+      retryTransient: false,
       query: studentId || view ? { studentId, view } : undefined,
       headers: orgHeaders(organizationId),
       signal,
@@ -630,6 +657,7 @@ export const workspaceApi = {
   ): Promise<TrashListResponse> {
     const raw = await coreAdminHttp.request<TrashListResponse>('/workspace/trash', {
       method: 'GET',
+      retryTransient: false,
       query: {
         category: params?.category && params.category !== 'all' ? params.category : undefined,
         limit: params?.limit,

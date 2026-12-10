@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Application;
 
 use App\Shared\Application\HttpError;
+use App\Core\Settings\Application\SettingsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Exception\Exception as DbException;
 
@@ -18,6 +19,7 @@ final readonly class ActivityAttemptRows
         private ConnectionInterface $db,
         private ActivityPluginRegistry $plugins,
         private ?ActivityResultListenerInterface $resultListener = null,
+        private ?SettingsService $settings = null,
     ) {}
 
     public function expireAttemptIfOverdue(string $orgId, string $attemptId): bool
@@ -135,11 +137,17 @@ final readonly class ActivityAttemptRows
             $exercise = ActivityPayload::decodeObject((string) ($row['exJson'] ?? '{}'));
             $savedAnswers = ActivityPayload::decodeObject((string) ($row['ansJson'] ?? '{}'));
             $telemetry = ActivityPayload::decodeObject((string) ($row['telJson'] ?? '{}'));
-            $submission = isset($savedAnswers['answers']) && is_array($savedAnswers['answers'])
+            $submission = $pluginCode === 'platform-typing' || (isset($savedAnswers['answers']) && is_array($savedAnswers['answers']))
                 ? $savedAnswers
                 : ['answers' => $savedAnswers];
 
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
+            if ($pluginCode === 'platform-typing') {
+                $eval['metrics']['incentiveCurrency'] = TypingIncentive::award(
+                    $this->settings?->getModuleSetting('activity', TypingIncentive::SETTING),
+                    $eval,
+                );
+            }
             $this->db->createCommand(
                 "UPDATE activity.attempts SET
                     state = 'EXPIRED',

@@ -152,10 +152,28 @@ async function login() {
 }
 
 async function inspectAdminDrawer() {
-  const desktopLinks = await page.locator('.admin__sidebar nav a').evaluateAll((links) =>
+  const sidebar = page.locator('.admin .app-workspace-sidebar');
+  const desktopLinks = await sidebar.locator('nav a').evaluateAll((links) =>
     links.map((link) => link.getAttribute('href')),
   );
-  await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
+  const toggle = sidebar.getByRole('button', { name: 'Collapse sidebar', exact: true });
+  const desktopCurrent = sidebar.locator('a[href="/admin/profile"]');
+  await desktopCurrent.waitFor();
+  assert.equal(await desktopCurrent.getAttribute('aria-current'), 'page');
+  const marker = sidebar.locator('.app-nav-rail__marker');
+  assert.ok(await marker.isVisible());
+  const defaultMarker = await marker.getAttribute('style');
+  await sidebar.locator('a[href="/admin/security"]').hover();
+  await page.waitForFunction(
+    (current) => document.querySelector('.admin .app-workspace-sidebar .app-nav-rail__marker')
+      ?.getAttribute('style') !== current,
+    defaultMarker,
+  );
+  await page.locator('.app-layout__section-title').click();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(await marker.getAttribute('style'), defaultMarker);
+  await toggle.click();
+  assert.equal(await sidebar.getByRole('button', { name: 'Expand sidebar', exact: true }).getAttribute('aria-expanded'), 'false');
   await page.setViewportSize({ width: 320, height: 800 });
   const skip = page.locator('a[href="#admin-main"]');
   await skip.focus();

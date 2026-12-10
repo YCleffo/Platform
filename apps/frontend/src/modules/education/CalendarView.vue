@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import AppCalendarGrid from '@/shared/ui/fields/AppCalendarGrid.vue';
-import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import { useRoute, useRouter } from 'vue-router';
@@ -16,13 +14,13 @@ import {
   dateInMonth,
   formatCalendarDate,
   monthKey,
-  zonedDay,
 } from '@/shared/formatting/calendar';
 import { eventIntersectsDay } from '@/shared/formatting/timeGrid';
 import { validDate } from '@/shared/formatting/temporal';
 import { educationApi } from './api';
 import CalendarAgendaView from './CalendarAgendaView.vue';
 import CalendarMonthView from './CalendarMonthView.vue';
+import CalendarPeriodPicker from './CalendarPeriodPicker.vue';
 import CalendarTimeGrid from './CalendarTimeGrid.vue';
 import {
   calendarItemCounts,
@@ -36,14 +34,14 @@ import { useEducationI18n } from './i18n';
 import EducationState from './EducationState.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
-type CalendarViewMode = 'day' | 'week' | 'month' | 'agenda';
+type CalendarViewMode = 'day' | 'week' | 'month' | 'year' | 'agenda';
 const modes: { value: CalendarViewMode; label: string }[] = [
   { value: 'day', label: 'education.dayView' },
   { value: 'week', label: 'education.weekView' },
   { value: 'month', label: 'education.monthView' },
+  { value: 'year', label: 'education.yearView' },
   { value: 'agenda', label: 'education.agendaView' },
 ];
 
@@ -51,15 +49,33 @@ const workspace = useEducationWorkspace();
 const route = useRoute();
 const router = useRouter();
 const { t, locale } = useEducationI18n();
-const selected = ref(
-  typeof route.query.date === 'string' && validDate(route.query.date)
-    ? route.query.date
-    : workspace.header!.date,
-);
-const view = ref<CalendarViewMode>(
-  ['week', 'month', 'agenda'].includes(String(route.query.view))
-    ? (route.query.view as CalendarViewMode)
-    : 'day',
+const initialHeader = workspace.header!;
+const timezone = computed(() => (workspace.header ?? initialHeader).timezone);
+const today = computed(() => (workspace.header ?? initialHeader).date);
+const now = computed(() => (workspace.header ?? initialHeader).now);
+const selected = computed({
+  get: () => {
+    const date = route.query.date;
+    return typeof date === 'string' && validDate(date) ? date : today.value;
+  },
+  set: (date: string) => {
+    if (date && !validDate(date)) return;
+    void router.replace({ query: { ...route.query, date: date || undefined, end: undefined } });
+  },
+});
+const rangeEnd = computed(() => {
+  const end = route.query.end;
+  return typeof end === 'string' &&
+    validDate(end) &&
+    end > selected.value &&
+    end <= addCalendarMonths(selected.value, 3)
+    ? end
+    : undefined;
+});
+const view = computed(() =>
+  rangeEnd.value
+    ? 'agenda'
+    : (modes.find((mode) => mode.value === route.query.view)?.value ?? 'week'),
 );
 const filter = ref<CalendarFilter>('all');
 const narrow = useMediaQuery('(max-width: 767px)');
@@ -69,13 +85,11 @@ const dayAgendaItems = computed(() =>
 const agendaItems = computed(() =>
   view.value === 'day' ? dayAgendaItems.value : visibleItems.value,
 );
-const timezone = computed(() => workspace.header!.timezone);
-const today = computed(() => workspace.header!.date);
-const now = computed(() => workspace.header!.now);
 const days = computed(() =>
   view.value === 'week' ? calendarWeek(selected.value) : [selected.value],
 );
 const fetched = computed(() => {
+  if (rangeEnd.value) return { from: selected.value, to: rangeEnd.value };
   if (view.value === 'day') return { from: selected.value, to: selected.value };
   if (view.value === 'week') return { from: days.value[0]!, to: days.value.at(-1)! };
   const month = monthKey(selected.value);
@@ -85,8 +99,12 @@ const fetched = computed(() => {
 const { data, loading, error, refresh } = useEducationResource(
   (org, signal) => educationApi.schedule(org, fetched.value.from, fetched.value.to, signal),
   [() => fetched.value.from, () => fetched.value.to],
+  () => view.value !== 'year',
 );
-const items = computed(() => scheduleItems(data.value));
+const schedule = computed(() =>
+  data.value?.from === fetched.value.from && data.value.to === fetched.value.to ? data.value : null,
+);
+const items = computed(() => scheduleItems(schedule.value));
 const counts = computed(() => calendarItemCounts(items.value));
 const visibleItems = computed(() => filterCalendarItems(items.value, filter.value));
 const filterOptions = computed(() => [
@@ -115,7 +133,8 @@ const filterTabs = computed<AppTabItem[]>(() =>
   })),
 );
 function onViewMode(value: string): void {
-  if (modes.some((mode) => mode.value === value)) view.value = value as CalendarViewMode;
+  if (modes.some((mode) => mode.value === value))
+    void router.replace({ query: { ...route.query, view: value, end: undefined } });
 }
 function onFilter(value: string): void {
   filter.value = value as CalendarFilter;
@@ -126,40 +145,14 @@ const timeColumns = computed(() =>
     items: visibleItems.value.filter((item) => eventIntersectsDay(item, day, timezone.value)),
   })),
 );
-const markedDates = computed(() => [
-  ...new Set(visibleItems.value.map((item) => zonedDay(item.startsAt, timezone.value))),
-]);
-const miniMonth = ref(monthKey(selected.value));
-watch(selected, (value) => {
-  miniMonth.value = monthKey(value);
-});
-watch(
-  () => route.query.date,
-  (date) => {
-    if (typeof date === 'string' && validDate(date) && date !== selected.value)
-      selected.value = date;
-  },
-);
-watch(
-  () => route.query.view,
-  (mode) => {
-    if (
-      typeof mode === 'string' &&
-      modes.some((item) => item.value === mode) &&
-      mode !== view.value
-    )
-      view.value = mode as CalendarViewMode;
-  },
-);
-watch([selected, view], ([date, mode]) => {
-  if (!validDate(date)) return;
-  if (route.query.date === date && route.query.view === mode) return;
-  void router.replace({ query: { ...route.query, date, view: mode } });
-});
 watch(counts, (value) => {
   if (filter.value !== 'all' && value[filter.value] === 0) filter.value = 'all';
 });
 const periodLabel = computed(() => {
+  if (rangeEnd.value)
+    return `${formatCalendarDate(selected.value, locale.value, { dateStyle: 'medium' })} – ${formatCalendarDate(rangeEnd.value, locale.value, { dateStyle: 'medium' })}`;
+  if (view.value === 'year')
+    return formatCalendarDate(selected.value, locale.value, { year: 'numeric' });
   if (view.value === 'day')
     return formatCalendarDate(selected.value, locale.value, { dateStyle: 'full' });
   if (view.value === 'week') {
@@ -172,31 +165,48 @@ const periodLabel = computed(() => {
     year: 'numeric',
   });
 });
-const miniLabel = computed(() =>
-  formatCalendarDate(`${miniMonth.value}-01`, locale.value, {
-    month: 'long',
-    year: 'numeric',
-  }),
+const yearMonths = computed(() =>
+  Array.from(
+    { length: 12 },
+    (_, index) => `${selected.value.slice(0, 4)}-${String(index + 1).padStart(2, '0')}-01`,
+  ),
+);
+const timezoneLabel = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      timeZone: timezone.value,
+      timeZoneName: 'longOffset',
+    })
+      .formatToParts(new Date(now.value))
+      .find(({ type }) => type === 'timeZoneName')?.value ?? timezone.value,
 );
 const emptyText = computed(() =>
   filter.value === 'all' ? t('education.noCalendarItems') : t('education.noCategoryItems'),
 );
 function navigate(direction: number): void {
-  if (view.value === 'day') selected.value = addCalendarDays(selected.value, direction);
+  if (rangeEnd.value) {
+    const from = selected.value;
+    const to = rangeEnd.value;
+    const span = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+    const date = addCalendarDays(from, direction * (span + 1));
+    const end = addCalendarDays(date, span);
+    const max = addCalendarMonths(date, 3);
+    setPeriod(date, end <= max ? end : max);
+  } else if (view.value === 'day') selected.value = addCalendarDays(selected.value, direction);
   else if (view.value === 'week') selected.value = addCalendarDays(selected.value, direction * 7);
+  else if (view.value === 'year')
+    selected.value = addCalendarMonths(selected.value, direction * 12);
   else selected.value = addCalendarMonths(selected.value, direction);
 }
-function stepLabel(direction: number): string {
-  if (view.value === 'day' || view.value === 'week')
-    return formatCalendarDate(
-      addCalendarDays(selected.value, direction * (view.value === 'week' ? 7 : 1)),
-      locale.value,
-      { dateStyle: 'full' },
-    );
-  const target = addCalendarMonths(selected.value, direction);
-  return formatCalendarDate(`${monthKey(target)}-01`, locale.value, {
-    month: 'long',
-    year: 'numeric',
+function setPeriod(from: string, to: string): void {
+  if (!validDate(from) || !validDate(to) || to < from || to > addCalendarMonths(from, 3)) return;
+  void router.replace({
+    query: {
+      ...route.query,
+      date: from,
+      end: from === to ? undefined : to,
+      view: from === to ? (view.value === 'year' ? 'day' : view.value) : 'agenda',
+    },
   });
 }
 function selectMonth(month: string): void {
@@ -207,9 +217,15 @@ function selectDay(day: string): void {
   if (validDate(day)) selected.value = day;
 }
 function goToday(): void {
-  selected.value = today.value;
+  if (rangeEnd.value) {
+    void router.replace({
+      query: { ...route.query, date: undefined, end: undefined, view: undefined },
+    });
+  } else {
+    selected.value = today.value;
+  }
 }
-watch(data, async (value) => {
+watch(schedule, async (value) => {
   if (value && route.hash.startsWith('#event-')) {
     await nextTick();
     document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'center' });
@@ -238,78 +254,71 @@ watch(data, async (value) => {
       </AppPageHeader>
     </template>
     <template #toolbar>
-      <AppToolbar :label="t('education.calendar')">
-        <template #start>
-          <div
-            class="edu-calendar-nav"
-            role="group"
-            :aria-label="t('education.period')"
+      <div
+        class="edu-calendar-toolbar"
+        role="group"
+        :aria-label="t('education.period')"
+      >
+        <div class="edu-calendar-nav">
+          <AppIconButton
+            :label="t('education.calendarPrevious')"
+            variant="secondary"
+            @click="navigate(-1)"
           >
-            <AppIconButton
-              :label="stepLabel(-1)"
-              variant="secondary"
-              size="m"
-              @click="navigate(-1)"
-            >
-              <ChevronLeft
-                :size="20"
-                aria-hidden="true"
-              />
-            </AppIconButton>
-            <p
-              class="edu-calendar-period"
-              aria-live="polite"
-            >
-              {{ periodLabel }}
-            </p>
-            <AppIconButton
-              :label="stepLabel(1)"
-              variant="secondary"
-              size="m"
-              @click="navigate(1)"
-            >
-              <ChevronRight
-                :size="20"
-                aria-hidden="true"
-              />
-            </AppIconButton>
+            <ChevronLeft
+              :size="20"
+              aria-hidden="true"
+            />
+          </AppIconButton>
+          <div class="edu-calendar-picker">
+            <CalendarPeriodPicker
+              :date="selected"
+              :end="rangeEnd"
+              :today="today"
+              :label="periodLabel"
+              @apply="setPeriod"
+            />
           </div>
-          <AppButton
-            type="button"
-            variant="soft"
-            @click="goToday"
+          <AppIconButton
+            :label="t('education.calendarNext')"
+            variant="secondary"
+            @click="navigate(1)"
           >
-            {{ t('education.today') }}
-          </AppButton>
-        </template>
-        <template #filters>
-          <AppInput
-            id="education-calendar-date"
-            v-model="selected"
-            class="edu-calendar-date"
-            type="date"
-            :label="t('education.date')"
-          />
-          <AppTabs
-            :model-value="view"
-            :items="modeTabs"
-            :label="t('education.calendar')"
-            size="s"
-            @update:model-value="onViewMode"
-          />
-        </template>
-      </AppToolbar>
+            <ChevronRight
+              :size="20"
+              aria-hidden="true"
+            />
+          </AppIconButton>
+        </div>
+        <AppTabs
+          class="edu-calendar-modes"
+          :model-value="view"
+          :items="modeTabs"
+          :label="t('education.calendar')"
+          size="s"
+          @update:model-value="onViewMode"
+        />
+      </div>
     </template>
     <div class="edu-calendar-meta">
       <p class="edu-subtle">
-        {{ timezone }}
+        {{ t('education.calendarTimezone') }} · {{ timezoneLabel }}
+        <template v-if="timezoneLabel !== timezone">{{ ' · ' + timezone }}</template>
         <span
-          v-if="loading && data"
+          v-if="loading && schedule"
           role="status"
         >
           · {{ t('education.refreshing') }}
         </span>
       </p>
+      <AppButton
+        type="button"
+        size="s"
+        variant="ghost"
+        @click="goToday"
+      >
+        {{ t('education.today') }}
+      </AppButton>
       <AppTabs
         v-if="counts.all"
         :model-value="filter"
@@ -319,89 +328,86 @@ watch(data, async (value) => {
         @update:model-value="onFilter"
       />
     </div>
-    <div class="edu-calendar-layout">
-      <aside
-        class="edu-calendar-side"
-        :aria-label="t('education.miniCalendar')"
+    <div
+      v-if="view === 'year'"
+      class="edu-calendar-year"
+    >
+      <AppButton
+        v-for="month in yearMonths"
+        :key="month"
+        :variant="monthKey(month) === monthKey(today) ? 'soft' : 'secondary'"
+        block
+        @click="router.replace({ query: { ...route.query, date: month, view: 'month' } })"
       >
-        <p class="edu-calendar-side__title">
-          {{ miniLabel }}
-        </p>
-        <AppCalendarGrid
-          :month="miniMonth"
+        {{ formatCalendarDate(month, locale, { month: 'long' }) }}
+      </AppButton>
+    </div>
+    <div
+      v-else
+      class="edu-calendar-main"
+    >
+      <EducationState
+        :loading="loading && !schedule"
+        :error="error"
+        @retry="refresh"
+      />
+      <template v-if="schedule">
+        <EducationState
+          v-if="!agendaItems.length"
+          :empty="emptyText"
+          compact
+        />
+        <CalendarTimeGrid
+          v-else-if="!narrow && (view === 'week' || view === 'day')"
+          :columns="timeColumns"
+          :timezone="timezone"
+          :today="today"
+          :now="now"
+          :day-view="view === 'day'"
+        />
+        <CalendarMonthView
+          v-else-if="!narrow && view === 'month'"
+          :month="monthKey(selected)"
+          :items="visibleItems"
           :selected="selected"
           :today="today"
           :locale="locale"
-          :first-day="1"
-          :marked-dates="markedDates"
-          compact
+          :timezone="timezone"
           @select="selectDay"
           @update:month="selectMonth"
         />
-      </aside>
-      <div class="edu-calendar-main">
-        <EducationState
-          :loading="loading && !data"
-          :error="error"
-          @retry="refresh"
+        <CalendarAgendaView
+          v-else
+          :items="agendaItems"
+          :timezone="timezone"
+          :locale="locale"
+          :today="today"
         />
-        <template v-if="data">
-          <EducationState
-            v-if="!agendaItems.length"
-            :empty="emptyText"
-          />
-          <CalendarTimeGrid
-            v-else-if="!narrow && (view === 'week' || view === 'day')"
-            :columns="timeColumns"
-            :timezone="timezone"
-            :today="today"
-            :now="now"
-            :day-view="view === 'day'"
-          />
-          <CalendarMonthView
-            v-else-if="!narrow && view === 'month'"
-            :month="monthKey(selected)"
-            :items="visibleItems"
-            :selected="selected"
-            :today="today"
-            :locale="locale"
-            :timezone="timezone"
-            @select="selectDay"
-            @update:month="selectMonth"
-          />
-          <CalendarAgendaView
-            v-else
-            :items="agendaItems"
-            :timezone="timezone"
-            :locale="locale"
-            :today="today"
-          />
-        </template>
-      </div>
+      </template>
     </div>
   </AppPage>
 </template>
 <style scoped>
+.edu-calendar-toolbar {
+  display: grid;
+  gap: var(--gap-m);
+  min-inline-size: 0;
+}
+
 .edu-calendar-nav {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
+  gap: var(--gap-s);
 }
-.edu-calendar-period {
-  margin: 0;
-  min-width: 0;
-  color: var(--text-1);
-  font-size: var(--type-body-medium-emphasis-size);
-  line-height: var(--type-body-medium-emphasis-line);
-  font-weight: var(--type-body-medium-emphasis-weight);
-  letter-spacing: var(--type-body-medium-emphasis-tracking);
-  overflow-wrap: anywhere;
+
+.edu-calendar-picker,
+.edu-calendar-modes {
+  justify-self: center;
+  inline-size: min(100%, 32rem);
+  min-inline-size: 0;
 }
-.edu-calendar-date {
-  flex: 0 1 11rem;
-  min-width: 0;
-}
+
 .edu-calendar-meta {
   display: flex;
   flex-wrap: wrap;
@@ -410,47 +416,12 @@ watch(data, async (value) => {
   gap: var(--space-8);
   min-width: 0;
 }
-.edu-calendar-layout {
-  display: grid;
-  gap: var(--space-16);
-  align-items: start;
-  min-width: 0;
-}
 .edu-calendar-main {
   min-width: 0;
 }
-.edu-calendar-side {
-  display: none;
-  min-width: 0;
-}
-.edu-calendar-side__title {
-  margin: 0 0 var(--space-6);
-  color: var(--text-2);
-  font-size: var(--type-body-caption-size);
-  line-height: var(--type-body-caption-line);
-  font-weight: var(--type-body-caption-weight);
-  letter-spacing: var(--type-body-caption-tracking);
-}
-@media (min-width: 1080px) {
-  .edu-calendar-layout {
-    grid-template-columns: 16rem minmax(0, 1fr);
-  }
-  .edu-calendar-side {
-    display: grid;
-    align-content: start;
-    gap: var(--space-4);
-    padding: var(--space-8);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card-m);
-    background: var(--surface);
-  }
-}
-@media (max-width: 640px) {
-  .edu-calendar-date {
-    flex: 1 1 100%;
-  }
-  .edu-calendar-period {
-    flex: 1 1 8rem;
-  }
+.edu-calendar-year {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--gap-s);
 }
 </style>

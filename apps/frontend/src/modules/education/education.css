@@ -69,11 +69,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--gap-m);
   max-width: 620px;
-}
-.edu-today__notifications {
-  display: none;
 }
 .edu-next__top,
 .edu-next__when {
@@ -432,15 +429,18 @@
   font-weight: var(--type-h2-weight);
   line-height: var(--type-h2-line);
 }
+.edu-today-columns,
+.edu-today-primary,
+.edu-today-secondary {
+  display: grid;
+  gap: var(--gap-blocks);
+  min-inline-size: 0;
+}
+
 @media (min-width: 900px) {
-  .edu-today-columns {
-    display: grid;
+  .edu-today-columns:not(.edu-today-columns--single) {
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-    gap: var(--space-24);
     align-items: start;
-  }
-  .edu-today-columns--single {
-    display: block;
   }
 }
 
@@ -486,17 +486,6 @@
   }
 }
 
-/* The same Platform tokens drive the desktop workspace and mobile controls. */
-.edu-sidebar {
-  display: none;
-}
-
-.edu-topbar__context {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  width: 100%;
-}
 .edu-topbar__organization {
   max-width: 260px;
   min-width: 0;
@@ -567,78 +556,6 @@
   }
 }
 @media (min-width: 768px) {
-
-  .edu-sidebar {
-    display: flex;
-    flex-direction: column;
-    position: sticky;
-    height: 100dvh;
-    top: 0;
-    padding: var(--space-24) var(--space-12) var(--pad-page-mobile-horizontal);
-    border-right: 1px solid var(--border);
-    background: var(--surface);
-    overflow-y: auto;
-  }
-  .edu-sidebar__brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-10);
-    color: var(--accent-text);
-    text-decoration: none;
-    padding: 0 var(--space-10) var(--space-32);
-  }
-  .edu-sidebar__brand > span {
-    display: grid;
-    gap: var(--space-2);
-    color: var(--text-2);
-    font-size: var(--type-body-caption-size);
-    line-height: var(--type-body-caption-line);
-    font-weight: var(--type-body-caption-weight);
-  }
-  .edu-sidebar__brand strong {
-    color: var(--text-1);
-    font-size: var(--type-h3-size);
-    line-height: var(--type-h3-line);
-    font-weight: var(--type-h3-weight);
-  }
-  .edu-sidebar__caption {
-    padding: 0 var(--space-12) var(--space-12);
-    color: var(--text-3);
-    font-size: var(--type-body-caption-size);
-    line-height: var(--type-body-caption-line);
-    font-weight: var(--type-body-caption-weight);
-  }
-  .edu-sidebar__nav {
-    display: grid;
-    gap: var(--space-6);
-  }
-  .edu-sidebar__nav a {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    min-height: 46px;
-    padding: var(--space-10) var(--space-12);
-    color: var(--text-2);
-    border-radius: var(--radius-control-l);
-    text-decoration: none;
-  }
-  .edu-sidebar__nav a[aria-current='page'] {
-    background: var(--accent-soft);
-    color: var(--accent-text);
-    font-weight: var(--type-body-small-emphasis-weight);
-  }
-  .edu-sidebar__nav a:hover {
-    background: var(--surface-2);
-  }
-  .edu-sidebar__footer {
-    display: grid;
-    gap: var(--space-12);
-    margin-top: auto;
-    border-top: 1px solid var(--border);
-    padding: var(--space-16) var(--space-10) 0;
-    overflow-wrap: anywhere;
-  }
-
   .edu-form {
     max-width: 760px;
   }
@@ -649,15 +566,11 @@
   .edu-detail-grid {
     grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
   }
-  .edu-today-columns {
+  .edu-today-columns:not(.edu-today-columns--single) {
     grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
   }
 }
 @media (max-width: 767px) {
-
-  .edu-today__notifications {
-    display: inline-flex;
-  }
 
   .edu-list__item .edu-form-actions {
     width: 100%;
@@ -861,24 +774,6 @@
 .edu-achievement p {
   margin: var(--space-4) 0 0;
   overflow-wrap: anywhere;
-}
-.edu-trend figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-6);
-}
-.edu-trend__svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  min-height: 120px;
-}
-.edu-trend__svg text {
-  fill: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
 }
 .edu-activity-archive > summary {
   cursor: pointer;
@@ -1128,7 +1023,7 @@
 .edu-homework-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  align-items: end;
+  align-items: start;
   gap: var(--space-12);
 }
 

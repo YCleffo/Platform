@@ -1,5 +1,7 @@
 # Родительский кабинет и семейные связи
 
+Русский · [English](EDUCATION_PARENT.en.md)
+
 Родитель входит своей человеческой учётной записью Core. Education не хранит пароли и не создаёт сессии. `education.parent` даёт только `education.access` и `education.parent.use`. Эта роль не предоставляет права преподавателя, DeviceManagement, Storage или полномочия представителя для операций Core Privacy.
 
 ## Подтверждение и активация

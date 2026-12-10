@@ -67,6 +67,7 @@ const { toasts, dismiss, takeAction } = useToast();
           </AppIconButton>
         </div>
       </TransitionGroup>
+      <slot />
     </div>
   </Teleport>
 </template>
@@ -80,10 +81,12 @@ const { toasts, dismiss, takeAction } = useToast();
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  z-index: 1200;
+  z-index: var(--z-toast);
+  pointer-events: none;
 }
 
 .app-toast {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -93,6 +96,9 @@ const { toasts, dismiss, takeAction } = useToast();
   border: 1px solid var(--border);
   border-radius: var(--radius-control-m);
   box-shadow: var(--shadow-popover);
+}
+
+.app-toast:not(.toast-enter-active, .toast-leave-active) {
   transition: var(--theme-transition);
 }
 
@@ -145,17 +151,8 @@ const { toasts, dismiss, takeAction } = useToast();
   white-space: pre-line;
 }
 
-.toast-enter-active,
 .toast-leave-active {
-  transition:
-    var(--theme-transition),
-    transform var(--motion-enter-duration) var(--motion-ease);
-}
-
-/* Keep the notification readable against its own surface while it is visible. */
-.toast-enter-from,
-.toast-leave-to {
-  transform: translateY(8px);
+  pointer-events: none;
 }
 
 @media (min-width: 768px) {

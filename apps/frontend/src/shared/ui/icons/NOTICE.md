@@ -1,5 +1,7 @@
 # Локальные изображения значков
 
+Русский · [English](NOTICE.en.md)
+
 Значки Solar Linear, автор **480 Design**:
 [исходный проект](https://github.com/480-Design/Solar-Icon-Set),
 [исходный файл Figma](https://www.figma.com/community/file/1166831539721848736).

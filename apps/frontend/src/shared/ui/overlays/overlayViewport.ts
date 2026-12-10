@@ -17,6 +17,22 @@ export function anchoredPanelWidth(anchor: number, minimum: number, viewport: nu
   return Math.max(0, Math.min(Math.max(anchor, minimum), viewport - 2 * ANCHORED_PANEL_MARGIN));
 }
 
+/** Fixed or sticky shell elements in the same modal and fullscreen scope. */
+export function readOverlayOccluders(anchor: HTMLElement) {
+  const modal = anchor.closest('[aria-modal="true"]');
+  const fullscreen = document.fullscreenElement;
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-overlay-occluder]')).flatMap(
+    (element) => {
+      if (element.closest('[aria-modal="true"]') !== modal) return [];
+      if (fullscreen?.contains(anchor) && !fullscreen.contains(element)) return [];
+      const style = getComputedStyle(element);
+      if (!['fixed', 'sticky'].includes(style.position) || style.visibility === 'hidden') return [];
+      const rect = element.getBoundingClientRect();
+      return rect.width && rect.height ? [{ element, rect }] : [];
+    },
+  );
+}
+
 /** Visible area of an anchored control after scrollport and shell clipping. */
 export function isOverlayAnchorVisible(anchor: HTMLElement): boolean {
   if (!anchor.isConnected) return false;
@@ -50,12 +66,8 @@ export function isOverlayAnchorVisible(anchor: HTMLElement): boolean {
   }
   if (left >= right || top >= bottom) return false;
 
-  const modal = anchor.closest('[aria-modal="true"]');
-  for (const chrome of document.querySelectorAll<HTMLElement>('[data-overlay-occluder]')) {
-    if (chrome.contains(anchor) || chrome.closest('[aria-modal="true"]') !== modal) continue;
-    const style = getComputedStyle(chrome);
-    if (style.position !== 'fixed' && style.position !== 'sticky') continue;
-    const area = chrome.getBoundingClientRect();
+  for (const { element, rect: area } of readOverlayOccluders(anchor)) {
+    if (element.contains(anchor)) continue;
     if (area.left <= left && area.right >= right && area.top <= top && area.bottom >= bottom) {
       return false;
     }

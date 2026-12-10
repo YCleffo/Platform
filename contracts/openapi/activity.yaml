@@ -515,6 +515,22 @@ paths:
     get:
       operationId: getActivityAnalytics
       summary: Read analytics available to the caller
+      description: >-
+        Typing results contain separately published attempts, including timed attempts
+        evaluated from a saved draft. The last 30 attempts are ordered by completion time,
+        newest first. The running practice-currency total includes results outside that window.
+      parameters:
+        - in: query
+          name: pluginCode
+          description: Filter by Activity plugin. Use platform-typing for practice-currency totals.
+          schema:
+            type: string
+        - in: query
+          name: personId
+          description: Defaults to the caller. Another participant requires analytics permission.
+          schema:
+            type: string
+            format: uuid
       responses:
         '200':
           description: Authorized Activity result.
@@ -526,7 +542,39 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/Record'
+                        type: object
+                        required: [summary, recentAttempts]
+                        properties:
+                          summary:
+                            type: object
+                            additionalProperties: true
+                            properties:
+                              currencyBalance:
+                                type: integer
+                                minimum: 0
+                                description: Cumulative non-transferable Typing practice points.
+                          recentAttempts:
+                            type: array
+                            items:
+                              type: object
+                              additionalProperties: true
+                              properties:
+                                completedAt:
+                                  type: string
+                                  description: Completion timestamp for Typing (or deadline for automatic completion).
+                                currencyTotal:
+                                  type: integer
+                                  minimum: 0
+                                  description: Running Typing balance as of this result.
+                                metrics:
+                                  type: object
+                                  additionalProperties: true
+                                  properties:
+                                    incentiveCurrency:
+                                      type: integer
+                                      minimum: 0
+                                      maximum: 100
+                                      description: Award recorded once with the result, if eligible.
         default:
           $ref: '#/components/responses/ActivityError'
   /api/activity/typing/bootstrap:

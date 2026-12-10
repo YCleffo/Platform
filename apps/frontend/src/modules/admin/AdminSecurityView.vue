@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { inject, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { coreSecurity } from '@/shared/api/core/security';
+import { ApiError } from '@/shared/api/errors';
 import { useAdminOperation } from './useAdminOperation';
+import { requestSecurityConfirmation } from './securityConfirmation';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
-import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 
 const { t } = useI18n();
 const operationGuard = useAdminOperation();
-const form = reactive({ current: '', password: '', confirmation: '' });
+const confirmAgain = inject(requestSecurityConfirmation);
+const form = reactive({ password: '', confirmation: '' });
 const busy = ref(false);
 const error = ref('');
 const success = ref('');
@@ -31,17 +33,17 @@ async function submit(): Promise<void> {
   }
   busy.value = true;
   try {
-    await coreAdminHttp.post('/auth/me/password/change', {
-      currentPassword: form.current,
-      newPassword: form.password,
-    });
+    await coreSecurity.changePassword(form.password);
     if (!operationGuard.current(operation)) return;
-    form.current = '';
     form.password = '';
     form.confirmation = '';
     success.value = t('admin.passwordChanged');
   } catch (caught) {
     if (!operationGuard.current(operation)) return;
+    if (caught instanceof ApiError && caught.code === 'auth.recent_required' && confirmAgain) {
+      void confirmAgain();
+      return;
+    }
     error.value = resolveErrorMessage(caught);
   } finally {
     if (operationGuard.current(operation)) busy.value = false;
@@ -51,23 +53,11 @@ async function submit(): Promise<void> {
 
 <template>
   <section class="admin-security">
-    <AppPageHeader
-      :title="$t('security.passwordTitle')"
-      :heading-level="2"
-      size="m"
-    />
     <AppCard>
       <form
         class="admin-security__form"
         @submit.prevent="submit"
       >
-        <AppPasswordInput
-          id="admin-current-password"
-          v-model="form.current"
-          :label="$t('admin.currentPassword')"
-          autocomplete="current-password"
-          required
-        />
         <AppPasswordInput
           id="admin-new-password"
           v-model="form.password"
@@ -100,6 +90,7 @@ async function submit(): Promise<void> {
           leading-icon="check"
           type="submit"
           :loading="busy"
+          block
         >
           {{ $t('admin.changePassword') }}
         </AppButton>

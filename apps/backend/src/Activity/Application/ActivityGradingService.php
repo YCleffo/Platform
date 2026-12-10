@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Settings\Application\SettingsService;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -24,6 +25,7 @@ final readonly class ActivityGradingService
         private NotificationsService $notifications,
         private ActivityAttemptRows $rows,
         private ActivityAttemptService $attempts,
+        private ?SettingsService $settings = null,
     ) {}
 
     /**
@@ -110,6 +112,12 @@ final readonly class ActivityGradingService
 
             $plugin = $this->plugins->get((string) $row['pluginCode']);
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
+            if ($row['pluginCode'] === 'platform-typing') {
+                $eval['metrics']['incentiveCurrency'] = TypingIncentive::award(
+                    $this->settings?->getModuleSetting('activity', TypingIncentive::SETTING),
+                    $eval,
+                );
+            }
 
             $nextState = $eval['requiresManualReview'] ? 'PENDING_REVIEW' : 'EVALUATED';
             $autoPublish = !$eval['requiresManualReview'] && ((bool) ($row['autoPublishResults'] ?? true));
@@ -167,7 +175,9 @@ final readonly class ActivityGradingService
             );
 
             $authorId = (string) ($row['authorPersonId'] ?? '');
-            if ($authorId !== '' && $authorId !== $personId) {
+            // A standalone typing practice is private progress, not an assignment submission.
+            if ($authorId !== '' && $authorId !== $personId
+                && ($row['pluginCode'] !== 'platform-typing' || $row['assignmentId'] !== null)) {
                 $this->notifications->notify(
                     organizationId: $orgId,
                     personId: $authorId,
@@ -470,6 +480,9 @@ final readonly class ActivityGradingService
 
             $plugin = $this->plugins->get((string) $row['pluginCode']);
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
+            if ($row['pluginCode'] === 'platform-typing') {
+                $eval['metrics']['incentiveCurrency'] = TypingIncentive::fromResult($prevEval);
+            }
 
             if (!$resetManual && isset($prevEval['breakdown']) && is_array($prevEval['breakdown'])) {
                 $manualByQid = [];

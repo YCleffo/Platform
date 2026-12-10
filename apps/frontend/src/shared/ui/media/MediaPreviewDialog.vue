@@ -8,13 +8,14 @@ import AppMenu from '@/shared/ui/menus/AppMenu.vue';
 import type { MenuItem } from '@/shared/ui/menus/types';
 import { Download, ExitFullscreen, FileText, Fullscreen, MoreHorizontal } from '@/shared/ui/icons';
 import DocumentPreview from './DocumentPreview.vue';
-import ImageViewer from './ImageViewer.vue';
+import AppMediaCarousel from './AppMediaCarousel.vue';
 import MediaPlayer from './MediaPlayer.vue';
 import { isPlayableMedia } from '@/shared/media/assetPlayback';
 import {
   closeFileViewer,
   canDownloadViewerFile,
   fileCapability,
+  isCarouselMedia,
   fileViewerSession,
   useViewerDownload,
 } from '@/shared/media/fileViewer';
@@ -25,13 +26,17 @@ const menuId = `viewer-actions-${useId()}`;
 const menuOpen = ref(false);
 const anchor = ref<HTMLElement>();
 const documentPreview = ref<InstanceType<typeof DocumentPreview>>();
-const imageViewer = ref<InstanceType<typeof ImageViewer>>();
-const activePreview = computed(() => imageViewer.value ?? documentPreview.value);
+const activePreview = computed(() => documentPreview.value);
 const index = ref(0);
 const file = computed(() => fileViewerSession.value?.files[index.value]);
-const images = computed(
-  () => fileViewerSession.value?.files.filter((entry) => fileCapability(entry) === 'image') ?? [],
-);
+const visual = computed(() => !!file.value && isCarouselMedia(file.value));
+const selection = computed({
+  get: () => file.value?.id,
+  set: (id: string | undefined) => {
+    const next = fileViewerSession.value?.files.findIndex((entry) => entry.id === id) ?? -1;
+    if (next >= 0) index.value = next;
+  },
+});
 const kind = computed(() => (file.value ? fileCapability(file.value) : 'unsupported'));
 const playable = computed(() => isPlayableMedia(kind.value));
 const wideWorkspace = computed(
@@ -82,7 +87,7 @@ const actions = computed<MenuItem[]>(() => {
       disabled: downloading.value,
     });
   }
-  if (full.value || (kind.value !== 'video' && kind.value !== 'video_note')) {
+  if (!visual.value) {
     items.push({
       id: 'fullscreen',
       label: t(full.value ? 'media.exitFullscreen' : 'media.fullscreen'),
@@ -108,10 +113,6 @@ function handleAction(item: MenuItem) {
     const position = Number(item.id.slice(5));
     if (fileViewerSession.value?.files[position]) index.value = position;
   } else activePreview.value?.action(item.id);
-}
-function select(id: string) {
-  const next = fileViewerSession.value?.files.findIndex((entry) => entry.id === id) ?? -1;
-  if (next >= 0) index.value = next;
 }
 </script>
 
@@ -158,12 +159,14 @@ function select(id: string) {
       v-if="file"
       class="app-media-preview-dialog"
     >
-      <ImageViewer
-        v-if="kind === 'image'"
-        ref="imageViewer"
-        :items="images"
-        :selected-id="file.id"
-        @change="select"
+      <AppMediaCarousel
+        v-if="visual && fileViewerSession"
+        v-model="selection"
+        v-model:expanded="full"
+        :items="fileViewerSession.files"
+        host-fullscreen
+        thumbnails
+        loop
       />
       <MediaPlayer
         v-else-if="playable"

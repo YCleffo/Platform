@@ -24,6 +24,6 @@ final readonly class LogoutAction
             ClientContext::fromRequest($request),
         );
 
-        return $responses->createResponse(Status::NO_CONTENT);
+        return BrowserRefreshCookie::clear($request, $responses->createResponse(Status::NO_CONTENT));
     }
 }

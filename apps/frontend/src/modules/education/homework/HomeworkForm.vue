@@ -388,6 +388,7 @@ async function save(): Promise<void> {
         id="homework-min-accuracy"
         v-model="form.activityConfig.minAccuracy"
         type="number"
+        stepper
         min="0"
         max="100"
         :label="t('education.minAccuracy')"
@@ -398,6 +399,7 @@ async function save(): Promise<void> {
         id="homework-target-wpm"
         v-model="form.activityConfig.targetWpm"
         type="number"
+        stepper
         min="0"
         max="500"
         :label="t('education.targetWpm')"
@@ -407,6 +409,7 @@ async function save(): Promise<void> {
         id="homework-attempts"
         v-model="form.maxAttempts"
         type="number"
+        stepper
         min="1"
         max="20"
         :label="t('education.homeworkMaxAttempts')"

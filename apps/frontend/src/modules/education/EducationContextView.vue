@@ -2,12 +2,11 @@
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
-import { onMounted } from 'vue';
+import { onMounted, onScopeDispose, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { useEducationI18n } from './i18n';
 import { educationApi } from './api';
-import { educationContexts } from './contexts';
-import { onScopeDispose, ref, shallowRef } from 'vue';
+import { educationContexts, educationLanding } from './contexts';
 import type { EducationContext } from './api';
 import { coreAdminSession } from '@/core/admin/session';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -32,8 +31,8 @@ async function refresh(): Promise<void> {
     const context = await educationApi.context(request.signal);
     if (request.signal.aborted || epoch !== coreAdminSession.epoch()) return;
     data.value = context;
-    const choices = educationContexts(context);
-    if (choices.length === 1) await router.replace(choices[0]!.path);
+    const landing = educationLanding(context);
+    if (landing !== '/education/contexts') await router.replace(landing);
   } catch (failure) {
     if (!request.signal.aborted && epoch === coreAdminSession.epoch()) error.value = failure;
   } finally {

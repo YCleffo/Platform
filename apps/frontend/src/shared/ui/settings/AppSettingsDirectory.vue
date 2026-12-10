@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import { RouterLink } from 'vue-router';
+import { ChevronRight } from '@/shared/ui/icons';
+import type { AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
+import AppCard from '@/shared/ui/surfaces/AppCard.vue';
+
+defineProps<{
+  items: readonly AppTabItem[];
+  label: string;
+  active?: string;
+  persistent?: boolean;
+}>();
+</script>
+
+<template>
+  <AppCard padding="tight">
+    <nav
+      class="app-settings-page__directory"
+      :aria-label="label"
+      :data-route-focus-preserve="persistent ? '' : undefined"
+    >
+      <ul class="settings-directory__sections">
+        <li
+          v-for="item in items"
+          :key="item.value"
+          class="settings-directory__section"
+        >
+          <RouterLink
+            :to="item.to!"
+            :data-settings-section-link="item.value"
+            :aria-current="item.value === active ? 'page' : undefined"
+            class="settings-directory__link"
+          >
+            <span>{{ item.label }}</span>
+            <ChevronRight
+              :size="16"
+              aria-hidden="true"
+            />
+          </RouterLink>
+        </li>
+      </ul>
+    </nav>
+  </AppCard>
+</template>
+
+<style scoped>
+.settings-directory__sections {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-directory__section + .settings-directory__section {
+  border-block-start: var(--control-stroke) solid var(--border);
+}
+
+.settings-directory__link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-block-size: max(var(--control-size-l), var(--action-touch-min));
+  padding: var(--space-8) var(--space-12);
+  color: var(--text-1);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: var(--theme-transition);
+}
+
+.settings-directory__section:first-child .settings-directory__link {
+  border-start-start-radius: var(--radius-control-m);
+  border-start-end-radius: var(--radius-control-m);
+}
+
+.settings-directory__section:last-child .settings-directory__link {
+  border-end-start-radius: var(--radius-control-m);
+  border-end-end-radius: var(--radius-control-m);
+}
+
+.settings-directory__link > svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.settings-directory__link:hover,
+.settings-directory__link:focus-visible {
+  background: var(--surface-hover);
+}
+
+.settings-directory__link[aria-current='page'] {
+  background: var(--selected-surface);
+  color: var(--accent-text);
+  font-weight: var(--type-body-medium-emphasis-weight);
+}
+
+.settings-directory__link[aria-current='page'] > svg {
+  color: inherit;
+}
+</style>

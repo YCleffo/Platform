@@ -1,5 +1,7 @@
 # Безопасность Commercial Control Plane
 
+Русский · [English](COMMERCIAL_SECURITY.en.md)
+
 Commercial использует собственные `control_users`, сессии и членства. Core Account или `core.superadmin` доступа не дают.
 
 ## Учётные данные и сессии

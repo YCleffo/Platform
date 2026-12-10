@@ -8,6 +8,11 @@ use App\Workspace\Api\WorkspaceAction;
 use Yiisoft\Router\Route;
 
 return [
+    Route::get('/api/workspace/context')
+        ->defaults(['operation' => 'context'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(WorkspaceAction::class)
+        ->name('workspace/context'),
     Route::get('/api/workspace/dashboard')
         ->defaults(['operation' => 'dashboard'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

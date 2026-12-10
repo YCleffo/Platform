@@ -69,7 +69,8 @@ function restoreAppScroll(isCurrent: () => boolean, top: number, hash: string): 
   const check = (): void => {
     if (!isCurrent()) return;
     const scroll = appScrollContainer();
-    const transitioning = scroll?.querySelector('[data-app-page-transition]');
+    const transition = '[data-app-page-transition]';
+    const transitioning = scroll?.closest(transition) || scroll?.querySelector(transition);
     // The shell resets the scroll when the incoming page begins to enter.
     // A second reset after the transition can undo an interaction on that page.
     if (scroll && transitioning && !hash && top === 0) return;
@@ -172,6 +173,12 @@ export function createAppRouter(
             meta: { requiresAdminAuth: true, primaryNavigation: 'workspace' },
           },
           {
+            path: 'modules',
+            name: 'workspace-modules',
+            component: () => import('@/modules/workspace/WorkspaceModulesView.vue'),
+            meta: { requiresAdminAuth: true, primaryNavigation: 'workspace' },
+          },
+          {
             path: 'search',
             name: 'search',
             component: () => import('@/modules/workspace/GlobalSearchView.vue'),
@@ -242,10 +249,10 @@ export function createAppRouter(
           },
           {
             path: 'settings',
-            name: 'settings',
             component: SettingsLayout,
             meta: { primaryNavigation: 'settings' },
             children: [
+              { path: '', name: 'settings', component: AppearanceSettingsView },
               { path: 'appearance', name: 'settings-appearance', component: AppearanceSettingsView },
               { path: 'shortcuts', name: 'settings-shortcuts', component: ShortcutSettingsView },
               { path: 'navigation', name: 'settings-navigation', component: NavigationSettingsView },
@@ -566,12 +573,19 @@ export function createAppRouter(
     ],
   });
 
-  router.beforeEach((to, from) => {
+  router.beforeEach(async (to, from) => {
     if (activeHistoryPosition !== null && usesAppScroll(from)) {
       const scroll = appScrollContainer();
       if (scroll) contentPositions.set(activeHistoryPosition, scroll.scrollTop);
     }
     const adminAuth = useAdminAuthStore();
+    const auth = useAuthStore();
+    if (
+      !adminAuth.isAuthenticated &&
+      (to.name === 'education-login' ||
+        to.name === 'admin-login' ||
+        to.matched.some(({ meta }) => meta.requiresEducationAuth || meta.requiresAdminAuth))
+    ) await adminAuth.restoreBrowserSession();
     if (
       to.matched.some((record) => record.meta.requiresEducationAuth === true) &&
       !adminAuth.isAuthenticated
@@ -592,7 +606,6 @@ export function createAppRouter(
       return safeCoreAdminRedirect(to.query.redirect, router);
     }
 
-    const auth = useAuthStore();
     if (to.meta.requiresAuth === true && !auth.isAuthenticated) {
       return { name: 'login', query: { redirect: to.fullPath } };
     }
@@ -617,7 +630,7 @@ export function createAppRouter(
         if (
           active instanceof HTMLElement &&
           active !== document.body &&
-          active.closest('[role="dialog"], [role="menu"], [role="listbox"]')
+          active.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-route-focus-preserve]')
         ) {
           return;
         }

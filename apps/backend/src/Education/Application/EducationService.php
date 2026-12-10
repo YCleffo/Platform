@@ -55,7 +55,12 @@ final readonly class EducationService
         $offset = Input::page($query['offset'] ?? null);
         $now = $this->clock->now()->setTimezone(new DateTimeZone($scope->timezone));
         $result = match ($operation) {
-            'header', 'profile' => $this->roster()->header($scope, $now),
+            'header' => $this->roster()->header($scope, $now, match ($query['includeUnread'] ?? '1') {
+                '0' => false,
+                '1' => true,
+                default => throw new EducationError(422, 'invalid_input'),
+            }),
+            'profile' => $this->roster()->header($scope, $now),
             'groups' => $this->roster()->groups($scope, $offset, $query),
             'group' => $this->lessons()->group($scope, Input::uuid($id)),
             'group_links' => $this->roster()->groupLinks($scope, Input::uuid($id), $offset),

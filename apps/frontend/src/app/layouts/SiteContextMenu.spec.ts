@@ -27,6 +27,40 @@ describe('SiteContextMenu', () => {
     document.body.innerHTML = '';
   });
 
+  it('handles controls outside the page area and leaves Shift with the browser', async () => {
+    const header = document.createElement('header');
+    header.innerHTML = '<button type="button"><img alt="Profile" src="/avatar.svg"></button>';
+    document.body.append(header);
+    const wrapper = mount(SiteContextMenu, {
+      attachTo: document.body,
+      global: { plugins: [router, i18n] },
+    });
+    const image = header.querySelector('img')!;
+    const context = (shiftKey: boolean) =>
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        shiftKey,
+      });
+
+    try {
+      const native = context(true);
+      image.dispatchEvent(native);
+      expect(native.defaultPrevented).toBe(false);
+      expect(document.querySelector('[data-menu-id="share"]')).toBeNull();
+
+      const platform = context(false);
+      image.dispatchEvent(platform);
+      expect(platform.defaultPrevented).toBe(true);
+      await flush();
+      expect(document.querySelector('[data-menu-id="share"]')).not.toBeNull();
+    } finally {
+      wrapper.unmount();
+      header.remove();
+    }
+  });
+
   it('renders slot content and prepares context items with clipboard and share actions', async () => {
     const wrapper = mount(SiteContextMenu, {
       attachTo: document.body,

@@ -173,7 +173,7 @@ watch(showSecretModal, (value) => {
 <style scoped>
 .dev-settings {
   display: grid;
-  gap: var(--space-20);
+  gap: var(--gap-blocks);
   min-width: 0;
   max-width: 100%;
 }

@@ -35,6 +35,7 @@ const pluginProps = computed(() => {
       attempt: props.attempt,
       assigned: Boolean(props.attempt.assignmentId),
       history: props.typingHistory,
+      submitting: props.submitting,
     };
   }
   if (props.attempt.pluginCode === 'platform-assessment') {

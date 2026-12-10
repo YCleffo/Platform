@@ -49,6 +49,7 @@ const revealOptions = computed(() => [
       v-model.number="passingScorePercent"
       :label="t('education.assessmentPassingScore')"
       type="number"
+      stepper
       min="0"
       max="100"
       :disabled="isReadOnly"
@@ -60,6 +61,7 @@ const revealOptions = computed(() => [
       @update:model-value="timeLimitMinutes = $event === '' ? null : Number($event)"
       :label="`${t('education.assessmentTimeLimit')} (${t('education.minutes')})`"
       type="number"
+      stepper
       min="1"
       max="240"
       :disabled="isReadOnly"
@@ -71,6 +73,7 @@ const revealOptions = computed(() => [
       v-model.number="maxAttempts"
       :label="t('education.assessmentMaxAttempts')"
       type="number"
+      stepper
       :min="0"
       max="20"
       :disabled="isReadOnly"

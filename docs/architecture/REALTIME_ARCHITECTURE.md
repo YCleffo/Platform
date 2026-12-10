@@ -1,5 +1,7 @@
 # Realtime Platform
 
+Русский · [English](REALTIME_ARCHITECTURE.en.md)
+
 PostgreSQL хранит состояние и последовательность событий в `realtime.outbox_events`. Redis Pub/Sub доставляет события WebSocket-процессам. Модули записывают изменения через свои серверные сервисы и публикуют события через `RealtimeService`.
 
 ## Доступ и восстановление

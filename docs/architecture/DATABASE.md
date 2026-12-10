@@ -1,5 +1,7 @@
 # Архитектура баз данных
 
+Русский · [English](DATABASE.en.md)
+
 | Владелец | База | Схемы | Миграции |
 | --- | --- | --- | --- |
 | Yii Core | `platform` | `core`, `platform_runtime`, `storage`, `media`, `activity`, `realtime`, `notifications`, `chat`, `workspace` | `php yii runtime:migrations:apply` |

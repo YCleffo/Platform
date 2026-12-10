@@ -1,4 +1,3 @@
-import { chatApi } from '@/modules/chat/chatApi';
 import { computed, getCurrentInstance, reactive, ref, watch } from 'vue';
 import { defineStore, getActivePinia } from 'pinia';
 import { i18n } from '@/shared/i18n';
@@ -95,6 +94,8 @@ function createOperationsCenterState() {
   const error = ref('');
   const organizationId = ref<string | null>(null);
   const organizations = ref<Array<{ id: string; name: string }>>([]);
+  const availableModules = ref<string[]>([]);
+  const notificationsAvailable = ref<boolean | null>(null);
   const nowMs = ref(Date.now());
 
   let countdownTimer: ReturnType<typeof setInterval> | null = null;
@@ -102,6 +103,8 @@ function createOperationsCenterState() {
   let uploadSeq = 0;
   let scopeRevision = 0;
   let syncRevision = 0;
+  let contextLoaded = false;
+  let contextRequest: { controller: AbortController; result: Promise<string | null> } | undefined;
 
   function ensureTicker(): void {
     const hasUndoable = undoQueue.value.some((u) => !u.expired && u.remainingSeconds > 0);
@@ -200,24 +203,28 @@ function createOperationsCenterState() {
   }
 
   async function ensureOrganization(forceReload = false): Promise<string | null> {
-    if (organizationId.value && !forceReload && organizations.value.length > 0) {
-      return organizationId.value;
-    }
-    if (!coreAdminSession.accessToken()) {
-      return organizationId.value;
-    }
-    const revision = scopeRevision;
-    try {
-      const res = await chatApi.listOrganizations();
-      if (revision !== scopeRevision) return null;
-      organizations.value = Array.isArray(res?.items) ? res.items : [];
-      if (!organizations.value.some((org) => org.id === organizationId.value)) {
-        applyOrganizationId(organizations.value[0]?.id ?? null);
-      }
-    } catch {
-      // Safe fallback in isolated unit tests or unauthenticated shells
-    }
-    return organizationId.value;
+    if (!coreAdminSession.accessToken()) return null;
+    if (contextRequest) return contextRequest.result;
+    if (contextLoaded && !forceReload) return organizationId.value;
+    const controller = new AbortController();
+    const result = workspaceApi
+      .getContext(controller.signal)
+      .then((context) => {
+        if (controller.signal.aborted) return null;
+        organizations.value = context.organizations;
+        availableModules.value = context.availableModules;
+        notificationsAvailable.value = context.notificationsAvailable ?? true;
+        contextLoaded = true;
+        if (!organizations.value.some((org) => org.id === organizationId.value)) {
+          applyOrganizationId(organizations.value[0]?.id ?? null);
+        }
+        return organizationId.value;
+      })
+      .finally(() => {
+        if (contextRequest?.controller === controller) contextRequest = undefined;
+      });
+    contextRequest = { controller, result };
+    return result;
   }
 
   async function syncOperations(params?: {
@@ -225,7 +232,14 @@ function createOperationsCenterState() {
     limit?: number;
     offset?: number;
   }): Promise<void> {
-    const org = organizationId.value ?? (await ensureOrganization());
+    const epoch = coreAdminSession.epoch();
+    let org: string | null;
+    try {
+      org = organizationId.value ?? (await ensureOrganization());
+    } catch (caught) {
+      if (epoch === coreAdminSession.epoch()) error.value = resolveErrorMessage(caught);
+      return;
+    }
     if (!org || org !== organizationId.value) return;
     const revision = ++syncRevision;
     loading.value = true;
@@ -460,8 +474,13 @@ function createOperationsCenterState() {
 
   function reset(): void {
     clearOperations();
+    contextRequest?.controller.abort();
+    contextRequest = undefined;
+    contextLoaded = false;
     organizationId.value = null;
     organizations.value = [];
+    availableModules.value = [];
+    notificationsAvailable.value = null;
     drawerOpen.value = false;
     commandPaletteOpen.value = false;
     for (const upload of clientUploads.value) upload.abortController?.abort();
@@ -519,6 +538,8 @@ function createOperationsCenterState() {
     error,
     organizationId,
     organizations,
+    availableModules,
+    notificationsAvailable,
     runningUploads,
     failedUploads,
     finishedUploads,

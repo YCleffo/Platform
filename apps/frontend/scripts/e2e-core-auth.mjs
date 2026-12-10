@@ -189,7 +189,7 @@ try {
 
   // A real denied identity must not observe the preceding operator's warmed rows.
   await loginBrowser(accounts.operator);
-  await page.getByRole('button', { name: 'Recovery code', exact: true }).click();
+  await page.locator('#admin-mfa-toggle-recovery').click();
   await page.locator('#admin-recovery').fill(accounts.operator.recoveryCodes[1]); await submit();
   await page.waitForURL(url => url.pathname === '/admin');
   await page.locator('a[href="/admin/persons"]').first().click();
@@ -223,7 +223,7 @@ try {
     await page.locator('#admin-current-password').fill(account.password); await submit();
     if (kind === 'forcedMfa') {
       await page.locator('#admin-totp').waitFor(); assert.equal(Number(fixture('state', account.email).sessions), 0);
-      await page.getByRole('button', { name: 'Recovery code', exact: true }).click();
+      await page.locator('#admin-mfa-toggle-recovery').click();
       await page.locator('#admin-recovery').fill(account.recoveryCode); await submit();
     }
     await page.waitForURL(url => url.pathname === '/admin'); states.push(`${kind}: wrong current password, required change${kind === 'forcedMfa' ? ', MFA' : ''}, final session`);

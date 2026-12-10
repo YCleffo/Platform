@@ -1,0 +1,19 @@
+flowchart TD
+  Request[Refund request and idempotency key] --> Lock[Lock payment and allocations]
+  Lock --> Limit{Within the remaining confirmed payment amount?}
+  Limit -->|No| Reject[Reject without new financial effects]
+  Limit -->|Yes| Reserve[Durable refund row and allocation snapshots]
+  Reserve --> Provider[Provider call outside the transaction]
+  Provider --> State{Authoritative outcome?}
+  State -->|Unknown| Retry[Reuse the provider request key and reconcile]
+  Retry --> Provider
+  State -->|Success| Success[Successful refund, audit, and separate receipt]
+  State -->|Final refusal| Canceled[Refund canceled; history retained]
+  Success --> Dependent{Compensation for a paid_unapplied plan change?}
+  Dependent -->|Yes| Finish[Complete plan change with refund]
+  Dependent -->|No| Done[Refund complete]
+  Canceled --> Recovery{Plan change in recovery_required?}
+  Recovery -->|No| Operator[Operator investigates; no automatic new refund]
+  Recovery -->|Yes| Evidence[Two financial operators verify external compensation]
+  Evidence --> External[Approved evidence of a completed transfer]
+  External --> Finish

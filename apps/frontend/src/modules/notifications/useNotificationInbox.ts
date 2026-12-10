@@ -14,6 +14,7 @@ import { useNotifications } from './useNotifications';
 import { NOTIFICATION_CATEGORIES } from './notificationCategories';
 
 interface InboxOptions {
+  pageSize?: number;
   organizationId: () => string;
   personId: () => string;
   parentStudentId: () => string | undefined;
@@ -40,7 +41,7 @@ export function useNotificationInbox(options: InboxOptions) {
   const unreadOnly = ref(false);
   const includeArchived = ref(false);
   const offset = ref(0);
-  const pageSize = 50;
+  const pageSize = options.pageSize ?? 50;
   const hasMore = ref(false);
   const loading = ref(false);
   const loadError = ref('');

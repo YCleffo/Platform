@@ -42,6 +42,7 @@ html[data-theme='dark'] {
     width: 0;
     height: 0;
   }
+
 }
 
 @supports not selector(::-webkit-scrollbar) {

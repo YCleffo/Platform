@@ -6,6 +6,10 @@ export interface CoreMfaStatus {
   verifiedAt: string | null;
   recoveryCodesRemaining: number;
 }
+export interface CoreSecurityConfirmation {
+  passwordRequired: boolean;
+  confirmedUntil: string | null;
+}
 export interface CoreTotpSetup {
   setupId: string;
   issuer: string;
@@ -48,6 +52,14 @@ function codes(data: unknown): data is { recoveryCodes: string[] } {
     data.recoveryCodes.every(text)
   );
 }
+function securityConfirmation(data: unknown): data is CoreSecurityConfirmation {
+  return (
+    record(data) &&
+    typeof data.passwordRequired === 'boolean' &&
+    (data.confirmedUntil === null ||
+      (typeof data.confirmedUntil === 'string' && Number.isFinite(Date.parse(data.confirmedUntil))))
+  );
+}
 export function isCoreSession(data: unknown): data is CoreOwnSession {
   return (
     record(data) &&
@@ -68,6 +80,17 @@ export function isCoreSession(data: unknown): data is CoreOwnSession {
   );
 }
 export const coreSecurity = {
+  async confirmation(): Promise<CoreSecurityConfirmation> {
+    const path = '/auth/me/security-confirmation';
+    return checked(await coreAdminHttp.get(path), securityConfirmation, path);
+  },
+  async confirmPassword(password: string): Promise<CoreSecurityConfirmation> {
+    const path = '/auth/me/security-confirmation';
+    return checked(await coreAdminHttp.post(path, { password }), securityConfirmation, path);
+  },
+  async changePassword(newPassword: string): Promise<void> {
+    await coreAdminHttp.post('/auth/me/password/change', { newPassword });
+  },
   async status(): Promise<CoreMfaStatus> {
     const path = '/auth/mfa';
     return checked(

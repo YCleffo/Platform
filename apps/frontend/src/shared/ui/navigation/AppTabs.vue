@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue';
+import { computed, ref, shallowRef, useId, watch } from 'vue';
 import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import { AppIcon } from '@/shared/ui/icons';
 
@@ -30,6 +30,8 @@ const emit = defineEmits<{
 }>();
 
 const listEl = ref<HTMLElement | null>(null);
+const trackEl = ref<HTMLElement | null>(null);
+const indicator = shallowRef<Record<string, string>>();
 const id = useId();
 
 function tabId(value: string): string {
@@ -87,23 +89,43 @@ function onKeydown(event: KeyboardEvent): void {
   if (item) select(item);
 }
 
-watch(
-  [selectedValue, () => props.scrollable],
-  async () => {
-    if (!props.scrollable) return;
-    await nextTick();
-    const list = listEl.value;
-    if (!list || list.scrollWidth <= list.clientWidth) return;
-    const active = list.querySelector<HTMLElement>(
-      '[role="tab"][aria-selected="true"], a[aria-current="page"]',
-    );
-    if (!active) return;
+function positionIndicator(reveal = false): void {
+  const track = trackEl.value;
+  const active = track?.querySelector<HTMLElement>('.app-tabs__tab--active');
+  if (!track || !active) {
+    indicator.value = undefined;
+    return;
+  }
+  const tab = active.getBoundingClientRect();
+  const origin = track.getBoundingClientRect();
+  indicator.value = {
+    '--tab-x': `${tab.left - origin.left}px`,
+    '--tab-y': `${tab.top - origin.top}px`,
+    '--tab-width': `${tab.width}px`,
+    '--tab-height': `${tab.height}px`,
+  };
+  const list = listEl.value;
+  if (reveal && list && list.scrollWidth > list.clientWidth) {
     const edge = list.getBoundingClientRect();
-    const tab = active.getBoundingClientRect();
     if (tab.left < edge.left) list.scrollLeft += tab.left - edge.left;
     else if (tab.right > edge.right) list.scrollLeft += tab.right - edge.right;
+  }
+}
+
+watch([trackEl, selectedValue, () => props.scrollable], () => positionIndicator(true), {
+  flush: 'post',
+});
+watch(
+  [trackEl, () => props.items],
+  ([track], _previous, onCleanup) => {
+    positionIndicator();
+    if (!track || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => positionIndicator());
+    observer.observe(track);
+    track.querySelectorAll('.app-tabs__tab').forEach((tab) => observer.observe(tab));
+    onCleanup(() => observer.disconnect());
   },
-  { flush: 'post', immediate: true },
+  { flush: 'post' },
 );
 </script>
 
@@ -112,44 +134,56 @@ watch(
     :is="isNavigation ? 'nav' : 'div'"
     ref="listEl"
     v-bind="$attrs"
-    class="app-tabs"
+    class="app-segmented-track app-tabs"
     :class="[`app-tabs--${size}`, { 'app-tabs--scrollable': scrollable }]"
     :role="isNavigation ? undefined : 'tablist'"
     :aria-label="label"
     @keydown="onKeydown"
   >
-    <component
-      :is="isNavigation ? (item.disabled ? 'span' : RouterLink) : 'button'"
-      v-for="item in items"
-      :key="item.value"
-      :id="!isNavigation && $slots.panel ? tabId(item.value) : undefined"
-      :to="isNavigation && !item.disabled ? item.to : undefined"
-      :type="!isNavigation ? 'button' : undefined"
-      :role="isNavigation ? (item.disabled ? 'link' : undefined) : 'tab'"
-      class="app-tabs__tab"
-      :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
-      :data-tab-value="item.value"
-      :aria-selected="isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'"
-      :aria-controls="!isNavigation && $slots.panel ? panelId(item.value) : undefined"
-      :aria-current="isNavigation && item.value === selectedValue ? 'page' : undefined"
-      :disabled="!isNavigation ? item.disabled : undefined"
-      :aria-disabled="isNavigation && item.disabled ? 'true' : undefined"
-      :tabindex="isNavigation ? undefined : tabbable(item) ? 0 : -1"
-      @click="select(item)"
+    <div
+      ref="trackEl"
+      class="app-tabs__track"
+      role="presentation"
     >
-      <AppIcon
-        v-if="item.icon"
-        :name="item.icon"
-        :size="16"
-      />
-      <span class="app-tabs__label">{{ item.label }}</span>
       <span
-        v-if="item.count !== undefined && item.count !== '' && item.count !== 0"
-        class="app-tabs__count"
+        v-show="indicator"
+        class="app-segmented-indicator app-tabs__indicator"
+        :style="indicator"
+        aria-hidden="true"
+      />
+      <component
+        :is="isNavigation ? (item.disabled ? 'span' : RouterLink) : 'button'"
+        v-for="item in items"
+        :key="item.value"
+        :id="!isNavigation && $slots.panel ? tabId(item.value) : undefined"
+        :to="isNavigation && !item.disabled ? item.to : undefined"
+        :type="!isNavigation ? 'button' : undefined"
+        :role="isNavigation ? (item.disabled ? 'link' : undefined) : 'tab'"
+        class="app-tabs__tab"
+        :class="{ 'app-tabs__tab--active': item.value === selectedValue }"
+        :data-tab-value="item.value"
+        :aria-selected="isNavigation ? undefined : item.value === selectedValue ? 'true' : 'false'"
+        :aria-controls="!isNavigation && $slots.panel ? panelId(item.value) : undefined"
+        :aria-current="isNavigation && item.value === selectedValue ? 'page' : undefined"
+        :disabled="!isNavigation ? item.disabled : undefined"
+        :aria-disabled="isNavigation && item.disabled ? 'true' : undefined"
+        :tabindex="isNavigation ? undefined : tabbable(item) ? 0 : -1"
+        @click="select(item)"
       >
-        {{ item.count }}
-      </span>
-    </component>
+        <AppIcon
+          v-if="item.icon"
+          :name="item.icon"
+          :size="16"
+        />
+        <span class="app-tabs__label">{{ item.label }}</span>
+        <span
+          v-if="item.count !== undefined && item.count !== '' && item.count !== 0"
+          class="app-tabs__count"
+        >
+          {{ item.count }}
+        </span>
+      </component>
+    </div>
   </component>
   <template v-if="!isNavigation && $slots.panel">
     <div
@@ -171,21 +205,44 @@ watch(
 
 <style scoped>
 .app-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: var(--space-4);
   min-width: 0;
   max-width: 100%;
-  padding: var(--space-4);
-  border-bottom: 1px solid var(--border);
-  border-radius: var(--radius-control-s) var(--radius-control-s) 0 0;
-  transition: var(--theme-transition);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.app-tabs__track {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-inline-size: 100%;
+  inline-size: max-content;
+  align-items: stretch;
+}
+
+.app-tabs__indicator {
+  --tab-x: 0px;
+  --tab-y: 0px;
+  --tab-width: 0px;
+  --tab-height: 0px;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  inline-size: var(--tab-width);
+  block-size: var(--tab-height);
+  transform: translate3d(var(--tab-x), var(--tab-y), 0);
+  transition:
+    var(--theme-transition),
+    transform var(--motion-control-duration) var(--motion-segment-ease),
+    inline-size var(--motion-control-duration) var(--motion-ease),
+    block-size var(--motion-control-duration) var(--motion-ease);
 }
 
 .app-tabs__tab {
   display: inline-flex;
+  flex: 1 0 auto;
   align-items: center;
+  justify-content: center;
   gap: var(--space-6);
   min-width: 0;
   min-height: var(--control-h-s);
@@ -198,9 +255,9 @@ watch(
   letter-spacing: var(--type-body-small-emphasis-tracking);
   line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);
-  text-align: left;
+  text-align: center;
   cursor: pointer;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   transition: var(--theme-transition);
 }
 
@@ -215,26 +272,19 @@ watch(
 
 .app-tabs__label {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
-.app-tabs__tab:hover:not(:disabled, [aria-disabled='true']) {
+.app-tabs__tab:hover:not(.app-tabs__tab--active, :disabled, [aria-disabled='true']) {
   background: var(--surface-hover);
   color: var(--text-1);
 }
 
 .app-tabs__tab--active {
-  background: var(--accent-soft);
   color: var(--accent-text);
 }
 
 .app-tabs__tab:active:not(:disabled, [aria-disabled='true']) {
   background: var(--accent-soft-2);
-  color: var(--accent-text);
-}
-
-.app-tabs__tab--active:hover:not(:disabled, [aria-disabled='true']) {
-  background: var(--accent-soft);
   color: var(--accent-text);
 }
 
@@ -258,12 +308,6 @@ watch(
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
   text-align: center;
-}
-
-.app-tabs--scrollable {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
 }
 
 .app-tabs--scrollable .app-tabs__tab {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { nextTick, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import en from '@/shared/i18n/messages/en';
 import AppPageHeader from './AppPageHeader.vue';
+import { shellPageLabel } from './pageHeading';
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 const router = createRouter({
@@ -55,12 +57,32 @@ describe('AppPageHeader', () => {
     expect(wrapper.text()).not.toContain('How enrollment works');
   });
 
-  it('keeps description, context and menu out of the route heading', () => {
-    const wrapper = mountHeader({}, {
-      description: '<p>Current enrollment</p>',
-      meta: '<span>Autumn group</span>',
-      menu: '<button>More</button>',
+  it('only hides the primary heading that repeats the current shell label', async () => {
+    const label = ref('Students');
+    const wrapper = mount(AppPageHeader, {
+      props: { title: 'Students' },
+      slots: { actions: '<button>Create</button>' },
+      global: { plugins: [i18n, router], provide: { [shellPageLabel]: label } },
     });
+
+    expect(wrapper.get('h1').classes()).toContain('visually-hidden');
+    expect(wrapper.get('h1').attributes('aria-hidden')).toBeUndefined();
+    expect(wrapper.get('button').text()).toBe('Create');
+
+    label.value = 'Education';
+    await nextTick();
+    expect(wrapper.get('h1').classes()).not.toContain('visually-hidden');
+  });
+
+  it('keeps description, context and menu out of the route heading', () => {
+    const wrapper = mountHeader(
+      {},
+      {
+        description: '<p>Current enrollment</p>',
+        meta: '<span>Autumn group</span>',
+        menu: '<button>More</button>',
+      },
+    );
     expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Students']);
     expect(wrapper.get('.app-page-header__description').text()).toBe('Current enrollment');
     expect(wrapper.get('.app-page-header__meta').text()).toBe('Autumn group');

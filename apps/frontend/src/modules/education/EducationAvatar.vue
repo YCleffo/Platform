@@ -52,11 +52,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <RouterLink
-    to="/more"
-    class="edu-avatar"
-    :aria-label="t('education.profile')"
-  >
+  <span class="edu-avatar">
     <img
       v-if="url"
       :src="url"
@@ -68,5 +64,5 @@ onBeforeUnmount(() => {
     >
       {{ initials }}
     </span>
-  </RouterLink>
+  </span>
 </template>

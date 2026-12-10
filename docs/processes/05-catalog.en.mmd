@@ -1,0 +1,12 @@
+flowchart TD
+  Draft[New plan: code, version, and draft] --> Features[Features: booleans, integers, strings, JSON]
+  Features --> Prices[Prices: currency, amount in minor units, period]
+  Prices --> Checks{SQL constraints and active contract}
+  Checks -->|Invalid| Reject[Reject the transaction]
+  Checks -->|Valid| Publish[Publish and record timestamp]
+  Publish --> Public[Read published plans]
+  Publish --> Freeze[Published terms, prices, and features are immutable]
+  Freeze --> Version[Changed terms require a new version]
+  Version --> Draft
+  Publish --> Retire[Retirement hides the plan from new selection]
+  Retire --> History[Keep historic subscription and invoice snapshots]

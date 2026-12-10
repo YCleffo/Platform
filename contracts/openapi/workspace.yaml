@@ -10,6 +10,42 @@ info:
 security:
   - bearerAuth: {}
 paths:
+  /api/workspace/context:
+    get:
+      summary: Получить свои организации и включённые модули без выбора организации
+      description: Не включает чужие организации даже для администратора. Наличие модуля не заменяет проверку разрешений на его маршрутах и в API.
+      responses:
+        "200":
+          description: Активные членства текущей учётной записи Core и коды включённых модулей
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: object
+                    required: [organizations, availableModules]
+                    properties:
+                      organizations:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, name]
+                          properties:
+                            id: { type: string, format: uuid }
+                            name: { type: string }
+                      availableModules:
+                        type: array
+                        items: { type: string }
+                      notificationsAvailable:
+                        type: boolean
+                        description: Готовность схемы уведомлений и зависимостей чата. Не заменяет проверку разрешений и членства.
+        "401":
+          description: Требуется сессия Core
   /api/workspace/dashboard:
     get:
       summary: Получить агрегированный workspace dashboard с учётом модулей и прав

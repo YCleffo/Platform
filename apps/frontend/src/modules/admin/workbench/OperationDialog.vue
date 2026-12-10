@@ -5,6 +5,7 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { coreAdminSession } from '@/core/admin/session';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { useToast } from '@/shared/composables/useToast';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
@@ -32,6 +33,7 @@ const props = defineProps<{
 const emit = defineEmits<{ done: [] }>();
 const open = defineModel<boolean>({ required: true });
 const { t } = useI18n();
+const toast = useToast();
 const data = ref<FormData>({});
 const initial = ref('{}');
 const error = ref('');
@@ -148,7 +150,8 @@ async function submit(): Promise<void> {
       throw new ApiResponseError(path);
     result.value = value ?? { status: 'completed' };
     open.value = false;
-    resultOpen.value = true;
+    resultOpen.value = op.method !== 'DELETE' || value !== undefined;
+    if (op.method === 'DELETE') toast.success(t('workbench.completed'));
     uncertain.value = false;
     if (op.method !== 'GET') emit('done');
   } catch (e) {

@@ -1,191 +1,135 @@
-# Media Engine — Storage, Processing and Playback
+# Media — хранение, обработка и воспроизведение
 
-**Status:** implemented in PLATFORM_26_R6
-**Depends on:** Core identity and organizations, Storage (`StorageFileAdapter`), SeaweedFS S3, PostgreSQL, the Realtime outbox, the Docker runtime
+Русский · [English](MEDIA_ARCHITECTURE.en.md)
 
----
+Media владеет метаданными загруженных материалов и производными версиями. Оригиналы и производные лежат в закрытом S3-бакете SeaweedFS, который использует Storage. PostgreSQL хранит метаданные, принадлежность, ссылки и состояние обработки. Чаты, Диск и Education ссылаются на `media.assets.id` и не заводят свои хранилища, проигрыватели или перекодирование.
 
-## Responsibilities
-
-The Media module owns metadata and derivatives for uploaded digital assets. The original bytes and every derivative live in the same private SeaweedFS bucket that Storage uses. PostgreSQL stores only metadata, ownership, references and processing state.
-
-```
-Platform API / Messenger / Cloud Drive / Education
+```text
+API Platform / чаты / Диск / Education
                     │
                     ▼
-          MediaService (authorization, lifecycle)
+       MediaService: доступ и жизненный цикл
                     │
         ┌───────────┴────────────┐
         ▼                        ▼
- PostgreSQL metadata      StorageFileAdapter
- (media.* schema)                │
+  PostgreSQL: media.*     StorageFileAdapter
+                                 │
                                  ▼
-                       SeaweedFS S3 bucket
+                            SeaweedFS S3
                                  ▲
                                  │
-                       Media Worker (FFmpeg)
+                          Media Worker / FFmpeg
                                  ▲
                                  │
-                    media.processing_jobs
+                       media.processing_jobs
 ```
 
-Modules reference `media.assets.id`; they do not create a second file store, a second player or their own transcoding path.
+## Схема PostgreSQL
 
-## PostgreSQL Schema
+Таблицы создаются миграциями Storage, поскольку у модулей общий бакет и жизненный цикл объектов.
 
-The canonical tables are in the `storage` migration timeline because Media shares the Storage bucket and lifecycle:
+- `media.assets` — метаданные оригинала, владелец, организация, проверенные MIME и SHA-256, ключ объекта и метка мягкого удаления.
+- `media.variants` — неизменяемые производные с `variant_key`, MIME, размером, размерами кадра, длительностью, SHA-256, `profile`, `profile_version` и `state`.
+- `media.upload_sessions` — временные резервы загрузки и ключи промежуточных объектов.
+- `media.processing_jobs` — очередь с одной записью на ресурс и профиль.
 
-- `media.assets` — original file metadata, owner, organization, verified MIME and SHA-256, storage key, soft-delete timestamp.
-- `media.variants` — immutable derivative objects with `variant_key`, MIME, size, dimensions, duration, SHA-256, `profile`, `profile_version` and `state`.
-- `media.upload_sessions` — short-lived upload reservations and staging keys.
-- `media.processing_jobs` — durable canonical processing queue; one row per asset and profile.
+| Поле | Значения | Что означает |
+| --- | --- | --- |
+| `media.assets.status` | `RESERVED`, `UPLOADING`, `UPLOADED`, `PROCESSING`, `READY`, `FAILED`, `QUARANTINED`, `EXPIRED`, `CANCELLED` | Доступность проверенного оригинала. Воспроизведение и скачивание возможны только при `READY`. |
+| `media.assets.media_state` | `NONE`, `PENDING`, `PROCESSING`, `READY`, `FAILED`, `CANCELLED` | Обработка производных. `NONE` означает, что обработка не запрошена, например для документов. |
 
-Storage state and media state are deliberately separate:
+Оригинал можно скачать, пока делаются производные. `media_state = READY` выставляется после записи всех обязательных вариантов в S3 и проверки записей в БД. `deleted_at` отмечает мягкое удаление. Объекты физически удаляются после проверки ссылок при очистке корзины или сверке.
 
-| Field | Values | Meaning |
-|---|---|---|
-| `media.assets.status` | `RESERVED`, `UPLOADING`, `UPLOADED`, `PROCESSING`, `READY`, `FAILED`, `QUARANTINED`, `EXPIRED`, `CANCELLED` | Whether the verified original bytes are available. Only `READY` can be played or downloaded. |
-| `media.assets.media_state` | `NONE`, `PENDING`, `PROCESSING`, `READY`, `FAILED`, `CANCELLED` | Whether derivatives have been generated. `NONE` means no processing was requested (documents and legacy rows). |
+## Загрузка
 
-An asset can be downloaded as an original while derivatives are still processing. `media_state = READY` is set only after every required derivative has been uploaded to S3 and the database row has been verified.
+1. `POST /api/media/uploads` резервирует ресурс и сессию в состоянии `RESERVED`.
+2. `POST /api/media/upload/{id}` передаёт поток адаптеру Storage, проверяет лимит типа, вычисляет SHA-256 и сверяет объект в хранилище.
+3. Оригинал становится `READY`, для недокументных типов ставится фоновая задача.
+4. `POST /api/media/{id}/confirm` принимает необязательные подсказки длительности и размеров, проверяет MIME по списку типа ресурса и сохраняет метаданные оригинала.
+5. После обработки необходимых вариантов `media_state` становится `READY`.
 
-`media.assets.deleted_at` is the soft-delete marker. Physical objects are removed only by the trash purge path or reconciliation after reference checks.
+`verified_mime` определяется через `finfo` по содержимому. MIME от браузера не считается доказательством. Переданное клиентом имя файла служит только для отображения, а ключ объекта — UUID под `objects/`. Тело Media проходит через сервер. Прямые многочастные передачи S3 для документов учащихся и Windows Agent обслуживает Storage по своему контракту.
 
-## Upload Lifecycle
+## Очередь обработки
 
-The current Media API is a bounded backend-proxied upload, not a browser-to-S3 presigned upload:
+`media.processing_jobs` использует PostgreSQL и возобновляемые аренды.
 
-1. `POST /api/media/uploads` reserves the asset and upload session (`RESERVED`).
-2. `PUT /api/media/upload/{id}` streams the request body to the Storage adapter, enforces the per-kind size limit, computes SHA-256 and verifies the stored object.
-3. The asset becomes `READY` (original verified) and a canonical processing job is queued for non-document kinds.
-4. `POST /api/media/{id}/confirm` accepts optional duration/dimension hints, validates the verified MIME against the kind allowlist and keeps the original metadata.
-5. When a worker finishes all required variants, `media_state` becomes `READY`.
+- Задача выбирается через `FOR UPDATE SKIP LOCKED`. Владельца обозначает `worker_id`, срок аренды — `lease_expires_at`.
+- Просроченную задачу может забрать другой обработчик. Старый обработчик не может опубликовать результат, если изменились владелец или состояние.
+- Временные сбои FFmpeg или Storage повторяются с задержкой 30, 60, 120 секунд и далее. Неисправимые ошибки и исчерпание попыток переводят задачу и `media_state` в `FAILED`.
+- `media:cleanup` завершает заброшенные задачи и просроченные загрузки. Повторную обработку ставят в очередь через `POST /api/media/{id}/reprocess` или `php yii media:process-jobs --asset=<uuid>`.
 
-The upload endpoint never trusts the client MIME. The detected MIME (`verified_mime`) comes from `finfo`/magic bytes and must be in the kind allowlist. Client-supplied filenames are display metadata only; the physical object key is always a server-generated UUID under `objects/`.
+Обработчик `backend-media-worker` использует образ Core, не получает сокет Docker и записывает события `media.processing.started`, `media.processing.completed`, `media.processing.failed` в общую исходящую очередь.
 
-Storage's own direct-to-S3 multipart transfers (student documents and the Windows Agent) remain owned by the Storage module. Media does not duplicate that transfer protocol.
+## Профили обработки
 
-## Processing Queue and Worker
+`App\Media\Domain\MediaProfile` задаёт профиль `canonical` версии `1`. Профиль и версия записываются с каждым вариантом.
 
-`media.processing_jobs` is the only Media queue. It is a PostgreSQL lease queue:
+| Вариант | Исходник | Результат | Когда создаётся |
+| --- | --- | --- | --- |
+| `thumbnail` | Изображение | WebP до 480 px | Всегда |
+| `thumbnail` | Видео или видеосообщение | JPEG, до 480×480 | Всегда |
+| `preview` | Изображение | WebP до 1600 px | Длинная сторона больше 1600 px или исходник больше 1,5 МБ |
+| `playback` | Видео или видеосообщение | MP4 H.264 + AAC, до 1920×1080, `+faststart` | Исходник несовместим с браузером |
+| `playback` | Аудио или голосовое | M4A AAC 128 кбит/с | Исходник несовместим с браузером |
+| `waveform` | Аудио или голосовое | Пики PCM моно в JSON | Всегда |
 
-- Claim uses `FOR UPDATE SKIP LOCKED`.
-- A worker owns the job through `worker_id` and a renewable `lease_expires_at`.
-- Expired leases are reclaimable; a stale worker cannot publish results because completion updates require the same owner and a running state.
-- Transient FFmpeg/storage failures retry with exponential backoff (30 s, 60 s, 120 s, ...).
-- Permanent failures and exhausted attempts set the job and `media_state` to `FAILED`.
-- `media:cleanup` closes exhausted or abandoned jobs and expires abandoned upload sessions.
-- Reprocessing is queued through `POST /api/media/{id}/reprocess` or `php yii media:process-jobs --asset=<uuid>`.
+Совместимые оригиналы выдаются без перекодирования. Это MP4 H.264/AAC, WebM VP8/VP9/AV1 с Opus/Vorbis, MP3, AAC/M4A, OGG/Opus и WAV/PCM. Matroska (`.mkv`) перекодируется, даже если его кодеки поддерживаются, если проверенный MIME не равен `video/webm`.
 
-The worker is `backend-media-worker` in `compose.yaml`. It runs the same backend image and mounts no Docker socket. Realtime events are written to the existing outbox:
+Оригинал не перезаписывается. Замена производного объекта записывается под новым ключом, старый ключ идёт на сверку. Повтор с тем же SHA-256 исходника и версией профиля не создаёт ещё один объект.
 
-- `media.processing.started`
-- `media.processing.completed`
-- `media.processing.failed`
+## FFprobe и FFmpeg
 
-## Processing Profiles
+FFprobe читает контейнер, длительность, битрейт, кодеки, размер кадра, частоту кадров, формат пикселей, частоту и каналы звука, поворот и субтитры. JSON сохраняется в `media.assets.probe`, часть полей нормализуется в колонки.
 
-`App\Media\Domain\MediaProfile` defines profile version `1` (`canonical`). Variants record both the profile and its version so an old derivative is distinguishable after a profile change.
+В закреплённый Docker-образ Core включён Debian-пакет FFmpeg. `php yii media:check` проверяет FFmpeg, FFprobe, `libx264`, `aac` и `libwebp`.
 
-| Variant key | Source | Output | When |
-|---|---|---|---|
-| `thumbnail` | image | WebP, max 480 px | every image |
-| `thumbnail` | video / video note | JPEG poster, max 480×480 box | every video |
-| `preview` | image | WebP, max 1600 px | image longer than 1600 px or original larger than 1.5 MB |
-| `playback` | video / video note | MP4 H.264 + AAC, max 1920×1080, `+faststart` | original is not browser-compatible |
-| `playback` | audio / voice | M4A AAC 128 kbps | original is not browser-compatible |
-| `waveform` | audio / voice | JSON peaks derived from decoded mono PCM | every audio and voice asset |
+- Аргументы передаются массивом через `proc_open` с `bypass_shell`. Пользовательские данные не становятся синтаксисом оболочки.
+- Вход — закрытый временный файл из S3, не URL. `-protocol_whitelist file` исключает сетевые протоколы.
+- До декодирования по серверным настройкам проверяются объём, длительность, число пикселей и потоков. У процесса ограничены время работы, вывод и размер результата.
+- Контейнер ограничивает права, PID, CPU, память и объём `/tmp`, использует `no-new-privileges`. Временный каталог задания с правами 0700 удаляется в `finally`, включая отказы и устаревшие результаты.
 
-Compatible originals are not re-encoded: MP4 with H.264/AAC, WebM with VP8/VP9/AV1 + Opus/Vorbis, MP3, AAC/M4A, OGG/Opus, WAV/PCM are served directly. Matroska (`.mkv`) is transcoded even when its codecs are browser-compatible, unless the verified MIME is `video/webm`.
+## Выдача и права доступа
 
-The original is never overwritten. Variants are immutable S3 objects; replacing one writes a new key and queues the old key for reconciliation. Re-running a contribution for the same source SHA-256 and profile version is a no-op.
+URL воспроизведения — HMAC-билет сервера на ресурс, организацию, человека, вариант и срок. Это не учётные данные S3. `MediaService` выдаёт билет на два часа и возвращает точное время как `expiresAt`.
 
-## FFprobe and FFmpeg Runtime
+`GET /api/media/stream/{id}` поддерживает `200 OK`, `206 Partial Content` с `Range`, `Content-Range` и `Content-Length`, а также `HEAD`. Неверный диапазон даёт `416`, поддельный или просроченный билет — `401`, недоступный ресурс — `403` или `404`.
 
-FFprobe provides structured JSON metadata: container, duration, bitrate, video/audio codecs, dimensions, frame rate, pixel format, sample rate, channels, rotation and subtitle streams. The probe is stored in `media.assets.probe` and normalized columns.
+Членство и право на ресурс проверяются при каждом запросе, даже с действующим билетом. Удаление человека из чата закрывает доступ через комнату и к ранее выданным URL, но не отменяет независимые права или владение. Используются `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, ограничительная CSP и `Content-Disposition: attachment` для документов, SVG и других типов, не предназначенных для отображения в приложении.
 
-FFmpeg is installed in the backend Docker image (`docker/Dockerfile`, Debian package from the pinned FrankenPHP base) and is available to API and worker containers. `php yii media:check` verifies FFmpeg, FFprobe and the required `libx264`, `aac` and `libwebp` encoders.
+Документы учащегося используют версии и передачу Storage. Вложение сообщения — отдельный Media-ресурс в чате. Совпадение байтов не означает общих прав или доступа к личному документу. `GET /api/media/{id}` и `GET /api/media` возвращают URL производных, состояние и коды ошибок, не физические ключи.
 
-Safety properties:
+## Форматы
 
-- Arguments are passed as an array through `proc_open` with `bypass_shell`; user values never become shell syntax.
-- Input is a private temporary file downloaded from S3, not a URL. `-protocol_whitelist file` blocks network protocols.
-- Each process has a wall-clock timeout, bounded captured output and bounded output file size.
-- Input size, duration, pixel count and stream count are checked from server configuration before decoding.
-- Workers run with dropped capabilities, `no-new-privileges`, a PID limit, memory/CPU limits and a size-limited `/tmp` tmpfs.
-- Every job uses a private 0700 temporary directory that is deleted in `finally`, including failures and stale-result discards.
+| Тип | Допустимые форматы | Предпросмотр и обработка |
+| --- | --- | --- |
+| `image` | JPEG, PNG, WebP, GIF | WebP-миниатюра, для больших изображений WebP-превью. GIF воспроизводится в исходном виде, производные берут первый кадр. Новый SVG и HEIC/HEIF, AVIF, BMP, TIFF не допускаются. Ранее загруженный SVG только скачивается. |
+| `audio` | MP3, OGG, WebM, WAV, FLAC, AAC, M4A | Волна в JSON и M4A AAC при несовместимости оригинала. |
+| `voice` | OGG, WebM, M4A, AAC, WAV, MP3 | Как для аудио. |
+| `video` | MP4, WebM, MOV, MKV | JPEG-постер и MP4 H.264/AAC при необходимости. |
+| `video_note` | MP4, WebM, MOV | JPEG-постер и MP4 H.264/AAC при необходимости. |
+| `document` | PDF, текст, CSV, JSON, JavaScript, XML, YAML, ZIP, DOC/DOCX, XLSX, PPTX и двоичные файлы | Без производных Media. Клиентский просмотрщик определяет поддержку, остальные форматы только скачиваются. |
 
-## Download, Streaming and Access
+Обычный `application/octet-stream` не отображается автоматически. HTML и SVG не исполняются на домене приложения. У оригинала, миниатюр и других вариантов одна проверка доступа. Перекодирование не принимает пользовательские фильтры, протоколы или пути. Ключи объектов остаются прежними при изменении имени. Очистка проверяет ссылки и в Media, и в Storage.
 
-Playback URLs are backend-issued HMAC tickets, not S3 credentials. A ticket binds the asset, organization, person, variant and expiry. `MediaService` currently issues playback tickets with a two-hour TTL and returns the concrete deadline as `expiresAt`.
+## Квоты, обслуживание и восстановление
 
-`GET /api/media/stream/{id}` supports:
+Media ограничивает размер файла по типу и срок сессии загрузки. Квоты хранилища пользователя или организации не интегрированы. У Storage свой механизм для документов учащихся. Ключ тарифа Commercial для Media не определён.
 
-- `200 OK` full representation.
-- `206 Partial Content` with `Range`, `Content-Range` and `Content-Length`.
-- `HEAD` metadata.
-- `416 Range Not Satisfiable` for invalid ranges.
-- `401` expired or forged tickets.
-- `403`/`404` for revoked or unavailable access.
+- `php yii media:process-jobs` запускает обработчик. Для контролируемой работы доступны `--once`, `--limit`, `--asset`, `--enqueue-missing`.
+- `php yii media:cleanup` завершает просроченные загрузки и исчерпанные задачи. По умолчанию планировщик вызывает команду раз в час. Префикс настроек — `MEDIA_CLEANUP_*`.
+- Старые производные попадают в `storage.object_cleanup`. Объект не удаляется, пока на него есть ссылка.
+- Резервная копия S3 содержит оригиналы и варианты. Варианты можно пересоздать по источнику и версии профиля. Проверка восстановления сверяет метаданные и байты вместе.
 
-The stream endpoint rechecks organization membership and asset ownership or domain access on every request, including with a valid ticket. Removing a room member cuts off access through that room immediately, both for new playback tickets and for previously issued unexpired URLs. It does not revoke ownership or access granted independently. Responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, a restrictive CSP and `Content-Disposition: attachment` for documents, SVG and other non-inline types.
+## Локальный Docker
 
-Student Documents uses its own Storage transfer and versioning flow. A Messenger attachment is a separate Media asset published to a room. Matching bytes across the two do not share ownership or imply any access to the original private document.
+Поднимите Core по [основной инструкции](../../README.md#запуск). Из корня репозитория:
 
-The API never exposes physical object keys. `GET /api/media/{id}` and `GET /api/media` return derivative URLs, media state and processing error codes, not storage keys.
-
-## Supported Formats
-
-Verified upload MIME allowlist by kind:
-
-| Kind | Accepted MIME | Derivatives actually verified |
-|---|---|---|
-| `image` | JPEG, PNG, WebP, GIF | WebP thumbnail; WebP preview for large images. Animated GIF originals play; derivatives use the first frame. SVG is rejected for new uploads; legacy SVG rows are download-only and never decoded or rendered inline. HEIC/HEIF, AVIF, BMP and TIFF are not accepted by the current kind allowlist. |
-| `audio` | MP3, OGG, WebM, WAV, FLAC, AAC, M4A | Waveform JSON; M4A AAC playback variant when the original is not browser-compatible. |
-| `voice` | OGG, WebM, M4A, AAC, WAV, MP3 | Same as audio. |
-| `video` | MP4, WebM, MOV, MKV | JPEG poster; MP4 H.264/AAC playback when needed. |
-| `video_note` | MP4, WebM, MOV | JPEG poster; MP4 H.264/AAC playback when needed. |
-| `document` | PDF, plain text, CSV, JSON, JavaScript, XML, YAML, ZIP, DOC/DOCX, XLSX, PPTX and generic binary | No Media derivatives. Preview capability is decided by the frontend viewer; unsupported types are download-only. |
-
-Formats outside this table are not claimed as previewable. `application/octet-stream` documents are stored and downloadable but are not automatically rendered.
-
-## Security Boundaries
-
-- Upload authorization is checked server-side against the organization and owner; confirmed MIME must match the kind allowlist.
-- Download, thumbnail, preview and every derivative use the same asset ACL. There is no public variant bypass.
-- SVG and HTML are never rendered in the application origin; stream responses force an attachment for them.
-- Processing input is untrusted. FFmpeg has no network access, no user-selected filters/protocols/paths and cannot write outside its temporary directory.
-- Object keys are server-generated UUIDs. Display-name changes do not move objects.
-- Physical deletion is reference-checked by Storage cleanup against `media.assets`, `media.variants` and Storage references.
-
-## Quotas
-
-Media currently enforces per-kind single-file limits and upload-session expiry. Organization/user storage quotas are not integrated into the Media API yet; the Storage module has its own quota model for student document spaces. A commercial entitlement key for Media quota has not been defined, so no artificial Media tariff was introduced.
-
-## Maintenance and Recovery
-
-- `php yii media:process-jobs` runs the worker loop; `--once`, `--limit`, `--asset` and `--enqueue-missing` are available for controlled operations.
-- `php yii media:cleanup` expires abandoned upload sessions and closes exhausted jobs. The scheduler runs it hourly (`MEDIA_CLEANUP_*`).
-- `php yii media:check` verifies the runtime binaries and encoders.
-- Storage cleanup treats media originals and variants as live references. Replaced derivatives are queued in `storage.object_cleanup` and deleted only when unreferenced.
-- Original objects are backed up with the SeaweedFS S3 data. Variants are reproducible from originals and the current profile version, but they are also part of the object backup. A restore is not considered verified until the metadata and object bytes are checked together.
-
-## Docker Development
-
-```bash
-docker compose -f compose.yaml -f compose.s3.yaml -f compose.storage.yaml up -d backend backend-media-worker
-docker exec platform-backend php yii media:check
-docker exec platform-backend php yii media:process-jobs --once --limit=1
-docker exec platform-backend php yii media:cleanup --limit=10
-docker logs -f platform-backend-media-worker
+```powershell
+docker compose exec backend php yii media:check
+docker compose logs -f backend-media-worker
 ```
 
-The worker uses `MEDIA_*` settings from `.env.example`. `MEDIA_WORKER_ENABLED=false` disables processing; `MEDIA_WORKER_REQUIRED=true` makes `/health/ready` depend on a fresh worker heartbeat. The API health check for the worker is `php yii ops:health backend-media-worker`.
+`MEDIA_WORKER_ENABLED=false` отключает обработку. При `MEDIA_WORKER_REQUIRED=true` `/health/ready` требует свежего сигнала обработчика. Проверка — `php yii ops:health backend-media-worker`.
 
-## Known Gaps
-
-- Media upload uses the canonical backend-proxied stream; presigned browser-to-S3 upload is not implemented for Media assets.
-- Media quota enforcement is not connected to Commercial entitlements.
-- HEIC/HEIF, AVIF, BMP and TIFF image kinds are not accepted yet, although FFmpeg can decode several of them.
-- HLS is not implemented; progressive MP4 with HTTP Range is the canonical video streaming path.
-- Office documents are not converted server-side; the document viewer supports native/text/PDF/ZIP-based previews and falls back to download.
+Браузерная загрузка Media напрямую в S3, HLS и серверная конвертация офисных файлов не реализованы. Видео воспроизводится прогрессивным MP4 с HTTP Range. Просмотрщик поддерживает подходящие нативные, текстовые, PDF- и ZIP-форматы, для остальных предлагает скачивание.

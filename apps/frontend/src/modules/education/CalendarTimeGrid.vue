@@ -116,7 +116,7 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
 <template>
   <div
     ref="scroll"
-    class="edu-time-scroll"
+    class="edu-time-scroll app-scroll-surface"
     tabindex="0"
     :aria-label="t('education.calendar')"
   >
@@ -256,7 +256,6 @@ watch([startHour, endHour], async ([nextStart], [previousStart]) => {
   overflow: auto;
   max-height: 75dvh;
   border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
   overscroll-behavior-inline: contain;
   scroll-behavior: smooth;
 }

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
+import WorkspaceNavigation from '@/modules/workspace/WorkspaceNavigation.vue';
 import { notificationsApi } from '@/shared/api/notificationsApi';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -63,6 +64,7 @@ watch(
 
 <template>
   <AppPage width="wide">
+    <WorkspaceNavigation />
     <NotificationsCenterView
       v-if="activeOrg && personId && canUse"
       :organization-id="activeOrg"
@@ -80,7 +82,10 @@ watch(
       </template>
     </NotificationsCenterView>
     <template v-else>
-      <AppPageHeader :title="$t('nav.notifications')" />
+      <AppPageHeader
+        :title="$t('nav.notifications')"
+        title-visually-hidden
+      />
       <AppEmptyState :title="$t('workspace.notificationsNoScope')" />
     </template>
   </AppPage>

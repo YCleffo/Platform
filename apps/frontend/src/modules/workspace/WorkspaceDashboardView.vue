@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Bell, Clock, Layers, RotateCw, Search, Trash2 } from '@/shared/ui/icons';
+import { Layers, RotateCw } from '@/shared/ui/icons';
 import {
   isConfirmationRequiredError,
   workspaceApi,
@@ -12,8 +12,10 @@ import {
 } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
+import { formatDateTime } from '@/shared/formatting/date';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppEmptyState from '@/shared/ui/feedback/AppEmptyState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -23,13 +25,15 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { useOperationsCenter } from './useOperationsCenter';
+import WorkspaceNavigation from './WorkspaceNavigation.vue';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const toast = useToast();
 const operations = useOperationsCenter();
 
 const loading = ref(true);
+const needsOrganization = ref(false);
 const error = ref('');
 const dashboard = ref<WorkspaceDashboardResponse | null>(null);
 const confirmOpen = ref(false);
@@ -42,34 +46,48 @@ const summaryCards = computed<WorkspaceSummaryItem[]>(() => {
   if (Array.isArray(raw)) return raw;
   return Object.entries(raw).map(([key, value]) => ({
     key,
-    label: key
-      .replace(/([A-Z])/g, ' $1')
-      .replace(/[_-]+/g, ' ')
-      .trim(),
+    label: t(`workspace.counters.${key}`, t('workspace.summaryTitle')),
     value,
   }));
 });
 
 const recentOps = computed(() => operations.operations.slice(0, 5));
 
-let loadSeq = 0;
+const quickActions = computed(() =>
+  (dashboard.value?.quickActions ?? []).filter(
+    (action) =>
+      action.actionCode ||
+      (action.route &&
+        !['/search', '/trash', '/notifications-center'].includes(action.route) &&
+        router.resolve(action.route).matched.length > 0 &&
+        router.resolve(action.route).name !== 'not-found'),
+  ),
+);
 
-async function loadDashboard(): Promise<void> {
+function dashboardLabel(id: string, fallback: string): string {
+  return t(`workspace.dashboardLabels.${id.replaceAll('.', '_')}`, fallback);
+}
+
+let loadSeq = 0;
+let loadAbort: AbortController | undefined;
+
+async function loadDashboard(refresh = false): Promise<void> {
+  loadAbort?.abort();
+  const { signal } = (loadAbort = new AbortController());
   const seq = ++loadSeq;
   loading.value = true;
   error.value = '';
   try {
-    await operations.ensureOrganization();
+    const orgId = await operations.ensureOrganization(refresh);
     if (seq !== loadSeq) return;
-    if (operations.operations.length === 0) {
-      void operations.syncOperations().catch(() => undefined);
+    needsOrganization.value = !orgId;
+    if (!orgId) {
+      dashboard.value = null;
+      return;
     }
-    const res = await workspaceApi.getDashboard(operations.organizationId);
+    const res = await workspaceApi.getDashboard(orgId, signal);
     if (seq !== loadSeq) return;
     dashboard.value = res;
-    if (res.organizationId && !operations.organizationId) {
-      operations.setOrganizationId(res.organizationId);
-    }
   } catch (caught) {
     if (seq === loadSeq) {
       error.value = resolveErrorMessage(caught);
@@ -136,12 +154,17 @@ async function confirmQuickAction(): Promise<void> {
 watch(
   () => operations.organizationId,
   () => {
+    dashboard.value = null;
     void loadDashboard();
   },
 );
 
 onMounted(() => {
   void loadDashboard();
+});
+onBeforeUnmount(() => {
+  loadSeq += 1;
+  loadAbort?.abort();
 });
 </script>
 
@@ -152,91 +175,39 @@ onMounted(() => {
     data-testid="workspace-dashboard"
   >
     <template #header>
-      <AppPageHeader :title="$t('workspace.title')">
-        <template #actions>
-          <AppButton
-            size="s"
-            variant="secondary"
-            data-testid="workspace-open-palette-btn"
-            @click="operations.commandPaletteOpen = true"
-          >
-            <Search
-              :size="16"
-              aria-hidden="true"
-            />
-            {{ $t('nav.spotlight') }}
-          </AppButton>
-          <AppButton
-            size="s"
-            variant="secondary"
-            data-testid="workspace-open-operations-btn"
-            @click="operations.drawerOpen = true"
-          >
-            <Clock
-              :size="16"
-              aria-hidden="true"
-            />
-            {{ $t('workspace.openOperations') }}
-            <AppBadge
-              v-if="operations.activeBadgeCount > 0"
-              variant="primary"
-            >
-              {{ operations.activeBadgeCount }}
-            </AppBadge>
-          </AppButton>
-          <AppButton
-            size="s"
-            variant="ghost"
-            @click="loadDashboard"
-          >
-            <RotateCw
-              :size="16"
-              aria-hidden="true"
-            />
-            {{ $t('common.retry') }}
-          </AppButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader
+        :title="$t('workspace.title')"
+        title-visually-hidden
+      />
     </template>
 
-    <nav
-      class="ws-dashboard__shortcuts"
-      :aria-label="$t('workspace.quickActionsTitle')"
-    >
-      <RouterLink
-        class="ws-shortcut"
-        :to="{ name: 'search' }"
-      >
-        <Search
-          :size="16"
-          aria-hidden="true"
-        />
-        <span>{{ $t('workspace.openSearch') }}</span>
-      </RouterLink>
-      <RouterLink
-        class="ws-shortcut"
-        :to="{ name: 'trash' }"
-      >
-        <Trash2
-          :size="16"
-          aria-hidden="true"
-        />
-        <span>{{ $t('workspace.openTrash') }}</span>
-      </RouterLink>
-      <RouterLink
-        class="ws-shortcut"
-        :to="{ name: 'universal-notifications' }"
-      >
-        <Bell
-          :size="16"
-          aria-hidden="true"
-        />
-        <span>{{ $t('workspace.openNotifications') }}</span>
-      </RouterLink>
-    </nav>
+    <WorkspaceNavigation>
+      <template #actions>
+        <AppIconButton
+          :label="t('common.refresh')"
+          :disabled="loading"
+          @click="loadDashboard(true)"
+        >
+          <RotateCw
+            :size="18"
+            aria-hidden="true"
+          />
+        </AppIconButton>
+      </template>
+    </WorkspaceNavigation>
+
+    <AppDropdown
+      v-if="operations.organizations.length > 1"
+      id="workspace-org-dropdown"
+      data-testid="workspace-org-select"
+      :model-value="operations.organizationId ?? ''"
+      :label="t('workspace.organizationLabel')"
+      :options="operations.organizations.map((o) => ({ value: o.id, label: o.name }))"
+      @update:model-value="handleOrganizationChange"
+    />
 
     <AppSkeleton
-      v-if="loading"
+      v-if="loading && !dashboard"
       variant="card"
       :lines="4"
     />
@@ -248,11 +219,16 @@ onMounted(() => {
       <AppButton
         leading-icon="restart"
         variant="secondary"
-        @click="loadDashboard"
+        @click="loadDashboard(true)"
       >
         {{ $t('common.retry') }}
       </AppButton>
     </AppErrorState>
+
+    <AppEmptyState
+      v-else-if="needsOrganization"
+      :title="t('workspace.noOrganization')"
+    />
 
     <template v-else-if="dashboard">
       <p
@@ -262,50 +238,12 @@ onMounted(() => {
       >
         {{ $t('workspace.someWidgetsUnavailable') }}
       </p>
-      <div class="ws-dashboard__context-bar">
-        <div
-          v-if="operations.organizations.length > 1"
-          class="ws-dashboard__context-item"
-          data-testid="workspace-org-select"
-        >
-          <AppDropdown
-            id="workspace-org-dropdown"
-            :model-value="operations.organizationId ?? dashboard.organizationId ?? ''"
-            :label="$t('workspace.cat_orgs')"
-            :options="operations.organizations.map((o) => ({ value: o.id, label: o.name }))"
-            @update:model-value="handleOrganizationChange"
-          />
-        </div>
-        <div class="ws-dashboard__context-item">
-          <span class="ws-dashboard__meta-label">{{ $t('workspace.roleContext') }}</span>
-          <AppBadge variant="primary">{{ dashboard.roleContext }}</AppBadge>
-        </div>
-        <div class="ws-dashboard__context-item">
-          <span class="ws-dashboard__meta-label">{{ $t('workspace.availableModules') }}</span>
-          <div class="ws-dashboard__modules">
-            <AppBadge
-              v-for="mod in dashboard.availableModules"
-              :key="mod"
-              variant="neutral"
-            >
-              {{ mod }}
-            </AppBadge>
-            <span
-              v-if="dashboard.availableModules.length === 0"
-              class="ws-dashboard__muted"
-            >
-              {{ $t('workspace.noModules') }}
-            </span>
-          </div>
-        </div>
-      </div>
 
       <!-- Summary Counters -->
       <section
         v-if="summaryCards.length > 0"
         class="ws-dashboard__section"
       >
-        <h2 class="ws-dashboard__section-title">{{ $t('workspace.summaryTitle') }}</h2>
         <div class="ws-dashboard__summary-grid">
           <AppCard
             v-for="card in summaryCards"
@@ -326,32 +264,24 @@ onMounted(() => {
       </section>
 
       <!-- Quick Actions -->
-      <section class="ws-dashboard__section">
-        <h2 class="ws-dashboard__section-title">{{ $t('workspace.quickActionsTitle') }}</h2>
-        <div
-          v-if="dashboard.quickActions.length > 0"
-          class="ws-dashboard__actions-grid"
-        >
+      <section
+        v-if="quickActions.length"
+        :aria-label="t('workspace.quickActionsTitle')"
+      >
+        <div class="ws-dashboard__actions-grid">
           <AppButton
-            v-for="action in dashboard.quickActions"
+            v-for="action in quickActions"
             :key="action.id"
             :variant="action.dangerous ? 'danger' : 'secondary'"
             @click="runQuickAction(action)"
           >
-            {{ action.title }}
+            {{ dashboardLabel(action.id, action.title) }}
           </AppButton>
         </div>
-        <p
-          v-else
-          class="ws-dashboard__muted"
-        >
-          {{ $t('workspace.noQuickActions') }}
-        </p>
       </section>
 
       <!-- Widgets -->
       <section class="ws-dashboard__section">
-        <h2 class="ws-dashboard__section-title">{{ $t('workspace.widgetsTitle') }}</h2>
         <div
           v-if="dashboard.widgets.length > 0"
           class="ws-dashboard__widgets-grid"
@@ -363,7 +293,7 @@ onMounted(() => {
           >
             <header class="ws-widget__head">
               <div>
-                <h3 class="ws-widget__title">{{ widget.title }}</h3>
+                <h3 class="ws-widget__title">{{ dashboardLabel(widget.id, widget.title) }}</h3>
                 <p
                   v-if="widget.description"
                   class="ws-widget__desc"
@@ -461,7 +391,7 @@ onMounted(() => {
                 </strong>
                 <span class="ws-widget__item-sub">
                   {{ entry.subtitle ? `${entry.subtitle} · ` : ''
-                  }}{{ new Date(entry.createdAt).toLocaleString() }}
+                  }}{{ formatDateTime(entry.createdAt, locale) }}
                 </span>
               </div>
               <AppBadge
@@ -507,7 +437,7 @@ onMounted(() => {
               <div class="ws-widget__item-copy">
                 <strong class="ws-widget__item-title">{{ op.title }}</strong>
                 <span class="ws-widget__item-sub">
-                  {{ new Date(op.updatedAt).toLocaleString() }}
+                  {{ formatDateTime(op.updatedAt, locale) }}
                 </span>
               </div>
               <AppBadge
@@ -519,7 +449,7 @@ onMounted(() => {
                       : 'primary'
                 "
               >
-                {{ op.status }}
+                {{ t(`workspace.operationStatus.${op.status}`) }}
               </AppBadge>
             </li>
           </ul>
@@ -546,78 +476,15 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.ws-dashboard__shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.ws-shortcut {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-12);
-  border-radius: var(--radius-control-m);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-1);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-emphasis-weight);
-  transition: var(--theme-transition);
-}
-
-.ws-shortcut:hover {
-  background: var(--surface-hover);
-  border-color: var(--accent);
-}
-
-.ws-dashboard__context-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-16);
-  padding: var(--space-12) var(--space-16);
-  border-radius: var(--radius-card-m);
-  background: var(--card);
-  border: 1px solid var(--border);
-}
-
-.ws-dashboard__context-item {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.ws-dashboard__meta-label {
-  color: var(--text-2);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line);
-  font-weight: var(--type-body-small-weight);
-}
-
-.ws-dashboard__modules {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
-}
-
 .ws-dashboard__section {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
 }
 
-.ws-dashboard__section-title {
-  font-size: var(--type-h2-size);
-  line-height: var(--type-h2-line);
-  font-weight: var(--type-h2-weight);
-  color: var(--text-1);
-}
-
 .ws-dashboard__summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--space-12);
 }
 

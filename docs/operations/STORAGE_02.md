@@ -1,11 +1,19 @@
 # Объектное хранилище S3
 
+Русский · [English](STORAGE_02.en.md)
+
 ## Локальный запуск
 
-Для локального SeaweedFS подключите `compose.yaml`, `compose.s3.yaml` и `compose.storage.yaml`. Сохраните том `platform_seaweedfs_data` между запусками.
+Для локального SeaweedFS подключите `compose.yaml`, `compose.s3.yaml` и `compose.storage.yaml`. Сохраните том `platform_seaweedfs_data` между запусками. При первой установке запустите `./scripts/first-start.ps1`. Скрипт дождётся SeaweedFS, создаст недостающие бакеты, настроит CORS, применит миграции и запустит постоянные сервисы. При ошибке подготовки скрипт прервёт запуск.
+
+Для нового тома или после изменения `S3_CORS_ORIGINS` запустите настройку отдельно. Compose дождётся SeaweedFS и удалит одноразовый контейнер после выхода. Обычный запуск использует уже настроенные бакеты.
 
 ```powershell
-docker compose up -d --no-build --pull never
+docker compose run --rm -T s3-init
+```
+
+```powershell
+docker compose --profile control up -d --no-build --pull never
 docker compose ps
 ```
 
@@ -20,7 +28,8 @@ docker compose ps
 SeaweedFS 4.53 закреплён digest. Каталог `runtime/s3` содержит закрытые credentials;
 генератор `scripts/dev/storage02/s3-config.py` не перезаписывает существующую пару
 конфигураций. У приложения права только на два bucket; initializer использует
-отдельную учётную запись. CORS разрешает перечисленные frontend origin.
+отдельную учётную запись. CORS разрешает только перечисленные frontend origin.
+Для Vite на `http://127.0.0.1:5173` добавьте этот адрес в `S3_CORS_ORIGINS`, если в существующей установке указан только `http://localhost:5173`.
 Административные порты SeaweedFS наружу не публикуются. Опубликованный S3-порт
 привязан к loopback; дополнительная сеть `s3_endpoint` нужна для host port binding,
 `s3_net` — для внутреннего обращения backend. Сервис слушает обе сети.

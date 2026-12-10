@@ -36,6 +36,6 @@ final readonly class ExternalLoginCallbackAction
         } catch (ExternalAuthenticationException) {
             return $responses->error(ApiMessage::AUTH_EXTERNAL_INVALID, httpCode: Status::UNAUTHORIZED);
         }
-        return $responses->success($result->toArray());
+        return BrowserRefreshCookie::success($request, $responses, $result->toArray());
     }
 }

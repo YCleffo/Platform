@@ -21,6 +21,7 @@ const props = withDefaults(
     muted?: boolean;
     durationHint?: number;
     policy?: MediaSessionPolicy;
+    showFullscreen?: boolean;
   }>(),
   {
     src: undefined,
@@ -29,6 +30,7 @@ const props = withDefaults(
     autoplay: false,
     muted: true,
     policy: 'exclusive',
+    showFullscreen: true,
   },
 );
 
@@ -210,7 +212,7 @@ onMounted(() => {
       </button>
       <button
         v-tooltip="true"
-        v-if="canFullscreen"
+        v-if="canFullscreen && showFullscreen"
         type="button"
         class="app-video-note-player__speed"
         :aria-label="t('media.fullscreen')"

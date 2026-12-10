@@ -1,5 +1,7 @@
 # Канонический Chat Engine
 
+Русский · [English](CHAT_ARCHITECTURE.en.md)
+
 Messenger использует публичный application boundary `App\Chat\Application\ChatService`, маршруты `/api/chat/*` и таблицы `chat.*`. `ChatService` — тонкий диспетчер без бизнес-логики: комнаты и членство ведёт `ChatRoomService`, запись сообщений/реакции/курсоры/черновики — `ChatMessageService`, чтение истории и поиск — `ChatMessageQueryService`, нормализацию и проверку входящего сообщения — `ChatMessageComposer`, контакты и организации — `ChatDiscoveryService`, общие проверки доступа и загрузку строк — `ChatAccess`, после-commit публикацию — `ChatAfterCommit`. Один компонент `UniversalMessenger` обслуживает рабочие пространства Core, кабинеты преподавателей и учеников и семейный кабинет. Коммерческий кабинет открывает тот же Messenger через Core, который проверяет сеанс и членство организации. Контекстные экраны Education и Commercial передают `contextType`/`contextId` и права, но не создают собственных моделей, API или хранилищ переписки.
 
 ## Контексты и доступ

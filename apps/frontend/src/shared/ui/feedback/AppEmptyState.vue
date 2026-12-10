@@ -7,6 +7,7 @@ interface Props {
   description?: string;
   icon?: Component;
   headingLevel?: 1 | 2 | 3;
+  compact?: boolean;
 }
 
 withDefaults(defineProps<Props>(), {
@@ -18,11 +19,14 @@ withDefaults(defineProps<Props>(), {
 </script>
 
 <template>
-  <div class="app-empty">
+  <div
+    class="app-empty"
+    :class="{ 'app-empty--compact': compact }"
+  >
     <div class="app-empty__icon">
       <component
         :is="icon ?? Inbox"
-        :size="24"
+        :size="compact ? 18 : 24"
         aria-hidden="true"
       />
     </div>
@@ -68,6 +72,13 @@ withDefaults(defineProps<Props>(), {
   background: var(--surface-2);
   color: var(--text-3);
   transition: var(--theme-transition);
+}
+.app-empty--compact {
+  padding: var(--space-12);
+}
+.app-empty--compact .app-empty__icon {
+  inline-size: var(--control-size-s);
+  block-size: var(--control-size-s);
 }
 
 .app-empty__title {

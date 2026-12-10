@@ -293,7 +293,7 @@ describe('UniversalMessenger', () => {
 
     // Open participants modal
     const membersBtn = wrapper.get(
-      'button:is([aria-label="Participants"], [aria-label="РЈС‡Р°СЃС‚РЅРёРєРё"])',
+      'button:is([aria-label="Participants"], [aria-label="Участники"])',
     );
     await membersBtn.trigger('click');
     await flushPromises();
@@ -334,7 +334,7 @@ describe('UniversalMessenger', () => {
       const sent = wrapper.get('[data-message-id="msg-2"]');
       expect(sent.text()).toContain('Reply sent before history loads');
       const delivery = sent.get('.uchat__read');
-      expect(delivery.attributes('aria-label')).toMatch(/^(Read|РџСЂРѕС‡РёС‚Р°РЅРѕ)$/);
+      expect(delivery.attributes('aria-label')).toMatch(/^(Read|Прочитано)$/);
       expect(delivery.get('use').attributes('href')).toMatch(/#read-all$/);
       const reactionIcons = sent
         .findAll('.uchat__msg-actions use')
@@ -354,16 +354,27 @@ describe('UniversalMessenger', () => {
   });
 
   it('keeps the timeline pinned to the newest message when media changes height', async () => {
-    const resizeCallbacks: ResizeObserverCallback[] = [];
+    const observed = new Map<Element, () => void>();
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(callback: ResizeObserverCallback) {
-          resizeCallbacks.push(callback);
+        private readonly targets = new Set<Element>();
+
+        constructor(private readonly callback: ResizeObserverCallback) {}
+
+        observe(target: Element) {
+          this.targets.add(target);
+          observed.set(target, () => this.callback([], this));
         }
-        observe() {}
-        unobserve() {}
-        disconnect() {}
+
+        unobserve(target: Element) {
+          this.targets.delete(target);
+          observed.delete(target);
+        }
+
+        disconnect() {
+          for (const target of this.targets) this.unobserve(target);
+        }
       },
     );
     vi.mocked(chatApi.listMessages).mockResolvedValue({
@@ -385,7 +396,9 @@ describe('UniversalMessenger', () => {
       expect(wrapper.find('.uchat__jump').exists()).toBe(false);
 
       geometry.setHeight(1400);
-      resizeCallbacks[0]?.([], {} as ResizeObserver);
+      const notifyContentResize = observed.get(wrapper.get('.uchat__message-list').element);
+      expect(notifyContentResize).toBeTypeOf('function');
+      notifyContentResize?.();
       await nextTick();
       await flushPromises();
 

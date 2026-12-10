@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
+import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
 import AppShellPreferences from '@/app/layouts/AppShellPreferences.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
@@ -23,6 +24,21 @@ const items = computed(() => [
     ? [{ label: t('operator.catalog'), routeName: 'operator-catalog', icon: Tag }]
     : []),
 ]);
+const sidebar = computed<WorkspaceSidebar | undefined>(() =>
+  operatorIdentity.value
+    ? {
+        id: 'operator',
+        label: t('operator.title'),
+        home: { name: 'operator-console' },
+        groups: [{ key: 'operator', title: t('operator.title'), links: items.value }],
+      }
+    : undefined,
+);
+const pageLabel = computed(() =>
+  !operatorIdentity.value
+    ? undefined
+    : t(route.name === 'operator-catalog' ? 'operator.catalogEditor.title' : 'operator.title'),
+);
 
 async function signOut(): Promise<void> {
   try {
@@ -39,6 +55,9 @@ async function signOut(): Promise<void> {
   <AppWorkspaceShell
     :items="items"
     :active-route="active"
+    :sidebar="sidebar"
+    :page-label="pageLabel"
+    :compact-content="!!sidebar"
     :fill-page="!operatorIdentity && route.name === 'operator-console'"
   >
     <template #header-actions="{ desktop }">

@@ -1,5 +1,7 @@
 # Модель данных Platform
 
+Русский · [English](core-data-model.en.md)
+
 Структура определяется миграциями и [PostgreSQL-каталогами](database/README.md).
 Все поля, допустимость NULL, значения по умолчанию и реальные внешние ключи описаны в
 [справочнике](database/SCHEMA_REFERENCE.md). DBML не заменяет защитные ограничения SQL.

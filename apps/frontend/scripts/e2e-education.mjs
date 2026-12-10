@@ -193,7 +193,7 @@ async function eventually(action, message) {
   }
   throw new Error(message);
 }
-const teacherSidebar = '.education-shell .edu-sidebar__nav';
+const teacherSidebar = '.education-shell .app-workspace-sidebar nav';
 const teacherBottomNav = '.app-bottom-nav';
 function workspaceLink(page, path) {
   return page.locator(
@@ -203,6 +203,11 @@ function workspaceLink(page, path) {
 async function today(page) {
   await workspaceLink(page, '/today').click();
   await page.locator('.edu-quick').waitFor();
+}
+async function openTeacherProfile(page) {
+  await page.getByTestId('education-account-menu').click();
+  await page.getByRole('menuitem', { name: /^(Моя учётная запись|My account)$/ }).click();
+  await page.waitForURL((url) => url.pathname === '/education/profile');
 }
 async function openCalendarLesson(page, date, id) {
   await workspaceLink(page, '/calendar').click();
@@ -780,7 +785,7 @@ try {
     'two real Core users exchange messages; own inbox badge, organization/member isolation and no implicit teacher role',
   );
 
-  await workspaceLink(page, '/more').click();
+  await openTeacherProfile(page);
   const avatarData = readFileSync(new URL('../design/мобайл.svg', import.meta.url), 'utf8').match(
     /data:image\/png;base64,([A-Za-z0-9+/=\s]+)/,
   )?.[1];
@@ -798,7 +803,7 @@ try {
   report('profile alias and actual private avatar upload persist through the real API');
   await today(page);
   for (const language of ['ru-RU', 'en-US']) {
-    await workspaceLink(page, '/more').click();
+    await openTeacherProfile(page);
     await selectDropdown(page, 'education-language', language);
     await page
       .locator('form')
@@ -845,7 +850,7 @@ try {
         await inspect(page, 'en-dark-lesson-1440', '/calendar');
         await today(page);
       }
-      await workspaceLink(page, '/more').click();
+      await openTeacherProfile(page);
     }
   }
   await main.storage();

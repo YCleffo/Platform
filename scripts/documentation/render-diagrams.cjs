@@ -2,6 +2,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
+const args = process.argv.slice(2);
+const locale = args.length === 0 ? undefined : args[0];
+if (args.length > 1 || (locale !== undefined && !["--locale=ru", "--locale=en"].includes(locale))) {
+    throw new Error("Usage: npm run render -- [--locale=ru|--locale=en]");
+}
 const root = path.resolve(__dirname, "../..");
 const packageRoot = path.resolve(
     path.dirname(require.resolve("@mermaid-js/mermaid-cli")),
@@ -24,7 +29,9 @@ try {
     fs.mkdirSync(path.join(directory, "svg"), { recursive: true });
     for (const file of fs
         .readdirSync(directory)
-        .filter((f) => f.endsWith(".mmd"))
+        .filter((f) => f.endsWith(".mmd") && (
+            !locale || f.endsWith(".en.mmd") === (locale === "--locale=en")
+        ))
         .sort()) {
         const input = path.join(directory, file);
         const output = path.join(

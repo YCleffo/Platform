@@ -628,14 +628,14 @@ defineExpose({ actions, action });
         </form>
         <pre
           v-else
-          class="document-content document-extracted"
+          class="document-content document-extracted app-scroll-surface"
           tabindex="0"
           >{{ pageText }}</pre>
       </section>
       <div
         v-if="pdf"
         ref="scrollArea"
-        class="document-canvas"
+        class="document-canvas app-scroll-surface"
         tabindex="0"
         :aria-label="t('media.page')"
         @keydown="pageKey"
@@ -667,7 +667,7 @@ defineExpose({ actions, action });
         </p>
         <div
           v-if="copyText.trim()"
-          class="document-content document-office"
+          class="document-content document-office app-scroll-surface"
           tabindex="0"
           :aria-label="file.name"
         >
@@ -721,7 +721,7 @@ defineExpose({ actions, action });
       </template>
       <template v-else-if="text">
         <pre
-          class="document-content document-code"
+          class="document-content document-code app-scroll-surface"
           :class="{ 'document-code--wrap': wrapCode }"
           tabindex="0"
           :aria-label="file.name"
@@ -778,7 +778,6 @@ defineExpose({ actions, action });
   padding: var(--space-12);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card-m);
 }
 .document-canvas canvas {
   display: block;

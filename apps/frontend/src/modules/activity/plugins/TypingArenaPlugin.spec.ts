@@ -1,11 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '@/shared/i18n';
 import type { ActivityAttempt } from '../activityApi';
 import TypingArenaPlugin from './TypingArenaPlugin.vue';
 
-vi.mock('../activityI18n', () => ({
-  actT: (key: string) => key,
-}));
+const global = { plugins: [i18n] };
 
 describe('TypingArenaPlugin', () => {
   beforeEach(() => {
@@ -19,6 +18,7 @@ describe('TypingArenaPlugin', () => {
 
   it('highlights errors per character, handles backspace, and auto-submits in words mode', async () => {
     const wrapper = mount(TypingArenaPlugin, {
+      global,
       props: {
         exercise: {
           promptText: 'abc def',
@@ -54,6 +54,7 @@ describe('TypingArenaPlugin', () => {
 
   it('ignores intermediate IME composition and commits final text once', async () => {
     const wrapper = mount(TypingArenaPlugin, {
+      global,
       props: {
         exercise: {
           promptText: 'привет',
@@ -80,6 +81,7 @@ describe('TypingArenaPlugin', () => {
 
   it('finishes time-mode session automatically when countdown reaches 0', async () => {
     const wrapper = mount(TypingArenaPlugin, {
+      global,
       props: {
         exercise: {
           promptText: 'one two three four five',
@@ -97,6 +99,27 @@ describe('TypingArenaPlugin', () => {
     await flushPromises();
 
     expect(wrapper.emitted('submit')).toHaveLength(1);
+  });
+
+  it('lets Tab and Shift+Tab move focus without restarting the current exercise', async () => {
+    const wrapper = mount(TypingArenaPlugin, {
+      global,
+      props: { exercise: { promptText: 'abc def', submode: 'words', mode: 'words' } },
+    });
+    const input = wrapper.get('textarea');
+    await input.setValue('ab');
+    for (const shiftKey of [false, true]) {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      input.element.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(wrapper.emitted('restart')).toBeUndefined();
+    expect(input.element.value).toBe('ab');
   });
 
   it('locks mode controls when assigned and renders results screen with SVG chart', async () => {
@@ -152,6 +175,7 @@ describe('TypingArenaPlugin', () => {
     };
 
     const wrapper = mount(TypingArenaPlugin, {
+      global,
       props: {
         exercise: evaluatedAttempt.exercise,
         attempt: evaluatedAttempt,

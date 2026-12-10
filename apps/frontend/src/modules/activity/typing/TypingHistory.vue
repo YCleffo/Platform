@@ -1,11 +1,38 @@
 <script setup lang="ts">
-import { actT } from '../activityI18n';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import AppTimeSeries from '@/shared/ui/data/AppTimeSeries.vue';
+import { formatDateTime } from '@/shared/formatting/date';
+import { actT, typingSubmodeLabel } from '../activityI18n';
 import type { TypingHistoryRow } from './typingEngine';
 
 const props = defineProps<{
   rows: TypingHistoryRow[];
   dimmed: boolean;
 }>();
+const { locale } = useI18n();
+const speed = computed(() =>
+  props.rows
+    .slice()
+    .reverse()
+    .map((row) => ({
+      id: row.id,
+      at: row.completedAt,
+      value: row.wpm,
+    })),
+);
+const currency = computed(() =>
+  props.rows
+    .slice()
+    .reverse()
+    .flatMap((row) =>
+      row.currencyTotal === null
+        ? []
+        : [{ id: row.id, at: row.completedAt, value: row.currencyTotal }],
+    ),
+);
+const balance = computed(() => currency.value.at(-1)?.value ?? 0);
+const format = (value: number) => new Intl.NumberFormat(locale.value).format(value);
 </script>
 
 <template>
@@ -14,19 +41,42 @@ const props = defineProps<{
     :class="{ 'uact-arena__history--dimmed': props.dimmed }"
   >
     <h3>{{ actT('typingHistoryTitle') }}</h3>
+    <div class="uact-arena__history-charts">
+      <AppTimeSeries
+        :entries="speed"
+        :label="actT('typingSpeedTrend')"
+        :unit="actT('typingWpm')"
+        :details-label="actT('typingChartDetails')"
+      />
+      <AppTimeSeries
+        v-if="currency.length"
+        :entries="currency"
+        :label="`${actT('typingCurrencyTrend')} · ${format(balance)}`"
+        :details-label="actT('typingChartDetails')"
+      />
+    </div>
     <div class="uact-arena__history-list">
       <div
         v-for="row in props.rows"
         :key="row.id"
         class="uact-arena__history-row"
       >
-        <strong>{{ row.wpm }} {{ actT('typingWpm') }}</strong>
-        <span>{{ row.accuracy }}%</span>
-        <span>{{ row.cpm }} {{ actT('typingCpm') }}</span>
-        <span class="uact-arena__history-meta">{{ row.language }} · {{ row.submode }}</span>
-        <span class="uact-arena__history-meta">
-          {{ row.completedAt }}
+        <strong>{{ format(row.wpm) }} {{ actT('typingWpm') }}</strong>
+        <span>{{ format(row.accuracy) }}%</span>
+        <span v-if="row.cpm !== null">{{ format(row.cpm) }} {{ actT('typingCpm') }}</span>
+        <span v-if="row.currency > 0">
+          {{ actT('typingCurrency') }} +{{ format(row.currency) }}
         </span>
+        <span class="uact-arena__history-meta">
+          {{ row.language.toUpperCase() }} · {{ typingSubmodeLabel(row.submode) }}
+        </span>
+        <time
+          v-if="row.completedAt"
+          class="uact-arena__history-meta"
+          :datetime="row.completedAt"
+        >
+          {{ formatDateTime(row.completedAt, locale) }}
+        </time>
       </div>
     </div>
   </div>
@@ -44,6 +94,11 @@ const props = defineProps<{
   transition:
     var(--theme-transition),
     opacity var(--motion-control-duration) var(--motion-ease);
+}
+.uact-arena__history-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--gap-m);
 }
 
 .uact-arena__history h3 {

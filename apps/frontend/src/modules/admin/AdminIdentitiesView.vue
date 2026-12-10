@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
-import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
-import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
+import { coreAdminSessionEpoch } from '@/core/admin/session';
 import {
   coreCredentials,
   type CoreExternalIdentity,
@@ -15,6 +13,7 @@ import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { linkExternalIdentity } from './auth/externalLink';
 import { useAdminOperation } from './useAdminOperation';
+import { requestSecurityConfirmation } from './securityConfirmation';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
@@ -23,8 +22,7 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import './credentials.css';
 const { t, locale } = useI18n();
-const auth = useAdminAuthStore();
-const router = useRouter();
+const confirmAgain = inject(requestSecurityConfirmation);
 const reads = useAdminOperation();
 const actions = useAdminOperation();
 const identities = ref<CoreExternalIdentity[] | null>(null);
@@ -129,17 +127,10 @@ async function unlink(): Promise<void> {
     if (actions.current(request)) busy.value = false;
   }
 }
-async function signInAgain(): Promise<void> {
+function confirmIdentityAgain(): void {
   cancel();
   withdrawal.value = null;
-  const done = auth.logout();
-  const epoch = coreAdminSession.epoch();
-  await done;
-  if (coreAdminSession.epoch() === epoch)
-    await router.replace({
-      name: 'admin-login',
-      query: { redirect: '/admin/security/identities' },
-    });
+  void confirmAgain?.();
 }
 watch(coreAdminSessionEpoch, cancel, { flush: 'sync' });
 onBeforeUnmount(() => controller?.abort());
@@ -150,6 +141,7 @@ onMounted(load);
     <AppPageHeader
       :title="$t('coreCredentials.identitiesTitle')"
       :heading-level="2"
+      title-visually-hidden
       size="m"
     >
       <template #actions>
@@ -184,9 +176,9 @@ onMounted(load);
     <AppButton
       v-if="recent"
       variant="secondary"
-      @click="signInAgain"
+      @click="confirmIdentityAgain"
     >
-      {{ $t('coreSecurity.signInAgain') }}
+      {{ $t('coreSecurity.confirmIdentityTitle') }}
     </AppButton>
     <div
       v-if="pendingProvider"

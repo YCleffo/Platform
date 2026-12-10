@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Workspace\Infrastructure\Dashboard;
 
 use App\Notifications\Application\NotificationsService;
+use App\Notifications\Application\NotificationsAvailability;
 use App\Workspace\Application\DashboardContext;
 use App\Workspace\Application\DashboardProviderInterface;
 
 final readonly class NotificationsDashboardProvider implements DashboardProviderInterface
 {
-    public function __construct(private NotificationsService $notifications) {}
+    public function __construct(
+        private NotificationsService $notifications,
+        private NotificationsAvailability $availability,
+    ) {}
 
     public function code(): string
     {
@@ -24,7 +28,7 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
 
     public function isAvailable(DashboardContext $context): bool
     {
-        return $context->hasPermission('notifications.use');
+        return $context->hasPermission('notifications.use') && $this->availability->ready();
     }
 
     public function provide(DashboardContext $context): array
