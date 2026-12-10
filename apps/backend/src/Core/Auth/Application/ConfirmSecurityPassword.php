@@ -48,7 +48,8 @@ final readonly class ConfirmSecurityPassword
     public function confirm(
         string $accountId,
         string $sessionId,
-        #[\SensitiveParameter] string $password,
+        #[\SensitiveParameter]
+        string $password,
         ClientContext $context,
     ): array {
         $session = $this->recent->activeSession($accountId, $sessionId);

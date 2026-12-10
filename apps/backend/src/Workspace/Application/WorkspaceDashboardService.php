@@ -30,7 +30,10 @@ final readonly class WorkspaceDashboardService
         ];
     }
 
-    /** @param array<string, bool> $enabledModules @return list<string> */
+    /**
+     * @param array<string, bool> $enabledModules
+     * @return list<string>
+     */
     private static function availableModules(array $enabledModules): array
     {
         $codes = array_keys(array_filter($enabledModules));

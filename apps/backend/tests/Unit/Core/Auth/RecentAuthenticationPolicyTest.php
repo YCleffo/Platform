@@ -87,12 +87,29 @@ final class RecentAuthenticationPolicyTest extends TestCase
         $challenges->expects(self::never())->method('storeChallenge');
         $accounts = $this->createMock(AccountSecurityRepository::class);
         $accounts->method('findSecurityState')->willReturn(new AccountSecurityState(
-            'account', 'person', 'human', 'active', 'stamp', null, null, null, null, null, 'active', null,
+            'account',
+            'person',
+            'human',
+            'active',
+            'stamp',
+            null,
+            null,
+            null,
+            null,
+            null,
+            'active',
+            null,
         ));
         $credentials = $this->createMock(PasswordCredentialRepository::class);
         $credentials->method('findByAccountId')->willReturn(new PasswordCredential(
-            'credential', 'account', 'fixture-hash', 'argon2id', false,
-            $session->createdAt, $session->createdAt, $session->createdAt,
+            'credential',
+            'account',
+            'fixture-hash',
+            'argon2id',
+            false,
+            $session->createdAt,
+            $session->createdAt,
+            $session->createdAt,
         ));
         $hasher = $this->createMock(PasswordHasherInterface::class);
         $hasher->expects(self::once())->method('verify')->with('incorrect-fixture', 'fixture-hash')->willReturn(false);
@@ -100,7 +117,7 @@ final class RecentAuthenticationPolicyTest extends TestCase
         $limits->expects(self::exactly(2))->method('consume')->willReturn(true);
         $writer = $this->createMock(AuditWriter::class);
         $writer->expects(self::once())->method('write')->with(self::callback(
-            static fn (WriteAuditEventCommand $event): bool => !$event->success
+            static fn(WriteAuditEventCommand $event): bool => !$event->success
                 && $event->action === SecurityAction::PASSWORD_CONFIRMATION_FAILED
                 && $event->metadata === [],
         ))->willReturn(new AuditEventReceipt(1, 'event', $session->createdAt));
@@ -122,11 +139,18 @@ final class RecentAuthenticationPolicyTest extends TestCase
             $db,
         );
         $context = new ClientContext(
-            '192.0.2.1', null, null, new LocaleContext(new Locale('en-US'), 'test'), null,
+            '192.0.2.1',
+            null,
+            null,
+            new LocaleContext(new Locale('en-US'), 'test'),
+            null,
             new ResolvedTimeZone(new TimeZone('UTC'), ResolvedTimeZone::DEFAULT),
             new ClientHints(null, null, false),
             new DeviceInfo(null, null, null, null, 'desktop', null, 'web', null),
-            null, null, new GeoLocation(null, null, null, null, null), 'test-request',
+            null,
+            null,
+            new GeoLocation(null, null, null, null, null),
+            'test-request',
         );
 
         $this->expectException(PasswordChangeRejectedException::class);

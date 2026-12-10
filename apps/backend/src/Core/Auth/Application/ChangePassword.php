@@ -28,8 +28,10 @@ final readonly class ChangePassword
     public function authenticated(
         string $accountId,
         string $sessionId,
-        #[\SensitiveParameter] ?string $currentPassword,
-        #[\SensitiveParameter] string $newPassword,
+        #[\SensitiveParameter]
+        ?string $currentPassword,
+        #[\SensitiveParameter]
+        string $newPassword,
         ClientContext $context,
     ): void {
         self::validateNewPassword($newPassword);

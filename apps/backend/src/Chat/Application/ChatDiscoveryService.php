@@ -38,12 +38,15 @@ final readonly class ChatDiscoveryService
                 [':person' => $personId, ':room' => $room],
             )->queryScalar();
         }
+        $organizations = $this->access->organizationMemberships($personId);
+        usort(
+            $organizations,
+            static fn(Organization $a, Organization $b): int =>
+            (($b->id === $preferredOrg) <=> ($a->id === $preferredOrg)) ?: strcmp($a->name, $b->name),
+        );
         $items = array_map(
             static fn(Organization $organization): array => ['id' => $organization->id, 'name' => $organization->name],
-            $this->access->organizationMemberships($personId),
-        );
-        usort($items, static fn(array $a, array $b): int =>
-            (($b['id'] === $preferredOrg) <=> ($a['id'] === $preferredOrg)) ?: strcmp($a['name'], $b['name']),
+            $organizations,
         );
         return ['items' => $items, 'personId' => $personId];
     }

@@ -23,10 +23,16 @@ final readonly class ChangeOwnPasswordAction
         if (!is_array($body) || array_diff(array_keys($body), ['currentPassword', 'newPassword']) !== []) {
             return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
         }
-        $currentPassword = $body['currentPassword'] ?? null;
         $newPassword = $body['newPassword'] ?? null;
-        if ((array_key_exists('currentPassword', $body) && !is_string($currentPassword)) || !is_string($newPassword)) {
+        if (!is_string($newPassword)) {
             return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        $currentPassword = null;
+        if (array_key_exists('currentPassword', $body)) {
+            if (!is_string($body['currentPassword'])) {
+                return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+            $currentPassword = $body['currentPassword'];
         }
         $identity = AuthenticatedIdentity::fromRequest($request);
         try {
